@@ -1,0 +1,7 @@
+/.envrc
+/.direnv/
+*.vo
+*.vos
+*.vok
+*.glob
+.*.aux
