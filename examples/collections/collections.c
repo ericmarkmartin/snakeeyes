@@ -1,0 +1,72 @@
+#define Py_LIMITED_API 0x030D0000
+#include <Python.h>
+
+PyObject *client_dict_keys(PyObject *receiver)
+{
+    return PyDict_Keys(receiver);
+}
+
+PyObject *client_dict_values(PyObject *receiver)
+{
+    return PyDict_Values(receiver);
+}
+
+PyObject *client_dict_items(PyObject *receiver)
+{
+    return PyDict_Items(receiver);
+}
+
+PyObject *client_mapping_keys(PyObject *receiver)
+{
+    return PyMapping_Keys(receiver);
+}
+
+PyObject *client_mapping_values(PyObject *receiver)
+{
+    return PyMapping_Values(receiver);
+}
+
+PyObject *client_mapping_items(PyObject *receiver)
+{
+    return PyMapping_Items(receiver);
+}
+
+PyObject *client_dict_copy(PyObject *receiver)
+{
+    return PyDict_Copy(receiver);
+}
+
+PyObject *client_sequence_tuple(PyObject *receiver)
+{
+    return PySequence_Tuple(receiver);
+}
+
+PyObject *client_sequence_list(PyObject *receiver)
+{
+    return PySequence_List(receiver);
+}
+
+PyObject *client_list_tuple(PyObject *receiver)
+{
+    return PyList_AsTuple(receiver);
+}
+
+PyObject *client_set_new(PyObject *receiver)
+{
+    return PySet_New(receiver);
+}
+
+PyObject *client_frozen_new(PyObject *receiver)
+{
+    return PyFrozenSet_New(receiver);
+}
+
+PyObject *client_dict_new(void)
+{
+    return PyDict_New();
+}
+
+void client_dict_clear(PyObject *receiver)
+{
+    PyDict_Clear(receiver);
+}

@@ -1,0 +1,83 @@
+"""Exercise the C client and slot in a live CPython interpreter."""
+
+import ctypes
+import sys
+
+lib = ctypes.PyDLL(sys.argv[1])
+lib.make_box_type.argtypes = []
+lib.make_box_type.restype = ctypes.py_object
+lib.client_length.argtypes = [ctypes.py_object]
+lib.client_length.restype = ctypes.c_ssize_t
+
+Box = lib.make_box_type()
+assert lib.client_length(Box()) == 7
+
+
+class Reentrant:
+    def __len__(self):
+        return 1 + lib.client_length(Box())
+
+
+assert lib.client_length(Reentrant()) == 8
+
+failure = ValueError("length failed")
+
+
+class Failing:
+    def __len__(self):
+        raise failure
+
+
+try:
+    lib.client_length(Failing())
+except ValueError as error:
+    assert error is failure
+else:
+    raise AssertionError("client_length swallowed the callback exception")
+
+lib.client_length_alias.argtypes = [ctypes.py_object]
+lib.client_length_alias.restype = ctypes.c_ssize_t
+assert lib.client_length_alias(Reentrant()) == 8
+
+# The concrete APIs measure built-in storage, including on a subclass.
+def unexpected_len(self):
+    raise AssertionError("concrete size dispatched to __len__")
+
+
+for family, value, expected in [
+    (dict, {"a": 1, "b": 2}, 2),
+    (set, [1, 1, 2], 2),
+    (frozenset, [3, 3], 1),
+    (bytearray, b"a\x00b", 3),
+    (list, [1, 2], 2),
+    (tuple, (3,), 1),
+    (bytes, b"a\x00b", 3),
+    (str, "🐍e\u0301", 3),
+]:
+    name = {str: "unicode", frozenset: "set"}.get(family, family.__name__)
+    client = getattr(lib, f"client_{name}_size")
+    client.argtypes = [ctypes.py_object]
+    client.restype = ctypes.c_ssize_t
+    subtype = type("Override", (family,), {"__len__": unexpected_len})
+    assert client(family()) == 0
+    assert client(subtype(value)) == expected
+
+for protocol, missing in (("sequence", {}), ("mapping", Box())):
+    for spelling in ("size", "length"):
+        client = getattr(lib, f"client_{protocol}_{spelling}")
+        client.argtypes = [ctypes.py_object]
+        client.restype = ctypes.c_ssize_t
+        assert client(Reentrant()) == 8
+        assert client([3, 4]) == 2
+        try:
+            client(missing)
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("fell back to the other length protocol")
+        try:
+            client(Failing())
+        except ValueError as error:
+            assert error is failure
+        else:
+            raise AssertionError("lost the length error")

@@ -1,7 +1,13 @@
 /.envrc
 /.direnv/
+/nvim.log
 *.vo
 *.vos
 *.vok
 *.glob
 .*.aux
+/examples/*/Code.v
+.lia.cache
+/Makefile.rocq
+/Makefile.rocq.conf
+/.Makefile.rocq.d

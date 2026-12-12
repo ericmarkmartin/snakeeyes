@@ -1,24 +1,315 @@
 # Snakiris
 
-This first slice models completed calls to Python 3.13's Limited API
-`PyObject_Size` from a single thread with a live receiver and a clear
-exception indicator. The C client in `examples/length.c` forwards the result
-and exception. The same file defines a heap type with an immutable length
-slot that returns seven.
+Snakiris models Python 3.13 Limited API calls and verifies C clients against
+their contracts in Iris. The target is an initialized runtime on x86-64 Linux
+with one interpreter thread. Most operations require a clear exception
+indicator on entry. Reference and exception operations can also handle
+pending errors.
 
-Check the protocol lemmas with Coq 8.16.1:
+## Check the proofs
 
 ```sh
-coqc theories/Length.v
+nix flake check
 ```
 
-`size_result` covers successful and exceptional returns. `size_known_seven`
-specializes dispatch when lookup selects a handler with a known result and
-effect. Object identity, slot representation, and callback language are
-parameters. The invocation relation summarizes a completed callback,
-including nested effects on the world. Lookup selects the effective length
-operation, abstracting over sequence and mapping dispatch.
+The check translates the C examples against CPython 3.13 Limited API
+headers, compiles the generated Caesium modules and their Iris proofs with
+Rocq 9.1.1, and exercises the C clients in a live CPython interpreter.
+It also checks each example library's Python imports against the pinned
+CPython source tree's `Misc/stable_abi.toml`. This checks dynamic symbols.
+The compiler checks source visibility with `Py_LIMITED_API=0x030D0000` and
+the native tests exercise behavior.
+To build the proofs interactively, run these commands inside `nix develop`.
 
-The proofs cover the abstract return protocol. Safety during a callback,
-reference ownership, verification of the C bodies in Caesium, and a linking
-theorem for a concrete runtime are open.
+```bash
+scripts/generate-examples
+rocq makefile -f _CoqProject -o Makefile.rocq
+make -f Makefile.rocq
+```
+
+The build discovers example directories from `examples/*/Code.v` entries in
+`_CoqProject`. Each directory contains a C source with the directory's name,
+`Proof.v` and a `check_<name>.py` test. An optional `inspect.c` is compiled
+only into the native test library.
+
+## Runtime and C API
+
+[Runtime/Result.v](theories/Runtime/Result.v) defines a completed call as
+`Returned value` or `Raised error`. Each API chooses how to encode success
+and which C value to return on error. The exception indicator distinguishes
+the two cases even if their C return values coincide.
+
+[Runtime/Ssize.v](theories/Runtime/Ssize.v) defines the signed `Py_ssize_t`
+range for a target maximum. [Runtime/Length.v](theories/Runtime/Length.v)
+requires successful lengths to be nonnegative and uses `-1` on error.
+[Dispatch](theories/Runtime/Dispatch.v) models effective slot lookup and
+invocation for lengths, unary arithmetic and hashing. Each invocation
+relates its initial and final worlds, including nested effects.
+
+[CAPI/Size.v](theories/CAPI/Size.v) gives C clients the Iris contract
+`size_spec` for `PyObject_Size`. The general rule `wp_size_result` describes
+the return value, receiver ownership and exception state. When a client
+can establish that the selected handler preserves the world and returns
+a particular length, `wp_size_known_length` yields that exact result.
+
+## Length client example
+
+[examples/length](examples/length) contains the C program, native tests,
+and client proof. RefinedC translates `length.c` into the generated
+`Code.v`. The [proof](examples/length/Proof.v) applies the API rules to
+those generated function bodies.
+
+- `wp_client_result` shows that the forwarding client returns the size
+  result and preserves the caller's receiver resource, including on error.
+- `wp_client_selected_box` shows that dispatch to the example's C length
+  slot returns seven and preserves the original world. The lookup premise
+  concerns the handler selected at this call. The Python heap type is mutable.
+
+The general theorem assumes the runtime satisfies `size_spec`, including
+safety during callbacks. The concrete example starts after slot selection.
+The source-to-Caesium translation trusts the pinned RefinedC frontend and
+Cerberus's C model. The generation script selects Cerberus's POSIX headers
+and the x86-64 Linux definitions of `UCHAR_MAX`, `intmax_t`, and `uintmax_t`.
+CPython type registration, lookup, and refinement by a production runtime
+remain open.
+
+## Stable ABI coverage
+
+The [C API contracts](theories/CAPI) describe successful calls, exceptions
+and resources for clients. The [runtime relations](theories/Runtime) leave
+object representation, slot implementations, reference accounting and
+callback effects to a runtime binding. Some rules require specific type or
+slot evidence. The examples count API spellings, including aliases that
+CPython's headers map to the same symbol.
+
+Run the inventory inside `nix develop`.
+
+```sh
+python3 scripts/coverage.py
+python3 scripts/coverage.py --prefix PyNumber_ --list covered
+python3 scripts/coverage.py --list missing
+```
+
+The pinned manifest has 704 public function names after excluding ABI-only
+entries and applying the target header's platform conditions. The inventory
+counts calls in `client_*` C bodies and checks that each wrapper's generated
+definition appears in the corresponding proof file. It excludes native test
+adapters, type registration, data symbols and macros without manifest
+function entries. This is a source inventory. Rocq separately checks the
+proofs against the specified preconditions. A name can have a proved client
+for a restricted class of arguments while other cases remain open.
+
+### Length, truth and exceptions
+
+- `PyObject_Length` uses the same contract as `PyObject_Size`. Both C
+  forwarding clients preserve the runtime's postcondition.
+- `PyObject_IsTrue` and `PyObject_Not` share a [truth protocol](theories/Runtime/Truth.v)
+  and an [Iris contract](theories/CAPI/Truth.v). An effective boolean slot takes
+  precedence over the effective length slot, with a true default if neither
+  exists. A callback can change the world or raise. Negation changes only a
+  successful result. The [client proof](examples/truth/Proof.v) covers both
+  generated functions. See the [object protocol](https://docs.python.org/3.13/c-api/object.html#c.PyObject_IsTrue).
+- `PySequence_Size`, `PySequence_Length`, `PyMapping_Size` and `PyMapping_Length`
+  use only the selected protocol's slot. `PyObject_Size` prefers the sequence
+  slot when both exist. The [length clients](examples/length/Proof.v) share
+  the same postcondition across both spellings.
+- `PyList_Size`, `PyTuple_Size`, `PyDict_Size`, `PySet_Size`, `PyBytes_Size`,
+  `PyByteArray_Size`, and `PyUnicode_GetLength`
+  have a [typed-receiver contract](theories/CAPI/ContainerSize.v). A caller
+  that establishes the built-in payload size gets that exact count and
+  keeps the receiver and runtime resources. The contract covers fully
+  initialized instances and subclasses of the required type. It counts
+  entries for containers, octets for byte buffers and code points for strings.
+  The native checks
+  exercise subclass overrides, embedded NULs and non-BMP text.
+- `PyLong_AsSsize_t` converts an integer payload in the signed target range.
+  Its `-1` return can be a value or an error. The [conversion probe](examples/integer/integer.c)
+  calls `PyErr_Occurred` after conversion. Its [proof](examples/integer/Proof.v)
+  gives a null pointer on every success, including conversion of `-1`, and a
+  borrowed non-null pointer to the exception type on failure. Reading the
+  indicator preserves the pending exception. The runtime binding supplies
+  the integer payload, error construction, and exception-type addresses.
+- `PyErr_Clear` leaves an empty indicator. When there was a pending exception,
+  releasing its reference can run finalizers. The [recovery client](examples/integer/Proof.v)
+  proves that a failed conversion can be discarded and checked again, while
+  allowing those finalizers to change the runtime world.
+- `PyErr_GetRaisedException` transfers a strong reference to the caller and
+  clears the indicator. `PyErr_SetRaisedException` consumes that reference.
+  Composing the two restores the same exception instance, including the
+  empty-indicator case. The [Iris contracts](theories/CAPI/Exception.v)
+  distinguish ownership of the instance from borrowing its type.
+
+### Structural checks, iteration and references
+
+- [Protocol checks](examples/protocol/Proof.v) cover `PyCallable_Check`,
+  `PySequence_Check`, `PyMapping_Check`, `PyIndex_Check`, `PyNumber_Check`,
+  `PyIter_Check`, `PyAIter_Check` and `PyObject_CheckBuffer`. The
+  [CPython 3.13 rules](theories/Runtime/Protocol.v) inspect effective type
+  capabilities without calling user methods. Objects can pass both the
+  mapping and sequence checks.
+- [Iteration](theories/Runtime/Iteration.v) covers `PyObject_GetIter`,
+  `PyObject_GetAIter`, `PyObject_SelfIter` and `PyIter_Next`. Only synchronous
+  acquisition has a sequence fallback. A next call may yield an owned
+  reference, exhaust the iterator with a clear indicator, or propagate an
+  exception. Exhaustion includes clearing a `StopIteration` subclass.
+- [Reference contracts](theories/CAPI/Reference.v) cover `Py_IncRef` and
+  `Py_DecRef`, including null arguments. The [skip client](examples/iteration/Proof.v)
+  advances an iterator, releases any yielded item and checks the exception
+  indicator. Its proof accounts for re-entry during finalization.
+
+### Arithmetic, hashing and search
+
+- [Unary operators](theories/CAPI/Number.v) cover `PyNumber_Positive`,
+  `PyNumber_Negative`, `PyNumber_Absolute` and `PyNumber_Invert`. A successful
+  handler can return any object, including the receiver, with a new reference.
+  A known integer handler can establish a more precise payload.
+- [Hash clients](examples/number/Proof.v) cover `PyObject_Hash` and
+  `PyObject_HashNotImplemented`. A converted hash fits the signed target
+  width and reserves `-1` for failure.
+- [Sequence search](theories/Runtime/Search.v) uses the membership slot when
+  available for `PySequence_Contains` and `PySequence_In`. The iterator
+  fallback, `PySequence_Count` and `PySequence_Index` share a scan relation.
+  It tracks short-circuiting, overflow, absence and iterator cleanup.
+  The [client proofs](examples/search/Proof.v) allow the two argument
+  pointers to coincide when the caller can supply both receiver resources.
+
+### Attribute and item lookup
+
+The [lookup clients](examples/lookup/Proof.v) cover `PyObject_GetAttr`,
+`PyObject_GetItem`, `PyObject_GetOptionalAttr`, `PyMapping_GetOptionalItem`,
+`PyObject_HasAttr`, `PyMapping_HasKey` and both `WithError` variants.
+Attribute names require Unicode evidence. The [runtime model](theories/Runtime/Lookup.v)
+classifies `AttributeError` and `KeyError` as misses for their respective
+protocols. The optional clients read a local output pointer initialized by
+the API on every path. A Python `None` result still carries a strong reference.
+The checked presence calls propagate other errors. The older calls report
+them through the unraisable hook and return zero.
+
+### Numeric dispatch and integer conversion
+
+- The [operator clients](examples/operators/Proof.v) cover the ordinary and
+  in-place binary number operations, `PyNumber_Divmod`, `PyNumber_Power` and
+  `PyNumber_InPlacePower`. [Dispatch](theories/Runtime/Operators.v) tries
+  effective slots in order, giving a distinct subtype handler priority.
+  Returning `NotImplemented` continues with the world left by the callback.
+  Raising stops the search. Addition and multiplication can fall back to
+  sequence operations.
+- [Number conversions](examples/conversion/Proof.v) cover `PyNumber_Index`,
+  `PyNumber_Long`, `PyNumber_Float`, `PyNumber_ToBase` and
+  `PyNumber_AsSsize_t`. A null exception class requests clipping on integer
+  overflow. An exception raised during index conversion still propagates.
+  Together with the unary operators and `PyNumber_Check`, the clients
+  exercise all 37 public `PyNumber_*` function names on this target.
+- [C integer conversions](examples/integral/Proof.v) distinguish checked
+  signed conversions, checked unsigned conversions and unsigned masks.
+  `PyLong_AsLongAndOverflow` and `PyLong_AsLongLongAndOverflow` report
+  overflow through caller-owned storage, with a clear exception indicator.
+  The [runtime rules](theories/Runtime/Integral.v) also describe integer
+  constructors and `PyBool_FromLong`. A strong reference may point to a
+  cached integer or boolean.
+- `PyNumber_Float` passes Python object pointers across the C interface.
+  Native C floating-point arguments are still open. The pinned RefinedC
+  frontend rejects the argument layout of `PyFloat_FromDouble(double)`.
+
+### Containers and ownership
+
+- [Indexed access](examples/indexed/Proof.v) covers list and tuple getters,
+  `PyList_GetItemRef`, `PyList_SetItem`, `PyList_Insert` and sequence item
+  reads, assignments and deletions. The concrete getters require initialized
+  payloads and reject negative indices. Sequence operations can invoke the
+  length slot to adjust a negative index.
+- The list assignment client acquires a reference before calling
+  `PyList_SetItem`, which consumes it even on failure. On success
+  [replace_before_release](theories/Runtime/Indexed.v) identifies the world
+  in which the incoming item is installed. Releasing the old item can run a
+  finalizer that changes the list again.
+- [Mutations](examples/mutation/Proof.v) cover setting and deleting attributes,
+  generic items and dictionary entries, list append, reverse and sort,
+  dictionary and set membership, and set add, discard, pop and clear.
+  [The model](theories/Runtime/Mutation.v) allows effects on failure. A
+  successful sort gives a permutation of the input. Discarding a key can
+  release a resident object distinct from the equal search key.
+- [Collection clients](examples/collections/Proof.v) cover dictionary creation,
+  copying and clearing, keys, values and items for dictionaries and mappings,
+  sequence conversion to lists and tuples, `PyList_AsTuple`, `PySet_New` and
+  `PyFrozenSet_New`. A dictionary projection reads storage. A mapping
+  projection on a subclass can invoke an override. The model permits
+  re-entry during allocation before the storage snapshot.
+- [Dictionary lookups](examples/dictionary/Proof.v) cover `PyDict_GetItem`,
+  `PyDict_GetItemWithError` and `PyDict_GetItemRef`. A missing key and a
+  `KeyError` from hashing are distinct in the checked variants. The strong
+  getter initializes the caller's output slot on every path.
+- [Reference promotion](theories/CAPI/Reference.v) covers `Py_NewRef` and
+  `Py_XNewRef` through their exported ABI functions. The tuple and dictionary
+  clients immediately promote borrowed results with `Py_XNewRef`. The
+  borrowed address requires evidence of liveness in the current world.
+  A null result preserves any pending exception. A successful promotion
+  supplies a strong reference that can survive removal from the container.
+
+### Sequence operations and slices
+
+The [sequence clients](examples/sequence/Proof.v) complete the 20 public
+`PySequence_*` names. Concatenation and repetition prefer the relevant
+sequence slot. When those slots are absent, the numeric fallback requires
+a sequence receiver and, for concatenation, a sequence argument.
+`PySequence_Fast` reuses exact lists and tuples. The supplied C error
+message replaces a `TypeError` during iterator acquisition only.
+
+[Slice rules](theories/Runtime/Slices.v) distinguish abstract operations
+from concrete list and tuple access. A negative bound reaches the mapping
+slot unchanged, while the concrete getters clip it to zero. For
+`PyList_SetSlice`, collecting the replacement iterable can mutate the
+target before clipping. The proof of `splice_length` relates the lengths
+of the original, removed, inserted and resulting segments. The model
+records the commit before releasing removed items. `PySlice_New` stores
+components without requiring them to be valid indices yet.
+
+### C strings, Unicode and codecs
+
+- [C string and byte buffer resources](theories/CAPI/CString.v) account
+  for the caller's bytes. A C string includes the terminator. A sized
+  buffer can contain embedded zeros. The current input contracts require
+  initialized storage, including for the sized bytes and bytearray
+  constructors.
+- [String-key clients](examples/names/Proof.v) extend attribute, mapping
+  and dictionary operations to C names. [The runtime rules](theories/Runtime/Names.v)
+  track decoding, temporary reference release, legacy attribute slots
+  that receive raw names, and optional output initialization on failures.
+- [Unicode operations](theories/Runtime/Text.v) use lists of code points
+  for comparison, indexing, substring search, non-overlapping counts,
+  prefix and suffix matching, and UTF-8 equality. The binding supplies the
+  Unicode identifier tables. Search distinguishes absence (`-1`) from
+  failure (`-2`). [Native checks](examples/text/check_text.py) compare
+  results with Python operations and test non-BMP characters, embedded NULs
+  and isolated surrogates.
+- [Codec clients](examples/codecs/Proof.v) exercise built-in encoders and
+  decoders, filesystem and locale conversion, named codecs and error
+  handlers. [The model](theories/Runtime/Codecs.v) constrains successful
+  default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
+  and UTF-32 encoding. Other codecs, custom handlers and their effects
+  come from the runtime binding.
+
+### Calls, comparison and type information
+
+[Call clients](examples/calls/Proof.v) cover `PyObject_CallNoArgs`,
+`PyObject_CallObject` and `PyObject_Call`. The invocation relation admits
+Python or native callbacks. Given evidence about a selected callback,
+[wp_known_callback](theories/CAPI/Calls.v) yields its exact returned object
+and post-call world. The `client_invoke_error` proof also tracks finalization
+of the result and inspection of the exception indicator. It shares a
+[release and inspection rule](theories/CAPI/Discard.v) with the iterator
+client.
+
+[Rich comparison](theories/Runtime/Calls.v) handles reflected operations,
+`NotImplemented`, identity fallback and truth conversion. Only the Boolean
+API shortcuts equality and inequality for identical objects before dispatch.
+The clients also cover `PyUnicode_RichCompare`, actual type lookup, flags,
+names, subtype tests and callback-capable instance and subclass checks.
+
+[Forward.v](theories/CAPI/Forward.v) proves a forwarding rule for arbitrary
+fixed lists of integer and pointer parameters. It checks the generated
+argument substitutions, stack layout and loads. Its `call_arity` lemma
+shows that every reducible Caesium call to a particular function table
+entry has the argument count declared by that entry. The pinned frontend
+also fails when a direct call supplies arguments beyond the fixed
+parameters of a variadic declaration. Variadic calls remain open.

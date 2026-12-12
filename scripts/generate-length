@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# RefinedC also emits project scaffolding. Use a fresh directory so only
+# code emitted by this invocation can be copied to the destination.
+source_file=$(realpath "${1:-examples/length/length.c}")
+output=$(realpath -m "${2:-examples/length/Code.v}")
+python_include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+cp "$source_file" client.c
+# Check the target facts used below against the native compiler's headers.
+cc -std=c11 -x c -fsyntax-only - <<'ABI'
+#include <limits.h>
+#include <stdint.h>
+_Static_assert(UCHAR_MAX == 255, "unexpected byte size");
+_Static_assert(_Generic((intmax_t)0, long: 1, default: 0), "unexpected intmax_t");
+_Static_assert(_Generic((uintmax_t)0, unsigned long: 1, default: 0), "unexpected uintmax_t");
+ABI
+touch _CoqProject
+cat > rc-project.toml <<'CONFIG'
+coq_root = "SnakeEyes"
+no_build = true
+[cpp]
+use_rc_include = false
+CONFIG
+
+# Cerberus supplies symbolic integer types in stdint.h. Specialize the
+# ones needed by inttypes.h and Python's preprocessor to this Linux ABI.
+cat > target.h <<'HEADER'
+#define __cerbvar_UCHAR_MAX 255
+#define __cerbty_intmax_t long
+#define __cerbty_uintmax_t unsigned long
+HEADER
+refinedc check --no-locs --no-build -I "$python_include" \
+    -I "$CERB_RUNTIME/libc/include/posix" --include target.h client.c
+cp proofs/client/generated_code.v "$output"

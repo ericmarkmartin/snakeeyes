@@ -2,16 +2,90 @@
   description = "Development shell for the Snakiris runtime semantics";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  inputs.coqPkgs.url = "github:NixOS/nixpkgs/nixos-23.05";
 
-  outputs = { nixpkgs, coqPkgs, ... }:
+  outputs = { nixpkgs, ... }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
+      rocq = pkgs.rocq-core_9_1;
+      proofLibraries = with pkgs.rocqPackages_9_1; [ stdlib iris stdpp coq-record-update ];
+      refinedc = pkgs.fetchgit {
+        url = "https://gitlab.mpi-sws.org/iris/refinedc.git";
+        rev = "4204a18f1422df6c26351bc1396773024196d855";
+        hash = "sha256-/4RdPmlOVZkd+G/tAlVH8WUfINX5CMkLo4GVpmFl9so=";
+      };
+      frontend = import ./nix/frontend.nix { inherit pkgs refinedc; };
+      caesium = import ./nix/caesium.nix { inherit pkgs rocq proofLibraries refinedc; };
+      generateCode = source: pkgs.runCommand "Code.v" {
+        nativeBuildInputs = [ frontend pkgs.stdenv.cc pkgs.python313 ];
+        CERB_RUNTIME = "${frontend}/runtime";
+      } ''
+        bash ${./scripts/generate-length} ${source} "$out"
+      '';
+      proofFiles = builtins.filter (pkgs.lib.hasSuffix ".v")
+        (pkgs.lib.splitString "\n" (builtins.readFile ./_CoqProject));
+      exampleDirs = map builtins.dirOf (builtins.filter (pkgs.lib.hasSuffix "/Code.v") proofFiles);
+      stableABI = pkgs.runCommand "stable_abi.toml" { nativeBuildInputs = [ pkgs.xz ]; } ''
+        tar -xOf ${pkgs.python313.src} Python-${pkgs.python313.version}/Misc/stable_abi.toml > "$out"
+      '';
+      checkExample = dir:
+        let name = builtins.baseNameOf dir;
+            source = ./. + "/${dir}/${name}.c";
+            adapter = ./. + "/${dir}/inspect.c";
+            test = ./. + "/${dir}/check_${name}.py";
+        in ''
+          cc -std=c11 -Werror=implicit-function-declaration -shared -fPIC $(python3-config --includes) \
+            ${source} ${pkgs.lib.optionalString (builtins.pathExists adapter) "${adapter}"} -o ${name}.so
+          python3 ${test} ./${name}.so
+        '';
+      installProof = path:
+        let dir = builtins.dirOf path;
+            src = if builtins.baseNameOf path == "Code.v"
+              then generateCode (./. + "/${dir}/${builtins.baseNameOf dir}.c")
+              else ./. + "/${path}";
+        in "install -Dm644 ${src} ${pkgs.lib.escapeShellArg path}";
+      editorSite = pkgs.writeTextDir "share/nvim/site/plugin/snakiris.lua" ''
+        -- Use the proof engine linked to this shell's Rocq 9.1 installation.
+        if vim.lsp.enable then vim.lsp.enable("vscoqtop", false) end
+        vim.opt.runtimepath:prepend("${pkgs.vimPlugins.Coqtail}")
+        vim.g.python3_host_prog = "${pkgs.python313.withPackages (ps: [ ps.pynvim ])}/bin/python3"
+        vim.g.loaded_python3_provider = nil
+        vim.g.loaded_coqtail = nil
+        vim.cmd("runtime plugin/coqtail.vim")
+      '';
     in {
+      packages.${system}.refinedc = frontend;
+      checks.${system} = {
+        length = pkgs.runCommand "snakeeyes-length" {
+          nativeBuildInputs = [ rocq ];
+          buildInputs = [ caesium ] ++ proofLibraries;
+        } ''
+          cp ${./_CoqProject} _CoqProject
+          ${pkgs.lib.concatMapStringsSep "\n" installProof proofFiles}
+          rocq makefile -f _CoqProject -o Makefile
+          make -j"$NIX_BUILD_CORES"
+          mkdir -p "$out"
+          find theories examples -name '*.vo' -exec cp --parents {} "$out" \;
+        '';
+        cpython = pkgs.runCommand "snakeeyes-cpython" {
+          nativeBuildInputs = [ pkgs.stdenv.cc pkgs.binutils pkgs.python313 ];
+        } ''
+          ${pkgs.lib.concatMapStringsSep "\n" checkExample exampleDirs}
+          python3 ${./scripts/check-stable-abi.py} ${stableABI} ./*.so
+          cd ${./.}
+          python3 ${./scripts/coverage.py} --manifest ${stableABI}
+          touch "$out"
+        '';
+      };
       devShells.${system}.default = pkgs.mkShell {
+        buildInputs = [ caesium ] ++ proofLibraries;
+        CERB_RUNTIME = "${frontend}/runtime";
+        SNAKIRIS_ABI_MANIFEST = stableABI;
         packages = [
-          coqPkgs.legacyPackages.${system}.coq_8_16
+          editorSite
+          pkgs.rocqPackages_9_1.coq # Coqtail uses the matching coqidetop XML server.
+          frontend
+          rocq
           pkgs.python313
         ];
       };

@@ -1,0 +1,176 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Result Length ContainerSize.
+From SnakeEyes.CAPI Require Import Size Unary ContainerSize.
+From SnakeEyes.Examples.Length Require Import Code.
+
+Local Open Scope string_scope.
+
+Section Client.
+  Context `{!refinedcG Σ}.
+  Implicit Types (Φ : val -> iProp Σ).
+
+  Lemma wp_client_length client size p Φ :
+    fntbl_entry client (impl_client_length size) -∗
+    WP call_ptr size p {{ Φ }} -∗ WP call_ptr client p {{ Φ }}.
+  Proof. apply wp_forward_ptr. Qed.
+
+  Lemma wp_client_length_alias client length p Φ :
+    fntbl_entry client (impl_client_length_alias length) -∗
+    WP call_ptr length p {{ Φ }} -∗ WP call_ptr client p {{ Φ }}.
+  Proof. apply wp_forward_ptr. Qed.
+
+  Lemma wp_box_length box p Φ :
+    fntbl_entry box impl_box_length -∗ Φ (i2v 7 ssize_t) -∗
+    WP call_ptr box p {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hpost". iApply (wp_unary with "Hfn").
+    iIntros (frame blocks Hframe) "Harg".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_cast_int _ _ (i2v 7 ssize_t) 7); [done | done |].
+    iNext. iApply wps_return. iFrame "Hpost".
+    iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
+  Qed.
+
+End Client.
+
+Section RuntimeBoundary.
+  Context `{!refinedcG Σ}.
+  Context {World Object Slot Exception : Type}.
+  Variable lookup : World -> Object -> option Slot.
+  Variable missing_error : Object -> World -> Exception -> World -> Prop.
+  Variable invoke : Slot -> Object -> World ->
+    api_result (length_value (max_int ssize_t)) Exception -> World -> Prop.
+  Variable runtime : World -> option Exception -> iProp Σ.
+  (* The binding supplies evidence that this pointer denotes a live object. *)
+  Variable receiver : loc -> Object -> iProp Σ.
+
+  Lemma wp_client_result client size p o w :
+    fntbl_entry client (impl_client_length size) -∗
+    size_spec lookup missing_error invoke runtime receiver size -∗ receiver p o -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ∃ r err after,
+      ⌜val_to_Z v ssize_t = Some r⌝ ∗
+      ⌜(0 <= r <= max_int ssize_t /\ err = None) \/
+        (r = -1 /\ exists e, err = Some e)⌝ ∗ receiver p o ∗ runtime after err }}.
+  Proof.
+    iIntros "Hfn Hapi Hp Hw". iApply (wp_client_length with "Hfn").
+    iApply (wp_size_result with "Hapi Hp Hw").
+  Qed.
+  Lemma wp_length_alias_result client api p o w :
+    fntbl_entry client (impl_client_length_alias api) -∗
+    size_spec lookup missing_error invoke runtime receiver api -∗ receiver p o -∗ runtime w None -∗
+    WP call_ptr client p {{ size_post lookup missing_error invoke runtime receiver p o w }}.
+  Proof.
+    iIntros "Hclient #Hapi Hp Hw". iApply (wp_client_length_alias with "Hclient").
+    iApply ("Hapi" with "Hp Hw").
+  Qed.
+End RuntimeBoundary.
+
+(* A witness for the known-slot case. Every admitted receiver dispatches to
+   the same slot. The specialized Size entry point forwards to its address.
+   World, exception representation and receiver ownership remain abstract. *)
+Section BoxInstance.
+  Context `{!refinedcG Σ}.
+  Context {World Object Exception : Type}.
+  Variable runtime : World -> option Exception -> iProp Σ.
+  Variable receiver : loc -> Object -> iProp Σ.
+
+  Let lookup_box (_ : World) (_ : Object) := Some tt.
+  Let missing_box (_ : Object) (_ : World) (_ : Exception) (_ : World) := False.
+  Local Lemma seven_fits : 0 <= 7 <= max_int ssize_t.
+  Proof. split; compute; discriminate. Qed.
+
+  Let seven := make_length 7 seven_fits.
+  Let invoke_box (_ : unit) (_ : Object) (w : World)
+      (out : api_result (length_value (max_int ssize_t)) Exception) (after : World) :=
+    out = Returned seven /\ after = w.
+
+  Lemma box_size_spec size box :
+    fntbl_entry size (impl_client_length box) -∗
+    fntbl_entry box impl_box_length -∗
+    size_spec lookup_box missing_box invoke_box runtime receiver size.
+  Proof.
+    iIntros "#Hsize #Hbox !#" (p o w) "Hp Hw".
+    iApply (wp_client_length with "Hsize"). iApply (wp_box_length with "Hbox").
+    iExists 7, None, w. iFrame. iSplit; first done.
+    iPureIntro. exists (Returned seven). split; last done.
+    eapply Dispatch with (s := tt); done.
+  Qed.
+
+  Theorem wp_client_selected_box client size box p o w :
+    fntbl_entry client (impl_client_length size) -∗
+    fntbl_entry size (impl_client_length box) -∗
+    fntbl_entry box impl_box_length -∗ receiver p o -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v ssize_t = Some 7⌝ ∗
+                               receiver p o ∗ runtime w None }}.
+  Proof.
+    iIntros "Hclient Hsize Hbox Hp Hw".
+    iApply (wp_client_length with "Hclient").
+    iApply (wp_size_known_length lookup_box missing_box invoke_box
+      runtime receiver size p o w tt seven with "[Hsize Hbox] Hp Hw");
+      [done | done |].
+    iApply (box_size_spec with "Hsize Hbox").
+  Qed.
+End BoxInstance.
+
+Section Containers.
+  Context `{!refinedcG Σ}.
+  Context {World Object Exception : Type}.
+  Variable view : container_view World Object (max_int ssize_t).
+  Variable runtime : World -> option Exception -> iProp Σ.
+  Variable receiver : loc -> Object -> iProp Σ.
+
+  Lemma wp_container_client kind client api p o w n :
+    view kind w o = Some n ->
+    fntbl_entry client (match kind with
+      | ListItems => impl_client_list_size api
+      | TupleItems => impl_client_tuple_size api
+      | BytesOctets => impl_client_bytes_size api
+      | DictEntries => impl_client_dict_size api
+      | SetEntries => impl_client_set_size api
+      | ByteArrayOctets => impl_client_bytearray_size api
+      | UnicodePoints => impl_client_unicode_size api
+      end) -∗
+    container_size_spec view runtime receiver kind api -∗ receiver p o -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v ssize_t = Some (length_Z n)⌝ ∗
+                              receiver p o ∗ runtime w None }}.
+  Proof.
+    iIntros (Hview) "Hclient #Hapi Hp Hw".
+    destruct kind; iApply (wp_forward_ptr with "Hclient");
+      iApply ("Hapi" with "[] Hp Hw"); done.
+  Qed.
+End Containers.
+
+Section ProtocolLengths.
+  Context `{!refinedcG Σ}.
+  Context {World Object Slot Exception : Type}.
+  Variable sequence mapping : World -> Object -> option Slot.
+  Variable missing_error : length_protocol -> Object -> World -> Exception -> World -> Prop.
+  Variable invoke : Slot -> Object -> World ->
+    api_result (length_value (max_int ssize_t)) Exception -> World -> Prop.
+  Variable runtime : World -> option Exception -> iProp Σ.
+  Variable receiver : loc -> Object -> iProp Σ.
+
+  Local Definition length_client protocol (alias : bool) :=
+    match protocol, alias with
+    | SequenceSize, false => impl_client_sequence_size
+    | SequenceSize, true => impl_client_sequence_length
+    | MappingSize, false => impl_client_mapping_size
+    | MappingSize, true => impl_client_mapping_length
+    | ObjectSize, false => impl_client_length
+    | ObjectSize, true => impl_client_length_alias
+    end.
+
+  Let lookup protocol w o := select_length protocol (sequence w o) (mapping w o).
+
+  Lemma wp_protocol_size protocol alias client api p o w :
+    fntbl_entry client (length_client protocol alias api) -∗
+    size_spec (lookup protocol) (missing_error protocol) invoke runtime receiver api -∗
+    receiver p o -∗ runtime w None -∗
+    WP call_ptr client p {{ size_post (lookup protocol) (missing_error protocol)
+                                      invoke runtime receiver p o w }}.
+  Proof.
+    iIntros "Hclient #Hapi Hp Hw".
+    destruct protocol, alias;
+      iApply (wp_forward_ptr with "Hclient"); iApply ("Hapi" with "Hp Hw").
+  Qed.
+End ProtocolLengths.

@@ -1,0 +1,87 @@
+#define Py_LIMITED_API 0x030D0000
+#include <Python.h>
+
+Py_ssize_t client_length(PyObject *receiver)
+{
+    return PyObject_Size(receiver);
+}
+
+static Py_ssize_t box_length(PyObject *self)
+{
+    return 7;
+}
+
+PyObject *make_box_type(void)
+{
+    static PyType_Slot slots[] = {
+        {Py_sq_length, NULL},
+        {0, NULL}
+    };
+    static PyType_Spec spec = {
+        .name = "snakiris.Box",
+        .flags = Py_TPFLAGS_DEFAULT,
+        .slots = slots
+    };
+    slots[0].pfunc = (void *)box_length;
+    return PyType_FromSpec(&spec);
+}
+
+Py_ssize_t client_length_alias(PyObject *receiver)
+{
+    return PyObject_Length(receiver);
+}
+
+Py_ssize_t client_list_size(PyObject *receiver)
+{
+    return PyList_Size(receiver);
+}
+
+Py_ssize_t client_tuple_size(PyObject *receiver)
+{
+    return PyTuple_Size(receiver);
+}
+
+Py_ssize_t client_bytes_size(PyObject *receiver)
+{
+    return PyBytes_Size(receiver);
+}
+
+Py_ssize_t client_unicode_size(PyObject *receiver)
+{
+    return PyUnicode_GetLength(receiver);
+}
+
+Py_ssize_t client_dict_size(PyObject *receiver)
+{
+    return PyDict_Size(receiver);
+}
+
+Py_ssize_t client_set_size(PyObject *receiver)
+{
+    return PySet_Size(receiver);
+}
+
+Py_ssize_t client_bytearray_size(PyObject *receiver)
+{
+    return PyByteArray_Size(receiver);
+}
+
+Py_ssize_t client_sequence_size(PyObject *receiver)
+{
+    return PySequence_Size(receiver);
+}
+
+Py_ssize_t client_sequence_length(PyObject *receiver)
+{
+    return PySequence_Length(receiver);
+}
+
+Py_ssize_t client_mapping_size(PyObject *receiver)
+{
+    return PyMapping_Size(receiver);
+}
+
+Py_ssize_t client_mapping_length(PyObject *receiver)
+{
+    return PyMapping_Length(receiver);
+}

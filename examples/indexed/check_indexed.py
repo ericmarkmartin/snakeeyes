@@ -1,0 +1,115 @@
+"""Signed indices, reference transfer, and observable callback order."""
+import ctypes
+import sys
+
+lib = ctypes.PyDLL(sys.argv[1])
+for name in ("list_get", "list_ref", "tuple_get", "tuple_ref", "sequence_get",
+             "list_set", "list_insert", "sequence_set", "sequence_delete"):
+    fn = getattr(lib, "client_" + name)
+    args = [ctypes.py_object, ctypes.c_ssize_t]
+    if name.endswith(("_set", "_insert")):
+        args.append(ctypes.py_object)
+    fn.argtypes = args
+    fn.restype = ctypes.c_void_p if name.endswith(("_get", "_ref")) else ctypes.c_int
+
+decref = ctypes.pythonapi.Py_DecRef
+decref.argtypes = [ctypes.c_void_p]
+decref.restype = None
+
+
+def bad_index(fn, *args):
+    try:
+        fn(*args)
+    except IndexError:
+        return
+    raise AssertionError("invalid index succeeded")
+
+
+value = object()
+items = [value]
+for fn, seq, owned in (
+    (lib.client_list_get, items, False),
+    (lib.client_list_ref, items, True),
+    (lib.client_tuple_get, (value,), False),
+    (lib.client_tuple_ref, (value,), True),
+    (lib.client_sequence_get, items, True),
+):
+    before = sys.getrefcount(value)
+    ptr = fn(seq, 0)
+    assert ptr == id(value) and sys.getrefcount(value) == before + owned
+    if owned:
+        decref(ptr)
+    assert sys.getrefcount(value) == before
+    bad_index(fn, seq, 1)
+    if fn is not lib.client_sequence_get:
+        bad_index(fn, seq, -1)
+
+before = sys.getrefcount(value)
+for i in (-1, 1, -sys.maxsize - 1, sys.maxsize):
+    bad_index(lib.client_list_set, items, i, value)
+    assert items == [value] and sys.getrefcount(value) == before
+assert lib.client_list_set(items, 0, value) == 0
+assert sys.getrefcount(value) == before
+
+events = []
+
+
+class Old:
+    def __del__(self):
+        events.append(lib.client_list_get(items, 0) == id(value))
+        items.append("finalized")
+
+
+items = [Old()]
+assert lib.client_list_set(items, 0, value) == 0
+assert events == [True] and items == [value, "finalized"]
+for pos in (-sys.maxsize - 1, -1, 0, 2, sys.maxsize):
+    expected = list(items)
+    expected.insert(pos, "inserted")
+    assert lib.client_list_insert(items, pos, "inserted") == 0
+    assert items == expected
+
+
+class Sequence:
+    def __len__(self):
+        events.append("length")
+        return 4
+
+    def __getitem__(self, index):
+        events.append(("get", index))
+        return value
+
+    def __setitem__(self, index, obj):
+        events.append(("set", index, obj))
+
+    def __delitem__(self, index):
+        events.append(("delete", index))
+
+
+seq = Sequence()
+events.clear()
+ptr = lib.client_sequence_get(seq, -5)
+assert ptr == id(value)
+decref(ptr)
+assert lib.client_sequence_set(seq, -1, value) == 0
+assert lib.client_sequence_delete(seq, 0) == 0
+assert events == ["length", ("get", -1), "length", ("set", 3, value), ("delete", 0)]
+
+failure = ValueError("length failed")
+
+
+class Broken(Sequence):
+    def __len__(self):
+        raise failure
+
+
+events.clear()
+for fn, args in ((lib.client_sequence_get, ()), (lib.client_sequence_set, (value,)),
+                 (lib.client_sequence_delete, ())):
+    try:
+        fn(Broken(), -1, *args)
+    except ValueError as exc:
+        assert exc is failure
+    else:
+        raise AssertionError("ignored failure during index adjustment")
+assert not events
