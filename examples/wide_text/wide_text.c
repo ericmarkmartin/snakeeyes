@@ -1,13 +1,5 @@
 #define Py_LIMITED_API 0x030D0000
-/* Resolve Cerberus's symbolic wchar_t to the checked Linux ABI. */
-#ifdef __cerb__
-#define __cerbty_wchar_t int
-#endif
 #include <Python.h>
-#ifndef __cerb__
-_Static_assert(sizeof(wchar_t) == 4 && _Generic((wchar_t)0, int: 1, default: 0),
-               "WideText requires 32-bit signed wchar_t");
-#endif
 
 Py_UCS4 *client_ucs4(PyObject *receiver, Py_UCS4 *output, Py_ssize_t size, int copy_null)
 {

@@ -1,12 +1,5 @@
 #define Py_LIMITED_API 0x030D0000
-#ifdef __cerb__
-#define __cerbty_wchar_t int
-#endif
 #include <Python.h>
-#ifndef __cerb__
-_Static_assert(sizeof(wchar_t) == 4 && _Generic((wchar_t)0, int: 1, default: 0),
-               "SysArgv requires 32-bit signed wchar_t");
-#endif
 
 #ifdef __GNUC__
 #pragma GCC diagnostic push

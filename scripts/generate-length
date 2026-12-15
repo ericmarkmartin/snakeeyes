@@ -59,6 +59,8 @@ cat > check-layout.c <<'ABI'
 #endif
 _Static_assert(_Generic(&PyThread_get_thread_native_id,
                         unsigned long (*)(void): 1, default: 0), "native thread ID");
+_Static_assert(sizeof(wchar_t) == 4 && _Generic((wchar_t)0, int: 1, default: 0),
+               "expected signed 32-bit wchar_t");
 _Static_assert(sizeof(PyObject) == 16 && _Alignof(PyObject) == 8, "PyObject");
 _Static_assert(offsetof(PyObject, ob_refcnt) == 0 &&
                _Generic(((PyObject *)0)->ob_refcnt, Py_ssize_t: 1, default: 0), "ob_refcnt");
@@ -78,13 +80,13 @@ no_build = true
 use_rc_include = false
 CONFIG
 
-# Cerberus supplies symbolic integer types in stdint.h. Specialize the
-# ones needed by inttypes.h and Python's preprocessor to this Linux ABI.
+# Specialize Cerberus's symbolic integer types to the checked Linux ABI.
 cat > target.h <<'HEADER'
 #define __linux__ 1
 #define __cerbvar_UCHAR_MAX 255
 #define __cerbty_intmax_t long
 #define __cerbty_uintmax_t unsigned long
+#define __cerbty_wchar_t int
 HEADER
 # Cerberus uses int for va_list. The host passes the adjusted parameter
 # as a pointer. project-varargs.py only accepts direct forwarding here.
