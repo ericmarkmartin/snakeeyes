@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Translate the six exported size/length functions and the inline Py_TYPE.
+set -euo pipefail
+
+archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
+output=${2:-implementations/cpython/SizeCode.v}
+generate=${3:-$(dirname "$0")/generate-length}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+root=Python-$(python3 -c 'import platform; print(platform.python_version())')
+include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
+
+tar -xf "$archive" -C "$work" --strip-components=1 "$root/Include" "$root/Objects/abstract.c"
+cc -E -P -DNDEBUG -DPy_BUILD_CORE -I"$work/Include" -I"$work/Include/internal" \
+    -I"$include" "$work/Objects/abstract.c" -o "$work/runtime.i"
+
+python3 - "$work" "$include" <<'PY'
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+work = Path(sys.argv[1])
+include = sys.argv[2]
+source = (work / "runtime.i").read_text()
+
+# Retain just the fields read by these functions. The compiler verifies
+# sizes, alignment, field types and offsets on both declarations. In
+# particular RefinedC need not parse the anonymous union in PyObject.
+declarations = """
+typedef long Py_ssize_t;
+typedef struct _object PyObject;
+typedef struct _typeobject PyTypeObject;
+typedef Py_ssize_t (*lenfunc)(PyObject *);
+
+struct _object {
+    unsigned char header[8];
+    PyTypeObject *ob_type;
+};
+typedef struct sequence {
+    lenfunc sq_length;
+    unsigned char rest[72];
+} PySequenceMethods;
+typedef struct mapping {
+    lenfunc mp_length;
+    unsigned char rest[16];
+} PyMappingMethods;
+struct _typeobject {
+    unsigned char header[104];
+    PySequenceMethods *tp_as_sequence;
+    PyMappingMethods *tp_as_mapping;
+    unsigned char rest[296];
+};
+
+extern Py_ssize_t PyMapping_Size(PyObject *o);
+extern PyObject *null_error(void);
+extern PyObject *type_error(const char *msg, PyObject *obj);
+"""
+checks = """
+#include <stddef.h>
+#define LAYOUT(T, n) _Static_assert(sizeof(T) == (n) && _Alignof(T) == 8, #T)
+#define FIELD(T, f, t, n) _Static_assert(offsetof(T, f) == (n) && \\
+    _Generic(((T *)0)->f, t: 1, default: 0), #T "." #f)
+_Static_assert(_Generic((Py_ssize_t)0, long: 1, default: 0), "Py_ssize_t");
+_Static_assert(_Generic((lenfunc)0, long (*)(PyObject *): 1, default: 0), "lenfunc");
+LAYOUT(PyObject, 16);
+LAYOUT(PyTypeObject, 416);
+LAYOUT(PySequenceMethods, 80);
+LAYOUT(PyMappingMethods, 24);
+FIELD(PyObject, ob_type, PyTypeObject *, 8);
+FIELD(PyTypeObject, tp_as_sequence, PySequenceMethods *, 104);
+FIELD(PyTypeObject, tp_as_mapping, PyMappingMethods *, 112);
+FIELD(PySequenceMethods, sq_length, lenfunc, 0);
+FIELD(PyMappingMethods, mp_length, lenfunc, 0);
+"""
+cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
+      "-I" + str(work / "Include/internal"), "-I" + include]
+for header in ["#include <Python.h>\n", declarations]:
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + checks,
+                   text=True, check=True)
+
+
+def extract(text):
+    patterns = [r"static inline PyTypeObject\* Py_TYPE"]
+    patterns.extend(r"Py_ssize_t\nPy" + kind + "_" + name
+                    for kind in ("Object", "Sequence", "Mapping")
+                    for name in ("Size", "Length"))
+    functions = []
+    for signature in patterns:
+        matches = re.findall("^" + signature + r"\([^\n]*?\)\s*\{\n.*?^\}$", text, re.M | re.S)
+        if len(matches) != 1:
+            raise SystemExit(f"expected one {signature} definition, found {len(matches)}")
+        functions.append(matches[0])
+    return "\n".join(functions)
+
+
+# RefinedC has no expression form for a cast to void or a string literal.
+# Drop only the NDEBUG no-ops and name the diagnostic arrays. Keep the
+# initializers so the reduced C unit still contains the original strings.
+functions = extract(source)
+noop = "        ((void) (0));\n"
+if functions.count(noop) != 3:
+    raise SystemExit("unexpected NDEBUG expansion")
+functions = functions.replace(noop, "")
+strings = [
+    ("not_sequence", '"%.200s is not a sequence"', 1),
+    ("not_mapping", '"%.200s is not a mapping"', 1),
+    ("no_len", '"object of type \'%.200s\' has no len()"', 2),
+]
+for name, literal, count in strings:
+    argument = "type_error(" + literal + ","
+    if functions.count(argument) != count:
+        raise SystemExit(f"unexpected {name} diagnostic")
+    declarations += f"const char {name}[] = {literal};\n"
+    functions = functions.replace(argument, "type_error(" + name + ",")
+
+unit = work / "size.c"
+unit.write_text(declarations + functions + "\n")
+subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
+if extract(subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)) != functions:
+    raise SystemExit("the reduced translation unit changed a CPython definition")
+PY
+
+bash "$generate" "$work/size.c" "$output"

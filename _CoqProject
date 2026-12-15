@@ -169,3 +169,4 @@ examples/weakrefs/Code.v
 examples/weakrefs/Proof.v
 implementations/cpython/IdentityCode.v
 implementations/cpython/Identity.v
+implementations/cpython/SizeCode.v

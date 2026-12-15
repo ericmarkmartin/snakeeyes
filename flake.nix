@@ -23,11 +23,15 @@
       generateCode = source: pkgs.runCommand "Code.v" translationEnv ''
         bash ${./scripts/generate-length} ${source} "$out"
       '';
-      identityCode = pkgs.runCommand "IdentityCode.v" (translationEnv // {
+      generateRuntime = script: name: pkgs.runCommand name (translationEnv // {
         nativeBuildInputs = translationEnv.nativeBuildInputs ++ [ pkgs.xz ];
       }) ''
-        bash ${./scripts/generate-cpython} ${pkgs.python313.src} "$out" ${./scripts/generate-length}
+        bash ${script} ${pkgs.python313.src} "$out" ${./scripts/generate-length}
       '';
+      runtimeSources = {
+        "IdentityCode.v" = ./scripts/generate-cpython;
+        "SizeCode.v" = ./scripts/generate-cpython-size;
+      };
       proofFiles = builtins.filter (pkgs.lib.hasSuffix ".v")
         (pkgs.lib.splitString "\n" (builtins.readFile ./_CoqProject));
       exampleDirs = map builtins.dirOf (builtins.filter (pkgs.lib.hasSuffix "/Code.v") proofFiles);
@@ -46,8 +50,10 @@
         '';
       installProof = path:
         let dir = builtins.dirOf path;
-            src = if path == "implementations/cpython/IdentityCode.v" then identityCode
-              else if builtins.baseNameOf path == "Code.v"
+            file = builtins.baseNameOf path;
+            src = if dir == "implementations/cpython" && builtins.hasAttr file runtimeSources
+              then generateRuntime runtimeSources.${file} file
+              else if file == "Code.v"
               then generateCode (./. + "/${dir}/${builtins.baseNameOf dir}.c")
               else ./. + "/${path}";
         in "install -Dm644 ${src} ${pkgs.lib.escapeShellArg path}";
