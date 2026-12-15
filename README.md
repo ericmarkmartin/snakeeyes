@@ -455,7 +455,9 @@ failure and document two excluded package setup failures in CPython. [Path hooks
 track recursive entry, lookup errors and changes to the hook list.
 [Absolute and relative imports](docs/import-level.md) connect package
 resolution, cache lookup and loader callbacks to the object selected by
-an import with or without a fromlist.
+an import with or without a fromlist. [Import hooks](docs/import-hooks.md)
+cover frame and builtins lookup, the high-level import result and reloading
+a module even when it replaces itself.
 
 [Module clients](docs/modules.md) cover construction, metadata,
 dictionary borrows, private pointers, adding values and setting
