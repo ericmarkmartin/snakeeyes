@@ -99,9 +99,25 @@ Section Implementation.
     iApply (run_wand find with "H"). iIntros (d) "H". by iApply (run_wand install with "H Hk").
   Defined.
 
-  Lemma implement_add compute take find install :
+  (* A backend that materializes a physical row can use the actual
+     hash result and the search trace to justify the write. Its table
+     need not support arbitrary hashes or unreachable vacancies. *)
+  Definition reachable_commit_spec (entry : store) : iProp Σ :=
+    (□ ∀ x key h start before d w, ⌜valid start x⌝ -∗
+      ⌜compute_hash m key start (Returned h) before⌝ -∗ ⌜valid before x⌝ -∗
+      ⌜search m x key h before d w⌝ -∗
+      hold x -∗ hold key -∗ runtime w (pending d) -∗
+      run_effect runtime entry (x,key,h,d) (commit m backend x key h d) w (λ _ _, hold x))%I.
+
+  Lemma commit_reachable install : commit_spec install -∗ reachable_commit_spec install.
+  Proof.
+    iIntros "#Hcommit !>" (x key h start before d w _ _ Hvalid Hsearch) "Hx Hkey Hw".
+    by iApply ("Hcommit" $! x key h before d w with "[//] [//] Hx Hkey Hw").
+  Qed.
+
+  Lemma implement_reachable_add compute take find install :
     hash_safe m valid -> unary_spec runtime (logical_handle hold) (compute_hash m) compute -∗
-    retain_spec take -∗ search_spec m runtime hold valid find -∗ commit_spec install -∗
+    retain_spec take -∗ search_spec m runtime hold valid find -∗ reachable_commit_spec install -∗
     table_spec runtime hold valid (insert m backend) (add_binding compute take find install).
   Proof.
     intros Hsafe. iIntros "#Hcompute #Htake #Hfind #Hinstall !>" (x key w Hvalid) "Hx Hk Hw".
@@ -114,10 +130,20 @@ Section Implementation.
     iPoseProof ("Hfind" $! (x,key,h) before with "[//] [Hx Hk] Hw") as "H"; first by iFrame.
     iApply (run_wand find with "H"). iIntros (d) "H".
     iDestruct "H" as (mid Hsearch) "[[Hx Hk] Hw]".
-    iPoseProof ("Hinstall" $! x key h before d mid with "[//] [//] Hx Htemp Hw") as "H".
+    iPoseProof ("Hinstall" $! x key h w before d mid with "[//] [//] [//] [//] Hx Htemp Hw") as "H".
     iApply (run_wand install with "H"). iIntros (out) "H".
     iDestruct "H" as (after Hcommit) "[Hx Hw]". iExists after. iFrame.
     iPureIntro. exists (Returned h),before. split; first done. by exists d,mid.
+  Qed.
+
+  Lemma implement_add compute take find install :
+    hash_safe m valid -> unary_spec runtime (logical_handle hold) (compute_hash m) compute -∗
+    retain_spec take -∗ search_spec m runtime hold valid find -∗ commit_spec install -∗
+    table_spec runtime hold valid (insert m backend) (add_binding compute take find install).
+  Proof.
+    iIntros (Hsafe) "#Hcompute #Htake #Hfind #Hinstall".
+    iApply (implement_reachable_add _ _ _ _ Hsafe with "Hcompute Htake Hfind").
+    by iApply (commit_reachable with "Hinstall").
   Qed.
 
   Context {H : Type}.
