@@ -92,6 +92,7 @@
 -Q examples/string_buffers SnakeEyes.Examples.StringBuffers
 -Q examples/string_mutation SnakeEyes.Examples.StringMutation
 -Q examples/struct_sequence SnakeEyes.Examples.StructSequence
+-Q examples/subinterpreters SnakeEyes.Examples.Subinterpreters
 -Q examples/syntax_location SnakeEyes.Examples.SyntaxLocation
 -Q examples/sys_argv SnakeEyes.Examples.SysArgv
 -Q examples/sys_objects SnakeEyes.Examples.SysObjects
@@ -250,6 +251,7 @@ theories/Runtime/StringBuffers.v
 theories/Runtime/StringFormat.v
 theories/Runtime/StringMutation.v
 theories/Runtime/StructSequence.v
+theories/Runtime/Subinterpreters.v
 theories/Runtime/SurrogateEscape.v
 theories/Runtime/SyntaxLocation.v
 theories/Runtime/SysArgv.v
@@ -389,6 +391,8 @@ theories/Iris/StatusCapture.v
 theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
 theories/Iris/StructSequence.v
+theories/Iris/SubinterpreterStorage.v
+theories/Iris/Subinterpreters.v
 theories/Iris/SyntaxLocation.v
 theories/Iris/SysArgv.v
 theories/Iris/SysObjects.v
@@ -539,6 +543,7 @@ theories/CAPI/StatusCapture.v
 theories/CAPI/StringBuffers.v
 theories/CAPI/StringMutation.v
 theories/CAPI/StructSequence.v
+theories/CAPI/Subinterpreters.v
 theories/CAPI/SyntaxLocation.v
 theories/CAPI/SysArgv.v
 theories/CAPI/SysObjects.v
@@ -753,6 +758,8 @@ examples/string_mutation/Code.v
 examples/string_mutation/Proof.v
 examples/struct_sequence/Code.v
 examples/struct_sequence/Proof.v
+examples/subinterpreters/Code.v
+examples/subinterpreters/Proof.v
 examples/syntax_location/Code.v
 examples/syntax_location/Proof.v
 examples/sys_argv/Code.v
