@@ -233,3 +233,44 @@ cell. [The trace proof](../theories/Runtime/ScalarOrder.v) establishes
 both directions of this characterization. [Native tests](../examples/parse_scalars/check_parse_scalars.py)
 exercise both orders of failure, the limits of the integer conversions,
 all 256 byte values and reentrant state changes.
+
+## Borrowed string parameters
+
+The [string rules](../theories/Runtime/ParseStrings.v) model six more
+flat units from [getargs.c](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L839-L958).
+The count is a byte count. UTF-8 encoding can fail, including for an
+isolated surrogate. The nullable forms accept Python `None` and write
+a null pointer, plus a zero count when present.
+
+| Units | Accepted storage | Embedded zero |
+| --- | --- | --- |
+| `s`, `z` | Unicode UTF-8 cache | Rejected before writing the pointer |
+| `s#`, `z#` | UTF-8 cache or a qualifying buffer | Included in the count |
+| `y` | Qualifying buffer | Rejected after writing the pointer |
+| `y#` | Qualifying buffer | Included in the count |
+
+[CPython's helper](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L1212-L1248)
+clears the pointer before checking for a release slot on the original
+argument. A bytearray or a memoryview can therefore give the caller a
+null pointer with the old count still intact. A qualifying exporter must
+provide a simple buffer. Its returned view may name a different owner.
+
+[The Iris proof of borrowing](../theories/Iris/ParseStrings.v) composes
+acquisition, projection and release. It consumes the temporary ticket.
+The uncounted `y` branch then calls `strlen`. Its precondition requires
+a readable terminated string in every state that can reach that scan.
+Earlier conversions and release callbacks can change that state.
+The [Caesium binding](../theories/CAPI/ParseStrings.v) records the
+address written into caller storage. Dereferencing it later needs
+separate evidence that the corresponding bytes remain readable.
+The binary wrappers match the pinned `va_arg` type `char **` and treat
+the returned bytes as read-only.
+
+[One client](../examples/parse_strings/Proof.v) reads the stack count
+only after a successful call. Another passes the same string containing
+a zero twice to `s#s`. The first two writes survive the second conversion's
+failure. [Binary clients](../examples/parse_binary/Proof.v) distinguish
+the pointer written before an embedded-zero error from the null pointer
+written on a rejected export. [Text tests](../examples/parse_strings/check_parse_strings.py)
+and [binary tests](../examples/parse_binary/check_parse_binary.py) inspect
+the actual addresses and untouched words on both paths.

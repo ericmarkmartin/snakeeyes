@@ -11,6 +11,8 @@ shares SnakeEyes' Iris ownership rules and size contract. Its typing
 theorem proves safety of a small instruction set with callbacks. For
 example, after `y = x` and a callback on `y`, the proof of `len(x)` must
 account for changes to both the payload and the class's length method.
+Other examples retain a loaded item through a list clear and catch and
+re-raise an exception through aliased locals.
 
 ## Check the proofs
 
@@ -135,6 +137,9 @@ client that recovers both output cells on error. [Checked borrows](docs/parse-ar
 cover `O!`, `S`, `Y` and `U`, with promotion of a matching argument.
 [Scalar parsing](docs/parse-args.md#scalars) covers 14 integer, truth
 and character units. A truth callback can change the next index result.
+[Borrowed strings](docs/parse-args.md#borrowed-string-parameters)
+cover `s`, `z`, `y` and their counted variants, including the different
+pointer writes on an embedded-zero error.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

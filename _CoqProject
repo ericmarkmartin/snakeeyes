@@ -76,10 +76,12 @@
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/os_print SnakeEyes.Examples.OSPrint
 -Q examples/parse_args SnakeEyes.Examples.ParseArgs
+-Q examples/parse_binary SnakeEyes.Examples.ParseBinary
 -Q examples/parse_converters SnakeEyes.Examples.ParseConverters
 -Q examples/parse_guards SnakeEyes.Examples.ParseGuards
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
 -Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
+-Q examples/parse_strings SnakeEyes.Examples.ParseStrings
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/path_hooks SnakeEyes.Examples.PathHooks
 -Q examples/pending_calls SnakeEyes.Examples.PendingCalls
@@ -313,8 +315,10 @@ theories/Runtime/ParseConverters.v
 theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
 theories/Runtime/ParseObjects.v
+theories/Runtime/ParsePair.v
 theories/Runtime/ParseScalars.v
 theories/Runtime/ParseSimple.v
+theories/Runtime/ParseStrings.v
 theories/Runtime/ParseUnits.v
 theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
@@ -660,6 +664,7 @@ theories/Iris/ParseKeywords.v
 theories/Iris/ParseScalars.v
 theories/Iris/ParseSimple.v
 theories/Iris/ParseStore.v
+theories/Iris/ParseStrings.v
 theories/Iris/ParseUnits.v
 theories/Iris/PathConversion.v
 theories/Iris/PathHooks.v
@@ -928,6 +933,7 @@ theories/CAPI/ParseKeywords.v
 theories/CAPI/ParseProfile.v
 theories/CAPI/ParseScalars.v
 theories/CAPI/ParseSimple.v
+theories/CAPI/ParseStrings.v
 theories/CAPI/ParseUnits.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v
@@ -1177,6 +1183,8 @@ examples/os_print/Code.v
 examples/os_print/Proof.v
 examples/parse_args/Code.v
 examples/parse_args/Proof.v
+examples/parse_binary/Code.v
+examples/parse_binary/Proof.v
 examples/parse_converters/Code.v
 examples/parse_converters/Proof.v
 examples/parse_guards/Code.v
@@ -1186,6 +1194,8 @@ examples/parse_keywords/Proof.v
 examples/parse_scalars/Callbacks.v
 examples/parse_scalars/Code.v
 examples/parse_scalars/Proof.v
+examples/parse_strings/Code.v
+examples/parse_strings/Proof.v
 examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
 examples/path_hooks/Code.v
