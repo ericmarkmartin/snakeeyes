@@ -79,6 +79,7 @@ theories/Runtime/Effects.v
 theories/Runtime/Errors.v
 theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
+theories/Runtime/ExceptionStack.v
 theories/Runtime/FileObjects.v
 theories/Runtime/Floating.v
 theories/Runtime/GC.v
@@ -137,6 +138,7 @@ theories/Iris/Contract.v
 theories/Iris/DictMerge.v
 theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
+theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
 theories/Iris/GC.v
 theories/Iris/Iteration.v
