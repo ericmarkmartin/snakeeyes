@@ -13,6 +13,8 @@ example, after `y = x` and a callback on `y`, the proof of `len(x)` must
 account for changes to both the payload and the class's length method.
 Other examples retain a loaded item through a list clear and catch and
 re-raise an exception through aliased locals.
+[Object returns](docs/palladium.md#returning-an-object) transfer a live
+reference to the caller even if clearing a list removes its self-reference.
 [A verified checker](docs/palladium.md#computing-a-refinement) infers
 an interval for the returned integer and tracks possible exceptions.
 It handles a single sequence with multiple aliases and rejects a stale

@@ -854,6 +854,7 @@ theories/Iris/WideText.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
 theories/Palladium/AbstractCalls.v
+theories/Palladium/ActionUpdate.v
 theories/Palladium/Analysis.v
 theories/Palladium/Append.v
 theories/Palladium/AppendExamples.v
@@ -887,6 +888,13 @@ theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/Resources.v
 theories/Palladium/Retention.v
+theories/Palladium/ReturnCalls.v
+theories/Palladium/ReturnExamples.v
+theories/Palladium/ReturnObject.v
+theories/Palladium/ReturnResources.v
+theories/Palladium/ReturnSafety.v
+theories/Palladium/ReturnSequences.v
+theories/Palladium/ReturnTyping.v
 theories/Palladium/Safety.v
 theories/Palladium/Scalars.v
 theories/Palladium/Scope.v

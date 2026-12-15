@@ -166,6 +166,44 @@ exception 5 retires only the unrelated object 6. Omitting local 4 from
 the root set retires 4 as well and makes `InspectRecord` stuck. The
 machine does not insert collection steps implicitly.
 
+## Returning an object
+
+[ReturnObject.v](../theories/Palladium/ReturnObject.v) adds a result
+channel to the runtime world of an object-valued frame. The instruction
+`ReturnObject i` expands to two ordinary machine steps. First, publish
+the identity held by local `i`. Then exit with integer status zero.
+The identity itself never goes through a scalar register.
+`decode_object_exact` proves that a successful return requires a full
+channel and status zero. A raised exception requires an empty channel.
+
+[ReturnTyping.v](../theories/Palladium/ReturnTyping.v) proves that the
+caller gets one root on success even as the exiting frame drops all
+local roots. When the call raises, the indicator keeps the exception
+root. [ActionUpdate.v](../theories/Palladium/ActionUpdate.v) and
+[ReturnResources.v](../theories/Palladium/ReturnResources.v) let the
+[typing rules](../theories/Palladium/ReturnCalls.v) reuse existing
+operation proofs while the channel is empty.
+[ReturnSafety.v](../theories/Palladium/ReturnSafety.v) proves that the
+returned object or pending exception is live in the final machine heap.
+
+[ReturnSequences.v](../theories/Palladium/ReturnSequences.v) verifies
+a frame that reads an item, clears its list through a callback, and
+returns the item. [ReturnExamples.v](../theories/Palladium/ReturnExamples.v)
+proves three named programs safe from initialized heaps.
+
+| Initial list at identity 3 | Index | Result | Final list |
+| --- | --- | --- | --- |
+| `[4, 4]` | 0 | Object 4 | `[]` |
+| `[3]` | 0 | Object 3 | `[]` |
+| `[4, 4]` | 2 | Pending exception 5 | `[4, 4]` |
+
+The second case removes a self-edge. The receiver and item are aliases
+throughout the clear. On a failed read the program skips both the
+callback and publication. The success and failure paths have explicit
+terminating traces of four steps and one step respectively.
+These object-return proofs use semantic typing directly. The executable
+refinement checker below covers scalar programs.
+
 ## Capturing a failed call
 
 `TryCall f i yes no` runs the callback using local `i`. A successful
