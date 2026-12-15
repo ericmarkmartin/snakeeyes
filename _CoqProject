@@ -1678,3 +1678,8 @@ implementations/cpython/IterSearchFrame.v
 implementations/cpython/IterSearchCounter.v
 implementations/cpython/IterSearchAdvance.v
 implementations/cpython/IterSearchDecide.v
+implementations/cpython/IterSearchCalls.v
+implementations/cpython/IterSearchCompare.v
+implementations/cpython/IterSearchNext.v
+implementations/cpython/IterSearchExit.v
+implementations/cpython/IterSearchLoop.v
