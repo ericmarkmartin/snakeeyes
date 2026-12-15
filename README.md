@@ -526,6 +526,9 @@ permission for `PyObject_ClearWeakRefs`. They detach the references before
 callbacks, report callback exceptions as unraisable, and preserve the
 pending indicator. The [native adapter](examples/weakrefs/inspect.c)
 installs this client in a small heap type's deallocator.
+[Weak associations](docs/weak-storage.md) prove that a promoted reference
+prevents collection. Under permanent retirement, callbacks see dead
+aliases even while the listener and weak reference remain rooted.
 
 ### Sequence operations and slices
 

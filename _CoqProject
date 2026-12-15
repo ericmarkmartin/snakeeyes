@@ -140,6 +140,7 @@ theories/Runtime/Truth.v
 theories/Runtime/TypeInfo.v
 theories/Runtime/TypeSpec.v
 theories/Runtime/UnicodeErrors.v
+theories/Runtime/WeakStorage.v
 theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
 theories/Iris/Allocation.v
@@ -192,6 +193,8 @@ theories/Iris/SyntaxLocation.v
 theories/Iris/Truth.v
 theories/Iris/TypeInfo.v
 theories/Iris/TypeSpec.v
+theories/Iris/WeakCleanup.v
+theories/Iris/WeakStorage.v
 theories/Iris/WideText.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
