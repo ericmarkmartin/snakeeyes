@@ -272,6 +272,7 @@ theories/Runtime/MemberDispatch.v
 theories/Runtime/MemberStorage.v
 theories/Runtime/MemberType.v
 theories/Runtime/Members.v
+theories/Runtime/MembershipTrace.v
 theories/Runtime/Memory.v
 theories/Runtime/MemoryViews.v
 theories/Runtime/Metadata.v
@@ -367,6 +368,7 @@ theories/Runtime/SetFold.v
 theories/Runtime/SetGrowth.v
 theories/Runtime/SetInsertion.v
 theories/Runtime/SetLayout.v
+theories/Runtime/SetMembership.v
 theories/Runtime/SetOverride.v
 theories/Runtime/SetPatch.v
 theories/Runtime/SetPrefix.v
@@ -397,6 +399,7 @@ theories/Runtime/SysArgv.v
 theories/Runtime/SysObjects.v
 theories/Runtime/SysOutput.v
 theories/Runtime/TableLookup.v
+theories/Runtime/TemporaryKey.v
 theories/Runtime/TemporarySize.v
 theories/Runtime/Termination.v
 theories/Runtime/Text.v
@@ -544,6 +547,7 @@ theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
 theories/Iris/FactoryCount.v
 theories/Iris/FactoryExample.v
+theories/Iris/FactoryFamily.v
 theories/Iris/FactoryMeasure.v
 theories/Iris/FactoryRun.v
 theories/Iris/FileObjects.v
@@ -741,6 +745,8 @@ theories/Iris/SetFamily.v
 theories/Iris/SetFold.v
 theories/Iris/SetInsertion.v
 theories/Iris/SetMeasure.v
+theories/Iris/SetMembership.v
+theories/Iris/SetMembershipExample.v
 theories/Iris/SetQuery.v
 theories/Iris/SetRealization.v
 theories/Iris/SetRemoval.v
@@ -773,6 +779,7 @@ theories/Iris/SysObjects.v
 theories/Iris/SysOutput.v
 theories/Iris/TableLookup.v
 theories/Iris/Temporary.v
+theories/Iris/TemporaryKey.v
 theories/Iris/TemporarySize.v
 theories/Iris/Termination.v
 theories/Iris/Text.v
@@ -1022,6 +1029,8 @@ theories/CAPI/SyntaxLocation.v
 theories/CAPI/SysArgv.v
 theories/CAPI/SysObjects.v
 theories/CAPI/SysOutput.v
+theories/CAPI/TemporaryInt.v
+theories/CAPI/TemporaryKey.v
 theories/CAPI/TemporarySize.v
 theories/CAPI/Termination.v
 theories/CAPI/Ternary.v
@@ -1088,9 +1097,11 @@ examples/codec_errors/Code.v
 examples/codec_errors/Proof.v
 examples/codecs/Code.v
 examples/codecs/Proof.v
+examples/collections/Callbacks.v
 examples/collections/Code.v
 examples/collections/Proof.v
 examples/collections/SetFactory.v
+examples/collections/SetMembership.v
 examples/collections/TupleSet.v
 examples/compilation/Code.v
 examples/compilation/Proof.v

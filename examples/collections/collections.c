@@ -99,3 +99,26 @@ Py_ssize_t client_frozen_new_size(PyObject *receiver)
     }
     return -1;
 }
+
+
+int client_set_new_contains(PyObject *receiver, PyObject *value)
+{
+    PyObject *temporary = PySet_New(receiver);
+    if (temporary) {
+        int result = PySet_Contains(temporary, value);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return -1;
+}
+
+int client_frozen_new_contains(PyObject *receiver, PyObject *value)
+{
+    PyObject *temporary = PyFrozenSet_New(receiver);
+    if (temporary) {
+        int result = PySet_Contains(temporary, value);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return -1;
+}

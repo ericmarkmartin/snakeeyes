@@ -1,8 +1,9 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Indexed Collections ContainerSize TemporarySize.
+From SnakeEyes.Runtime Require Import Indexed Collections ContainerSize TemporarySize Mutation.
+Require SnakeEyes.Runtime.SetMembership.
 From SnakeEyes.Iris Require Import CollectionCall Temporary.
 From SnakeEyes.CAPI Require Import Unary Nullary Reference Stack CollectionCall Collections
-  ContainerSize TemporarySize.
+  ContainerSize TemporarySize Binary Status Mutation TemporaryKey.
 From SnakeEyes.Examples.Collections Require Import Code.
 
 Definition collect_client op :=
@@ -138,5 +139,30 @@ Section Clients.
     rewrite Hbody.
     exact (wp_measured view SetEntries runtime (live_argument receiver) payload_receiver owned_ref
       release (set_call model frozen) client make read drop p input w Hready).
+  Qed.
+
+  Variable tables : table_model World Object Exception.
+  Definition set_contains_client (frozen : bool) make check drop :=
+    if frozen then impl_client_frozen_new_contains make check drop
+    else impl_client_set_new_contains check make drop.
+
+  Lemma wp_set_new_contains_client frozen client make check drop p q input key w :
+    SetMembership.callable model tables frozen input key w ->
+    fntbl_entry client (set_contains_client frozen make check drop) -∗
+    set_new_spec model runtime receiver owned_ref frozen make -∗
+    key_spec runtime payload_receiver tables (ContainsKey SetTable) check -∗
+    decref_spec runtime owned_ref release drop -∗ object_loan payload_receiver owned_ref wp_if_precond -∗
+    live_argument receiver p input -∗ payload_receiver q key -∗ runtime w None -∗
+    WP call_pair client p q {{
+      tested_result runtime (live_argument receiver) payload_receiver (set_call model frozen)
+        (key_call tables (ContainsKey SetTable)) release bool_code p q input key w }}.
+  Proof.
+    intros Hready. rewrite set_new_spec_equiv key_spec_equiv.
+    have Hbody : set_contains_client frozen make check drop = test_temporary_key make check drop
+      by destruct frozen.
+    rewrite Hbody.
+    exact (wp_tested runtime (live_argument receiver) payload_receiver owned_ref payload_receiver
+      (SetMembership.allowed tables) (set_call model frozen) (key_call tables (ContainsKey SetTable))
+      release bool_code client make check drop p q input key w Hready).
   Qed.
 End Clients.

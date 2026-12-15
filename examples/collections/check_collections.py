@@ -1,5 +1,6 @@
 """Storage projections, method dispatch, iteration and reentrant clear."""
 import ctypes as c
+import gc
 import sys
 
 lib = c.PyDLL(sys.argv[1])
@@ -196,3 +197,119 @@ def check_tuple_source(make, measure):
 hashed = []
 check_tuple_source(lib.client_set_new, lib.client_set_new_size)
 check_tuple_source(lib.client_frozen_new, lib.client_frozen_new_size)
+
+
+
+def check_temporary_membership(check):
+    check.argtypes = [c.c_void_p, c.py_object]
+    check.restype = c.c_int
+    key = Collision()
+    source = (key, key, Collision())
+    before = sys.getrefcount(key)
+    assert check(id(source), key) == 1
+    assert check(id(source), source) == 0
+    assert check(id(source), Collision()) == 0
+    assert check(None, key) == 0
+    assert sys.getrefcount(key) == before
+
+    events = []
+    failure = LookupError("membership hash")
+
+    class TemporaryKey:
+        def __del__(self):
+            # Reenter the extension while the outer lookup's error is pending.
+            events.append(("released", check(None, 0)))
+
+    class RejectProbe:
+        def __hash__(self):
+            events.append("probe")
+            raise failure
+
+    source = (TemporaryKey() for _ in range(1))
+    try:
+        check(id(source), RejectProbe())
+    except LookupError as error:
+        assert error is failure
+    else:
+        raise AssertionError("lost the membership exception")
+    assert events == ["probe", ("released", 0)]
+
+    events.clear()
+    rejected = ValueError("iteration")
+
+    def bad_source():
+        yield TemporaryKey()
+        raise rejected
+
+    source = bad_source()
+    try:
+        check(id(source), RejectProbe())
+    except ValueError as error:
+        assert error is rejected
+    else:
+        raise AssertionError("continued after failed set construction")
+    assert events == [("released", 0)]
+
+
+check_temporary_membership(lib.client_set_new_contains)
+check_temporary_membership(lib.client_frozen_new_contains)
+
+
+def check_mutating_comparison(mode, expected, trace):
+    # CPython tracks sets. A resident can recover a new temporary through
+    # the graph even if its caller has not yet received the new reference.
+    events = []
+    failure = LookupError("comparison callback")
+
+    class Query:
+        def __hash__(self):
+            events.append("hash")
+            return 2
+
+    class Resident:
+        def __hash__(self):
+            return 2
+
+        def __eq__(self, other):
+            events.append("equal")
+            if events.count("equal") > 1 or mode == "unchanged":
+                return True
+            owners = [value for value in gc.get_referrers(self)
+                      if type(value) is set and len(value) == 1
+                      and next(iter(value)) is self]
+            assert len(owners) == 1
+            owner = owners[0]
+            if mode == "resize":
+                for value in range(20, 25):
+                    owner.add(value)
+                for value in range(20, 25):
+                    owner.remove(value)
+            else:
+                owner.remove(self)
+                if mode == "reinsert":
+                    self.owner = owner
+                    self.replacement = other
+                if mode == "raise":
+                    raise failure
+            return True
+
+        def __del__(self):
+            if hasattr(self, "replacement"):
+                events.append("release")
+                self.owner.add(self.replacement)
+
+    source = (Resident() for _ in range(1))
+    try:
+        result = lib.client_set_new_contains(id(source), Query())
+    except LookupError as error:
+        assert mode == "raise" and error is failure
+    else:
+        assert mode != "raise" and result == expected
+    assert events == trace
+
+
+check_mutating_comparison("unchanged", 1, ["hash", "equal"])
+check_mutating_comparison("remove", 0, ["hash", "equal"])
+check_mutating_comparison("resize", 1, ["hash", "equal", "equal"])
+check_mutating_comparison("reinsert", 1, ["hash", "equal", "release", "hash"])
+check_mutating_comparison("raise", None, ["hash", "equal"])

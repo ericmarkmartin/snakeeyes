@@ -105,6 +105,8 @@ edge and an empty table together. A caller either measures and releases
 the new set or propagates an allocation failure.
 [The exact tuple case](docs/tuple-set.md) retains repeated items
 independently while building a private mutable or frozen set.
+[Membership clients](docs/set-membership.md) query and release the
+temporary, including when equality changes the table during the search.
 
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a

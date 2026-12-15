@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Length ContainerSize TemporarySize.
 From SnakeEyes.Iris Require Import Contract Temporary TemporarySize.
-From SnakeEyes.CAPI Require Import Unary Stack Branch Reference Binding ObjectCall Size ContainerSize.
+From SnakeEyes.CAPI Require Import Unary Stack Branch TemporaryInt Reference Binding ObjectCall Size ContainerSize.
 Local Open Scope string_scope.
 
 Definition measure_temporary (make read drop : loc) : function := {|
@@ -29,11 +29,8 @@ Definition measure_temporary (make read drop : loc) : function := {|
 Section Client.
   Context `{!refinedcG Σ}.
 
-  Definition measured_steps (read drop : loc) (Φ : val -> iProp Σ) z : iProp Σ :=
-    (∃ h, ⌜val_to_loc z = Some h⌝ ∗ wp_if_precond h ∗
-      ((⌜h = NULL_loc⌝ ∗ Φ (i2v (-1) ssize_t)) ∨
-       (⌜h.2 <> 0⌝ ∗ WP call_ptr read h {{ r,
-         ⌜∃ n, val_to_Z r ssize_t = Some n⌝ ∗ WP call_ptr drop h {{ _, Φ r }} }})))%I.
+  Definition measured_steps (read drop : loc) :=
+    integer_steps ssize_t (call_ptr read) drop.
 
   Lemma wp_measure_temporary client make read drop p Φ :
     fntbl_entry client (measure_temporary make read drop) -∗
@@ -58,34 +55,21 @@ Section Client.
       iApply (wp_call_pointer with "Hs"); first done. iIntros "Hs".
       iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs".
       iApply (wp_wand with "Hstart"). iIntros (z) "H".
-      iDestruct "H" as (h Hz) "[Htest H]".
-      have Hwidth : has_layout_val z void* by apply val_to_loc_length; eauto.
-      have Hcast : mem_cast_id z PtrOp by intros st'; rewrite /mem_cast /= Hz.
-      iApply (wps_store _ _ _ PtrOp _ _ Hwidth with "Hc"). iIntros (Hc) "Hc".
-      wps_bind. iApply (wp_deref with "Hc"); [by right|apply val_to_of_loc|exact Hc|exact Hwidth|].
-      iNext. iIntros (st) "Hc". rewrite Hcast. iApply (wps_if_ptr with "Htest"); first done.
-      iDestruct "H" as "[[-> Hnull]|[%Hnz Hread]]".
-      + rewrite bool_decide_false; last by intros H; apply H.
+      iApply (wps_choose_temporary ssize_t (call_ptr read) drop Φ with "Hc H"). iSplit.
+      + iIntros "Hc Hnull".
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. simpl. wps_bind. iApply wp_operand.
         iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
         iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]. iNext.
-        iApply wps_return. iFrame "Hs Hv Hnull". by iExists z; iFrame.
-      + rewrite bool_decide_true; last by intros ->.
-        destruct (val_of_to_loc _ _ Hz) as [->|[_ ->]]; last done.
+        iApply wps_return. by iFrame.
+      + iIntros (h Hc) "Hc Hread".
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. simpl. wps_bind.
         iApply (wp_call_pointer with "Hc"); first done. iIntros "Hc".
-        iApply (wp_wand with "Hread"). iIntros (r) "[%Hr Hdrop]". destruct Hr as [n Hr].
-        iApply (wps_store _ _ _ (IntOp ssize_t) with "Hv"); first exact (val_to_Z_length _ _ _ Hr).
-        iIntros (Hv) "Hv".
-        wps_bind. iApply (wp_call_pointer with "Hc"); first done. iIntros "Hc".
-        iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
-        iApply (wp_wand with "Hdrop"). iIntros (u) "Hpost".
-        iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-        wps_bind. iApply (wp_int_local _ _ _ _ _ Hv Hr with "Hv"). iIntros "Hv".
-        iApply wps_return. iFrame "Hs Hc Hpost". by iApply (forget_int _ _ _ _ Hv Hr with "Hv").
+        iApply (wp_wand with "Hread"). iIntros (r) "Hsaved".
+        iApply (wps_save_release ssize_t drop Φ _ _ _ _ _ _ Hc with "Hc Hv Hsaved").
+        iIntros "Hc Hv Hpost". by iFrame.
   Qed.
 End Client.
 
