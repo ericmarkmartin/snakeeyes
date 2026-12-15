@@ -175,6 +175,8 @@ theories/Runtime/Compilation.v
 theories/Runtime/Constants.v
 theories/Runtime/Construction.v
 theories/Runtime/ConstructorCases.v
+theories/Runtime/ConsumeIterator.v
+theories/Runtime/ConsumeTrace.v
 theories/Runtime/ContainerSize.v
 theories/Runtime/ContainsOverride.v
 theories/Runtime/ContextManager.v
@@ -247,6 +249,9 @@ theories/Runtime/InterpreterShutdown.v
 theories/Runtime/Introspection.v
 theories/Runtime/ItemInstall.v
 theories/Runtime/IterSearch.v
+theories/Runtime/IterableChecks.v
+theories/Runtime/IterableScenario.v
+theories/Runtime/IterableSet.v
 theories/Runtime/Iteration.v
 theories/Runtime/IteratorCleanup.v
 theories/Runtime/IteratorDispatch.v
@@ -464,6 +469,7 @@ theories/Iris/AttributeProbe.v
 theories/Iris/AttributeWrite.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
+theories/Iris/BoundedLoop.v
 theories/Iris/BufferAccess.v
 theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
@@ -504,6 +510,7 @@ theories/Iris/Constants.v
 theories/Iris/Construction.v
 theories/Iris/ConstructionStorage.v
 theories/Iris/ConstructorCases.v
+theories/Iris/ConsumeIterator.v
 theories/Iris/ContainerSize.v
 theories/Iris/ContextFrames.v
 theories/Iris/ContextHooks.v
@@ -577,6 +584,7 @@ theories/Iris/GraphIndicator.v
 theories/Iris/GraphRead.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
+theories/Iris/GraphTransition.v
 theories/Iris/GraphTuple.v
 theories/Iris/Guarded.v
 theories/Iris/HashInteger.v
@@ -598,6 +606,10 @@ theories/Iris/Introspection.v
 theories/Iris/ItemCalls.v
 theories/Iris/ItemInstall.v
 theories/Iris/IterSearch.v
+theories/Iris/IterableBindings.v
+theories/Iris/IterablePool.v
+theories/Iris/IterableScenario.v
+theories/Iris/IterableSet.v
 theories/Iris/Iteration.v
 theories/Iris/IteratorCleanup.v
 theories/Iris/IteratorDispatch.v
@@ -1113,6 +1125,7 @@ examples/codecs/Code.v
 examples/codecs/Proof.v
 examples/collections/Callbacks.v
 examples/collections/Code.v
+examples/collections/Iterable.v
 examples/collections/Proof.v
 examples/collections/SetFactory.v
 examples/collections/SetMembership.v

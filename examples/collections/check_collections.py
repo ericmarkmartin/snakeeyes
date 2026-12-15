@@ -2,6 +2,7 @@
 import ctypes as c
 import gc
 import sys
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 for name in ("dict_keys", "dict_values", "dict_items", "dict_copy", "dict_clear", "clear_keys",
@@ -313,3 +314,121 @@ check_mutating_comparison("remove", 0, ["hash", "equal"])
 check_mutating_comparison("resize", 1, ["hash", "equal", "equal"])
 check_mutating_comparison("reinsert", 1, ["hash", "equal", "release", "hash"])
 check_mutating_comparison("raise", None, ["hash", "equal"])
+
+
+def check_iterable_construction(make, cls, phase):
+    events = []
+    failure = LookupError(phase)
+
+    class Terminal(StopIteration):
+        def __del__(self):
+            events.append("stop released")
+
+    class Resident:
+        def __hash__(self):
+            events.append("insert")
+            return 1
+
+        def __del__(self):
+            events.append("resident released")
+
+    class Reject:
+        def __hash__(self):
+            events.append("reject")
+            del self  # Keep the exception traceback from retaining the key.
+            raise failure
+
+        def __del__(self):
+            events.append("key released")
+
+    class Stream:
+        resident = None
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            if self.resident is None:
+                events.append("yield")
+                item = Resident()
+                self.resident = weakref.ref(item)
+                return item
+            # CPython 3.13.15 leaves the set untracked while it is filling.
+            item = self.resident()
+            assert item is not None
+            assert all(type(owner) is not cls for owner in gc.get_referrers(item))
+            del item, self
+            if phase == "next":
+                events.append("next failed")
+                raise failure
+            if phase == "store":
+                events.append("yield rejected key")
+                return Reject()
+            events.append("end")
+            raise Terminal()
+
+        def __del__(self):
+            events.append("iterator released")
+
+    class Source:
+        def __iter__(self):
+            events.append("open")
+            if phase == "open":
+                raise failure
+            return Stream()
+
+    source = Source()
+    try:
+        result = make(id(source))
+    except LookupError as error:
+        assert phase != "stop" and error is failure
+    else:
+        assert phase == "stop"
+        assert type(result) is cls and len(result) == 1 and gc.is_tracked(result)
+        assert events[-1] == "iterator released"
+        del result
+
+    expected = ["open"]
+    if phase != "open":
+        expected += ["yield", "insert"]
+        if phase == "next":
+            expected += ["next failed"]
+        elif phase == "store":
+            expected += ["yield rejected key", "reject"]
+        else:
+            expected += ["end", "stop released"]
+        expected += ["iterator released"]
+        if phase == "store":
+            expected += ["key released"]
+        expected += ["resident released"]
+    assert events == expected, (phase, events)
+
+
+class SetSource(set):
+    def __iter__(self):
+        raise AssertionError("set storage bypassed")
+
+
+class DictSource(dict):
+    def __iter__(self):
+        return iter(["override"])
+
+
+class UnreachableProbe:
+    def __hash__(self):
+        raise AssertionError("consulted query after constructor failure")
+
+
+for make, cls, measure, check in [
+        (lib.client_set_new, set, lib.client_set_new_size, lib.client_set_new_contains),
+        (lib.client_frozen_new, frozenset, lib.client_frozen_new_size, lib.client_frozen_new_contains),
+]:
+    for phase in ("open", "next", "store"):
+        check_iterable_construction(measure, cls, phase)
+        check_iterable_construction(lambda src: check(src, UnreachableProbe()), cls, phase)
+    for phase in ("open", "next", "store", "stop"):
+        check_iterable_construction(make, cls, phase)
+    storage = SetSource([1, 2])
+    mapping = DictSource(a=1)
+    assert make(id(storage)) == {1, 2}
+    assert make(id(mapping)) == {"override"}

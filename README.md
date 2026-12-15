@@ -109,6 +109,9 @@ edge and an empty table together. A caller either measures and releases
 the new set or propagates an allocation failure.
 [The exact tuple case](docs/tuple-set.md) retains repeated items
 independently while building a private mutable or frozen set.
+[Construction from an iterable](docs/iterable-set.md) allows a callback
+at every step. On insertion failure, the iterator, current key and
+partially built set are released in order with the exception pending.
 [Membership clients](docs/set-membership.md) query and release the
 temporary, including when equality changes the table during the search.
 
