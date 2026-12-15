@@ -521,6 +521,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 - [Wide characters and UCS4](docs/wide-text.md) use the target's checked
   32-bit signed `wchar_t` representation. The clients cover owned copies,
   caller buffers, size queries and release through `PyMem_Free`.
+- [ASCII comparison and integer scanning](docs/ascii-conversion.md) track
+  byte differences, end pointers and `errno`. A C client reads the byte
+  where decimal conversion stopped, including the terminating NUL.
 - [String buffer loans](docs/string-buffers.md) cover bytes, bytearrays
   and cached UTF-8. The C proofs include a byte load, a store through
   an exclusive loan and an output length read on both API outcomes.
