@@ -132,3 +132,21 @@ records calls and capsule destruction. For `[O&(O&O&)O&]`, if callback
 3 raises, the inner tuple drops result 2 before callback 4 runs. After
 callback 4, cleanup drops result 4 and finally result 1. Tests also
 exercise a secondary exception, an odd dictionary and a failing hash.
+
+## Linking a builder
+
+[The link theorem](../theories/Iris/BuildLink.v) combines a format
+reader, a proof for each kind of leaf, the group services and the
+returned handle protocol. A structural erasure lemma makes the worker
+independent of the logical input descriptions. In the
+[C specialization](../theories/CAPI/BuildLink.v), the worker receives
+each format token and its typed arguments. The callback's promised
+effect, the identity of an object and the contents of a string appear
+only in the proofs.
+
+The theorems `direct_entry` and `cursor_entry` recover the same
+contracts used in the client proofs. An implementation still has to
+prove that the reader decodes the concrete arguments, that each
+service has its stated effect and that the implementation's execution
+realizes the composed program. These theorems do not assume that
+CPython's builder body has been verified.

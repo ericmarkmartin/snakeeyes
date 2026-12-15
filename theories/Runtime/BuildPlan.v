@@ -55,6 +55,13 @@ Section Syntax.
 
 End Syntax.
 
+Fixpoint transform {A B} (f : A -> B) (p : plan A) : plan B :=
+  match p with
+  | EndPlan => EndPlan
+  | Arg x more => Arg (f x) (transform f more)
+  | Block b inside more => Block b (transform f inside) (transform f more)
+  end.
+
 Section Mapping.
   Context {A B C : Type}.
   Lemma emit_map (leaf : A -> B) (build : bracket -> list B -> B) (f : B -> C) (other : bracket -> list C -> C) p :
@@ -66,6 +73,17 @@ Section Mapping.
     - change (f (build b (emit leaf build inside)) :: (f <$> emit leaf build more) =
         other b (emit (λ x, f (leaf x)) other inside) :: emit (λ x, f (leaf x)) other more).
       by rewrite H IHin IH.
+  Qed.
+  Lemma emit_transform (f : A -> B) (leaf : B -> C) build p :
+    emit leaf build (transform f p) = emit (λ a, leaf (f a)) build p.
+  Proof. induction p; simpl; congruence. Qed.
+
+  Lemma leaves_transform (f : A -> B) p :
+    leaves (transform f p) = f <$> leaves p.
+  Proof.
+    induction p as [|a more IH|b inside HI more IH]; first done.
+    - exact (f_equal (cons (f a)) IH).
+    - by rewrite /= fmap_app HI IH.
   Qed.
 End Mapping.
 

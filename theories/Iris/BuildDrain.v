@@ -48,24 +48,30 @@ Section Drain.
     | x :: rest => invoke (drop svc) x (λ _, release_all rest)
     end.
 
-  Fixpoint walk_code (jobs : list task) (keep : bool) (held : list O) : program Σ unit :=
+  (* Executable control flow depends only on the child programs. *)
+  Local Notation step := (program Σ (api_result O E)).
+
+  Fixpoint walk_ops (jobs : list step) (keep : bool) (held : list O) : program Σ unit :=
     match jobs with
     | [] => release_all held
     | j :: more =>
         invoke (take_error svc) tt (λ saved,
-          invoke (code j) tt (λ out,
+          invoke j tt (λ out,
             invoke (put_error svc) saved (λ _,
               match out with
-              | Raised _ => walk_code more keep held
+              | Raised _ => walk_ops more keep held
               | Returned x =>
-                  if keep then walk_code more true (x :: held)
-                  else invoke (drop svc) x (λ _, walk_code more false held)
+                  if keep then walk_ops more true (x :: held)
+                  else invoke (drop svc) x (λ _, walk_ops more false held)
               end)))
     end.
 
-  Definition discard_code (jobs : list task) (e : E) : program Σ E :=
+  Definition discard_ops (jobs : list step) (e : E) : program Σ E :=
     invoke (reserve svc) (length jobs,e) (λ fault,
-      invoke (walk_code jobs (buffered fault) []) tt (λ _, finish (active e fault))).
+      invoke (walk_ops jobs (buffered fault) []) tt (λ _, finish (active e fault))).
+
+  Definition walk_code (jobs : list task) := walk_ops (code <$> jobs).
+  Definition discard_code (jobs : list task) := discard_ops (code <$> jobs).
 
   Lemma release_roots held saved w :
     drop_spec -∗ loans held -∗ runtime w (Some saved) -∗
@@ -124,6 +130,7 @@ Section Drain.
       returned jobs ∗ runtime after (Some e)).
   Proof.
     iIntros "#Hsvc Hjobs Hw". iPoseProof (bi.sep_elim_l with "Hsvc") as "#Hreserve".
+    rewrite /discard_code /discard_ops length_fmap.
     iApply (run_wand with "(Hreserve Hw)"). iIntros (fault) "H".
     iDestruct "H" as (start Hs) "Hw".
     iPoseProof (run_walk jobs (buffered fault) [] start _ with "Hsvc Hjobs [] Hw") as "Hrun"; first done.

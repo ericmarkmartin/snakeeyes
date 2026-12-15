@@ -40,40 +40,47 @@ Section Dictionary.
       (λ e, ∃ after, ⌜malformed ops w e after⌝ ∗ runtime after (Some e)))%I.
   Definition spec := (new_spec ∗ set_spec ∗ report_spec)%I.
 
-  Definition fail_code (more : list task) live err : program Σ result :=
-    invoke (discard_code svc more err) tt (λ e,
+  Local Notation step := (program Σ result).
+
+  Definition fail_ops (more : list step) live err : program Σ result :=
+    invoke (discard_ops svc more err) tt (λ e,
       invoke (release_all svc live) tt (λ _, finish (Raised e))).
 
-  Definition insert_code d k v (more : list task) (next : program Σ result) :=
+  Definition insert_ops d k v (more : list step) (next : program Σ result) :=
     invoke (set impl) (d,k,v) (λ status,
       match status with
-      | Raised e => fail_code more [k;v;d] e
+      | Raised e => fail_ops more [k;v;d] e
       | Returned _ => invoke (drop svc) k (λ _, invoke (drop svc) v (λ _,next))
       end).
 
-  Fixpoint entries_code (ps : list (task * task)) (d : O) : program Σ result :=
+  Fixpoint entries_ops (ps : list (step * step)) (d : O) : program Σ result :=
     match ps with
     | [] => finish (Returned d)
-    | (key,value) :: more => invoke (code key) tt (λ got,
+    | (key,value) :: more => invoke key tt (λ got,
         match got with
-        | Raised e => fail_code (value :: units more) [d] e
-        | Returned k => invoke (code value) tt (λ item,
+        | Raised e => fail_ops (value :: units more) [d] e
+        | Returned k => invoke value tt (λ item,
             match item with
-            | Raised e => fail_code (units more) [k;d] e
-            | Returned v => insert_code d k v (units more) (entries_code more d)
+            | Raised e => fail_ops (units more) [k;d] e
+            | Returned v => insert_ops d k v (units more) (entries_ops more d)
             end)
         end)
     end.
 
-  Definition dict_code (jobs : list task) : program Σ result :=
+  Definition dict_ops (jobs : list step) : program Σ result :=
     match pairs jobs with
-    | None => invoke (report impl) tt (λ e, fail_code jobs [] e)
+    | None => invoke (report impl) tt (λ e, fail_ops jobs [] e)
     | Some ps => invoke (new impl) tt (λ initial,
         match initial with
-        | Raised e => fail_code jobs [] e
-        | Returned d => entries_code ps d
+        | Raised e => fail_ops jobs [] e
+        | Returned d => entries_ops ps d
         end)
     end.
+
+  Definition fail_code (more : list task) := fail_ops (code <$> more).
+  Definition insert_code d k v (more : list task) := insert_ops d k v (code <$> more).
+  Definition entries_code (ps : list (task * task)) := entries_ops (both code <$> ps).
+  Definition dict_code (jobs : list task) := dict_ops (code <$> jobs).
 
   Definition grouped (jobs : list task) :=
     Job (dictionary m replace ops (action <$> jobs)) (dict_code jobs) (returned jobs).
@@ -132,7 +139,8 @@ Section Dictionary.
     iIntros "#Hsvc #Hset".
     iInduction ps as [|[key value] more] "IH" forall (w); iIntros "Hjobs Hd Hw".
     - iExists w. iSplit; first done. by rewrite /returned /=; iFrame.
-    - iDestruct "Hjobs" as "[Hkey Hjobs]".
+    - rewrite /run_effect /entries_code /= units_map.
+      iDestruct "Hjobs" as "[Hkey Hjobs]".
       iApply (run_wand with "(Hkey Hw)"). iIntros (got) "H".
       iDestruct "H" as (mid Hkey) "[[Hkey Hk] Hw]". destruct got as [k|err].
       + iDestruct "Hjobs" as "[Hvalue Hmore]".
@@ -163,7 +171,7 @@ Section Dictionary.
     drain -∗ spec -∗ prepared runtime hold jobs -∗ ready runtime hold (grouped jobs).
   Proof.
     iIntros "#Hsvc (#Hnew & #Hset & #Hreport) Hjobs" (w) "Hw".
-    rewrite /grouped /ready /run_effect /= /dict_code /dictionary pairs_map.
+    rewrite /grouped /ready /run_effect /= /dict_code /dict_ops /dictionary !pairs_map.
     destruct (pairs jobs) as [ps|] eqn:Hps.
     - iApply (run_wand with "(Hnew Hw)"). iIntros (initial) "H".
       iDestruct "H" as (mid Ha) "[Hd Hw]". destruct initial as [d|err].

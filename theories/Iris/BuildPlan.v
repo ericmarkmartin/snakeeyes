@@ -131,4 +131,49 @@ Section Assemble.
     rewrite -semantics. iApply (run_effect_wand with "Hrun").
     iIntros (out after _) "Hr". by rewrite -resources.
   Qed.
+
+  Local Notation step := (program Σ (api_result O E)).
+
+  Definition block_code b (children : list step) : step :=
+    match b with
+    | TupleGroup => group_ops svc (seq TuplePayload) children
+    | ListGroup => group_ops svc (seq ListPayload) children
+    | DictGroup => dict_ops svc dict children
+    end.
+
+  Definition schedule (children : list step) : step :=
+    match children with
+    | [] => singleton
+    | [one] => one
+    | _ => group_ops svc (seq TuplePayload) children
+    end.
+
+  Lemma code_build b jobs :
+    code (build b jobs) = block_code b (code <$> jobs).
+  Proof. by destruct b. Qed.
+
+  (* Logical relations, root predicates and callback postconditions
+     are erased before any operation runs. *)
+  Theorem erase_jobs p :
+    code (compiled p) = schedule (emit (λ a, code (leaf a)) block_code p).
+  Proof.
+    rewrite /compiled -(emit_map leaf build code _ p code_build).
+    by destruct (emit leaf build p) as [|j [|k more]].
+  Qed.
+
+  Definition machine {D} (convert : D -> step) :=
+    dispatch (λ p, schedule (emit convert block_code p)).
+
+  Theorem erase_plan {D} (erase : A -> D) (convert : D -> step) p :
+    (∀ a, code (leaf a) = convert (erase a)) ->
+    ∀ Φ, run (code (compiled p)) tt Φ = run (machine convert) (transform erase p) Φ.
+  Proof.
+    intros He Φ. rewrite erase_jobs /machine /= emit_transform.
+    have H : emit (λ a, code (leaf a)) block_code p =
+        emit (λ a, convert (erase a)) block_code p.
+    { induction p as [|a more IH|b inside HI more IH]; first done.
+      - by rewrite /= He IH.
+      - by rewrite /= HI IH. }
+    by rewrite H.
+  Qed.
 End Assemble.

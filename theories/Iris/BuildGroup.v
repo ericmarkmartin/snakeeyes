@@ -49,24 +49,29 @@ Section Group.
         runtime after (Some e)))%I.
   Definition spec := (new_spec ∗ push_spec ∗ publish_spec ∗ abandon_spec)%I.
 
-  Fixpoint fill_code (jobs : list task) (r : R) : program Σ result :=
+  Local Notation step := (program Σ result).
+
+  Fixpoint fill_ops (jobs : list step) (r : R) : program Σ result :=
     match jobs with
     | [] => invoke (publish impl) r (λ x, finish (Returned x))
-    | j :: more => invoke (code j) tt (λ got,
+    | j :: more => invoke j tt (λ got,
         match got with
-        | Returned x => invoke (push impl) (r,x) (fill_code more)
+        | Returned x => invoke (push impl) (r,x) (fill_ops more)
         | Raised original =>
-            invoke (discard_code svc more original) tt (λ e,
+            invoke (discard_ops svc more original) tt (λ e,
               invoke (abandon impl) (r,e) (λ _, finish (Raised e)))
         end)
     end.
 
-  Definition group_code (jobs : list task) : program Σ result :=
+  Definition group_ops (jobs : list step) : program Σ result :=
     invoke (new impl) (length jobs) (λ start,
       match start with
-      | Returned r => fill_code jobs r
-      | Raised original => invoke (discard_code svc jobs original) tt (λ e, finish (Raised e))
+      | Returned r => fill_ops jobs r
+      | Raised original => invoke (discard_ops svc jobs original) tt (λ e, finish (Raised e))
       end).
+
+  Definition fill_code (jobs : list task) := fill_ops (code <$> jobs).
+  Definition group_code (jobs : list task) := group_ops (code <$> jobs).
 
   Definition grouped (jobs : list task) :=
     Job (group m replace ops (action <$> jobs)) (group_code jobs) (returned jobs).
@@ -108,6 +113,7 @@ Section Group.
     iIntros "#Hsvc #Himpl Hjobs" (w) "Hw".
     iPoseProof (bi.sep_elim_l with "Himpl") as "#Hnew".
     iPoseProof ("Hnew" $! (length jobs) w with "Hw") as "H".
+    rewrite /grouped /run_effect /= /group_code /group_ops length_fmap.
     iApply (run_wand with "H"). iIntros (start) "H".
     iDestruct "H" as (mid Ha) "[Hr Hw]". destruct start as [r|err].
     - iPoseProof (run_fill jobs r mid with "Hsvc Himpl Hjobs Hr Hw") as "H".
