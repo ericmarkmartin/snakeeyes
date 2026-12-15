@@ -21,7 +21,7 @@
         CERB_RUNTIME = "${frontend}/runtime";
       };
       generateCode = source: pkgs.runCommand "Code.v" translationEnv ''
-        bash ${./scripts/generate-length} ${source} "$out"
+        bash ${./scripts/generate-length} ${source} "$out" ${./scripts/project-varargs.py}
       '';
       generateRuntime = name:
         let script = if name == "IdentityCode.v"
@@ -101,6 +101,12 @@
           nativeBuildInputs = [ pkgs.stdenv.cc pkgs.python313 ];
         } ''
           ${pkgs.lib.concatMapStringsSep "\n" checkProbe exampleDirs}
+          touch "$out"
+        '';
+        variadic = pkgs.runCommand "snakeeyes-variadic-checks" {
+          nativeBuildInputs = [ pkgs.stdenv.cc pkgs.python313 ];
+        } ''
+          python3 ${./scripts/check-varargs.py} ${./scripts/project-varargs.py}
           touch "$out"
         '';
         cpython = pkgs.runCommand "snakeeyes-cpython" {

@@ -457,6 +457,8 @@ Direct dictionary replacement needs evidence that the layout supports it.
 [System dictionary clients](docs/sys-objects.md) cover get, set, options
 and warnings. They account for a finalizer replacing the options dictionary
 or repopulating the warning list while the operation is still running.
+[Audit clients](docs/audit.md) handle native and Python listeners, null
+argument lists, tuple validation and packing one object for `PySys_Audit`.
 
 [Import cache](docs/import-cache.md) covers module lookup, revalidation
 after callbacks and a client that adds a module only on a clean miss.
@@ -764,4 +766,7 @@ argument substitutions, stack layout and loads. Its `call_arity` lemma
 shows that every reducible Caesium call to a particular function table
 entry has the argument count declared by that entry. The pinned frontend
 also fails when a direct call supplies arguments beyond the fixed
-parameters of a variadic declaration. Variadic calls remain open.
+parameters of a variadic declaration. [Checked variadic calls](docs/variadic.md)
+use a separate fixed import for each supported argument count. The
+native libraries use the original Python declarations. A general proof
+of the variadic calling convention remains open.

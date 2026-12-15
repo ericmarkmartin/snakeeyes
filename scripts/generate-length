@@ -4,12 +4,17 @@ set -euo pipefail
 # RefinedC also emits project scaffolding. Use a fresh directory so only
 # code emitted by this invocation can be copied to the destination.
 source_file=$(realpath "${1:-examples/length/length.c}")
+project_varargs=${3:-$(dirname "$(realpath "$0")")/project-varargs.py}
 output=$(realpath -m "${2:-examples/length/Code.v}")
 python_include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-cp "$source_file" client.c
+if grep -q 'snakeeyes-variadic' "$source_file"; then
+    python3 "$project_varargs" "$source_file" "$python_include" > client.c
+else
+    cp "$source_file" client.c
+fi
 # Check the target facts used below against the native compiler's headers.
 cc -std=c11 -x c -fsyntax-only - <<'ABI'
 #include <limits.h>

@@ -1,0 +1,57 @@
+"""Regression checks for the limited, fixed-shape variadic projection."""
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import sysconfig
+import tempfile
+
+
+projector = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("project-varargs.py")
+config = runpy.run_path(str(projector))
+include = sysconfig.get_path("include")
+header = "#define Py_LIMITED_API 0x030D0000\n#include <Python.h>\n"
+mark = config["MARK"]
+
+
+def check(text, valid=True):
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "input.c"
+        path.write_text(header + text)
+        result = subprocess.run(
+            [sys.executable, str(projector), path, include],
+            capture_output=True, text=True,
+        )
+    if valid and result.returncode != 0:
+        raise AssertionError(result.stderr)
+    if not valid and result.returncode == 0:
+        raise AssertionError(f"accepted invalid profile:\n{text}")
+    return result.stdout
+
+
+# Check every prefix against the pinned Python.h. These are type probes
+# only. The placeholder arguments are deliberately never executed.
+samples = []
+for symbol, (_, *prefix) in config["PREFIXES"].items():
+    args = ", ".join(f"({ty})0" for ty in [*prefix, "PyObject *"])
+    samples.append(f"{mark}{symbol}(PyObject *)\nvoid sample_{symbol}(void) {{ {symbol}({args}); }}\n")
+check("\n".join(samples))
+
+both = f"""{mark}PyTuple_Pack()
+{mark}PyTuple_Pack(PyObject *, PyObject *)
+PyObject *pair(PyObject *x) {{ return PyTuple_Pack(2, x, x); }}
+PyObject *zero(void) {{ return PyTuple_Pack(0); }}
+"""
+generated = check(both)
+assert "snakeeyes_va_PyTuple_Pack_0" in generated
+assert "snakeeyes_va_PyTuple_Pack_2" in generated
+check(both.replace("2, x, x", "2, x, 1"), False)
+check(both.replace("2, x, x", "1, x"), False)
+check(both.replace("2, x, x", "3, x, x, x"), False)
+check(both.replace("2, x, x", "2, x, (void *)x"), False)
+check(both.replace("PyTuple_Pack(0)", "(PyTuple_Pack)(0)"), False)
+check(both + f"{mark}PyTuple_Pack(int, int)\n", False)
+check(both + f"{mark}PyTuple_Pack(short)\n", False)
+check(both + f"{mark}PyTuple_Pack(int)\n", False)
+check(both + f"{mark}PyNotInTheManifest(void *)\n", False)
+print(f"checked {len(samples)} variadic prefixes and multi-arity projection")
