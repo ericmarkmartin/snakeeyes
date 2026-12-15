@@ -254,6 +254,21 @@ The proof establishes that this call is unreachable under the family
 precondition. No variadic calling convention or wrong-family error
 behavior is verified.
 
+### Linking through the length slots
+
+[BuiltinLength.v](../implementations/cpython/BuiltinLength.v) also
+checks the seven built-in length callbacks. `wp_builtin_slot` gives
+a handler the generic [selected contract](../theories/Iris/Contract.v)
+when lookup actually selects its implementation. A subclass can
+replace the slot, so a family test alone is insufficient here.
+
+`wp_linked_builtin` follows the generated `client_length` through
+`PyObject_Size` and a present sequence slot to a concrete payload
+read. `wp_linked_dict_length` follows the missing sequence slot through
+`PyMapping_Size` and `dict_length` to `ma_used`. These results require
+the specified table entries and heap fields. The callback bodies
+themselves are checked in both proofs.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the

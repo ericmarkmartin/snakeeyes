@@ -117,6 +117,8 @@ if module == "container":
     ])
     declarations += """
 typedef struct opaque_list PyListObject;
+typedef struct opaque_tuple PyTupleObject;
+typedef struct opaque_bytes PyBytesObject;
 typedef struct opaque_bytearray PyByteArrayObject;
 """
 for name, tag, _, _ in layouts:
@@ -195,13 +197,13 @@ def extract(texts):
                        r"static inline Py_ssize_t Py_SIZE", r"static inline Py_ssize_t PyList_GET_SIZE",
                        r"static inline Py_ssize_t PyByteArray_GET_SIZE", r"static inline Py_ssize_t PyUnicode_GET_LENGTH"])
         exports = {
-            "listobject.c": [r"Py_ssize_t\nPyList_Size"],
-            "tupleobject.c": [r"Py_ssize_t\nPyTuple_Size"],
-            "bytesobject.c": [r"Py_ssize_t\nPyBytes_Size"],
-            "unicodeobject.c": [r"Py_ssize_t\nPyUnicode_GetLength"],
-            "dictobject.c": [r"Py_ssize_t\nPyDict_Size"],
+            "listobject.c": [r"Py_ssize_t\nPyList_Size", r"static Py_ssize_t\nlist_length"],
+            "tupleobject.c": [r"Py_ssize_t\nPyTuple_Size", r"static Py_ssize_t\ntuplelength"],
+            "bytesobject.c": [r"Py_ssize_t\nPyBytes_Size", r"static Py_ssize_t\nbytes_length"],
+            "unicodeobject.c": [r"Py_ssize_t\nPyUnicode_GetLength", r"static Py_ssize_t\nunicode_length"],
+            "dictobject.c": [r"Py_ssize_t\nPyDict_Size", r"static Py_ssize_t\ndict_length"],
             "setobject.c": [r"static Py_ssize_t\nset_len", r"Py_ssize_t\nPySet_Size"],
-            "bytearrayobject.c": [r"Py_ssize_t\nPyByteArray_Size"],
+            "bytearrayobject.c": [r"Py_ssize_t\nPyByteArray_Size", r"static Py_ssize_t\nbytearray_length"],
         }
 
     def definition(text, signature):
