@@ -846,6 +846,7 @@ theories/Palladium/Named.v
 theories/Palladium/NamedExamples.v
 theories/Palladium/ObservedLength.v
 theories/Palladium/Pending.v
+theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/Resources.v
 theories/Palladium/Retention.v
@@ -854,7 +855,9 @@ theories/Palladium/Scalars.v
 theories/Palladium/Scope.v
 theories/Palladium/ScopeExamples.v
 theories/Palladium/Sequences.v
+theories/Palladium/ShareExamples.v
 theories/Palladium/SharedLength.v
+theories/Palladium/Shares.v
 theories/Palladium/Simulation.v
 theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v

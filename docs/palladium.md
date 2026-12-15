@@ -206,6 +206,30 @@ and gets stuck because the callback requires a list. A payload miss
 with an invalid success continuation fails the structural check even
 though the Iris proof establishes that this continuation is unreachable.
 
+## Sharing a local's permission
+
+Each local keeps its own root. [Refinement.v](../theories/Palladium/Refinement.v)
+lets a typing proof redistribute the other permissions between aliases.
+`typed_consequence` is proved by induction over the typing rules. The
+new environment must entail the old evidence in every world and keep
+the same object identity at every position. A weaker postcondition must
+follow for every result, including exceptions.
+
+[Shares.v](../theories/Palladium/Shares.v) gives a published sequence a
+fractional read permission. Each share describes the same payload.
+A full write permission excludes any outstanding read share of that
+payload. `copy_share` puts half of a local's permission on the copy,
+`bind_share` reads using one share, and `combine_shares` returns the
+permission to the original. The slot evidence is separate and can be
+weakened when the selected method is unknown.
+
+In [ShareExamples.v](../theories/Palladium/ShareExamples.v),
+`rejoin_before_append` reads through the copy, rejoins the shares
+before mutation and returns the saved length 2 with final payload
+`[4, 4, 3]`. A tuple example transfers the entire permission to
+the copy and back. Its second read uses the newly installed override
+and returns 7.
+
 ## Comparing a generated C client
 
 The [C wrapper](../examples/length/length.c) `client_append_length`
