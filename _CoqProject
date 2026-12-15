@@ -376,6 +376,7 @@ theories/CAPI/UnicodeErrors.v
 theories/CAPI/Warnings.v
 theories/CAPI/Weakrefs.v
 theories/CAPI/WideText.v
+theories/CAPI/WithTemporary.v
 examples/ascii_conversion/Code.v
 examples/ascii_conversion/Proof.v
 examples/attributes/Code.v
