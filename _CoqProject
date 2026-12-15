@@ -704,3 +704,5 @@ implementations/cpython/BufferWalk.v
 implementations/cpython/BufferAddress.v
 implementations/cpython/BufferTraversal.v
 implementations/cpython/BufferPointer.v
+implementations/cpython/ContiguousFrame.v
+implementations/cpython/ContiguousStep.v
