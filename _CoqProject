@@ -492,3 +492,5 @@ implementations/cpython/Clear.v
 implementations/cpython/ExceptionMatch.v
 implementations/cpython/NextHelpers.v
 implementations/cpython/ThreadCounts.v
+implementations/cpython/NextCounts.v
+implementations/cpython/NextClients.v

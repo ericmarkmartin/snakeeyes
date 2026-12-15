@@ -178,8 +178,10 @@ the ordinary increment and the no-store path for a saturated count.
 [Reference counts](docs/reference-counts.md) connect these memory
 operations to graph edges and client roots. Four clients use the
 checked increment to acquire ownership, including tuple promotion
-and strong list reads. An [iteration client](implementations/cpython/ReleaseClients.v)
-links the release path through the zero-count deallocation boundary.
+and strong list reads. The [iteration clients](implementations/cpython/NextClients.v)
+link `PyIter_Next`, `Py_DecRef` and `PyErr_Occurred` to the same physical
+header and thread model. The callback, class test and last-reference
+deallocator remain explicit premises.
 
 The [exception indicator](implementations/cpython/Indicator.v) proof
 links `PyErr_Occurred` to the current thread's pending exception and its

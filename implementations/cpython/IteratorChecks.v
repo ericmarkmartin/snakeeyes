@@ -76,22 +76,23 @@ Section Iterators.
     - iIntros "[$ Hptr]". by iRight.
   Qed.
 
+  Definition iterator_fields p t target : iProp Σ :=
+    (object_type p t ∗ ptr_field t struct__typeobject "tp_iternext" (pointer target))%I.
+
   Definition iterator_view p stub (b : bool) : iProp Σ :=
-    (∃ t target, ⌜b = live_method stub target⌝ ∗
-       object_type p t ∗ ptr_field t struct__typeobject "tp_iternext" (pointer target))%I.
+    (∃ t target, ⌜b = live_method stub target⌝ ∗ iterator_fields p t target)%I.
 
   Definition async_iterator_view p stub (b : bool) : iProp Σ :=
     (∃ t m target, ⌜b = live_method stub target⌝ ∗
        object_type p t ∗ ptr_field t struct__typeobject "tp_as_async" m ∗
        nullable_method m struct_asynchronous "am_anext" target)%I.
 
-  Lemma read_PyIter_Check api get_type stub p b :
+  Lemma read_PyIter_Check_at api get_type stub p t target :
     fntbl_entry get_type impl_Py_TYPE -∗
     fntbl_entry api (impl_PyIter_Check get_type (fn_loc stub)) -∗
-    reads_flag (iterator_view p stub b) (call_ptr api p) b.
+    reads_flag (iterator_fields p t target) (call_ptr api p) (live_method stub target).
   Proof.
-    iIntros "#Htype #Hfn !>" (Φ) "Hview HΦ".
-    iDestruct "Hview" as (t target ->) "(Hobj & Hslot)".
+    iIntros "#Htype #Hfn !>" (Φ) "[Hobj Hslot] HΦ".
     iApply (wp_one_local "obj" "tp" with "Hfn"); [done|done|done|].
     iIntros (a tmp Ha) "Ha Htmp".
     iApply wps_goto; [by rewrite /local_blocks lookup_fmap /=|iNext].
@@ -107,6 +108,18 @@ Section Iterators.
     iApply ("Hcheck" with "[$Htmp $Hslot]"). iIntros (v Hv) "[Htmp Hslot]".
     iApply wps_return. iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
     iSplitL "Htmp"; first by iApply (forget_pointer with "Htmp").
+    by iApply ("HΦ" with "[] [$Hobj $Hslot]").
+  Qed.
+
+  Lemma read_PyIter_Check api get_type stub p b :
+    fntbl_entry get_type impl_Py_TYPE -∗
+    fntbl_entry api (impl_PyIter_Check get_type (fn_loc stub)) -∗
+    reads_flag (iterator_view p stub b) (call_ptr api p) b.
+  Proof.
+    iIntros "#Htype #Hfn !>" (Φ) "Hview HΦ".
+    iDestruct "Hview" as (t target ->) "Hfields".
+    iPoseProof (read_PyIter_Check_at _ _ _ p t target with "Htype Hfn") as "#Hcheck".
+    iApply ("Hcheck" with "Hfields"). iIntros (v Hv) "Hfields".
     iApply ("HΦ" with "[]"); first done. iExists t, target. by iFrame.
   Qed.
 

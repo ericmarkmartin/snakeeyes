@@ -451,6 +451,16 @@ specifies those helper calls and the effects of releasing the exception.
 The generator spells out the boolean test on the pointer in the
 short-circuit expression and compares native assembly before and after.
 
+[NextCounts.v](../implementations/cpython/NextCounts.v) obtains
+`PyIter_Check` and the slot read from the same physical method table.
+[NextClients.v](../implementations/cpython/NextClients.v) links both
+the next-item client and the client that discards one item and reads
+the pending error. It uses `Py_DecRef` for the yielded item and
+`Py_XDECREF` when clearing a matched exception. Both use the counted
+thread model. The supplied code obligations still include the iterator
+slot, the class-pair comparison for `StopIteration` and last-reference
+deallocation, along with the memory and function-table premises.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
