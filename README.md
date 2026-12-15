@@ -103,6 +103,10 @@ this C contract and the [generic size contract](theories/Iris/Size.v)
 specialized to Caesium. `wp_size_known_tuple` derives a length from a
 fractional tuple fact and evidence about its effective class slot.
 
+[File-like callbacks](docs/file-objects.md) use shared [sequencing
+and cleanup rules](theories/Runtime/Effects.v). The echo client releases
+the line it reads, including when a Python writer raises an exception.
+
 [Memory contracts](docs/memory.md) cover all twelve allocation and
 release operations across the raw, memory and object domains. The
 proofs track block ownership on failure, preserved bytes across resize
