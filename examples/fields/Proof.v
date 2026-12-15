@@ -113,10 +113,9 @@ Section Clients.
     iApply (wp_deref with "Harg");
       [by right|apply val_to_of_loc|exact Hframe|apply val_of_loc_n_length|].
     iNext. iIntros (st') "Harg". rewrite mem_cast_id_loc.
-    iPoseProof ("Hget" $! p x e w err with "[] Hp Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & Href & Hw)".
-    iPoseProof ("Hset" $! p v x e (linked model ContextLink w e) w err with "[] Hp Href Hw")
-      as "Hcall"; first done.
+    iPoseProof (wp_transfer_calls model runtime receiver owned_ref ContextLink Cause get set
+      p x e w err Hx with "Hget Hset Hp Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (ignored) "Hpost".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
     iFrame "Hpost". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.

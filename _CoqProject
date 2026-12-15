@@ -325,6 +325,7 @@ theories/Iris/DoubleConversion.v
 theories/Iris/Effects.v
 theories/Iris/Errno.v
 theories/Iris/Evaluation.v
+theories/Iris/ExceptionFields.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/ExitCallbacks.v
