@@ -10,6 +10,7 @@
 -Q examples/build_value SnakeEyes.Examples.BuildValue
 -Q examples/builtin_table SnakeEyes.Examples.BuiltinTable
 -Q examples/byte_escape SnakeEyes.Examples.ByteEscape
+-Q examples/c_functions SnakeEyes.Examples.CFunctions
 -Q examples/calls SnakeEyes.Examples.Calls
 -Q examples/capsules SnakeEyes.Examples.Capsules
 -Q examples/charmap SnakeEyes.Examples.CharMap
@@ -157,6 +158,7 @@ theories/Runtime/FormattedErrors.v
 theories/Runtime/FormattedObjects.v
 theories/Runtime/FrameScopes.v
 theories/Runtime/FrozenImports.v
+theories/Runtime/FunctionStorage.v
 theories/Runtime/GC.v
 theories/Runtime/GILState.v
 theories/Runtime/ImportCache.v
@@ -190,6 +192,7 @@ theories/Runtime/NativeThreads.v
 theories/Runtime/Number.v
 theories/Runtime/OSPrint.v
 theories/Runtime/ObjectInit.v
+theories/Runtime/ObjectTable.v
 theories/Runtime/Objects.v
 theories/Runtime/OnError.v
 theories/Runtime/Operators.v
@@ -266,6 +269,7 @@ theories/Iris/ByteArrayExports.v
 theories/Iris/ByteEscape.v
 theories/Iris/C3.v
 theories/Iris/C3Types.v
+theories/Iris/CFunctions.v
 theories/Iris/Calls.v
 theories/Iris/Capsules.v
 theories/Iris/CharMap.v
@@ -288,6 +292,7 @@ theories/Iris/FormattedErrors.v
 theories/Iris/FormattedObjects.v
 theories/Iris/FrameScopes.v
 theories/Iris/FrozenImports.v
+theories/Iris/FunctionStorage.v
 theories/Iris/GC.v
 theories/Iris/GILRegistration.v
 theories/Iris/GILScopes.v
@@ -317,6 +322,7 @@ theories/Iris/Number.v
 theories/Iris/OSPrint.v
 theories/Iris/ObjectCall.v
 theories/Iris/ObjectInit.v
+theories/Iris/ObjectTable.v
 theories/Iris/Observation.v
 theories/Iris/OptionalObject.v
 theories/Iris/Ownership.v
@@ -383,6 +389,7 @@ theories/CAPI/BufferLayout.v
 theories/CAPI/BuildValue.v
 theories/CAPI/BuiltinTable.v
 theories/CAPI/ByteEscape.v
+theories/CAPI/CFunctions.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
 theories/CAPI/Capsules.v
@@ -523,6 +530,8 @@ examples/builtin_table/Code.v
 examples/builtin_table/Proof.v
 examples/byte_escape/Code.v
 examples/byte_escape/Proof.v
+examples/c_functions/Code.v
+examples/c_functions/Proof.v
 examples/calls/Code.v
 examples/calls/Proof.v
 examples/capsules/Code.v

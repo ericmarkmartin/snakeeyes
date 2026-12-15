@@ -86,6 +86,9 @@ to object roots. A metaclass can supply a different effective order.
 argument live. `implement_method_size` derives the shared size contract
 from descriptor binding, invocation, cleanup and conversion, including
 Python-defined `__len__` methods.
+[Built-in functions](docs/c-functions.md) use [static method definitions](docs/method-definitions.md).
+One client retrieves a code pointer and its borrowed self, then calls
+a verified C callback that returns a fresh reference to its argument.
 
 [Vector arguments](docs/vector-arguments.md) keep positional and keyword
 arguments live across callbacks, even when a returned value aliases an
