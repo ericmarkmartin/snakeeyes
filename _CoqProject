@@ -481,3 +481,6 @@ implementations/cpython/NextError.v
 implementations/cpython/NextResult.v
 implementations/cpython/Next.v
 implementations/cpython/Raised.v
+implementations/cpython/Clear.v
+implementations/cpython/ExceptionMatch.v
+implementations/cpython/NextHelpers.v

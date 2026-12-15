@@ -61,13 +61,13 @@ Section Release.
     (□ ∀ p o w err, ⌜p.2 <> 0⌝ -∗ owned_ref p o -∗ runtime w err -∗
       can_release dealloc p (∃ after, ⌜release o err w after⌝ ∗ runtime after err))%I.
 
-  Lemma wp_Py_DecRef api xdec dec dealloc check :
-    fntbl_entry api (impl_Py_DecRef xdec) -∗ fntbl_entry xdec (impl_Py_XDECREF dec) -∗
+  Lemma wp_Py_XDECREF xdec dec dealloc check :
+    fntbl_entry xdec (impl_Py_XDECREF dec) -∗
     fntbl_entry dec (impl_Py_DECREF dealloc check) -∗
     fntbl_entry check impl_snakeeyes_immortal_bit -∗ release_counts dealloc -∗
-    decref_spec runtime owned_ref release api.
+    decref_spec runtime owned_ref release xdec.
   Proof.
-    iIntros "#Hapi #Hxdec #Hdec #Htest #Hcounts !>" (v obj w err) "Href Hw".
+    iIntros "#Hxdec #Hdec #Htest #Hcounts !>" (v obj w err) "Href Hw".
     destruct obj as [o|].
     - iDestruct "Href" as (p [Hv Hnz]) "Href".
       destruct (val_of_to_loc _ _ Hv) as [->|[-> ->]]; last done.
@@ -75,14 +75,28 @@ Section Release.
       iAssert (loc_in_bounds p 0) as "#Hbounds".
       { iDestruct "Hrelease" as (n q _) "[[#Hb _] _]".
         iApply (loc_in_bounds_shorten with "Hb"). lia. }
-      iApply (wp_reference_void _ _ _ _ _ Hv with "Hapi").
       iApply (wp_nullable_reference _ _ _ _ _ Hv with "Hxdec []").
       { by iApply wp_if_precond_alloc. }
       rewrite decide_False; last by intros ->.
       by iApply (release_nonnull with "Hdec Htest Hrelease").
     - iDestruct "Href" as %Hv.
-      iApply (wp_reference_void _ _ _ _ _ Hv with "Hapi").
       iApply (wp_nullable_reference _ _ _ _ _ Hv with "Hxdec []"); first iApply wp_if_precond_null.
       rewrite decide_True; last done. iExists w. by iFrame.
+  Qed.
+
+  Lemma wp_Py_DecRef api xdec dec dealloc check :
+    fntbl_entry api (impl_Py_DecRef xdec) -∗ fntbl_entry xdec (impl_Py_XDECREF dec) -∗
+    fntbl_entry dec (impl_Py_DECREF dealloc check) -∗
+    fntbl_entry check impl_snakeeyes_immortal_bit -∗ release_counts dealloc -∗
+    decref_spec runtime owned_ref release api.
+  Proof.
+    iIntros "#Hapi #Hxdec #Hdec #Htest #Hcounts !>" (v obj w err) "Href Hw".
+    iAssert (⌜is_Some (val_to_loc v)⌝)%I as %[p Hv].
+    { destruct obj as [o|].
+      - iDestruct "Href" as (p [Hv _]) "_". by iPureIntro; exists p.
+      - iDestruct "Href" as %Hv. by iPureIntro; exists NULL_loc. }
+    iApply (wp_reference_void _ _ _ _ _ Hv with "Hapi").
+    iPoseProof (wp_Py_XDECREF with "Hxdec Hdec Htest Hcounts") as "#Hcall".
+    by iApply ("Hcall" with "Href Hw").
   Qed.
 End Release.

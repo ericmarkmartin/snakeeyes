@@ -13,16 +13,18 @@ Section Indicator.
 
   Definition indicator_target w err := default NULL_loc (exception_type w <$> err).
 
-  Definition indicator_view t w (err : option E) : iProp Σ :=
+  (* The caller returns the exact header it borrowed. The pointer is chosen
+     by the lender, outside both uses of [indicator_view]. *)
+  Definition indicator_view t w (err : option E) (p : loc) : iProp Σ :=
     match err with
-    | Some e => ∃ p, pending_cell t (val_of_loc p) ∗
+    | Some e => pending_cell t (val_of_loc p) ∗
         object_type p (exception_type w e) ∗ loc_in_bounds (exception_type w e) 0
     | None => ∃ v, ⌜val_to_loc v = Some NULL_loc⌝ ∗ pending_cell t v
     end%I.
 
   Definition indicator_access t : iProp Σ :=
-    (□ ∀ w err, runtime w err -∗ indicator_view t w err ∗
-      (indicator_view t w err -∗ runtime w err))%I.
+    (□ ∀ w err, runtime w err -∗ ∃ p, indicator_view t w err p ∗
+      (indicator_view t w err p -∗ runtime w err))%I.
 
   Definition indicator_get f t : iProp Σ :=
     (□ ∀ w err, reads_ptr (runtime w err) (call_ptr f t) (indicator_target w err))%I.
@@ -30,8 +32,8 @@ Section Indicator.
   Lemma indicator_bounds t w e :
     indicator_access t -∗ runtime w (Some e) -∗ loc_in_bounds (exception_type w e) 0.
   Proof.
-    iIntros "#Haccess Hw". iDestruct ("Haccess" with "Hw") as "[Hview _]".
-    by iDestruct "Hview" as (p) "(_ & _ & $)".
+    iIntros "#Haccess Hw". iDestruct ("Haccess" with "Hw") as (p) "[Hview _]".
+    by iDestruct "Hview" as "(_ & _ & $)".
   Qed.
 
   Local Ltac indicator_jump :=
@@ -48,11 +50,11 @@ Section Indicator.
     indicator_access t -∗ indicator_get f t.
   Proof.
     iIntros "#Hfn #Htype #Haccess !>" (w err). iIntros "!>" (Φ) "Hw HΦ".
-    iDestruct ("Haccess" with "Hw") as "[Hview Hclose]".
+    iDestruct ("Haccess" with "Hw") as (p) "[Hview Hclose]".
     iApply (wp_pointer_blocks "tstate" with "Hfn"); try done.
     iIntros (a Ha) "Ha". indicator_jump. wps_bind. iApply wp_left_operand.
     destruct err as [e|].
-    - iDestruct "Hview" as (p) "(Hcell & Hobj & #Hbounds)".
+    - iDestruct "Hview" as "(Hcell & Hobj & #Hbounds)".
       iDestruct (field_bounds with "Hobj") as "#Hp".
       iApply (wp_read_exception _ _ _ _ _ Ha (val_to_of_loc p) with "Ha Hcell").
       iIntros "Ha Hcell". iApply (wp_test_nonnull with "Hp").
@@ -65,7 +67,7 @@ Section Indicator.
       iApply ("Hread" with "Hobj"). iIntros "Hobj".
       iApply wp_cast_loc; first apply val_to_of_loc. iNext. iApply wps_return.
       iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
-      iApply "HΦ". iApply "Hclose". iExists p. by iFrame.
+      iApply "HΦ". iApply "Hclose". by iFrame.
     - iDestruct "Hview" as (v Hv) "Hcell".
       iApply (wp_read_exception _ _ _ _ _ Ha Hv with "Ha Hcell").
       iIntros "Ha Hcell". iApply (wp_is_null _ _ Hv).

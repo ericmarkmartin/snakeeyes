@@ -187,3 +187,18 @@ Section Replace.
     by iApply (forget_reference _ _ _ Ha Hv with "Ha").
   Qed.
 End Replace.
+
+(* An exception reference is a strong reference to its instance. This
+   lets the exception helpers use exactly the same decref implementation
+   and finalizer relation as ordinary objects. *)
+Lemma decref_for_instances `{!refinedcG Σ} {W O E : Type}
+    (runtime : W -> option E -> iProp Σ) (owned : loc -> O -> iProp Σ)
+    (release : O -> option E -> W -> W -> Prop) (instance : E -> O) f :
+  decref_spec runtime owned release f -∗
+  decref_spec runtime (λ p e, owned p (instance e)) (λ e, release (instance e)) f.
+Proof.
+  iIntros "#Hdec !>" (v obj w err) "Href Hw".
+  destruct obj as [e|].
+  - by iApply ("Hdec" $! v (Some (instance e)) w err with "Href Hw").
+  - by iApply ("Hdec" $! v None w err with "Href Hw").
+Qed.

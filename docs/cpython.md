@@ -420,6 +420,16 @@ proof restores the thread's new state before calling `Py_XDECREF` on
 the old value. The release contract therefore runs with the replacement
 already visible to any finalizers.
 
+[Clear.v](../implementations/cpython/Clear.v) follows `PyErr_Clear`
+to the three null arguments passed to `_PyErr_Restore`. Its contract
+for the latter is specific to clearing. [ExceptionMatch.v](../implementations/cpython/ExceptionMatch.v)
+checks the empty-indicator branch and reduces the nonempty branch to
+`PyErr_GivenExceptionMatches` with the borrowed class.
+[NextHelpers.v](../implementations/cpython/NextHelpers.v) combines
+the helper proofs for iteration. The premises include a class test
+against `StopIteration`, access to the pending exception reference
+and its class, and the release of that reference.
+
 ## Iterator advancement
 
 [Next.v](../implementations/cpython/Next.v) proves the iterator contract
