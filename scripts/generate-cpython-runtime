@@ -6,6 +6,7 @@ archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or ru
 module=${4:-size}
 case "$module" in
     vectorcount|VectorCountCode.v) module=vectorcount; files=(call.c); target=VectorCountCode.v ;;
+    bytesbuffer|BytesBufferCode.v) module=bytesbuffer; files=(bytesobject.c); target=BytesBufferCode.v ;;
     buffer|BufferCode.v)       module=buffer; files=(abstract.c); target=BufferCode.v ;;
     geometry|GeometryCode.v)   module=geometry; files=(abstract.c); target=GeometryCode.v ;;
     size|SizeCode.v)           module=size; files=(abstract.c); target=SizeCode.v ;;
@@ -157,7 +158,7 @@ if module in ("exception", "next"):
     layouts.append(("PyThreadState", "_ts", 312, [(112, "PyObject *", "current_exception")]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed"):
+if module in ("container", "type", "indexed", "bytesbuffer"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module == "indexed":
     layouts.append(("PyListObject", "listobject", 40, [(24, "PyObject **", "ob_item")]))
@@ -206,6 +207,25 @@ extern PyObject *type_error(const char *msg, PyObject *obj);
 extern PyObject *_PyObject_NextNotImplemented(PyObject *);
 extern int PyType_IsSubtype(PyTypeObject *, PyTypeObject *);
 
+"""
+
+if module == "bytesbuffer":
+    declarations += """
+typedef struct bytesobject {
+    PyVarObject ob_base;
+    unsigned char pad24[8];
+    char ob_sval[1];
+} PyBytesObject;
+extern int PyBuffer_FillInfo(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int);
+"""
+    checks += """
+LAYOUT(PyBytesObject, 40);
+_Static_assert(offsetof(PyBytesObject, ob_base) == 0 &&
+    _Generic(&((PyBytesObject *)0)->ob_base, PyVarObject *: 1, default: 0), "PyBytesObject.ob_base");
+_Static_assert(offsetof(PyBytesObject, ob_sval) == 32 &&
+    _Generic(&((PyBytesObject *)0)->ob_sval, char (*)[1]: 1, default: 0), "PyBytesObject.ob_sval");
+_Static_assert(_Generic(&PyBuffer_FillInfo,
+    int (*)(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int): 1, default: 0), "PyBuffer_FillInfo");
 """
 
 if module in ("geometry", "buffer"):
@@ -475,6 +495,9 @@ def extract(texts):
     if module == "vectorcount":
         inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
         exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
+    elif module == "bytesbuffer":
+        inline = [r"static inline Py_ssize_t Py_SIZE"]
+        exports = {"bytesobject.c": [r"static int\nbytes_buffer_getbuffer"]}
     elif module == "buffer":
         exports = {"abstract.c": [r"int\nPyObject_GetBuffer", r"int\nPyBuffer_FillInfo",
                                   r"void\nPyBuffer_Release"]}
@@ -610,6 +633,7 @@ functions = extract(sources)
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "bytesbuffer": [("    ((void) (0));\n", 2)],
     "buffer": [("    ((void) (0));\n", 1)],
     "geometry": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 4)],
     "long": [("    ((void) (0));\n", 6)],
@@ -723,6 +747,23 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "bytesbuffer":
+    source = sources["bytesobject.c"]
+    initializer = """static PyBufferProcs bytes_as_buffer = {
+    (getbufferproc)bytes_buffer_getbuffer,
+    ((void *)0),
+};"""
+    if source.count(initializer) != 1:
+        raise SystemExit("unexpected bytes buffer slot table")
+    types = """
+_Static_assert(_Generic(&bytes_buffer_getbuffer,
+    int (*)(PyBytesObject *, Py_buffer *, int): 1, default: 0), "bytes_buffer_getbuffer");
+_Static_assert(_Generic(&Py_SIZE, Py_ssize_t (*)(PyObject *): 1, default: 0), "Py_SIZE");
+"""
+    for header in [source, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "buffer":
     types = """

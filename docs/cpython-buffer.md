@@ -27,6 +27,37 @@ the receiver. On failure it returns the descriptor storage and a pending
 exception. The two branches without a slot call use explicit contracts
 for the bad-argument diagnostic and the formatted type error.
 
+## Filling and registering a descriptor
+
+[BufferFill.v](../implementations/cpython/BufferFill.v) proves
+`wp_PyBuffer_FillInfo`. Its caller supplies all 80 writable descriptor
+bytes. The resulting bounds rule out a null view, including the obsolete
+null-view diagnostic. A bad access mode or a request to write a read-only
+buffer fails before the first descriptor store. The bad-argument helper
+and `PyErr_SetString` still have explicit contracts.
+
+On success the proof accounts for every field and the original integer
+flags. In particular, the strides mask requires both bits 16 and 8.
+When requested, shape points to the descriptor's own `len` and strides
+points to `itemsize`. These inline arrays share their backing words
+with the corresponding scalar fields. The optional format points to
+the byte string `"B"`. A fractional permission lets the runtime supply
+that same string to multiple views.
+
+[BufferFillClients.v](../implementations/cpython/BufferFillClients.v)
+links the generated C client to the implementation.
+`wp_counted_fill_client` also verifies the nullable owner path through
+`_Py_XNewRef`, `Py_XINCREF` and `Py_INCREF`. A null owner needs no
+reference. For a live exporter the proof returns a new counted root.
+
+[BufferInstall.v](../implementations/cpython/BufferInstall.v) moves this
+root into a fresh export ticket without changing the physical count.
+[BufferFillExport.v](../implementations/cpython/BufferFillExport.v)
+uses this step to prove `wp_fill_and_register` for an exporter that calls
+`PyBuffer_FillInfo` directly. The exported descriptor satisfies the
+request on success. On failure the caller recovers the storage and the
+pending exception. The ticket does not grant data access.
+
 ## Releasing a view
 
 [BufferRelease.v](../implementations/cpython/BufferRelease.v) proves

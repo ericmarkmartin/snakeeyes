@@ -846,3 +846,6 @@ implementations/cpython/BufferFillOwner.v
 implementations/cpython/BufferFillHeader.v
 implementations/cpython/BufferFill.v
 implementations/cpython/BufferInstall.v
+implementations/cpython/BufferFillClients.v
+implementations/cpython/BufferFillExport.v
+implementations/cpython/BytesBufferCode.v
