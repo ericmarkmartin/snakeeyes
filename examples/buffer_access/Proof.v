@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result BufferLayout BufferExports BufferAccess.
 From SnakeEyes.Iris Require Import Contract BufferAccess.
 From SnakeEyes.CAPI Require Import Unary Binary Stack StackPair Forward Branch Binding
-  Ssize BufferLayout BufferAccess.
+  Ssize BufferLayout BufferAccess BufferField.
 From SnakeEyes.Examples.BufferAccess Require Import Code.
 Local Open Scope string_scope.
 
@@ -56,22 +56,6 @@ Section Access.
 
   Local Notation py_buffer := struct___cerbty_unnamed_tag_835.
 
-  Lemma wp_length_field a p i (Φ : val -> iProp Σ) :
-    has_layout_loc a void* -> a ↦ val_of_loc p -∗
-    view_fields address start auxiliary p i -∗
-    (∀ v, ⌜index_value v (export_length (registration i))⌝ -∗
-       a ↦ val_of_loc p -∗ view_fields address start auxiliary p i -∗ Φ v) -∗
-    WP (use{IntOp ssize_t} ((!{PtrOp} (Val a)) at{py_buffer} "len"))%E {{ Φ }}.
-  Proof.
-    iIntros (Ha) "Ha (#Hbounds & Hn & Hrest) Hk".
-    iDestruct "Hn" as (v [Halign Hv]) "Hn".
-    wp_bind. iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
-    wp_bind. iApply (wp_get_member _ _ p py_buffer with "Hbounds"); [apply val_to_of_loc|by eexists|].
-    iNext. have Hfield : p at{py_buffer}ₗ "len" = (p +ₗ 16) by done. rewrite Hfield.
-    iApply (wp_int_local _ _ _ _ _ Halign Hv with "Hn"). iIntros "Hn".
-    iApply ("Hk" with "[//] Ha"). iFrame "Hbounds Hrest". iExists v. by iFrame.
-  Qed.
-
   (* The size clients ask only for PyBUF_SIMPLE. A concrete exporter
      can discharge this precondition without handling other flags. *)
   Definition simple_get_api (api : loc) : iProp Σ :=
@@ -111,7 +95,8 @@ Section Access.
     - iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
       iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
       iNext. rewrite /subst_stmt /subst_l /subst /=. iDestruct "Hp" as "[Hfields Hticket]".
-      wps_bind. iApply (wp_length_field _ _ _ _ Hb with "Hb Hfields").
+      wps_bind. iApply (wp_length_field address start auxiliary py_buffer _ _ _ _
+        eq_refl (ex_intro _ 2%nat eq_refl) eq_refl Hb with "Hb Hfields").
       iIntros (len Hlen) "Hb Hfields".
       iApply (wps_store _ _ _ (IntOp ssize_t) with "Ht"); first exact (val_to_Z_length _ _ _ Hlen).
       iIntros (Ht) "Ht". wps_bind.

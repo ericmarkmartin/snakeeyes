@@ -841,6 +841,7 @@ theories/CAPI/Binding.v
 theories/CAPI/Branch.v
 theories/CAPI/BufferAccess.v
 theories/CAPI/BufferCopy.v
+theories/CAPI/BufferField.v
 theories/CAPI/BufferLayout.v
 theories/CAPI/BuildValue.v
 theories/CAPI/BuiltinTable.v
