@@ -29,8 +29,8 @@ only on failure.
 The two `SequenceIterator.v` modules give the branch-specific relations
 and ownership proofs. The list worker extends an already owned list. The
 tuple worker owns its partial destination until it returns a full tuple or
-reports failure. This layer leaves advancement, individual transfers,
-resizing and partial-tuple disposal to the worker contract.
+reports failure. [The transfer loop](array-drain.md) refines the worker contract with
+individual yields, ownership transfer and separate finish and cancel paths.
 
 `Iris/SequenceIteratorLink.v` publishes the logical result and connects
 the worker to `Iris/SequenceSnapshot.v`. The caller supplies a shape

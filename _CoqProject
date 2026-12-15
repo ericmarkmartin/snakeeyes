@@ -138,6 +138,9 @@
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Alias.v
 theories/Runtime/ArithmeticSlots.v
+theories/Runtime/ArrayDrain.v
+theories/Runtime/ArrayTrace.v
+theories/Runtime/ArrayWorker.v
 theories/Runtime/AsciiConversion.v
 theories/Runtime/AsyncExc.v
 theories/Runtime/AttributeHook.v
@@ -530,6 +533,8 @@ theories/Iris/ArithmeticRetry.v
 theories/Iris/ArithmeticSlots.v
 theories/Iris/Array.v
 theories/Iris/ArrayAcquire.v
+theories/Iris/ArrayDrain.v
+theories/Iris/ArrayWorker.v
 theories/Iris/AsciiConversion.v
 theories/Iris/AsyncExc.v
 theories/Iris/AsyncStorage.v
@@ -1400,6 +1405,7 @@ examples/collections/Collision.v
 examples/collections/Computed.v
 examples/collections/Conversion.v
 examples/collections/Dictionary.v
+examples/collections/Drain.v
 examples/collections/Factory.v
 examples/collections/Iterable.v
 examples/collections/Iteration.v
