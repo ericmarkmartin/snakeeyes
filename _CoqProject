@@ -85,6 +85,7 @@
 -Q examples/parse_resize SnakeEyes.Examples.ParseResize
 -Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
 -Q examples/parse_scan SnakeEyes.Examples.ParseScan
+-Q examples/parse_single SnakeEyes.Examples.ParseSingle
 -Q examples/parse_sparse SnakeEyes.Examples.ParseSparse
 -Q examples/parse_strings SnakeEyes.Examples.ParseStrings
 -Q examples/parse_views SnakeEyes.Examples.ParseViews
@@ -1541,6 +1542,8 @@ examples/parse_scalars/Code.v
 examples/parse_scalars/Proof.v
 examples/parse_scan/Code.v
 examples/parse_scan/Proof.v
+examples/parse_single/Code.v
+examples/parse_single/Proof.v
 examples/parse_sparse/Code.v
 examples/parse_sparse/Proof.v
 examples/parse_strings/Code.v

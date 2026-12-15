@@ -44,6 +44,12 @@ call. The [Caesium binding](../theories/CAPI/ParseSingle.v) counts C
 pointers separately. For example, `O!` takes a type and an output
 pointer but still consumes a single input object.
 
+[The client proofs](../examples/parse_single/Proof.v) cover truth
+conversion and type checking. A three-pointer call with `pO!` fails
+before truth conversion. The [native tests](../examples/parse_single/check_parse_single.py)
+use a predicate that raises to check both the early rejection and the
+successful truth test on a tuple containing that predicate.
+
 ## Ownership
 
 The [Iris contract](../theories/Iris/ParseArgs.v) returns the input
