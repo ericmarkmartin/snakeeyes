@@ -305,6 +305,11 @@ documentation. [`wp_add_owned`](examples/modules/Proof.v) derives the
 `PyModule_Add` ownership contract from the legacy `PyModule_AddObject`
 by calling `Py_DecRef` only when the insertion fails.
 
+[Capsules](docs/capsules.md) store foreign pointer identities. The
+[client proofs](examples/capsules/Proof.v) account for name-buffer
+lifetime, replacement, validation, optional fields and dotted imports.
+A separate deallocation rule handles the destructor.
+
 ### Constants and identity
 
 The [constant clients](examples/constants/Proof.v) cover all ten Python 3.13
