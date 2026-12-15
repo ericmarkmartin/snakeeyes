@@ -121,7 +121,8 @@ ownership of transferred arguments. [Argument parsing](docs/parse-args.md)
 tracks borrowed tuple elements, promotion to a strong reference and the
 outputs written before a keyword error. [Converter cleanup](docs/parse-args.md#converters-and-cleanup)
 accounts for partial success and ordered rollback, including a two-path
-client that recovers both output cells on error.
+client that recovers both output cells on error. [Checked borrows](docs/parse-args.md#type-checks-before-borrowing)
+cover `O!`, `S`, `Y` and `U`, with promotion of a matching argument.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

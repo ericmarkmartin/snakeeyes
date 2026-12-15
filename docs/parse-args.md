@@ -144,3 +144,36 @@ arguments, counts outside the accepted range, and finalization of a path
 result when a later `__fspath__` raises. The proofs verify the generated
 clients against the parser contract. The extracted CPython implementation
 of `Python/getargs.c` remains outside these results.
+
+## Type checks before borrowing
+
+`O!` takes a `PyTypeObject *` and a `PyObject **`. It tests the
+argument's actual type with `PyType_IsSubtype`, bypassing the dynamic
+`__instancecheck__` and `__class__` protocols. The caller supplies a
+live type reference. A match writes a borrow of the original object.
+The single-pointer formats `S`, `Y` and `U` accept bytes, bytearray and
+Unicode payloads respectively, including those of subclasses. No
+conversion method runs.
+
+[The pure guard rules](../theories/Runtime/ParseGuards.v) use the same
+type and string observations as the other runtime operations. [The Iris
+rules](../theories/Iris/ParseGuards.v) implement an individual unit by
+testing, then either writing the output or raising the diagnostic. The
+[variadic binding](../theories/CAPI/ParseProfile.v) restricts each
+fixed import to its C argument shape. For example, `O!S` uses three
+variadic arguments even though it consumes only two tuple elements.
+
+The [clients](../examples/parse_guards/Proof.v) show two different uses.
+
+* `wp_checked_hold` accepts a one-element tuple. It promotes a matching
+  object before the tuple can be released. Rejection returns null with
+  the error pending, without reading the uninitialized stack word.
+* `wp_second_rejected` proves that an `O!S` call can write the first
+  pointer and raise on the second. The caller recovers the address
+  written in the earlier world. A proof of liveness in the current
+  world is required before using it.
+
+[Native checks](../examples/parse_guards/check_parse_guards.py)
+use a metaclass and an apparent class property that would raise if
+invoked. They also check a retained result after the tuple is gone,
+subclasses, skipped optional arguments and both output words on failure.

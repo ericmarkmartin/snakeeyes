@@ -77,6 +77,7 @@
 -Q examples/os_print SnakeEyes.Examples.OSPrint
 -Q examples/parse_args SnakeEyes.Examples.ParseArgs
 -Q examples/parse_converters SnakeEyes.Examples.ParseConverters
+-Q examples/parse_guards SnakeEyes.Examples.ParseGuards
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/path_hooks SnakeEyes.Examples.PathHooks
@@ -300,6 +301,7 @@ theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
 theories/Runtime/ParseArgs.v
 theories/Runtime/ParseConverters.v
+theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
 theories/Runtime/ParseObjects.v
 theories/Runtime/ParseSimple.v
@@ -621,6 +623,7 @@ theories/Iris/Ownership.v
 theories/Iris/PackedCall.v
 theories/Iris/ParseArgs.v
 theories/Iris/ParseConverters.v
+theories/Iris/ParseGuards.v
 theories/Iris/ParseKeywords.v
 theories/Iris/ParseSimple.v
 theories/Iris/ParseUnits.v
@@ -841,6 +844,7 @@ theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseConverters.v
+theories/CAPI/ParseGuards.v
 theories/CAPI/ParseKeywords.v
 theories/CAPI/ParseProfile.v
 theories/CAPI/ParseSimple.v
@@ -1091,6 +1095,8 @@ examples/parse_args/Code.v
 examples/parse_args/Proof.v
 examples/parse_converters/Code.v
 examples/parse_converters/Proof.v
+examples/parse_guards/Code.v
+examples/parse_guards/Proof.v
 examples/parse_keywords/Code.v
 examples/parse_keywords/Proof.v
 examples/path_conversion/Code.v
