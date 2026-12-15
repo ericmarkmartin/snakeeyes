@@ -81,6 +81,7 @@
 -Q examples/parse_encoded SnakeEyes.Examples.ParseEncoded
 -Q examples/parse_guards SnakeEyes.Examples.ParseGuards
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
+-Q examples/parse_mixed SnakeEyes.Examples.ParseMixed
 -Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
 -Q examples/parse_strings SnakeEyes.Examples.ParseStrings
 -Q examples/parse_views SnakeEyes.Examples.ParseViews
@@ -324,6 +325,7 @@ theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
 theories/Runtime/ParseObjects.v
 theories/Runtime/ParsePair.v
+theories/Runtime/ParsePinned.v
 theories/Runtime/ParseScalars.v
 theories/Runtime/ParseSimple.v
 theories/Runtime/ParseStrings.v
@@ -983,6 +985,7 @@ theories/CAPI/ParseConverters.v
 theories/CAPI/ParseEncoded.v
 theories/CAPI/ParseGuards.v
 theories/CAPI/ParseKeywords.v
+theories/CAPI/ParsePinned.v
 theories/CAPI/ParseProfile.v
 theories/CAPI/ParseScalars.v
 theories/CAPI/ParseSimple.v
@@ -1259,6 +1262,8 @@ examples/parse_guards/Code.v
 examples/parse_guards/Proof.v
 examples/parse_keywords/Code.v
 examples/parse_keywords/Proof.v
+examples/parse_mixed/Code.v
+examples/parse_mixed/Proof.v
 examples/parse_scalars/Callbacks.v
 examples/parse_scalars/Code.v
 examples/parse_scalars/Proof.v

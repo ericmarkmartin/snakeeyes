@@ -160,6 +160,9 @@ and the order of two release callbacks.
 [Encoded copies](docs/parse-args.md#encoded-copies) cover `es`, `et`
 and the counted forms. Only allocations made by the parser are freed
 on a later error. A caller-supplied copy survives.
+[Mixed formats](docs/parse-args.md#mixed-formats) share one cleanup
+queue. An `s*p` client keeps a view live across a Python truth test
+and accounts for release on both normal and exceptional exits.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

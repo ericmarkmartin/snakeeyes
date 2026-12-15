@@ -376,3 +376,44 @@ codec that mutates the next input. A separate [CPython allocator
 probe](../examples/parse_encoded/probe.c) fails the first or second
 allocation, observes the original pointer at free time and checks the
 surviving count. It wraps the allocator only in an isolated interpreter.
+
+## Mixed formats
+
+[The mixed parser](../theories/Runtime/ParseChoice.v) makes a choice
+at each format unit. One tuple check supplies all the inputs, using
+the left model's tuple rules. The two models share the runtime world
+and exception type. Both directions of `conversion_embedding` relate
+an unmixed scan to the original conversion, including partial writes
+and the world after cleanup.
+
+[The Iris rule](../theories/Iris/ParseChoice.v) combines two unit
+contracts. Each unit keeps its own output resource and, when needed,
+a proof that the parser can release it. A single queue preserves the
+order across families. [The C binding](../theories/CAPI/ParseChoice.v)
+counts actual pointers separately from input objects. For example,
+`et#s*p` has three inputs and five variadic arguments. The binding
+checks the signature of each unit as well as the total count.
+
+In [the generated client](../examples/parse_mixed/parse_mixed.c),
+`client_pinned_truth` parses `s*p` and returns a C integer. When the
+first object takes the buffer-export path, [the trace](../theories/Runtime/ParsePinned.v)
+and [the Caesium proof](../examples/parse_mixed/Proof.v) give three cases.
+
+| Outcome | Who releases the view | Result |
+| --- | --- | --- |
+| Acquisition raises | No successful view | −1 with that error, no truth call |
+| Truth test raises | Parser cleanup | −1 with the truth error pending |
+| Truth test returns | Client after reading the parse status | 0 or 1 with no pending error |
+
+The truth test runs in the state after acquisition. Release uses the
+current slot of the provider recorded in the descriptor. A provider
+may differ from the object passed to the parser. The proof needs the
+parser and release contracts and allows both callbacks to change state.
+It leaves the failure descriptor available for reuse.
+
+[The native tests](../examples/parse_mixed/check_parse_mixed.py) change
+a byte through an alias during `__bool__` and try to grow the array.
+A Python provider observes the changed byte during release. Further
+cases check that a failed `O!` skips the callbacks and that a failed
+truth test preserves a caller-owned `et#` copy. The generated wrappers
+for these longer formats forward the mixed contract.
