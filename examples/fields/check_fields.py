@@ -1,0 +1,127 @@
+"""Check reference transfer and visible field contents during finalization."""
+import ctypes as c
+import sys
+
+lib = c.PyDLL(sys.argv[1])
+obj = c.py_object
+address = c.c_void_p
+
+
+def bind(name, argtypes, restype):
+    fn = getattr(lib, "client_" + name)
+    fn.argtypes = argtypes
+    fn.restype = restype
+    return fn
+
+
+name = bind("exception_name", [obj], c.c_char_p)
+get_args = bind("args", [obj], address)
+get_trace = bind("trace", [obj], address)
+get_cause = bind("cause", [obj], address)
+get_context = bind("context", [obj], address)
+set_args = bind("set_args", [obj, obj], None)
+set_trace = bind("set_trace", [obj, obj], c.c_int)
+set_cause = bind("set_cause", [obj, address], None)
+set_context = bind("set_context", [obj, address], None)
+context_to_cause = bind("context_to_cause", [obj], None)
+incref = c.pythonapi.Py_IncRef
+decref = c.pythonapi.Py_DecRef
+for fn in (incref, decref):
+    fn.argtypes = [address]
+    fn.restype = None
+
+
+def get_strong(fn, exc, expected):
+    before = sys.getrefcount(expected)
+    ptr = fn(exc)
+    assert ptr == id(expected) and sys.getrefcount(expected) == before + 1
+    decref(ptr)
+    assert sys.getrefcount(expected) == before
+
+
+def give(fn, exc, value):
+    incref(id(value))
+    fn(exc, id(value))
+
+
+class Hidden(Exception):
+    @property
+    def args(self):
+        raise AssertionError("unexpected Python-level args access")
+
+
+assert name(ValueError) == b"ValueError"
+assert name(Hidden) == b"Hidden"
+Hidden.__name__ = "Renamed"
+assert name(Hidden) == b"Renamed"
+exc = Hidden("message")
+values = (1, "two")
+before = sys.getrefcount(values)
+set_args(exc, values)
+assert sys.getrefcount(values) == before + 1
+get_strong(get_args, exc, values)
+set_args(exc, ())
+assert sys.getrefcount(values) == before
+
+assert get_trace(exc) is None
+try:
+    raise RuntimeError()
+except RuntimeError as error:
+    trace = error.__traceback__
+before = sys.getrefcount(trace)
+assert set_trace(exc, trace) == 0 and sys.getrefcount(trace) == before + 1
+get_strong(get_trace, exc, trace)
+for bad in (c.py_object(), 1):
+    try:
+        set_trace(exc, bad)
+    except TypeError:
+        assert exc.__traceback__ is trace
+    else:
+        raise AssertionError("traceback setter accepted deletion or a non-traceback")
+assert set_trace(exc, None) == 0
+assert get_trace(exc) is None and sys.getrefcount(trace) == before
+
+assert get_cause(exc) is None and get_context(exc) is None
+assert not exc.__suppress_context__
+context_to_cause(exc)
+assert get_cause(exc) is None and exc.__suppress_context__
+give(set_cause, exc, None)
+ptr = get_cause(exc)
+assert ptr == id(None)
+decref(ptr)
+set_cause(exc, None)
+assert get_cause(exc) is None and exc.__suppress_context__
+
+exc = RuntimeError()
+inner = KeyError("inner")
+before = sys.getrefcount(inner)
+give(set_context, exc, inner)
+assert sys.getrefcount(inner) == before + 1 and not exc.__suppress_context__
+get_strong(get_context, exc, inner)
+context_to_cause(exc)
+assert exc.__cause__ is exc.__context__ is inner and exc.__suppress_context__
+assert sys.getrefcount(inner) == before + 2
+get_strong(get_cause, exc, inner)
+set_context(exc, None)
+assert get_context(exc) is None and sys.getrefcount(inner) == before + 1
+set_cause(exc, None)
+assert get_cause(exc) is None and sys.getrefcount(inner) == before
+
+# The finalizer sees the new cause, then changes it again before the C call returns.
+events = []
+other = ValueError("from finalizer")
+
+
+class Old(Exception):
+    def __del__(self):
+        events.append((exc.__cause__ is inner, exc.__suppress_context__))
+        exc.__cause__ = other
+
+
+give(set_cause, exc, Old())
+exc.__suppress_context__ = False
+give(set_context, exc, inner)
+context_to_cause(exc)
+assert events == [(True, True)] and exc.__cause__ is other
+set_context(exc, None)
+assert sys.getrefcount(inner) == before

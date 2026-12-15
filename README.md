@@ -173,6 +173,12 @@ for a restricted class of arguments while other cases remain open.
   indicator. The restore rule requires a triple still consistent with the
   instance. [Normalization](theories/Runtime/State.v) can retry after a
   constructor failure and keeps the traceback slot separate.
+- [Exception fields](examples/fields/Proof.v) include args, traceback,
+  cause, context and the borrowed name of an exception class. The client
+  that copies context to cause transfers the getter's reference to the
+  setter. The [replacement rule](theories/Runtime/ExceptionFields.v)
+  records context suppression and the cause update before releasing the
+  old cause, whose finalizer can update the fields again.
 
 ### Structural checks, iteration and references
 

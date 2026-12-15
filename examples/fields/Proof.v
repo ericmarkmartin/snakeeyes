@@ -1,0 +1,143 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Result Errors ExceptionFields.
+From SnakeEyes.CAPI Require Import Unary Binary Reference Forward ExceptionFields.
+From SnakeEyes.Examples.Fields Require Import Code.
+
+Definition getter f :=
+  match f with
+  | Args => impl_client_args
+  | Trace => impl_client_trace
+  | Link Cause => impl_client_cause
+  | Link ContextLink => impl_client_context
+  end.
+
+Definition setter which :=
+  match which with Cause => impl_client_set_cause | ContextLink => impl_client_set_context end.
+
+Section Clients.
+  Context `{!refinedcG Σ}.
+  Context {W O E : Type}.
+  Variable model : field_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned_ref : loc -> O -> iProp Σ.
+
+  Lemma wp_name client api :
+    fntbl_entry client (impl_client_exception_name api) -∗ name_spec model runtime receiver api -∗
+    name_spec model runtime receiver client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p cls w err Hcls) "Hp Hw".
+    iApply (wp_forward_ptr with "Hfn"). iApply ("Hapi" with "[] Hp Hw"). done.
+  Qed.
+
+  Lemma wp_name_nonnull client api p cls w err :
+    class_valid (view model) w cls ->
+    fntbl_entry client (impl_client_exception_name api) -∗ name_spec model runtime receiver api -∗
+    receiver p cls -∗ runtime w err -∗ WP call_ptr client p {{ v, receiver p cls ∗
+      ⌜∃ ptr, val_to_loc v = Some ptr /\ ptr.2 <> 0⌝ ∗ runtime w err }}.
+  Proof.
+    iIntros (Hcls) "#Hfn #Hapi Hp Hw".
+    iPoseProof (wp_name with "Hfn Hapi") as "#Hclient".
+    iPoseProof ("Hclient" with "[] Hp Hw") as "Hcall"; first done.
+    iApply (wp_wand with "Hcall"). iIntros (v) "[$ Hname]".
+    iDestruct "Hname" as (ptr bytes q Hname) "[Hbytes Hclose]".
+    iSplit; first by iPureIntro; exists ptr; tauto.
+    iApply ("Hclose" with "Hbytes").
+  Qed.
+
+  Lemma wp_get f client api :
+    fntbl_entry client (getter f api) -∗ getter_spec model runtime receiver owned_ref f api -∗
+    getter_spec model runtime receiver owned_ref f client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p x e w err Hx) "Hp Hw".
+    destruct f as [| |[]]; iApply (wp_forward_ptr with "Hfn"); iApply ("Hapi" with "[] Hp Hw"); done.
+  Qed.
+
+  Lemma wp_set_args client api :
+    fntbl_entry client (impl_client_set_args api) -∗ set_args_spec model runtime receiver api -∗
+    set_args_spec model runtime receiver client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p q x e value w err Hx) "Hp Hq Hw".
+    iApply (wp_forward_void [("receiver", PtrOp); ("value", PtrOp)] client api
+      [val_of_loc p; val_of_loc q] with "Hfn"); [check_forwarder|check_arguments|].
+    iApply ("Hapi" with "[] Hp Hq Hw"). done.
+  Qed.
+
+  Local Lemma optional_pointer obj v :
+    optional_ref owned_ref obj v -∗ ⌜is_Some (val_to_loc v)⌝.
+  Proof.
+    destruct obj.
+    - iDestruct 1 as (ptr [Hv _]) "_". eauto.
+    - iIntros "%Hv". eauto.
+  Qed.
+
+  Lemma wp_set_link which client api :
+    fntbl_entry client (setter which api) -∗ set_link_spec model runtime receiver owned_ref which api -∗
+    set_link_spec model runtime receiver owned_ref which client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p v x e value w err Hx) "Hp Hv Hw".
+    iDestruct (optional_pointer with "Hv") as %[ptr Hptr].
+    have Hbody : setter which api = impl_client_set_cause api by destruct which; done.
+    rewrite Hbody. iApply (wp_forward_void [("receiver", PtrOp); ("value", PtrOp)] client api
+      [val_of_loc p; v] with "Hfn").
+    - check_forwarder.
+    - constructor; first apply pointer_arg. constructor; last constructor. split.
+      + apply val_to_loc_length. eauto.
+      + intros st. by rewrite /mem_cast /= Hptr.
+    - iApply ("Hapi" with "[] Hp Hv Hw"). done.
+  Qed.
+
+  Lemma wp_set_trace client api :
+    fntbl_entry client (impl_client_set_trace api) -∗ set_trace_spec model runtime receiver api -∗
+    set_trace_spec model runtime receiver client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p q x e value w Hx) "Hp Hq Hw".
+    iApply (wp_forward_pair with "Hfn"). iApply ("Hapi" with "[] Hp Hq Hw"). done.
+  Qed.
+
+  Lemma wp_context_to_cause client get set p x e w err :
+    instance_of (view model) w x = Some e ->
+    fntbl_entry client (impl_client_context_to_cause get set) -∗
+    getter_spec model runtime receiver owned_ref (Link ContextLink) get -∗
+    set_link_spec model runtime receiver owned_ref Cause set -∗
+    receiver p x -∗ runtime w err -∗ WP call_ptr client p {{ _, receiver p x ∗
+      ∃ after, ⌜replace model (Link Cause) e (linked model ContextLink w e) w err after⌝ ∗
+        runtime after err }}.
+  Proof.
+    iIntros (Hx) "Hfn #Hget #Hset Hp Hw". iApply (wp_unary with "Hfn").
+    iIntros (frame blocks Hframe) "Harg". rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg");
+      [by right|apply val_to_of_loc|exact Hframe|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg");
+      [by right|apply val_to_of_loc|exact Hframe|apply val_of_loc_n_length|].
+    iNext. iIntros (st') "Harg". rewrite mem_cast_id_loc.
+    iPoseProof ("Hget" $! p x e w err with "[] Hp Hw") as "Hcall"; first done.
+    iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & Href & Hw)".
+    iPoseProof ("Hset" $! p v x e (linked model ContextLink w e) w err with "[] Hp Href Hw")
+      as "Hcall"; first done.
+    iApply (wp_wand with "Hcall"). iIntros (ignored) "Hpost".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
+    iFrame "Hpost". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
+  Qed.
+
+  (* With no old cause there is no release callback that might overwrite
+     the field between the store and return. This includes an empty context. *)
+  Corollary wp_first_cause client get set p x e w err :
+    instance_of (view model) w x = Some e -> linked model Cause w e = None ->
+    fntbl_entry client (impl_client_context_to_cause get set) -∗
+    getter_spec model runtime receiver owned_ref (Link ContextLink) get -∗
+    set_link_spec model runtime receiver owned_ref Cause set -∗
+    receiver p x -∗ runtime w err -∗ WP call_ptr client p {{ _, receiver p x ∗
+      ∃ after, ⌜linked model Cause after e = linked model ContextLink w e /\
+        suppressed model after e = true⌝ ∗ runtime after err }}.
+  Proof.
+    iIntros (Hx Hempty) "Hfn Hget Hset Hp Hw".
+    iPoseProof (wp_context_to_cause client get set p x e w err Hx
+      with "Hfn Hget Hset Hp Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "[$ Hafter]".
+    iDestruct "Hafter" as (after Hreplace) "Hw".
+    iExists after. iFrame. iPureIntro. eapply first_cause; eassumption.
+  Qed.
+End Clients.
