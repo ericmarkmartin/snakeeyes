@@ -7,6 +7,7 @@
 -Q examples/buffer_access SnakeEyes.Examples.BufferAccess
 -Q examples/buffer_copy SnakeEyes.Examples.BufferCopy
 -Q examples/buffer_layout SnakeEyes.Examples.BufferLayout
+-Q examples/build_value SnakeEyes.Examples.BuildValue
 -Q examples/builtin_table SnakeEyes.Examples.BuiltinTable
 -Q examples/byte_escape SnakeEyes.Examples.ByteEscape
 -Q examples/calls SnakeEyes.Examples.Calls
@@ -105,6 +106,7 @@ theories/Runtime/BufferExports.v
 theories/Runtime/BufferFormat.v
 theories/Runtime/BufferLayout.v
 theories/Runtime/BufferOrder.v
+theories/Runtime/BuildValue.v
 theories/Runtime/BuiltinTable.v
 theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
@@ -238,6 +240,7 @@ theories/Iris/BufferAccess.v
 theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
 theories/Iris/BufferLayout.v
+theories/Iris/BuildValue.v
 theories/Iris/BuiltinTable.v
 theories/Iris/ByteArrayExports.v
 theories/Iris/ByteEscape.v
@@ -344,6 +347,7 @@ theories/CAPI/Branch.v
 theories/CAPI/BufferAccess.v
 theories/CAPI/BufferCopy.v
 theories/CAPI/BufferLayout.v
+theories/CAPI/BuildValue.v
 theories/CAPI/BuiltinTable.v
 theories/CAPI/ByteEscape.v
 theories/CAPI/CString.v
@@ -469,6 +473,8 @@ examples/buffer_copy/Code.v
 examples/buffer_copy/Proof.v
 examples/buffer_layout/Code.v
 examples/buffer_layout/Proof.v
+examples/build_value/Code.v
+examples/build_value/Proof.v
 examples/builtin_table/Code.v
 examples/builtin_table/Proof.v
 examples/byte_escape/Code.v

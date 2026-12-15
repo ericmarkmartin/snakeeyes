@@ -1,0 +1,54 @@
+"""Check the limited-API clients and observers against the pinned runtime."""
+import ctypes as c
+import sys
+
+lib = c.PyDLL(sys.argv[1])
+obj = c.py_object
+
+
+def function(name, *types):
+    f = getattr(lib, name)
+    f.restype, f.argtypes = obj, types
+    return f
+
+
+empty = function("client_empty", c.c_char_p)
+single = function("client_one", c.c_char_p, obj)
+pair = function("client_two", c.c_char_p, obj, obj)
+move = function("inspect_move", obj)
+mixed = function("inspect_pair", obj, obj)
+alias = function("inspect_alias", obj)
+saved = function("inspect_saved", obj)
+copy = function("inspect_copy", obj, obj)
+x, y = object(), object()
+
+assert empty(b"") is None
+assert empty(b"()") == ()
+assert single(b"O", x) is x
+assert single(b"(O)", None) == (None,)
+assert pair(b"OO", x, y) == pair(b"(OO)", x, y) == (x, y)
+assert copy(x, y) == ((x, y), (x, y))
+err = LookupError("pending")
+assert saved(err) is err
+
+before = sys.getrefcount(x)
+value = move(x)
+assert value is x and sys.getrefcount(x) == before + 1
+del value
+value = mixed(x, x)
+assert value == (x, x) and sys.getrefcount(x) == before + 2
+del value
+value = alias(x)
+assert value == (x, x) and sys.getrefcount(x) == before + 2
+del value
+assert sys.getrefcount(x) == before
+
+# A C null pointer differs from the Python None object.
+single.argtypes = c.c_char_p, c.c_void_p
+for mode in (b"O", b"N"):
+    try:
+        single(mode, None)
+    except SystemError as exc:
+        assert "NULL object" in str(exc)
+    else:
+        raise AssertionError(mode)

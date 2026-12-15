@@ -570,6 +570,9 @@ provenance evidence needed to recover a usable C pointer.
 - [Tuple packing](docs/tuple-pack.md) verifies that a caller can supply
   one live reference twice to `PyTuple_Pack`. The tuple owns both entries
   and the caller keeps its reference on either exit.
+- [Building values](docs/build-value.md) covers `O` and `N` in
+  `Py_BuildValue` and `Py_VaBuildValue`. An allocation failure probe
+  checks both orders in which CPython can release transferred references.
 - [Indexed access](examples/indexed/Proof.v) covers list and tuple getters,
   `PyList_GetItemRef`, `PyList_SetItem`, `PyList_Insert` and sequence item
   reads, assignments and deletions. The concrete getters require initialized
