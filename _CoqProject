@@ -1,6 +1,7 @@
 -Q theories SnakeEyes
 -Q implementations/cpython SnakeEyes.CPython
 -Q examples/calls SnakeEyes.Examples.Calls
+-Q examples/codec_errors SnakeEyes.Examples.CodecErrors
 -Q examples/codecs SnakeEyes.Examples.Codecs
 -Q examples/collections SnakeEyes.Examples.Collections
 -Q examples/constants SnakeEyes.Examples.Constants
@@ -26,10 +27,12 @@
 -Q examples/sequence SnakeEyes.Examples.Sequence
 -Q examples/state SnakeEyes.Examples.State
 -Q examples/text SnakeEyes.Examples.Text
+-Q examples/transform SnakeEyes.Examples.Transform
 -Q examples/truth SnakeEyes.Examples.Truth
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 theories/Runtime/Calls.v
+theories/Runtime/CodecErrors.v
 theories/Runtime/Codecs.v
 theories/Runtime/Collections.v
 theories/Runtime/Constants.v
@@ -62,11 +65,13 @@ theories/Runtime/Slices.v
 theories/Runtime/Ssize.v
 theories/Runtime/State.v
 theories/Runtime/Text.v
+theories/Runtime/TextTransform.v
 theories/Runtime/Truth.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/Weakrefs.v
 theories/Iris/Allocation.v
 theories/Iris/Calls.v
+theories/Iris/CodecErrors.v
 theories/Iris/Contract.v
 theories/Iris/Iteration.v
 theories/Iris/Number.v
@@ -81,6 +86,7 @@ theories/CAPI/Binding.v
 theories/CAPI/Branch.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
+theories/CAPI/CodecErrors.v
 theories/CAPI/Codecs.v
 theories/CAPI/Collections.v
 theories/CAPI/Constants.v
@@ -116,12 +122,15 @@ theories/CAPI/State.v
 theories/CAPI/Status.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
+theories/CAPI/TextTransform.v
 theories/CAPI/Truth.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
 theories/CAPI/Weakrefs.v
 examples/calls/Code.v
 examples/calls/Proof.v
+examples/codec_errors/Code.v
+examples/codec_errors/Proof.v
 examples/codecs/Code.v
 examples/codecs/Proof.v
 examples/collections/Code.v
@@ -172,6 +181,8 @@ examples/state/Code.v
 examples/state/Proof.v
 examples/text/Code.v
 examples/text/Proof.v
+examples/transform/Code.v
+examples/transform/Proof.v
 examples/truth/Code.v
 examples/truth/Proof.v
 examples/unicode_errors/Code.v
