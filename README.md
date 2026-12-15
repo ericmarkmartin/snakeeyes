@@ -98,6 +98,10 @@ can expose its caller's exception. A cleanup proof preserves that
 caller's state while the callback installs and raises a temporary
 exception and changes an object attribute.
 
+[Thread ownership](docs/thread-ownership.md) separates the interpreter heap
+from pending and handled exceptions on each thread. A two-worker example
+hands off a shared lock and restores the saved exceptions on a changed heap.
+
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
 proof tracks exceptions raised by the body, by exit and by truth testing,
