@@ -400,3 +400,6 @@ implementations/cpython/CountWord.v
 implementations/cpython/ReleaseCounts.v
 implementations/cpython/ReleaseClients.v
 implementations/cpython/PromoteCode.v
+implementations/cpython/Promote.v
+implementations/cpython/Headers.v
+implementations/cpython/PromoteClients.v

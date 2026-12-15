@@ -95,3 +95,11 @@ family.
 the generated iteration client to `Py_DecRef` and its callees. It still
 takes contracts for fetching the next item, examining the exception
 indicator and deallocating the last mortal reference.
+
+[PromoteClients.v](../implementations/cpython/PromoteClients.v) connects
+`PyObject_SelfIter` and `PyObject_Type` to the generated promotion path.
+For `PyObject_Type`, [Headers.v](../implementations/cpython/Headers.v)
+adds the physical `ob_type` fields to the count representation. A class
+projection identifies each such link with the logical class of its
+receiver. The header access proves the nonnull case, so the client does
+not require a contract for the null-input error path.
