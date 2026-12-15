@@ -10,6 +10,7 @@ case "$module" in
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
     indexed|IndexedCode.v)     module=indexed; files=(tupleobject.c listobject.c); target=IndexedCode.v ;;
     exception|ExceptionCode.v) module=exception; files=(Python/errors.c); target=ExceptionCode.v ;;
+    long|LongCode.v)           module=long; files=(longobject.c); target=LongCode.v ;;
     given|GivenCode.v)         module=given; files=(Python/errors.c); target=GivenCode.v ;;
     next|NextCode.v)           module=next; files=(abstract.c); target=NextCode.v ;;
     constant|ConstantCode.v)   module=constant; files=(object.c); target=ConstantCode.v ;;
@@ -294,6 +295,43 @@ _Static_assert(_Generic(&((PyTupleObject *)0)->ob_item, PyObject *(*)[1]: 1, def
 _Static_assert(_Generic(&PyBaseObject_Type, PyTypeObject *: 1, default: 0), "PyBaseObject_Type");
 """
 
+if module == "long":
+    declarations += """
+typedef unsigned long uintptr_t;
+typedef unsigned long size_t;
+typedef unsigned int digit;
+typedef struct _PyLongValue {
+    uintptr_t lv_tag;
+    digit ob_digit[1];
+} _PyLongValue;
+struct _longobject {
+    PyObject ob_base;
+    _PyLongValue long_value;
+};
+extern PyObject *PyExc_TypeError, *PyExc_OverflowError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern void _PyErr_BadInternalCall(const char *, int);
+"""
+    checks += """
+_Static_assert(_Generic((uintptr_t)0, unsigned long: 1, default: 0), "uintptr_t");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(_Generic((digit)0, unsigned int: 1, default: 0), "digit");
+_Static_assert(sizeof(digit) == 4 && _Alignof(digit) == 4, "digit size");
+LAYOUT(_PyLongValue, 16);
+LAYOUT(PyLongObject, 32);
+FIELD(_PyLongValue, lv_tag, uintptr_t, 0);
+_Static_assert(offsetof(_PyLongValue, ob_digit) == 8, "ob_digit offset");
+_Static_assert(_Generic(&((_PyLongValue *)0)->ob_digit, digit (*)[1]: 1, default: 0), "ob_digit");
+_Static_assert(offsetof(PyLongObject, ob_base) == 0, "PyLongObject.ob_base offset");
+_Static_assert(_Generic(&((PyLongObject *)0)->ob_base, PyObject *: 1, default: 0), "ob_base");
+_Static_assert(offsetof(PyLongObject, long_value) == 16, "long_value offset");
+_Static_assert(_Generic(&((PyLongObject *)0)->long_value, _PyLongValue *: 1, default: 0), "long_value");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyExc_OverflowError, PyObject **: 1, default: 0), "PyExc_OverflowError");
+_Static_assert(_Generic(&PyErr_SetString, void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
+_Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+"""
+
 if module == "given":
     declarations += "extern Py_ssize_t PyTuple_Size(PyObject *);\n"
     checks += """
@@ -362,6 +400,9 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
+if module == "long":
+    native += "#include <internal/pycore_long.h>\n"
+    native += '_Static_assert(PyLong_SHIFT == 30, "PyLong_SHIFT");\n'
 if module in ("exception", "next"):
     native += "#include <internal/pycore_pyerrors.h>\n#include <internal/pycore_pystate.h>\n"
 if module == "constant":
@@ -382,6 +423,11 @@ def extract(texts):
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
                                   for name in ("Size", "Length")]}
+    elif module == "long":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int\n_PyLong_IsCompact",
+                       r"static inline Py_ssize_t\n_PyLong_CompactValue", r"static inline Py_ssize_t\n_PyLong_DigitCount",
+                       r"static inline int\n_PyLong_NonCompactSign"])
+        exports = {"longobject.c": [r"Py_ssize_t\nPyLong_AsSsize_t"]}
     elif module == "given":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int PyType_Check"])
         exports = {"Python/errors.c": [r"int\nPyErr_GivenExceptionMatches"]}
@@ -474,6 +520,7 @@ functions = extract(sources)
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "long": [("    ((void) (0));\n", 6)],
     "given": [("((void) (0)), ", 1)],
     "exception": [("        ((void) (0));\n", 3), ("    ((void) (0));\n", 4)],
     "size": [("        ((void) (0));\n", 3)],
@@ -489,6 +536,11 @@ for noop, count in noops.get(module, []):
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "long": [
+        ("long_filename", '"Objects/longobject.c"', 1),
+        ("integer_message", '"an integer is required"', 1),
+        ("overflow_message", '"Python int too large to convert to C ssize_t"', 1),
+    ],
     "exception": [("traceback_message", '"traceback must be a Traceback or None"', 1)],
     "constant": [("object_filename", '"Objects/object.c"', 1)],
     "size": [
@@ -513,6 +565,8 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "long" and name == "long_filename" and functions.count("_PyErr_BadInternalCall(" + literal + ", 583)") != 1:
+        raise SystemExit("unexpected PyLong diagnostic")
     if module == "constant" and functions.count("_PyErr_BadInternalCall(" + literal + ", 3077)") != 1:
         raise SystemExit("unexpected constant diagnostic")
     if module == "size" and functions.count("type_error(" + literal + ",") != count:
@@ -566,6 +620,87 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "long":
+    types = """
+_Static_assert(_Generic(&PyLong_AsSsize_t, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyLong_AsSsize_t");
+_Static_assert(_Generic(&_PyLong_IsCompact, int (*)(const PyLongObject *): 1, default: 0), "_PyLong_IsCompact");
+_Static_assert(_Generic(&_PyLong_CompactValue, Py_ssize_t (*)(const PyLongObject *): 1, default: 0), "_PyLong_CompactValue");
+_Static_assert(_Generic(&_PyLong_DigitCount, Py_ssize_t (*)(const PyLongObject *): 1, default: 0), "_PyLong_DigitCount");
+_Static_assert(_Generic(&_PyLong_NonCompactSign, int (*)(const PyLongObject *): 1, default: 0), "_PyLong_NonCompactSign");
+"""
+    original = unit.read_text()
+    for header in [native, original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+    # RefinedC cannot translate a pre-decrement used as an expression.
+    # Keep the signed decrement immediately before every guard test.
+    # The assembler discards the changed local label names.
+    loop = """    while (--i >= 0) {
+        prev = x;
+        x = (x << 30) | v->long_value.ob_digit[i];
+        if ((x >> 30) != prev)
+            goto overflow;
+    }"""
+    if original.count(loop) != 1 or original.count("--i") != 1:
+        raise SystemExit("unexpected PyLong_AsSsize_t loop")
+    body = "\n".join("    " + line for line in loop.splitlines()[1:-1])
+    adapted = original.replace(loop, """    while (1) {
+        i = i - 1;
+        if (i >= 0) {
+""" + body + """
+        }
+        else break;
+    }""")
+
+    def object_code(text):
+        obj = work / "long.o"
+        subprocess.run(cc + ["-O2", "-g0", "-c", "-o", str(obj), "-xc", "-"],
+                       input=text, text=True, check=True)
+        return obj.read_bytes()
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("PyLong_AsSsize_t loop rewrite changed native object code")
+    # The pinned compiler gives a defined value to these integer
+    # conversions which the current Caesium casts do not cover. Fold
+    # the exact constant once and emit separate signed sign helpers.
+    minimum = "(0-(size_t)(-0x7fffffffffffffffL -1))"
+    folded = "9223372036854775808UL"
+    if (adapted.count(minimum) != 1 or ("sign < 0 && x == " + minimum) not in adapted or
+            adapted.count("1 - (op->long_value.lv_tag & 3)") != 2):
+        raise SystemExit("unexpected PyLong sign or minimum expression")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"],
+                   input=native + f'_Static_assert({minimum} == {folded}, "PY_ABS_SSIZE_T_MIN");\n',
+                   text=True, check=True)
+    folded_body = adapted.replace(minimum, folded)
+    if object_code(adapted) != object_code(folded_body):
+        raise SystemExit("PyLong_AsSsize_t constant fold changed native object code")
+
+    sign = "1 - (op->long_value.lv_tag & 3)"
+    # Compare each helper at its call boundary, with exactly matching
+    # names in the two independent translation units.
+    probes = """
+Py_ssize_t compact_probe(const PyLongObject *p) { return _PyLong_CompactValue(p); }
+int sign_probe(const PyLongObject *p) { return _PyLong_NonCompactSign(p); }
+"""
+    compact_original = declarations
+    compact_specialized = declarations
+    extra = []
+    for ret, helper, name in [
+        ("Py_ssize_t", "_PyLong_CompactValue", "snakeeyes_compact_value"),
+        ("int", "_PyLong_NonCompactSign", "snakeeyes_digit_sign"),
+    ]:
+        matches = re.findall(r"^static inline " + ret + r"\n" + helper + r"\([^;{}]*?\)\s*\{\n.*?^\}$",
+                             folded_body, re.M | re.S)
+        if len(matches) != 1 or matches[0].count(sign) != 1:
+            raise SystemExit(f"unexpected {helper} definition")
+        alternate = matches[0].replace(sign, f"1 - ({ret})(op->long_value.lv_tag & 3)")
+        compact_original += matches[0] + "\n"
+        compact_specialized += alternate + "\n"
+        extra.append(alternate.replace(helper, name))
+    if object_code(compact_original + probes) != object_code(compact_specialized + probes):
+        raise SystemExit("PyLong sign specialization changed native object code")
+    unit.write_text(folded_body + "\n".join(extra) + "\n")
 
 if module == "given":
     types = """
