@@ -177,6 +177,7 @@ theories/Runtime/Descriptors.v
 theories/Runtime/DictMerge.v
 theories/Runtime/DictStorage.v
 theories/Runtime/DictStorageUpdate.v
+theories/Runtime/DictTake.v
 theories/Runtime/DictUpdate.v
 theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
@@ -452,6 +453,7 @@ theories/Iris/DictRealization.v
 theories/Iris/DictStorage.v
 theories/Iris/DictStorageRead.v
 theories/Iris/DictStorageUpdate.v
+theories/Iris/DictTake.v
 theories/Iris/DictUpdate.v
 theories/Iris/DictWalk.v
 theories/Iris/Dictionary.v

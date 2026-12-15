@@ -3,7 +3,7 @@ import ctypes as c
 import sys
 
 lib = c.PyDLL(sys.argv[1])
-for name in ("dict_get", "dict_checked", "dict_promote", "new_ref", "dict_ref"):
+for name in ("dict_get", "dict_checked", "dict_promote", "new_ref", "dict_ref", "dict_take"):
     fn = getattr(lib, "client_" + name)
     fn.argtypes = [c.py_object] * (1 if name == "new_ref" else 2)
     fn.restype = c.c_void_p
@@ -172,3 +172,82 @@ mapping = {FinalizingKey(): marker}
 assert lib.client_dict_checked(mapping, query) == id(replacement)
 # The second hash belongs to the insertion in __del__.
 assert events == ["hash", "equal", "release resident", "hash"]
+
+
+# GetItemRef publishes an independent owned result before the second
+# operation. A later deletion cannot invalidate that strong reference.
+mapping = Storage(present=marker, null=None)
+before = sys.getrefcount(marker)
+assert lib.client_dict_take(mapping, "missing") is None
+ptr = lib.client_dict_take(mapping, "present")
+assert ptr == id(marker) and "present" not in mapping
+assert sys.getrefcount(marker) == before
+release(ptr)
+assert sys.getrefcount(marker) == before - 1
+ptr = lib.client_dict_take(mapping, "null")
+assert ptr == id(None) and not mapping
+release(ptr)
+
+
+class Existing:
+    def __hash__(self):
+        return 2
+
+    def __eq__(self, other):
+        events.append("equal")
+        return True
+
+
+class QueryTwice:
+    def __hash__(self):
+        events.append("hash")
+        if mode == "first":
+            raise failure
+        if events.count("hash") == 2:
+            if mode == "replace":
+                mapping[existing] = replacement
+            else:
+                mapping.clear()
+                events.append("cleared")
+                if mode == "second":
+                    raise failure
+        return 2
+
+
+class ReleaseOnFailure:
+    def __del__(self):
+        events.append("released")
+        mapping["finalizer"] = True
+
+
+existing = Existing()
+query_twice = QueryTwice()
+mode = "replace"
+events = []
+mapping = {existing: marker}
+before = sys.getrefcount(marker)
+ptr = lib.client_dict_take(mapping, query_twice)
+assert ptr == id(marker) and not mapping
+assert sys.getrefcount(marker) == before
+assert events == ["hash", "equal", "hash", "equal"]
+release(ptr)
+assert sys.getrefcount(marker) == before - 1
+
+for mode in ("first", "second", "removed"):
+    events = []
+    mapping = {existing: marker if mode == "first" else ReleaseOnFailure()}
+    try:
+        lib.client_dict_take(mapping, query_twice)
+    except KeyError as error:
+        if mode == "removed":
+            assert error.args[0] is query_twice
+        else:
+            assert error is failure
+            error.__traceback__ = None
+    else:
+        raise AssertionError("lost lookup or deletion failure")
+    if mode == "first":
+        assert mapping[existing] is marker and events == ["hash"]
+    else:
+        assert events == ["hash", "equal", "hash", "cleared", "released"]
+        assert mapping == {"finalizer": True}

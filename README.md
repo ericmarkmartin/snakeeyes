@@ -78,7 +78,9 @@ keep incomplete payloads private until every slot is filled.
 `promote_aliases_then_delete` retains a key and value that point to the
 same object, then removes the entry through a distinct, equal key. Both
 roots remain live after cleanup. A [dictionary implementation](docs/dict-storage.md)
-realizes assignment and deletion with colliding identity keys.
+realizes assignment and deletion with colliding identity keys. A
+[dictionary client](docs/dict-take.md) holds the original result while
+a second hash callback can change the entry or raise.
 
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a

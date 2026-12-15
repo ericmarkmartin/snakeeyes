@@ -28,3 +28,18 @@ PyObject *client_dict_promote(PyObject *receiver, PyObject *value)
 {
     return (Py_XNewRef)(PyDict_GetItemWithError(receiver, value));
 }
+
+/* Retain the original result across a second, potentially reentrant
+   search. If the deletion fails, release the temporary under the error. */
+PyObject *client_dict_take(PyObject *receiver, PyObject *key)
+{
+    PyObject *item;
+    if (PyDict_GetItemRef(receiver, key, &item) == 1) {
+        if (PyDict_DelItem(receiver, key)) {
+            Py_DecRef(item);
+            return NULL;
+        }
+        return item;
+    }
+    return NULL;
+}
