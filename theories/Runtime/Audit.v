@@ -238,13 +238,16 @@ Section ObjectFormat.
   (* A single O in Py_VaBuildValue acquires a new reference to the
      supplied object. The auditing adapter packs just the non-tuples
      and then releases the temporary object on either exit. *)
+  Definition wrap obj : effect W O E := fun w =>
+    match contents (tuple_ops m) TuplePayload w obj with
+    | Some _ => succeed obj w
+    | None => cleanup (release m) obj (packed [obj]) w
+    end.
+
   Definition object_args (item : option O) : effect W O E := fun w =>
     match item with
     | None => reject null_item w
-    | Some obj => match contents (tuple_ops m) TuplePayload w obj with
-      | Some _ => succeed obj w
-      | None => cleanup (release m) obj (packed [obj]) w
-      end
+    | Some obj => wrap obj w
     end.
 
   Definition single event item := audit m event (object_args item).
@@ -254,7 +257,7 @@ Section ObjectFormat.
     single event (Some x) saved w out after <-> tuple m event (Some x) saved w out after.
   Proof.
     intros Htuple. unfold single, tuple, audit. rewrite Htuple.
-    destruct (enabled m w); last done. unfold chain, object_args. by rewrite Htuple.
+    destruct (enabled m w); last done. unfold chain, object_args, wrap. by rewrite Htuple.
   Qed.
 
   Lemma null_ignored event saved w out after :

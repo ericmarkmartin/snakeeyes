@@ -4,6 +4,7 @@
 -Q examples/async_exc SnakeEyes.Examples.AsyncExc
 -Q examples/attributes SnakeEyes.Examples.Attributes
 -Q examples/audit SnakeEyes.Examples.Audit
+-Q examples/audit_plan SnakeEyes.Examples.AuditPlan
 -Q examples/buffer_access SnakeEyes.Examples.BufferAccess
 -Q examples/buffer_copy SnakeEyes.Examples.BufferCopy
 -Q examples/buffer_layout SnakeEyes.Examples.BufferLayout
@@ -171,6 +172,7 @@ theories/Runtime/AttributeHook.v
 theories/Runtime/AttributeWrite.v
 theories/Runtime/Attributes.v
 theories/Runtime/Audit.v
+theories/Runtime/AuditPlan.v
 theories/Runtime/BufferAccess.v
 theories/Runtime/BufferCopy.v
 theories/Runtime/BufferExports.v
@@ -624,6 +626,10 @@ theories/Iris/AttributeProbe.v
 theories/Iris/AttributeWrite.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
+theories/Iris/AuditLink.v
+theories/Iris/AuditPhase.v
+theories/Iris/AuditPlan.v
+theories/Iris/AuditPrepare.v
 theories/Iris/Bind.v
 theories/Iris/BoundedEffect.v
 theories/Iris/BoundedLoop.v
@@ -1374,6 +1380,8 @@ theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v
 theories/CAPI/Attributes.v
 theories/CAPI/Audit.v
+theories/CAPI/AuditLink.v
+theories/CAPI/AuditPlan.v
 theories/CAPI/Binary.v
 theories/CAPI/Binding.v
 theories/CAPI/Branch.v
@@ -1589,6 +1597,9 @@ examples/attributes/Code.v
 examples/attributes/Proof.v
 examples/audit/Code.v
 examples/audit/Proof.v
+examples/audit_plan/Callbacks.v
+examples/audit_plan/Code.v
+examples/audit_plan/Proof.v
 examples/buffer_access/Code.v
 examples/buffer_access/Proof.v
 examples/buffer_copy/Code.v

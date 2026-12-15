@@ -14,18 +14,57 @@ generated for each variadic arity.
 * `PySys_Audit(event, NULL)` and `PySys_AuditTuple(event, NULL)` satisfy
   the same proved contract. They also work before initialization with no
   attached thread.
-* The other generated `PySys_Audit` client takes format `O` and one
+* The [single-object client](../examples/audit/audit.c) takes format `O` and one
   `PyObject *`. For a tuple the `tuple_format_equiv` lemma gives the same
   operation as the tuple API. A non-tuple is packed as a singleton. A
   null argument causes a system error only when building the arguments.
-  The model excludes consuming format `N`. Additional checked call shapes
-  can supply their argument construction through `Audit.audit`.
+  The [generalized rule](../theories/Runtime/AuditPlan.v) agrees with
+  this client for one object, including a null argument.
 
 The no-thread and no-listener paths skip argument construction. A
 successful dispatch restores a saved exception. A failing dispatch
 propagates the new one and releases the saved exception. A successful
 integer return therefore does not imply a clear indicator on entry or
 exit.
+
+## Building the event arguments
+
+The [variadic clients](../examples/audit_plan/audit_plan.c) use the same
+[nested plans](build-groups.md) as `Py_BuildValue`. Their formats are
+non-null C strings. The [binding](../theories/CAPI/AuditPlan.v)
+requires that the whole format be free of the byte `N`, even in a
+group or in `N&`. CPython checks that condition ahead of its early exits.
+An empty string builds the empty tuple. A nonempty string invokes the
+builder even when there are no arguments in the C argument list.
+For instance, `[()]` produces a singleton tuple containing a list
+whose only member is the empty tuple.
+
+[The phase proof](../theories/Iris/AuditPhase.v) saves the tracing
+choice before conversion and detaches the pending exception. Only then
+does [the worker](../theories/Iris/AuditPlan.v) read the typed format
+and argument stream. When there are no listeners or probes, the worker
+returns every converter precondition intact. On the active path a
+single `O&` can return a tuple subclass. The [packing proof](../theories/Iris/AuditPrepare.v)
+uses that very object without calling its length method. A non-tuple
+requires a singleton allocation and a release of the temporary on
+either exit. Parenthesizing the converter always creates an outer tuple.
+
+[The two-converter proof](../examples/audit_plan/Callbacks.v) gives the
+complete builder trace under a successful allocation and cleanup model.
+Even if the first converter fails, CPython still calls the second.
+A successful temporary from this cleanup is released. A second failure
+leaves the first exception pending. No hook runs. Releasing a previously
+saved exception is a separate step and can still affect the final state.
+The general relation also includes failure of the temporary allocation.
+
+[The C specialization](../theories/CAPI/AuditLink.v) proves the
+contract from the argument reader, converter dispatch, construction,
+exception and notification services, and a simulation of the C entry
+body. It leaves that simulation as an implementation obligation.
+[Native tests](../examples/audit_plan/check_audit_plan.py) observe both
+the status and the identity of the exception. They exercise reentrant
+events, registration during conversion, a denied event, malformed
+counted UTF-8, tuple identity and converter cleanup.
 
 ## Dispatch
 

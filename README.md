@@ -131,7 +131,9 @@ and retains one item before releasing the temporary. The
 [retiring the snapshot](docs/snapshot-retirement.md). The same
 [list operations](docs/graph-list.md) support a client that
 [exchanges a slot](docs/list-exchange.md) and returns the old item.
-The retained result prevents immediate finalization. In an ordinary
+[Slice assignment](docs/list-splice.md) prepares the source before
+clipping the bounds and releases the displaced objects in reverse order.
+The retained result of the exchange prevents immediate finalization. In an ordinary
 assignment a [finalizer](docs/list-finalizer.md) can observe the
 replacement and append it again before the setter returns.
 
@@ -743,6 +745,8 @@ stream replacement during a write, fallback and saved exceptions.
 isolated mode and explicit assumptions excluding fatal exits.
 [Audit clients](docs/audit.md) handle native and Python listeners, null
 argument lists, tuple validation and packing one object for `PySys_Audit`.
+The [variadic proof](docs/audit.md#building-the-event-arguments) shows
+when converters run and which exception survives an error in cleanup.
 
 [Import cache](docs/import-cache.md) covers module lookup, revalidation
 after callbacks and a client that adds a module only on a clean miss.
