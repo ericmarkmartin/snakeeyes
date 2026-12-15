@@ -5,9 +5,10 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
-    size|SizeCode.v)  module=size; source_file=abstract.c; target=SizeCode.v ;;
-    truth|TruthCode.v) module=truth; source_file=object.c; target=TruthCode.v ;;
-    *) echo "expected SizeCode.v or TruthCode.v" >&2; exit 2 ;;
+    size|SizeCode.v)         module=size; source_file=abstract.c; target=SizeCode.v ;;
+    truth|TruthCode.v)       module=truth; source_file=object.c; target=TruthCode.v ;;
+    protocol|ProtocolCode.v) module=protocol; source_file=abstract.c; target=ProtocolCode.v ;;
+    *) echo "expected SizeCode.v, TruthCode.v or ProtocolCode.v" >&2; exit 2 ;;
 esac
 output=${2:-implementations/cpython/$target}
 generate=${3:-$(dirname "$0")/generate-length}
@@ -31,78 +32,102 @@ include = sys.argv[2]
 module = sys.argv[3]
 source = (work / "runtime.i").read_text()
 
-# Retain just the fields read by these functions. The compiler verifies
-# sizes, alignment, field types and offsets on both declarations. In
-# particular RefinedC need not parse the anonymous union in PyObject.
+# Keep a single ABI description for these slot readers. Only the fields
+# used in these bodies are exposed, with byte arrays for the gaps. This
+# avoids RefinedC's treatment of the anonymous union in PyObject.
+# Every exposed member occupies one 8-byte word on the target platform.
+layouts = [
+    ("PyObject", "_object", 16, [
+        (8, "PyTypeObject *", "ob_type"),
+    ]),
+    ("PyTypeObject", "_typeobject", 416, [
+        (80, "PyAsyncMethods *", "tp_as_async"),
+        (96, "PyNumberMethods *", "tp_as_number"),
+        (104, "PySequenceMethods *", "tp_as_sequence"),
+        (112, "PyMappingMethods *", "tp_as_mapping"),
+        (128, "ternaryfunc", "tp_call"),
+        (160, "PyBufferProcs *", "tp_as_buffer"),
+        (168, "unsigned long", "tp_flags"),
+        (224, "iternextfunc", "tp_iternext"),
+    ]),
+    ("PyNumberMethods", "number", 288, [
+        (72, "inquiry", "nb_bool"),
+        (128, "unaryfunc", "nb_int"),
+        (144, "unaryfunc", "nb_float"),
+        (264, "unaryfunc", "nb_index"),
+    ]),
+    ("PySequenceMethods", "sequence", 80, [
+        (0, "lenfunc", "sq_length"),
+        (24, "ssizeargfunc", "sq_item"),
+    ]),
+    ("PyMappingMethods", "mapping", 24, [
+        (0, "lenfunc", "mp_length"),
+        (8, "binaryfunc", "mp_subscript"),
+    ]),
+    ("PyAsyncMethods", "asynchronous", 32, [
+        (16, "unaryfunc", "am_anext"),
+    ]),
+    ("PyBufferProcs", "buffer", 16, [
+        (0, "getbufferproc", "bf_getbuffer"),
+    ]),
+]
+callbacks = [
+    ("lenfunc", "Py_ssize_t", "PyObject *"),
+    ("inquiry", "int", "PyObject *"),
+    ("unaryfunc", "PyObject *", "PyObject *"),
+    ("iternextfunc", "PyObject *", "PyObject *"),
+    ("binaryfunc", "PyObject *", "PyObject *, PyObject *"),
+    ("ternaryfunc", "PyObject *", "PyObject *, PyObject *, PyObject *"),
+    ("ssizeargfunc", "PyObject *", "PyObject *, Py_ssize_t"),
+    ("getbufferproc", "int", "PyObject *, Py_buffer *, int"),
+]
 declarations = """
 typedef long Py_ssize_t;
-typedef struct _object PyObject;
-typedef struct _typeobject PyTypeObject;
-typedef Py_ssize_t (*lenfunc)(PyObject *);
-typedef int (*inquiry)(PyObject *);
-typedef PyObject *(*ternaryfunc)(PyObject *, PyObject *, PyObject *);
-
-struct _object {
-    unsigned char header[8];
-    PyTypeObject *ob_type;
-};
-typedef struct number {
-    unsigned char before[72];
-    inquiry nb_bool;
-    unsigned char rest[208];
-} PyNumberMethods;
-typedef struct sequence {
-    lenfunc sq_length;
-    unsigned char rest[72];
-} PySequenceMethods;
-typedef struct mapping {
-    lenfunc mp_length;
-    unsigned char rest[16];
-} PyMappingMethods;
-struct _typeobject {
-    unsigned char header[96];
-    PyNumberMethods *tp_as_number;
-    PySequenceMethods *tp_as_sequence;
-    PyMappingMethods *tp_as_mapping;
-    unsigned char between[8];
-    ternaryfunc tp_call;
-    unsigned char rest[280];
-};
-
 typedef struct _longobject PyLongObject;
-extern PyLongObject _Py_FalseStruct, _Py_TrueStruct;
-extern PyObject _Py_NoneStruct;
-extern Py_ssize_t PyMapping_Size(PyObject *o);
-extern PyObject *null_error(void);
-extern PyObject *type_error(const char *msg, PyObject *obj);
+typedef struct opaque_buffer Py_buffer;
 """
 checks = """
 #include <stddef.h>
 #define LAYOUT(T, n) _Static_assert(sizeof(T) == (n) && _Alignof(T) == 8, #T)
-#define FIELD(T, f, t, n) _Static_assert(offsetof(T, f) == (n) && \\
+#define FIELD(T, f, t, n) _Static_assert(offsetof(T, f) == (n) && sizeof(t) == 8 && \\
     _Generic(((T *)0)->f, t: 1, default: 0), #T "." #f)
 _Static_assert(_Generic((Py_ssize_t)0, long: 1, default: 0), "Py_ssize_t");
-_Static_assert(_Generic((lenfunc)0, long (*)(PyObject *): 1, default: 0), "lenfunc");
-_Static_assert(_Generic((inquiry)0, int (*)(PyObject *): 1, default: 0), "inquiry");
-_Static_assert(_Generic((ternaryfunc)0, PyObject *(*)(PyObject *, PyObject *, PyObject *): 1,
-                        default: 0), "ternaryfunc");
 _Static_assert(_Generic(&_Py_TrueStruct, PyLongObject *: 1, default: 0), "_Py_TrueStruct");
 _Static_assert(_Generic(&_Py_FalseStruct, PyLongObject *: 1, default: 0), "_Py_FalseStruct");
 _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneStruct");
-LAYOUT(PyObject, 16);
-LAYOUT(PyTypeObject, 416);
-LAYOUT(PyNumberMethods, 288);
-LAYOUT(PySequenceMethods, 80);
-LAYOUT(PyMappingMethods, 24);
-FIELD(PyObject, ob_type, PyTypeObject *, 8);
-FIELD(PyTypeObject, tp_as_number, PyNumberMethods *, 96);
-FIELD(PyTypeObject, tp_as_sequence, PySequenceMethods *, 104);
-FIELD(PyTypeObject, tp_as_mapping, PyMappingMethods *, 112);
-FIELD(PyTypeObject, tp_call, ternaryfunc, 128);
-FIELD(PyNumberMethods, nb_bool, inquiry, 72);
-FIELD(PySequenceMethods, sq_length, lenfunc, 0);
-FIELD(PyMappingMethods, mp_length, lenfunc, 0);
 """
+for name, tag, _, _ in layouts:
+    declarations += f"typedef struct {tag} {name};\n"
+for name, ret, args in callbacks:
+    declarations += f"typedef {ret} (*{name})({args});\n"
+    checks += f'_Static_assert(_Generic(({name})0, {ret} (*)({args}): 1, default: 0), "{name}");\n'
+for name, tag, size, fields in layouts:
+    declarations += f"struct {tag} {{\n"
+    checks += f"LAYOUT({name}, {size});\n"
+    pos = 0
+    for offset, ty, field in fields:
+        if offset > pos:
+            declarations += f"    unsigned char pad{pos}[{offset - pos}];\n"
+        declarations += f"    {ty} {field};\n"
+        checks += f"FIELD({name}, {field}, {ty}, {offset});\n"
+        pos = offset + 8
+    if size > pos:
+        declarations += f"    unsigned char pad{pos}[{size - pos}];\n"
+    declarations += "};\n"
+
+declarations += """
+extern PyLongObject _Py_FalseStruct, _Py_TrueStruct;
+extern PyObject _Py_NoneStruct;
+extern PyTypeObject PyComplex_Type;
+extern Py_ssize_t PyMapping_Size(PyObject *o);
+extern PyObject *null_error(void);
+extern PyObject *type_error(const char *msg, PyObject *obj);
+extern PyObject *_PyObject_NextNotImplemented(PyObject *);
+extern int PyType_IsSubtype(PyTypeObject *, PyTypeObject *);
+
+"""
+
+# Check both the original runtime types and the reduced declarations.
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 for header in ["#include <Python.h>\n", declarations]:
@@ -116,9 +141,15 @@ def extract(text):
         patterns.extend(r"Py_ssize_t\nPy" + kind + "_" + name
                         for kind in ("Object", "Sequence", "Mapping")
                         for name in ("Size", "Length"))
-    else:
+    elif module == "truth":
         patterns.extend(r"int\n" + name for name in
                         ("PyObject_IsTrue", "PyObject_Not", "PyCallable_Check"))
+    else:
+        patterns.extend([r"static inline int\n_PyIndex_Check", r"static inline int\nPyType_HasFeature",
+                         r"static inline int Py_IS_TYPE", r"static inline int PyObject_TypeCheck"])
+        patterns.extend(r"int\n" + name for name in
+                        ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
+                         "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check"))
     functions = []
     for signature in patterns:
         matches = re.findall("^" + signature + r"\([^\n]*?\)\s*\{\n.*?^\}$", text, re.M | re.S)
@@ -148,6 +179,38 @@ if module == "size":
             raise SystemExit(f"unexpected {name} diagnostic")
         declarations += f"const char {name}[] = {literal};\n"
         functions = functions.replace(argument, "type_error(" + name + ",")
+
+if module == "protocol":
+    # RefinedC rejects mixed pointer and integer operands of && and ||.
+    # Make the existing truth tests explicit, without duplicating or
+    # reordering any expression. Check the native compiler agrees below.
+    original = functions
+    for expr, delimiter in [
+        ("return o", " &&"),
+        ("->tp_as_mapping", " &&"),
+        ("->mp_subscript", ";"),
+        ("->tp_as_sequence", " &&"),
+        ("return nb", " &&"),
+        ("nb->nb_index", " ||"),
+        ("nb->nb_int", " ||"),
+        ("nb->nb_float", " ||"),
+    ]:
+        if functions.count(expr + delimiter) != 1:
+            raise SystemExit(f"unexpected pointer test for {expr}")
+        functions = functions.replace(expr + delimiter, expr + " != ((void *)0)" + delimiter)
+
+    # A bare function designator decays to the same pointer as &fn.
+    # The pinned frontend omits the Rocq binder for the latter spelling.
+    if functions.count("&_PyObject_NextNotImplemented") != 2:
+        raise SystemExit("unexpected iterator sentinel checks")
+    functions = functions.replace("&_PyObject_NextNotImplemented", "_PyObject_NextNotImplemented")
+
+    def assembly(code):
+        return subprocess.check_output(cc + ["-O2", "-S", "-o", "-", "-xc", "-"],
+                                       input=declarations + code, text=True)
+
+    if assembly(original) != assembly(functions):
+        raise SystemExit("explicit pointer tests changed native code")
 
 unit = work / "slots.c"
 unit.write_text(declarations + functions + "\n")

@@ -32,6 +32,7 @@
         "IdentityCode.v" = ./scripts/generate-cpython;
         "SizeCode.v" = ./scripts/generate-cpython-size;
         "TruthCode.v" = ./scripts/generate-cpython-size;
+        "ProtocolCode.v" = ./scripts/generate-cpython-size;
       };
       proofFiles = builtins.filter (pkgs.lib.hasSuffix ".v")
         (pkgs.lib.splitString "\n" (builtins.readFile ./_CoqProject));
