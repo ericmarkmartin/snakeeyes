@@ -15,7 +15,7 @@ sequence storage and length contract as other SnakeEyes bindings.
 | Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
-| Use the returned object after a list mutation | [Measuring a popped object](#measuring-a-popped-object) |
+| Use the returned object after a list mutation | [Measuring a popped object](#measuring-a-popped-object) and [a failure after deletion](#when-length-raises-after-deletion) |
 | Follow a strong reference through C and Palladium | [Returning an owned object from C](#returning-an-owned-object-from-c) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
 
@@ -1322,6 +1322,46 @@ the handle from a mapped exception alone requires injectivity.
 The Palladium adequacy proof allocates its own logical resources, while
 the C proof uses the caller’s physical handle predicates. Executing one
 language inside the other would require a separate interoperability theorem.
+
+#### When length raises after deletion
+
+The same `MemoryError` can leave two different lists behind. The
+[second client](../examples/list_pop/list_pop.c) calls `client_list_pop`,
+measures the returned object with `PyObject_Size`, then releases it.
+The [embedded CPython test](../examples/list_pop/probe.c) checks both
+paths, including the reference count and the identities in the array.
+
+| Operation that fails | Result | Physical list |
+| --- | --- | --- |
+| Resizing during deletion of the first item in `[x, b]` | `-1` with `MemoryError` | Restored to `[x, b]` |
+| The selected length slot after deleting the last item in `[a, b, x]` | `-1` with `MemoryError` | Shortened to `[a, b]` |
+
+In the second case `x` is the list itself. The
+[concrete proof](../examples/list_pop/CommittedError.v) assumes a
+[successful deletion at this position](../examples/list_pop/DeleteTail.v)
+and uses the [strong read](../examples/list_pop/LastItem.v) to retain
+`x`. CPython's size dispatcher reads its sequence table and selects the
+[generated failing slot](../examples/list_pop/RejectedLength.v).
+That slot invokes `PyErr_NoMemory`, whose
+[reserve proof](../implementations/cpython/ReserveHeap.v) supplies a
+preallocated exception or the interpreter's fallback. The client retains
+an [independent strong reference](../examples/list_pop/Protected.v)
+to the receiver, so dropping the temporary cannot trigger its finalizer.
+The postcondition [opens the physical row](../examples/list_pop/Observation.v)
+with size two, both stored pointers and the pending error. The caller
+can restore these resources to close the runtime.
+
+For arbitrary items the [general C proof](../examples/list_pop/Proof.v)
+permits reentry during [measurement and release](../examples/list_pop/UseResult.v).
+The [linked version](../examples/list_pop/LinkedLength.v) needs a
+measurement proof only for reachable results. The
+[postcondition equivalence](../examples/list_pop/MeasuredMethod.v)
+connects the result to a Palladium run, while keeping the concrete
+error handle. [ForeignMeasurement.v](../theories/Palladium/ForeignMeasurement.v)
+interprets this handle at the end of measurement. Final release may
+change the world again. In the reverse direction a completed Palladium
+measurement needs a possible release transition to describe a completed
+foreign call.
 
 ## Machine and proofs
 

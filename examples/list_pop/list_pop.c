@@ -22,3 +22,25 @@ PyObject *client_list_pop(PyObject *receiver, Py_ssize_t index)
     }
     return NULL;
 }
+
+
+/* Dispatch length on the owned result after the deletion commits.
+   Release the temporary even when the length method raises. */
+Py_ssize_t client_list_pop_length(PyObject *receiver, Py_ssize_t index)
+{
+    PyObject *temporary = client_list_pop(receiver, index);
+    if (temporary) {
+        Py_ssize_t size = PyObject_Size(temporary);
+        Py_DecRef(temporary);
+        return size;
+    }
+    return -1;
+}
+
+
+/* A concrete sq_length slot for the error-after-deletion example. */
+Py_ssize_t client_reject_length(PyObject *Py_UNUSED(receiver))
+{
+    PyErr_NoMemory();
+    return -1;
+}

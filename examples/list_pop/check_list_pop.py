@@ -4,9 +4,13 @@ import sys
 import weakref
 
 
-pop = ctypes.PyDLL(sys.argv[1]).client_list_pop
+lib = ctypes.PyDLL(sys.argv[1])
+pop = lib.client_list_pop
 pop.argtypes = [ctypes.py_object, ctypes.c_ssize_t]
 pop.restype = ctypes.c_void_p
+measure = lib.client_list_pop_length
+measure.argtypes = pop.argtypes
+measure.restype = ctypes.c_ssize_t
 release = ctypes.pythonapi.Py_DecRef
 release.argtypes = [ctypes.c_void_p]
 release.restype = None
@@ -76,3 +80,47 @@ release(ptr)
 assert watch() is None
 check_miss(items, -1)
 check_miss(items, 0)
+
+
+# The outer call dispatches __len__ on the selected item. For a self
+# reference the old size has already been replaced by the shorter one.
+for receiver, result in (([first, last], 2), (CustomList([first, last]), 7)):
+    receiver.append(receiver)
+    refs = sys.getrefcount(receiver)
+    assert measure(receiver, -1) == result
+    assert receiver == [first, last]
+    assert sys.getrefcount(receiver) == refs - 1
+
+nested = [first]
+items = [first, nested, last]
+refs = sys.getrefcount(nested)
+assert measure(items, 1) == 1
+assert items == [first, last] and sys.getrefcount(nested) == refs - 1
+for i in (2, -3):
+    try:
+        measure(items, i)
+    except IndexError:
+        assert items == [first, last]
+    else:
+        raise AssertionError("missing element reached measurement")
+
+
+class Broken:
+    def __len__(self):
+        assert items == [first]
+        raise RuntimeError("length failed after removal")
+
+    def __del__(self):
+        items.append(last)
+
+
+items = [first, Broken()]
+watch = weakref.ref(items[-1])
+try:
+    measure(items, -1)
+except RuntimeError as exc:
+    assert exc.args == ("length failed after removal",)
+else:
+    raise AssertionError("measurement error suppressed")
+# A Python traceback can still hold self until its exception is cleared.
+assert watch() is None and items == [first, last]
