@@ -7,7 +7,7 @@ From SnakeEyes.Palladium Require Import Language.
    inside a callback or a length operation is outside this measure. *)
 Fixpoint depth {F} (c : code F) : nat :=
   match c with
-  | Copy _ k | Call _ _ k | BindLength _ k => S (depth k)
+  | Copy _ k | Call _ _ k | BindLength _ k | BindItem _ _ k => S (depth k)
   | IfZero _ yes no => S (Nat.max (depth yes) (depth no))
   | ReturnLength _ | ReturnConstant _ | ReturnScalar _ => 1
   end.
@@ -29,6 +29,7 @@ Section Bounds.
     - destruct r; simpl; lia.
     - destruct r; simpl; lia.
     - unfold branch. destruct (decide _); simpl; lia.
+    - destruct r; simpl; lia.
   Qed.
 
   Lemma one_instruction p σ κ ρ :

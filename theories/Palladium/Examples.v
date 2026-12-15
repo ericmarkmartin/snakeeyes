@@ -8,7 +8,8 @@ From SnakeEyes.Palladium Require Import Language Execution Resources Typing Sequ
   Length Callbacks Initialization.
 
 (* 0 is the metaclass, 1 the sequence base class, 2 its subclass,
-   3 the receiver, 4 the repeated item and 5 the reserved exception. *)
+   3 the receiver, 4 the repeated item and 5 the reserved exception.
+   The unrelated object 6 is unreachable, so a sweep can retire it. *)
 Definition receiver_header := SequenceHeader 2 ∅ [].
 Definition receiver_items := [4;4].
 Definition starting_heap family : object_heap nat :=
@@ -16,7 +17,7 @@ Definition starting_heap family : object_heap nat :=
   let subclass := Some (ObjectRecord 0 (ClassBases [1]) ∅ []) in
   let receiver := Some (sequence_record receiver_header (Published family receiver_items)) in
   let item := Some (ObjectRecord 0 Ordinary ∅ []) in
-  {[0 := meta; 1 := meta; 2 := subclass; 3 := receiver; 4 := item; 5 := item]}.
+  {[0 := meta; 1 := meta; 2 := subclass; 3 := receiver; 4 := item; 5 := item; 6 := item]}.
 
 Definition initial_state family :=
   sequence_start (starting_heap family) 3 receiver_header family receiver_items.

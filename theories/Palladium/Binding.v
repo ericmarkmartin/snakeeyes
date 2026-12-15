@@ -57,6 +57,7 @@ Section Instructions.
 
   Definition callback_entry f := transition_binding δ (invoke_callback m f).
   Definition length_entry := transition_binding δ (size_action m).
+  Definition item_entry n := transition_binding δ (read_payload m n).
 
   Lemma implement_length runtime hold :
     supports_action (size_action m) runtime hold -∗
@@ -77,7 +78,7 @@ Section Instructions.
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply CallStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [|zs0 ys g j y body w0 r after Hy Hact| | | | |]; subst.
+    inversion Hstep as [|zs0 ys g j y body w0 r after Hy Hact| | | | | |]; subst.
     replace y with x in Hact by congruence.
     iApply ("Hstep" $! r after with "[] Hw"). done.
   Qed.
@@ -91,7 +92,7 @@ Section Instructions.
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply LengthStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| |zs0 ys j y w0 r after Hy Hact| | | |]; subst.
+    inversion Hstep as [| |zs0 ys j y w0 r after Hy Hact| | | | |]; subst.
     replace y with x in Hact by congruence.
     iMod ("Hstep" $! r after with "[] Hw") as ">H"; first done.
     iModIntro. by iApply program_finished.
@@ -106,7 +107,22 @@ Section Instructions.
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply BindLengthStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| | | |zs0 ys j y body w0 r after Hy Hact| |]; subst.
+    inversion Hstep as [| | | |zs0 ys j y body w0 r after Hy Hact| | |]; subst.
+    replace y with x in Hact by congruence.
+    iApply ("Hstep" $! r after with "[] Hw"). done.
+  Qed.
+
+  Lemma wp_bind_item xs zs i n x next Φ :
+    xs !! i = Some x ->
+    run (item_entry n) x (λ r, eval (bind_object xs zs next r) Φ) -∗
+    eval (InFrame xs zs (BindItem i n next)) Φ.
+  Proof.
+    iIntros (Hi) "H". iDestruct "H" as (w) "(Hw & %Hen & Hstep)".
+    iApply (program_step m δ (InFrame xs zs (BindItem i n next)) (w,None) Φ with "Hw").
+    { destruct Hen as (r & after & Hcall).
+      do 2 eexists. eapply BindItemStep; [exact Hi|exact Hcall]. }
+    iIntros (q τ Hstep) "Hw".
+    inversion Hstep as [| | | | | | |zs0 ys j k y body w0 r after Hy Hact]; subst.
     replace y with x in Hact by congruence.
     iApply ("Hstep" $! r after with "[] Hw"). done.
   Qed.

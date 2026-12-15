@@ -11,14 +11,17 @@ Record runtime_model (W Id Slot F : Type) := RuntimeModel {
   lookup_length : W -> Id -> option Slot;
   missing_length : Id -> W -> Id -> W -> Prop;
   invoke_length : Slot -> Id -> W -> api_result (length_value maximum) Id -> W -> Prop;
-  invoke_callback : F -> Id -> W -> api_result unit Id -> W -> Prop
+  invoke_callback : F -> Id -> W -> api_result unit Id -> W -> Prop;
+  (* A direct payload read. Dynamic __getitem__ dispatch is a different action. *)
+  read_payload : Z -> Id -> W -> api_result Id Id -> W -> Prop
 }.
-Arguments RuntimeModel {W Id Slot F} _ _ _ _ _.
+Arguments RuntimeModel {W Id Slot F} _ _ _ _ _ _.
 Arguments maximum {W Id Slot F} _.
 Arguments lookup_length {W Id Slot F} _.
 Arguments missing_length {W Id Slot F} _.
 Arguments invoke_length {W Id Slot F} _.
 Arguments invoke_callback {W Id Slot F} _.
+Arguments read_payload {W Id Slot F} _.
 
 Definition size_action {W Id Slot F} (m : runtime_model W Id Slot F) :=
   length_call (maximum m) (lookup_length m) (missing_length m) (invoke_length m).
@@ -32,7 +35,8 @@ Inductive code (F : Type) :=
   | ReturnConstant (value : Z)
   | BindLength (source : nat) (next : code F)
   | IfZero (register : nat) (zero nonzero : code F)
-  | ReturnScalar (register : nat).
+  | ReturnScalar (register : nat)
+  | BindItem (source : nat) (index : Z) (next : code F).
 Arguments Copy {F} _ _.
 Arguments Call {F} _ _ _.
 Arguments ReturnLength {F} _.
@@ -40,6 +44,7 @@ Arguments ReturnConstant {F} _.
 Arguments BindLength {F} _ _.
 Arguments IfZero {F} _ _ _.
 Arguments ReturnScalar {F} _.
+Arguments BindItem {F} _ _ _.
 
 Definition outcome (Id : Type) := api_result Z Id.
 Definition machine_state (W Id : Type) := (W * option Id)%type.
@@ -64,6 +69,11 @@ Definition bind_result {Id F m} locals scalars (next : code F)
     (r : api_result (length_value m) Id) :=
   match r with
   | Returned n => InFrame locals (length_Z n :: scalars) next
+  | Raised e => Finished (Raised e)
+  end.
+Definition bind_object {Id F} locals scalars (next : code F) (r : api_result Id Id) :=
+  match r with
+  | Returned y => InFrame (y :: locals) scalars next
   | Raised e => Finished (Raised e)
   end.
 Definition branch {F} (z : Z) (yes no : code F) := if decide (z = 0%Z) then yes else no.
@@ -103,7 +113,11 @@ Section Operational.
           (InFrame xs zs (branch z yes no)) (w,None)
     | ScalarStep {zs} xs i z w :
         zs !! i = Some z ->
-        transition (InFrame xs zs (ReturnScalar i)) (w,None) (Finished (Returned z)) (w,None).
+        transition (InFrame xs zs (ReturnScalar i)) (w,None) (Finished (Returned z)) (w,None)
+    | BindItemStep {zs} xs i n x next w r after :
+        xs !! i = Some x -> read_payload m n x w r after ->
+        transition (InFrame xs zs (BindItem i n next)) (w,None)
+          (bind_object xs zs next r) (after,Effects.pending r).
 
   Definition primitive p σ (observations : list unit) q τ forks :=
     observations = [] ∧ forks = ([] : list term) ∧ transition p σ q τ.

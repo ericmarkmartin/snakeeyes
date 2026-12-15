@@ -62,7 +62,7 @@ Section Lifting.
   Proof.
     iIntros (Hi) "Hw Hnext". iApply (program_step (InFrame xs zs (Copy i next)) (w,None) Φ with "Hw").
     { do 2 eexists. eapply CopyStep; exact Hi. }
-    iIntros (q τ Hstep) "Hw". inversion Hstep as [zs0 ys j y body w0 Hy| | | | | |]; subst.
+    iIntros (q τ Hstep) "Hw". inversion Hstep as [zs0 ys j y body w0 Hy| | | | | | |]; subst.
     replace y with x by congruence.
     by iApply "Hnext".
   Qed.
@@ -85,7 +85,7 @@ Section Lifting.
     iApply (program_step (InFrame xs zs (IfZero i yes no)) (w,None) Φ with "Hw").
     { do 2 eexists. eapply IfZeroStep; exact Hi. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| | | | |zs0 ys j y yes0 no0 w0 Hy|]; subst.
+    inversion Hstep as [| | | | |zs0 ys j y yes0 no0 w0 Hy| |]; subst.
     replace y with z by congruence. by iApply "Hnext".
   Qed.
 
@@ -97,7 +97,7 @@ Section Lifting.
     iApply (program_step (InFrame xs zs (ReturnScalar i)) (w,None) Φ with "Hw").
     { do 2 eexists. eapply ScalarStep; exact Hi. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| | | | | |zs0 ys j y w0 Hy]; subst.
+    inversion Hstep as [| | | | | |zs0 ys j y w0 Hy|]; subst.
     replace y with z by congruence.
     iMod ("Hpost" with "Hw") as "Hpost". iModIntro. by iApply program_finished.
   Qed.

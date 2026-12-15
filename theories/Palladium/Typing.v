@@ -34,6 +34,14 @@ Section Rules.
     | Raised e => Q w (Raised e)
     end.
 
+  (* Producing an object must supply its own root. This is separate
+     from the receiver root returned by operation_typed. *)
+  Definition object_post (D : Id -> env) (P : Id -> Prop) Q w (r : api_result Id Id) :=
+    match r with
+    | Returned y => (⌜P y⌝ ∗ root γ y ∗ evidence (D y) w)%I
+    | Raised e => Q w (Raised e)
+    end.
+
   (* No WP occurs in the typing judgment. At a call boundary the
      successor can change the refinements of all aliases, but cannot
      silently change any local's identity. *)
@@ -68,7 +76,13 @@ Section Rules.
     | TyReturnScalar Γ zs i z Q :
         zs !! i = Some z ->
         (∀ w, evidence Γ w -∗ Q w (Returned z)) ->
-        typed_regs Γ zs (ReturnScalar i) Q.
+        typed_regs Γ zs (ReturnScalar i) Q
+    | TyBindItem Γ (D : Id -> env) (P : Id -> Prop) zs i n x next Q :
+        names Γ !! i = Some x ->
+        operation_typed γ δ heap extra (read_payload m n) Γ x (object_post D P Q) ->
+        (∀ y, P y -> names (D y) = y :: names Γ) ->
+        (∀ y, P y -> typed_regs (D y) zs next Q) ->
+        typed_regs Γ zs (BindItem i n next) Q.
 
   Definition typed Γ body Q := typed_regs Γ [] body Q.
 
@@ -82,7 +96,8 @@ Section Rules.
       [Γ zs i x next Q Hi _ IH|Γ Δ zs f i x next Q Hi Hnames Hcall _ IH|
        Γ zs i x Q Hi Hlength|Γ zs z Q Hpost|
        Γ D P zs i x next Q Hi Hbind Hnames _ IH|
-       Γ zs i z yes no Q Hi _ IHyes _ IHno|Γ zs i z Q Hi Hpost]; iIntros (w) "Hframe".
+       Γ zs i z yes no Q Hi _ IHyes _ IHno|Γ zs i z Q Hi Hpost|
+       Γ D P zs i n x next Q Hi Hitem Hnames _ IH]; iIntros (w) "Hframe".
     - iDestruct "Hframe" as "(Hlocals & Htypes & Htoken & Hw)".
       iApply (wp_copy m δ _ i x next w _ Hi with "Htoken"). iIntros "Htoken".
       iMod (copy_frame γ δ heap extra Γ w x with "[$Hlocals $Htypes $Htoken $Hw]") as "H".
@@ -128,6 +143,17 @@ Section Rules.
       iApply (wp_scalar m δ _ zs i z w _ Hi with "Htoken"). iIntros "Htoken".
       iMod (release_frame γ δ heap extra (names Γ) w None with "Hlocals [$Htoken $Hw]") as "Hw".
       iModIntro. iExists w. iFrame "Hw". by iApply Hpost.
+    - have Hin : x ∈ names Γ by eapply list_elem_of_lookup_2.
+      iPoseProof (run_typed γ δ heap extra _ _ _ _ w Hitem Hin with "Hframe") as "H".
+      iApply (wp_bind_item m δ _ zs i n x next _ Hi).
+      iApply (run_wand (item_entry m δ n) with "H").
+      iIntros ([y|e]) "H"; iDestruct "H" as (after) "(Hlocals & Hw & HK)".
+      + iDestruct "HK" as "(%HP & Hy & Htypes)".
+        rewrite /bind_object -(Hnames y HP).
+        iApply (IH _ HP after). rewrite /frame (Hnames y HP) list_roots_cons. by iFrame.
+      + iApply (program_update m δ).
+        iMod (release_frame with "Hlocals Hw") as "Hw". iModIntro.
+        iApply (program_finished m δ). iExists after. by iFrame.
   Qed.
 
   Theorem typed_sound Γ body Q :

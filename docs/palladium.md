@@ -102,6 +102,46 @@ halves of the machine token to identify the actual final world.
 `typed_state_adequacy` lets the proof combine the final runtime resources
 and the program's postcondition to derive a statement about that world.
 
+## Loading and retaining an object
+
+`BindItem i n next` reads the published payload of object local `i`
+at raw index `n`. On success it pushes the selected identity onto the
+object stack with a fresh root. The type of `next` can depend on that
+identity. [Items.v](../theories/Palladium/Items.v) proves agreement with
+`Runtime.Indexed.array_read` and implements the ownership transfer
+by promoting a structural borrow. The caller gets the full sequence
+permission back before `next` starts.
+
+This is a direct storage instruction. Its sequence profile requires a
+published payload. Negative and out-of-range indices raise. Overloadable
+Python subscription, including `__getitem__`, would need a separate
+dispatch operation.
+
+[Retention.v](../theories/Palladium/Retention.v) proves the following
+program for any in-range item. The callback that clears the list releases
+each displaced reference under the profile's deferred collection policy.
+`InspectRecord` can step only if its argument is live.
+
+```text
+BindItem 0 0 (Call ClearList 1 (Call InspectRecord 0 (ReturnConstant 0)))
+```
+
+[ItemExamples.v](../theories/Palladium/ItemExamples.v) starts with
+`[4, 4]`, loads identity 4, clears both entries and inspects the
+independently rooted object. A failed read skips the entire continuation
+and leaves the payload intact.
+
+[FrameSweep.v](../theories/Palladium/FrameSweep.v) gives an optional
+collection rule at a frame boundary. It requires the full record
+permissions for the sweep candidates and protects every payload owner
+with a local root. Additional roots are allowed.
+[SweepExamples.v](../theories/Palladium/SweepExamples.v) reaches the
+cleared frame, applies the sweep separately, and verifies the continuation
+from the collected world. Keeping locals 4 and 3 and the reserved
+exception 5 retires only the unrelated object 6. Omitting local 4 from
+the root set retires 4 as well and makes `InspectRecord` stuck. The
+machine does not insert collection steps implicitly.
+
 ## Machine and proofs
 
 1. [Language.v](../theories/Palladium/Language.v) defines the instructions

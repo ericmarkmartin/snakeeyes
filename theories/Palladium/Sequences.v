@@ -7,7 +7,8 @@ From SnakeEyes.Palladium Require Import Language.
    effective slot of each class. Having tuple storage alone never
    selects a slot. *)
 Inductive length_slot := StoredLength | Override (answer : nat).
-Inductive hook := Keep | Install (slot : length_slot) | Reconfigure | AppendSelf | AbortCall.
+Inductive hook := Keep | Install (slot : length_slot) | Reconfigure | AppendSelf | AbortCall
+  | ClearList | InspectRecord.
 
 Record sequence_state (Id : Type) `{Countable Id} := SequenceState {
   storage : sequence_world Id;
@@ -64,6 +65,18 @@ Section Model.
   Definition append_self w x header items :=
     SequenceState (put_payload (storage w) x header (Published ListPayload (items ++ [x]))) (slots w).
 
+  Definition clear_payload w x header :=
+    SequenceState (put_payload (storage w) x header (Published ListPayload [])) (slots w).
+
+  Definition item_result (items : list Id) (n : Z) : api_result Id Id :=
+    match at_index items n with Some y => Returned y | None => Raised fault end.
+
+  (* Raw storage access requires a published sequence. It takes an
+     unadjusted index. There is no lookup of __getitem__ here. *)
+  Definition item_action n x w out after :=
+    ∃ header family items, payloads (storage w) !! x = Some (header,Published family items) ∧
+      out = item_result items n ∧ after = w.
+
   Definition hook_action f x w (out : api_result unit Id) after :=
     match f with
     | Keep => out = Returned tt ∧ after = w
@@ -73,11 +86,15 @@ Section Model.
         ∃ header items, payloads (storage w) !! x = Some (header,Published ListPayload items) ∧
           out = Returned tt ∧ after = append_self w x header items
     | AbortCall => out = Raised fault ∧ after = w
+    | InspectRecord => live (objects w) x ∧ out = Returned tt ∧ after = w
+    | ClearList =>
+        ∃ header items, payloads (storage w) !! x = Some (header,Published ListPayload items) ∧
+          out = Returned tt ∧ after = clear_payload w x header
     end.
 
   Definition sequence_model : runtime_model world Id length_slot hook :=
     RuntimeModel limit effective_slot (λ _ w e after, e = fault ∧ after = w)
-      (λ k x w out after, out = slot_result k x w ∧ after = w) hook_action.
+      (λ k x w out after, out = slot_result k x w ∧ after = w) hook_action item_action.
 
   Lemma size_exact x w out after :
     size_action sequence_model x w out after <-> out = inspect_length w x ∧ after = w.
