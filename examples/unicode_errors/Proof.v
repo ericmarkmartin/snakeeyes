@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Ssize Text UnicodeErrors.
-From SnakeEyes.CAPI Require Import Unary Binary Indexed Ternary Forward Reference Status UnicodeErrors.
+From SnakeEyes.CAPI Require Import Unary Binary Indexed Ternary Forward Stack Reference Status UnicodeErrors.
 From SnakeEyes.Examples.UnicodeErrors Require Import Code.
 
 (* Translation errors have no encoding getter. *)
@@ -114,11 +114,8 @@ Section Clients.
   Proof.
     iIntros (Hx Hbad Hslot Hold) "#Hfn #Hapi Hp Hslot Hw".
     iPoseProof (wp_get_position kind side with "Hfn Hapi") as "#Hclient".
-    iPoseProof ("Hclient" $! p slot old x e w with "[] [] [] Hp Hslot Hw") as "Hcall"; try done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "[$ Hpost]".
-    iDestruct "Hpost" as (out after Hread) "[Hr Hslot]".
-    destruct (get_invalid_position _ _ _ _ _ _ _ _ Hbad Hread) as (ex & -> & Hex).
-    iDestruct "Hr" as "[%Hv Hw]". iFrame "Hslot". iSplit; first done. iExists ex, after. by iFrame.
+    by iApply (wp_bad_input_call model runtime receiver kind side client p slot old x e w why
+      Hx Hbad Hslot Hold with "Hclient Hp Hslot Hw").
   Qed.
 
   (* The client stores an arbitrary signed offset and immediately reads the
@@ -143,31 +140,22 @@ Section Clients.
     rewrite Hbody. iApply (wp_three client (IntOp ssize_t) with "Hfn"); first exact Hlen.
     iIntros (a b c blocks Ha Hb Hc) "Ha Hb Hc".
     rewrite /three_env /subst_stmt /subst_l /subst /=.
+    iPoseProof (wp_roundtrip_calls model runtime receiver (probe_kind op) (probe_side op)
+      set get p i slot old x e n w obj data Hx Hobj Hi Hslot Hold
+      with "Hset Hget Hp Hslot Hw") as "H".
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Ha"); [by right|apply val_to_of_loc|exact Ha|apply val_of_loc_n_length|].
-    iNext. iIntros (st) "Ha". rewrite mem_cast_id_loc.
-    iApply (wp_deref with "Hb"); [by right|apply val_to_of_loc|exact Hb|exact Hlen|].
-    iNext. iIntros (st') "Hb". rewrite (mem_cast_id_int _ _ _ Hi).
-    iPoseProof ("Hset" $! p i x e n w None with "[] [] Hp Hw") as "Hcall"; try done.
-    iApply (wp_wand with "Hcall"). iIntros (status) "(Hp & _ & Hafter)".
-    iDestruct "Hafter" as (mid Hset) "Hw".
-    have Hinstance := proj1 (proj2 Hset).
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_int_local _ _ _ _ _ Hb Hi with "Hb"). iIntros "Hb".
+    iApply (wp_wand with "H"). iIntros (status) "H".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Ha"); [by right|apply val_to_of_loc|exact Ha|apply val_of_loc_n_length|].
-    iNext. iIntros (st'') "Ha". rewrite mem_cast_id_loc.
-    iApply (wp_deref with "Hc"); [by right|apply val_to_of_loc|exact Hc|apply val_of_loc_n_length|].
-    iNext. iIntros (st3) "Hc". rewrite mem_cast_id_loc.
-    iPoseProof ("Hget" $! p slot old x e mid with "[] [] [] Hp Hslot Hw") as "Hcall"; try done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "[Hp Hpost]".
-    iDestruct "Hpost" as (out after Hget) "[Hr Hslot]".
-    destruct (set_get_position _ _ _ _ _ _ _ _ _ _ _ _ Hobj Hset Hget) as [-> ->].
-    iDestruct "Hr" as "[%Hv Hw]". iDestruct "Hslot" as (result Hresult) "Hslot".
-    iApply wps_return.
-    iSplitL "Ha". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
-    iSplitL "Hb". { iExists i. by iFrame. }
-    iSplitL "Hc". { iExists (val_of_loc slot). iFrame. eauto using val_of_loc_n_length. }
-    iFrame "Hp". iSplit; first done. iExists mid, result. by iFrame.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_ptr_local _ _ _ Hc with "Hc"). iIntros "Hc".
+    iApply (wp_wand with "H"). iIntros (v) "H".
+    iApply wps_return. iFrame "H".
+    iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
+    iSplitL "Hb"; first by iApply (forget_int _ _ _ _ Hb Hi with "Hb").
+    by iApply (forget_pointer with "Hc").
   Qed.
   (* A negative output position need not be an error. The successful
      getter writes -1 on an empty byte input and returns status zero. *)

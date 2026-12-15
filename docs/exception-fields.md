@@ -14,6 +14,12 @@ values directly, bypassing Python property overrides.
 | `PyException_SetArgs`, `PyException_SetTraceback` | Retain a supplied object without consuming the caller's reference. Pass Python `None` to clear a traceback. Passing C `NULL` requests deletion and fails. |
 | `PyExceptionClass_Name` | Lends fractional read access to the terminated type name. Returning the loan recovers the runtime resource for further calls. |
 
+[The generic Iris protocol](../theories/Iris/ExceptionFields.v) separates
+a borrowed argument from an optional reference consumed by a setter.
+Its transfer lemma works for either link as source or destination.
+The Caesium binding also proves the original traceback status contract
+equivalent to the logical effect.
+
 The [context-to-cause client](../examples/fields/fields.c) transfers the
 getter result directly into the setter. An old cause can run a finalizer
 when dropped, and that finalizer can change the cause again. The
@@ -29,6 +35,11 @@ The [Unicode error rules](../theories/Runtime/UnicodeErrors.v) cover all
 The `object` field is a byte sequence for decoding and Unicode text for
 encoding or translation. Deleting a field or assigning an object with the
 wrong type can make subsequent getters fail.
+
+[The Unicode error contracts](../theories/Iris/UnicodeErrors.v) use a
+single output-cell protocol for position reads. The generic invalid-input
+and set-then-get lemmas are applied to the existing C status contract
+through an equivalence with the shared `Py_ssize_t` cell.
 
 The position setters store signed `Py_ssize_t` values verbatim. The getters
 clip positions independently to the current input. For an input of positive

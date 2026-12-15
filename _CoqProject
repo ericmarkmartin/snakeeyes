@@ -429,6 +429,7 @@ theories/Iris/Truth.v
 theories/Iris/TuplePack.v
 theories/Iris/TypeInfo.v
 theories/Iris/TypeSpec.v
+theories/Iris/UnicodeErrors.v
 theories/Iris/VariadicCalls.v
 theories/Iris/VectorArguments.v
 theories/Iris/VectorCall.v
