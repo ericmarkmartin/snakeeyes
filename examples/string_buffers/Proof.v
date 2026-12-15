@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Text Codecs StringBuffers.
 From SnakeEyes.Iris Require Import Contract.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Forward StringBuffers.
+From SnakeEyes.CAPI Require Import Unary Binary Ternary Forward Branch StringBuffers.
 From SnakeEyes.Examples.StringBuffers Require Import Code.
 
 Section Clients.
@@ -97,15 +97,6 @@ Section Clients.
       iSplitL "Hp". { iExists (val_of_loc h). iFrame. eauto using val_of_loc_n_length. }
       iSplitL "Hq". { iExists v. by iFrame. }
       iFrame "Hh". iExists out, after. by iFrame.
-  Qed.
-
-  Local Lemma wp_operand op ot (inner : expr) (Φ : val -> iProp Σ) :
-    WP inner {{ v, WP UnOp op ot (Val v) {{ Φ }} }} -∗ WP UnOp op ot inner {{ Φ }}.
-  Proof.
-    iIntros "H". rewrite /wp/wp_expr_wp.
-    have -> : coerce_rtexpr (UnOp op ot inner) =
-      fill [ExprCtx (UnOpCtx op ot)] (coerce_rtexpr inner) by done.
-    iApply wp_bind. by iApply "H".
   Qed.
 
   Lemma wp_first client api p x data w err :

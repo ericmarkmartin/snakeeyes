@@ -98,6 +98,11 @@ this C contract and the [generic size contract](theories/Iris/Size.v)
 specialized to Caesium. `wp_size_known_tuple` derives a length from a
 fractional tuple fact and evidence about its effective class slot.
 
+[Memory contracts](docs/memory.md) cover all twelve allocation and
+release operations across the raw, memory and object domains. The
+proofs track block ownership on failure, preserved bytes across resize
+and the full mathematical size of a calloc request.
+
 ## CPython implementation proofs
 
 [Identity.v](implementations/cpython/Identity.v) verifies `Py_Is`,

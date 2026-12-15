@@ -23,6 +23,7 @@
 -Q examples/iteration SnakeEyes.Examples.Iteration
 -Q examples/length SnakeEyes.Examples.Length
 -Q examples/lookup SnakeEyes.Examples.Lookup
+-Q examples/memory SnakeEyes.Examples.Memory
 -Q examples/modules SnakeEyes.Examples.Modules
 -Q examples/mutation SnakeEyes.Examples.Mutation
 -Q examples/names SnakeEyes.Examples.Names
@@ -76,6 +77,7 @@ theories/Runtime/Iteration.v
 theories/Runtime/IteratorObjects.v
 theories/Runtime/Length.v
 theories/Runtime/Lookup.v
+theories/Runtime/Memory.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
@@ -117,6 +119,7 @@ theories/Iris/Contract.v
 theories/Iris/DictMerge.v
 theories/Iris/DictWalk.v
 theories/Iris/Iteration.v
+theories/Iris/Memory.v
 theories/Iris/Modules.v
 theories/Iris/Number.v
 theories/Iris/ObjectCall.v
@@ -164,6 +167,7 @@ theories/CAPI/Integer.v
 theories/CAPI/Integral.v
 theories/CAPI/Iteration.v
 theories/CAPI/Lookup.v
+theories/CAPI/Memory.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
@@ -244,6 +248,8 @@ examples/length/Method.v
 examples/length/Proof.v
 examples/lookup/Code.v
 examples/lookup/Proof.v
+examples/memory/Code.v
+examples/memory/Proof.v
 examples/modules/Code.v
 examples/modules/Proof.v
 examples/mutation/Code.v

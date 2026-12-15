@@ -27,3 +27,12 @@ Proof.
     fill [ExprCtx (BinOpLCtx op ot1 ot2 (coerce_rtexpr rhs))] (coerce_rtexpr lhs) by done.
   iApply wp_bind. by iApply "H".
 Qed.
+
+Lemma wp_operand `{!refinedcG Σ} op ot (inner : expr) (Φ : val -> iProp Σ) :
+  WP inner {{ v, WP UnOp op ot (Val v) {{ Φ }} }} -∗ WP UnOp op ot inner {{ Φ }}.
+Proof.
+  iIntros "H". rewrite /wp/wp_expr_wp.
+  have -> : coerce_rtexpr (UnOp op ot inner) =
+    fill [ExprCtx (UnOpCtx op ot)] (coerce_rtexpr inner) by done.
+  iApply wp_bind. by iApply "H".
+Qed.
