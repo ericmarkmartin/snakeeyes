@@ -634,3 +634,7 @@ implementations/cpython/LongError.v
 implementations/cpython/LongCounts.v
 implementations/cpython/LongClients.v
 implementations/cpython/GeometryCode.v
+implementations/cpython/BufferVectors.v
+implementations/cpython/BufferAxis.v
+implementations/cpython/BufferStrideLoop.v
+implementations/cpython/BufferStrides.v
