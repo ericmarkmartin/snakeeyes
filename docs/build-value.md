@@ -1,4 +1,6 @@
-# Building values from object arguments
+# Building Python values
+
+## Object arguments
 
 The [C clients](../examples/build_value/build_value.c) cover a flat sequence
 of `O` and `N` units, optionally enclosed in one pair of parentheses.
@@ -55,5 +57,46 @@ same pointer bits again requires separate evidence for any associated
 ownership. The native observer calls the V wrapper twice on the same
 cursor with retained inputs.
 
-Other units, converters, deeper nesting and null elements within a group
-are outside this profile.
+## Scalar inputs
+
+The [scalar model](../theories/Runtime/BuildScalar.v) specifies the value
+[CPython reads](https://github.com/python/cpython/blob/v3.13.15/Python/modsupport.c#L258-L455)
+after variadic promotions on this target. The [C clients](../examples/build_scalar/build_scalar.c)
+keep the six C parameter types distinct, including `long` and `long long`.
+
+| Format | Argument type on this target | Success result |
+| --- | --- | --- |
+| `b`, `B`, `h`, `i` | `int` | Integer equal to the entire promoted input |
+| `H`, `I` | `unsigned int` | Unsigned input as a Python integer |
+| `n`, `l` | `long` | Signed input as a Python integer |
+| `k` | `unsigned long` | Unsigned input as a Python integer |
+| `L`, `K` | Signed or unsigned `long long`, respectively | Exact Python integer |
+| `c` | `int` | A one-byte object containing the low eight bits |
+| `C` | `int` | A single Unicode code point, including a possible surrogate |
+
+The [round trip](../examples/build_scalar/Proof.v) builds an integer,
+extracts it with `PyLong_AsInt`, releases the temporary and returns the
+saved C value. The theorem `wp_minus_one` distinguishes successful
+extraction of −1 from a construction failure. Only the latter leaves an
+exception pending.
+
+## Strings
+
+The [string model](../theories/Runtime/BuildStrings.v) covers UTF-8
+(`s`, `z` and the pinned `U` alias), raw bytes (`y`) and wide text (`u`).
+All five accept a null pointer as Python `None`. A `#` suffix consumes
+a following `Py_ssize_t` even when the pointer is null. A nonnegative
+count selects that many source units, including embedded zeroes. An
+absent or negative count scans to the first terminator. This profile
+requires the scanned count to fit. The C binding checks the target's
+four-byte signed `wchar_t` layout and keeps the source memory on loan.
+
+The [string client proof](../examples/build_strings/Proof.v) derives the
+exact text from a counted UTF-8 input. The runtime proves failure for
+undecodable input under a strict handler. The [cursor proofs](../examples/build_value/Inputs.v)
+reuse the same typed inputs for `Py_VaBuildValue`. The native tests
+call the wrapper twice with the same cursor, including a null string
+followed by a count.
+
+These scalar and string contracts each cover one top-level unit. Nested
+groups, converters and null arguments inside groups are separate cases.

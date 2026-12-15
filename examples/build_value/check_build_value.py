@@ -52,3 +52,14 @@ for mode in (b"O", b"N"):
         assert "NULL object" in str(exc)
     else:
         raise AssertionError(mode)
+
+wide = function("inspect_long_long", c.c_longlong)
+octet = function("inspect_octet", c.c_int)
+for n in (-2**63, -1, 0, 2**63 - 1):
+    assert wide(n) == (n, n)
+assert octet(-1) == (b"\xff", b"\xff")
+
+text = function("inspect_string", c.c_char_p, c.c_ssize_t)
+assert text(None, 81) == (None, None)
+assert text(b"a\0b", 3) == ("a\0b", "a\0b")
+assert text(b"a\0b", -3) == ("a", "a")

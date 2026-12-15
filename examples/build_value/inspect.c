@@ -54,3 +54,18 @@ PyObject *inspect_copy(PyObject *x, PyObject *y)
 {
     return twice("(OO)", x, y);
 }
+
+PyObject *inspect_long_long(long long n)
+{
+    return twice("L", n);
+}
+
+PyObject *inspect_octet(int n)
+{
+    return twice("c", n);
+}
+
+PyObject *inspect_string(const char *s, Py_ssize_t n)
+{
+    return twice("s#", s, n);
+}

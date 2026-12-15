@@ -15,6 +15,8 @@ Other examples retain a loaded item through a list clear and catch and
 re-raise an exception through aliased locals.
 [Object returns](docs/palladium.md#returning-an-object) transfer a live
 reference to the caller even if clearing a list removes its self-reference.
+[Removing one item](docs/palladium.md#removing-and-returning-one-item)
+uses this rule for a list pop with an index relative to a known count.
 [The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
 uses that reference in a verified second frame and covers exception propagation.
 [The verified checker](docs/palladium.md#computing-a-refinement) infers
@@ -807,8 +809,10 @@ provenance evidence needed to recover a usable C pointer.
 - [Tuple packing](docs/tuple-pack.md) verifies that a caller can supply
   one live reference twice to `PyTuple_Pack`. The tuple owns both entries
   and the caller keeps its reference on either exit.
-- [Building values](docs/build-value.md) covers `O` and `N` in
-  `Py_BuildValue` and `Py_VaBuildValue`. An allocation failure probe
+- [Building values](docs/build-value.md) covers object references, integers,
+  characters, bytes and text through `Py_BuildValue` and `Py_VaBuildValue`.
+  A [round trip](examples/build_scalar/Proof.v) distinguishes a successful
+  result of −1 from an error. An allocation failure probe
   checks both orders in which CPython can release transferred references.
 - [Indexed access](examples/indexed/Proof.v) covers list and tuple getters,
   `PyList_GetItemRef`, `PyList_SetItem`, `PyList_Insert` and sequence item
@@ -837,6 +841,10 @@ provenance evidence needed to recover a usable C pointer.
   `PyFrozenSet_New`. A dictionary projection reads storage. A mapping
   projection on a subclass can invoke an override. The model permits
   re-entry during allocation before the storage snapshot.
+  [Sequence construction](docs/array-drain.md) follows the actual yields
+  through changes in capacity, publication and failure cleanup. A
+  [finite source](docs/array-execution.md) supplies a bound independently
+  of the length hint.
 - [Dictionary lookups](examples/dictionary/Proof.v) cover `PyDict_GetItem`,
   `PyDict_GetItemWithError` and `PyDict_GetItemRef`. A missing key and a
   `KeyError` from hashing are distinct in the checked variants. The strong
