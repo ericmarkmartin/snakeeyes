@@ -78,6 +78,7 @@
 -Q examples/parse_args SnakeEyes.Examples.ParseArgs
 -Q examples/parse_binary SnakeEyes.Examples.ParseBinary
 -Q examples/parse_converters SnakeEyes.Examples.ParseConverters
+-Q examples/parse_encoded SnakeEyes.Examples.ParseEncoded
 -Q examples/parse_guards SnakeEyes.Examples.ParseGuards
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
 -Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
@@ -196,6 +197,7 @@ theories/Runtime/EffectLoop.v
 theories/Runtime/EffectTrace.v
 theories/Runtime/Effects.v
 theories/Runtime/Embedding.v
+theories/Runtime/EncodedPair.v
 theories/Runtime/Errno.v
 theories/Runtime/Errors.v
 theories/Runtime/Evaluation.v
@@ -315,6 +317,7 @@ theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
 theories/Runtime/ParseArgs.v
 theories/Runtime/ParseConverters.v
+theories/Runtime/ParseEncoded.v
 theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
 theories/Runtime/ParseObjects.v
@@ -675,6 +678,7 @@ theories/Iris/Ownership.v
 theories/Iris/PackedCall.v
 theories/Iris/ParseArgs.v
 theories/Iris/ParseConverters.v
+theories/Iris/ParseEncoded.v
 theories/Iris/ParseGuards.v
 theories/Iris/ParseKeywords.v
 theories/Iris/ParseScalars.v
@@ -966,6 +970,7 @@ theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseConverters.v
+theories/CAPI/ParseEncoded.v
 theories/CAPI/ParseGuards.v
 theories/CAPI/ParseKeywords.v
 theories/CAPI/ParseProfile.v
@@ -1232,6 +1237,8 @@ examples/parse_binary/Code.v
 examples/parse_binary/Proof.v
 examples/parse_converters/Code.v
 examples/parse_converters/Proof.v
+examples/parse_encoded/Code.v
+examples/parse_encoded/Proof.v
 examples/parse_guards/Code.v
 examples/parse_guards/Proof.v
 examples/parse_keywords/Code.v

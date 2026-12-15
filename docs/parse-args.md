@@ -322,3 +322,57 @@ accounts for these casts in the generated functions.
 release order via Python callbacks and check that a bytearray stays
 pinned until the last of three views is released. They also exercise
 the different `y*` and `w*` diagnostics for the same raising exporter.
+
+## Encoded copies
+
+The [encoding model](../theories/Runtime/ParseEncoded.v) covers `es`,
+`et`, `es#` and `et#` from the
+[pinned parser](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L951-L1114).
+All four encode Unicode. A null encoding name selects UTF-8. For bytes
+and bytearrays `et` and `et#` retain the input and copy its storage
+directly. These paths can succeed even with an unknown encoding name.
+The model uses the existing codec relation for Unicode, so an encoder
+may change the world before the next tuple item is inspected.
+
+| Form | Initial pointer | Copy and ownership |
+| --- | --- | --- |
+| `es`, `et` | Ignored | Reject embedded zeros, otherwise allocate and copy the terminated data |
+| `es#`, `et#` | Null | Allocate and copy, including any internal zeros |
+| `es#`, `et#` | Caller storage | Check the supplied capacity and copy in place, preserving the suffix |
+
+The count on success excludes the trailing zero. A capacity equal to
+that count is one byte short. The profile requires nonnegative
+capacities within the caller's writable storage and a temporary whose
+length plus one fits in the model's signed size bound. It assumes
+distinct writable slots and access to the source bytes through the
+copy. Allocator actions are separate from changes to the Python heap.
+
+[The Iris proof](../theories/Iris/ParseEncoded.v) composes the source,
+copy, temporary release, error and cleanup contracts. A failed
+allocation writes null. The parser releases the temporary before
+reporting the allocation failure. Successful allocation transfers a
+Mem-domain block to the caller or registers it for cleanup if a later
+unit fails. A caller-supplied block never enters the cleanup queue.
+
+[The pair theorem](../theories/Runtime/EncodedPair.v) gives both
+directions of the failure trace for a raw input followed by an invalid
+one. [The Caesium binding](../theories/CAPI/ParseEncoded.v) distinguishes
+a failed allocation, a short caller buffer and a later rejection. In
+the last case a parser-owned pointer has been cleared, but the count
+survives. A caller-owned copy survives with its count and the bytes
+beyond the terminator intact.
+
+[The C proofs](../examples/parse_encoded/Proof.v) verify a two-local
+client that initializes the pointer, parses, calls `PyMem_Free` on
+success and returns the count. The failure path leaves the count
+unread. Another generated client frees and clears a pointer, discharging
+the shared cleanup obligation. These results assume the individual
+parser and memory contracts. They do not verify the body of
+`Python/getargs.c`.
+
+[Native tests](../examples/parse_encoded/check_parse_encoded.py) cover
+raw byte subclasses, capacities on both sides of the boundary and a
+codec that mutates the next input. A separate [CPython allocator
+probe](../examples/parse_encoded/probe.c) fails the first or second
+allocation, observes the original pointer at free time and checks the
+surviving count. It wraps the allocator only in an isolated interpreter.

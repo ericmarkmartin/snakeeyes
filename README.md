@@ -153,6 +153,9 @@ pointer writes on an embedded-zero error.
 [Active views](docs/parse-args.md#active-buffer-views) cover `s*`,
 `z*`, `y*` and `w*`. A rollback proof tracks the replacement exception
 and the order of two release callbacks.
+[Encoded copies](docs/parse-args.md#encoded-copies) cover `es`, `et`
+and the counted forms. Only allocations made by the parser are freed
+on a later error. A caller-supplied copy survives.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler
