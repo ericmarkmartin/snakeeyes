@@ -17,15 +17,6 @@ Section Observe.
 
   Local Definition side := Sequential Finished finished (transition m) (language_laws m).
 
-  Local Lemma final_frame v σ k out τ :
-    frame_steps m (Finished v) σ k (Finished out) τ <->
-    k = 0 ∧ v = out ∧ σ = τ.
-  Proof.
-    destruct k; first by split; [inversion 1|intros (_ & -> & ->); constructor].
-    rewrite /frame_steps (sequential_more side). split; last by intros [H _].
-    intros (q & υ & Hstep & _). cbv [advance side] in Hstep. inversion Hstep.
-  Qed.
-
   Lemma measure_frame y w k out after :
     frame_steps m (Running [y] (ReturnLength 0)) (w,None) k
       (Finished out) (after,pending_error out) <->
@@ -35,12 +26,37 @@ Section Observe.
     rewrite /frame_steps (sequential_more side). split.
     - intros (q & υ & Hstep & Hrest). cbv [advance side] in Hstep.
       inversion Hstep; subst.
-      apply final_frame in Hrest as [-> [<- [= <- _]]].
+      apply finished_frame in Hrest as [-> [<- [= <- _]]].
       split; first done. simpl in *. simplify_eq. by eexists.
     - intros ([= ->] & r & Hlength & ->).
       exists (Finished (length_result r)), (after,pending r).
       split; first by eapply LengthStep; [done|eassumption].
       destruct r; constructor.
+  Qed.
+
+  (* A successful object return adds delivery and one measurement.
+     A propagated exception adds delivery alone. *)
+  Theorem delivery_trace p w count out after :
+    linked_run m (Callee p (ReturnLength 0)) (inl ((w,None),None))
+      count out (after,pending_error out) <->
+    ∃ steps r mid, frame_steps (return_model m) p ((w,None),None) steps
+        (Finished (result_status r)) ((mid,result_channel r),pending_error r) ∧
+      match r with
+      | Returned y => count = steps + 2 ∧ measure_returned y mid out after
+      | Raised e => count = steps + 1 ∧ out = Raised e ∧ after = mid
+      end.
+  Proof.
+    rewrite run_callee. split.
+    - intros (r & mid & a & b & -> & Hfirst & Hlast).
+      exists a, r, mid. split; first done.
+      destruct r as [y|e].
+      + by apply measure_frame in Hlast as [-> Hresult].
+      + apply finished_frame in Hlast as [-> [<- [= <-]]]. done.
+    - intros (a & [y|e] & mid & Htrace & Hnext).
+      + destruct Hnext as [-> Hmeasure]. exists (Returned y), mid, a, 1.
+        split; first done. split; [done|by apply measure_frame].
+      + destruct Hnext as [-> [-> ->]]. exists (Raised e), mid, a, 0.
+        split; first done. split; [done|constructor].
   Qed.
 
   Variable n : Z.
@@ -74,8 +90,6 @@ Section Observe.
     linked_run m (Callee (Running [x] body) (ReturnLength 0)) (inl ((w,None),None))
       count out (after,pending_error out).
 
-  (* A successful object return adds delivery and one measurement.
-     A propagated exception adds delivery alone. *)
   Theorem measurement_trace count out after :
     measurement_run count out after <->
     ∃ steps r mid, trace steps r mid ∧
@@ -84,17 +98,7 @@ Section Observe.
       | Raised e => count = steps + 1 ∧ out = Raised e ∧ after = mid
       end.
   Proof.
-    rewrite /measurement_run run_callee. split.
-    - intros (r & mid & a & b & -> & Hfirst & Hlast).
-      exists a, r, mid. split; first by apply indexed_update_trace.
-      destruct r as [y|e].
-      + by apply measure_frame in Hlast as [-> Hresult].
-      + apply final_frame in Hlast as [-> [<- [= <-]]]. done.
-    - intros (a & [y|e] & mid & Htrace & Hnext).
-      + destruct Hnext as [-> Hmeasure]. exists (Returned y), mid, a, 1.
-        split; first done. split; [by apply indexed_update_trace|by apply measure_frame].
-      + destruct Hnext as [-> [-> ->]]. exists (Raised e), mid, a, 0.
-        split; first done. split; [by apply indexed_update_trace|constructor].
+    rewrite /measurement_run delivery_trace. by setoid_rewrite indexed_update_trace.
   Qed.
 
   Theorem measurement_exact out after :

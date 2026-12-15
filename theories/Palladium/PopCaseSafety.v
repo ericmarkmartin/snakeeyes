@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
 From SnakeEyes.Iris Require Import Contract Ownership Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
-  ReturnObject ReturnUpdate FrameTyping Framing FramedReturn ListPop RelativeIndex RelativePop.
+  ReturnObject ReturnTyping ReturnUpdate FrameTyping Framing FramedReturn ListPop RelativeIndex RelativePop.
 From SnakeEyes.Iris Require Import RootList.
 From SnakeEyes.Palladium Require Import Identity PairOperations PairBootstrap Initialization
   FrameLink FrameSafety PopMeasurement ListEdits MeasuredUpdate PopTrace.
@@ -45,17 +45,30 @@ Section Safety.
     !ghost_varG Σ bool, !ghost_varG Σ (machine_state (result_world (sequence_state Id) Id) Id),
     !ghost_varG Σ (machine_state (sequence_state Id) Id)}.
 
-  Theorem world_report_safe before paths :
+  (* The executable report is independent of the implementation of
+     the object-returning frame. Its typing proof supplies the possible
+     rows. A trace lemma can additionally record implementation costs. *)
+  Theorem method_report_safe before body paths
+      (trace : nat -> outcome Id -> sequence_state Id -> Prop) :
     heap_closed (sequence_heap before) -> consistent before ->
     payloads before !! x = Some (header, Published ListPayload items) ->
     (x ≠ y -> payloads before !! y = Some (target, Published ListPayload contents)) ->
     live (sequence_heap before) fault -> report = Some paths ->
-    adequate (Λ := linked_machine active) NotStuck program (inl ((SequenceState before methods,None),None))
-      (caller_exit objects (world_report_result (SequenceState before methods) paths)).
+    (∀ γ η δ, object_typed (Σ := Σ) active γ δ objects (sequence_extra fault γ η)
+      (initial γ η x header ListPayload items None) [] body
+      (update_post x header items (without_item items (pop_index (length items) n))
+        (pop_outcome fault fail items (pop_index (length items) n)) γ η None)) ->
+    (∀ k out after, linked_run active (Callee (Running [x] body) (ReturnLength 0))
+      (inl ((SequenceState before methods,None),None)) k out (after,pending_error out) ->
+      slots after = methods ∧ trace k out after) ->
+    adequate (Λ := linked_machine active) NotStuck (Callee (Running [x] body) (ReturnLength 0))
+      (inl ((SequenceState before methods,None),None))
+      (caller_exit objects (λ out σ, slots σ.1 = methods ∧ satisfies_cases paths out σ ∧
+        ∃ count, trace count out σ.1)).
   Proof.
     intros Hclosed Hconsistent Hx Hy Hfault. rewrite /pop_report.
     destruct (chain_cases (select_measurement x y) (pop_cases fault fail items n))
-      as [raw|] eqn:Hrun; last done. intros [= <-].
+      as [raw|] eqn:Hrun; last done. intros [= <-] Hbody Htrace.
     eapply linked_observation with (Φ := λ out σ, satisfies_cases (projection (slots σ.1) <$> raw) out σ).
     - apply (linked_state_adequacy active objects Σ).
       iIntros (δ ε).
@@ -68,14 +81,31 @@ Section Safety.
         (case_post (λ rows, both_payloads γ η x y target contents header rows None)
           (current_length x y limit fault) raw).
       iFrame "Hroots Hw Henv". iSplit; first done.
-      iSplit; first by iPureIntro; apply pop_cases_typed.
+      iSplit; first by iPureIntro; eapply link_pop_cases; [apply Hbody|].
       iIntros (after out) "Hw HQ". by iApply (observe_cases with "Hw HQ").
     - intros k out w Hexec Hpost.
-      have Hrow : published_row header ListPayload items x (SequenceState before methods) by done.
-      have Hslots : slots w = methods by
-        exact (measured_slots limit fault fail x _ header items n Hrow k out w Hexec).
-      rewrite /world_report_result /=. split; first done. split; first by rewrite -Hslots.
-      exists k. by apply measured_pop_exact.
+      destruct (Htrace k out w Hexec) as [Hslots Hcost].
+      split; first done. split; first by rewrite /= -Hslots.
+      by exists k.
+  Qed.
+
+  Theorem world_report_safe before paths :
+    heap_closed (sequence_heap before) -> consistent before ->
+    payloads before !! x = Some (header, Published ListPayload items) ->
+    (x ≠ y -> payloads before !! y = Some (target, Published ListPayload contents)) ->
+    live (sequence_heap before) fault -> report = Some paths ->
+    adequate (Λ := linked_machine active) NotStuck program (inl ((SequenceState before methods,None),None))
+      (caller_exit objects (world_report_result (SequenceState before methods) paths)).
+  Proof.
+    intros Hclosed Hconsistent Hx Hy Hfault Hreport.
+    apply (method_report_safe before (relative_pop n) paths
+      (measured_exit limit fault fail x (SequenceState before methods) header items n)
+      Hclosed Hconsistent Hx Hy Hfault Hreport).
+    - intros γ η δ.
+      exact (relative_pop_typed limit fault fail x header items n Σ None γ η δ).
+    - intros k out after Hrun. split.
+      + exact (measured_slots limit fault fail x (SequenceState before methods) header items n Hx k out after Hrun).
+      + by apply measured_pop_exact.
   Qed.
 
   Theorem pop_report_safe paths :

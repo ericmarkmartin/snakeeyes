@@ -1446,6 +1446,52 @@ same operation. When `y` aliases the receiver, the returned length is
 the probe also checks the displaced reference count and the identity
 of the remaining item.
 
+#### Retrying the pop before dispatch
+
+The [retrying clients](../examples/list_pop/list_pop.c) make one more
+pop attempt after a null result. They clear the pending exception before
+that attempt. The length call is outside the handler, so a method that
+raises cannot cause a second deletion.
+
+The [C proof](../examples/list_pop/Proof.v) checks each pop against
+the list’s current size and contents. It needs evidence that these
+views are available again [after cleanup](../examples/list_pop/Retry.v).
+The [recovery relation](../theories/Palladium/RetryOnce.v) permits
+cleanup to modify the list. If a client needs to select the same
+occurrence twice, it must show that recovery restores the relevant
+state.
+
+The [Palladium program](../theories/Palladium/RetryPop.v) assumes an
+in-bounds index and a deletion failure that restores the original row.
+It catches the deletion error in a local. The first fetched item and
+the caught error stay rooted while the retry reads the list again.
+The C wrapper drops the first temporary and clears the exception
+before retrying. Comparing their visible states requires a proof that
+these releases preserve the list.
+
+| Path | Steps to return from the pop | Steps including delivery and any length call |
+| --- | --- | --- |
+| First attempt commits | 4 | 6 |
+| First rolls back, second commits | 7 | 9 |
+| Both attempts roll back | 5 | 6 |
+
+[ReturnTrace.v](../theories/Palladium/ReturnTrace.v) counts the read,
+call, exception capture and publication steps. [RetryTrace.v](../theories/Palladium/RetryTrace.v)
+proves the table and equality of possible results and stores with one
+attempt under the abstract nondeterministic model. The
+[typing proof](../theories/Palladium/RetryBehavior.v) uses the same
+[executable report](../theories/Palladium/PopCases.v) as a single pop.
+[RetryExamples.v](../theories/Palladium/RetryExamples.v) includes a
+class with no length slot. Dispatch after a first-attempt commit and
+two failed deletions both take six steps and raise the same fault. The
+two states of the receiver still differ.
+
+The [native tests](../examples/list_pop/check_list_pop.py) include a
+Python method that raises `MemoryError` after removal. The
+[allocator probe](../examples/list_pop/probe.c) additionally checks
+one or two forced resize failures, ownership transfer and dispatch
+of the failing C slot after a successful retry.
+
 #### When length raises after deletion
 
 Consider the [second client](../examples/list_pop/list_pop.c) on a list

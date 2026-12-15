@@ -1331,6 +1331,11 @@ theories/Palladium/ResolveLabels.v
 theories/Palladium/ResolvedPair.v
 theories/Palladium/Resources.v
 theories/Palladium/Retention.v
+theories/Palladium/RetryBehavior.v
+theories/Palladium/RetryExamples.v
+theories/Palladium/RetryOnce.v
+theories/Palladium/RetryPop.v
+theories/Palladium/RetryTrace.v
 theories/Palladium/ReturnCalls.v
 theories/Palladium/ReturnExamples.v
 theories/Palladium/ReturnObject.v
@@ -1338,6 +1343,7 @@ theories/Palladium/ReturnResources.v
 theories/Palladium/ReturnSafety.v
 theories/Palladium/ReturnScalarCall.v
 theories/Palladium/ReturnSequences.v
+theories/Palladium/ReturnTrace.v
 theories/Palladium/ReturnTyping.v
 theories/Palladium/ReturnUpdate.v
 theories/Palladium/Safety.v
@@ -1798,6 +1804,7 @@ examples/list_pop/ResizeAlias.v
 examples/list_pop/ResizeCall.v
 examples/list_pop/ResizeMethod.v
 examples/list_pop/ResizeTrace.v
+examples/list_pop/Retry.v
 examples/list_pop/SelfMeasurement.v
 examples/list_pop/Shared.v
 examples/list_pop/Storage.v

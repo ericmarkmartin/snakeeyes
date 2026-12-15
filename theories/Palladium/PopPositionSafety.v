@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
 From SnakeEyes.Iris Require Import Contract Ownership Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
-  ReturnObject ReturnUpdate FrameTyping Framing FramedReturn ListPop RelativeIndex RelativePop.
+  ReturnObject ReturnTyping ReturnUpdate FrameTyping Framing FramedReturn ListPop RelativeIndex RelativePop.
 From SnakeEyes.Iris Require Import RootList.
 From SnakeEyes.Palladium Require Import Identity PairOperations PairBootstrap Initialization
   FrameLink FrameSafety PopMeasurement ListEdits MeasuredUpdate PopTrace.
@@ -40,7 +40,7 @@ Section Stored.
         measured_rows x y header target contents σ.1 remaining)) ∧
     measurement_run active n n x start 6 (Returned count) final.
 
-  Local Definition positionΣ : gFunctors :=
+  Definition positionΣ : gFunctors :=
     #[invΣ; sequencesΣ Id; ghost_varΣ bool;
       ghost_varΣ (machine_state (result_world (sequence_state Id) Id) Id);
       ghost_varΣ (machine_state (sequence_state Id) Id)].
@@ -49,47 +49,61 @@ Section Stored.
      and the deletion can both raise the same exception. The converse
      in the last clause is for the abstract machine. A concrete
      allocator need not realize every abstract choice. *)
-  Definition position_behavior (fail : bool) (result : outcome Id) :=
+  Definition method_exit (fail : bool) (commit : nat -> Prop) (rollback : nat)
+      (result : outcome Id) steps out after :=
+    (commit steps ∧ out = result ∧ after = final) ∨
+    (fail = true ∧ steps = rollback ∧ out = Raised fault ∧ after = start).
+
+  Definition method_behavior (fail : bool) body commit rollback (result : outcome Id) :=
     let m := relative_model limit fault fail in
+    let call := Callee (Running [x] body) (ReturnLength 0) in
     pop_report x y limit fault header target contents methods fail items n =
       Some ((result,remaining) :: if fail then [(Raised fault,items)] else []) ∧
-    adequate (Λ := linked_machine m) NotStuck program (inl ((start,None),None))
+    adequate (Λ := linked_machine m) NotStuck call (inl ((start,None),None))
       (caller_exit objects (λ out σ,
         (out = result ∧ σ.1 = final ∧ measured_rows x y header target contents σ.1 remaining) ∨
         (fail = true ∧ out = Raised fault ∧ σ.1 = start ∧
           measured_rows x y header target contents σ.1 items))) ∧
-    (∀ steps out after, measurement_run m n n x start steps out after <->
-      (steps = 6 ∧ out = result ∧ after = final) ∨
-      (fail = true ∧ steps = 3 ∧ out = Raised fault ∧ after = start)).
+    (∀ k out after, linked_run m call (inl ((start,None),None)) k out (after,pending_error out) <->
+      method_exit fail commit rollback result k out after).
 
-  Theorem checked_behavior fail :
+  Local Notation result := (row_length limit fault methods selected.1 selected.2).
+
+  (* The same state and result report works with different object
+     programs. Their type derivations and execution times may differ. *)
+  Theorem checked_method fail body commit rollback :
     heap_closed (sequence_heap w) -> consistent w ->
     payloads w !! x = Some (header, Published ListPayload items) ->
     (x ≠ y -> payloads w !! y = Some (target, Published ListPayload contents)) ->
     live (sequence_heap w) fault ->
     pop_index (length items) n = Z.of_nat (length pre) ->
-    position_behavior fail (row_length limit fault methods selected.1 selected.2).
+    (∀ γ η δ, object_typed (Σ := positionΣ) (relative_model limit fault fail)
+      γ δ objects (sequence_extra fault γ η)
+      (initial γ η x header ListPayload items None) [] body
+      (update_post x header items (without_item items (pop_index (length items) n))
+        (pop_outcome fault fail items (pop_index (length items) n)) γ η None)) ->
+    (∀ k out after, linked_run (relative_model limit fault fail)
+      (Callee (Running [x] body) (ReturnLength 0)) (inl ((start,None),None))
+      k out (after,pending_error out) <->
+      method_exit fail commit rollback (length_result (inspect_length limit fault final y))
+        k out after) ->
+    method_behavior fail body commit rollback result.
   Proof.
-    intros Hclosed Hconsistent Hx Hy Hfault Hindex.
+    intros Hclosed Hconsistent Hx Hy Hfault Hindex Hbody Hexact.
     have Hreport := position_report x y header target pre post contents limit fault methods
       fail n Hindex.
     have Hrow := selected_payload x y header target pre post contents w Hy.
     have Hseen : current_list final y selected.1 selected.2.
     { split; first done. exact (put_consistent w x header (Published ListPayload remaining)
         Hconsistent _ _ _ Hrow). }
-    have Hexact : ∀ k out after, measurement_run (relative_model limit fault fail)
-        n n x start k out after <->
-        (k = 6 ∧ out = row_length limit fault methods selected.1 selected.2 ∧ after = final) ∨
-        (fail = true ∧ k = 3 ∧ out = Raised fault ∧ after = start).
-    { intros k out after.
-      rewrite (measured_pop_exact limit fault fail x start header items n Hx)
-        /measured_exit Hindex position_index remove_position.
-      have Hinspect := inspect_row limit fault final _ _ _ Hseen.
-      by rewrite -Hinspect. }
+    rewrite (inspect_row limit fault final _ _ _ Hseen) in Hexact.
     split; first done. split; last done.
     eapply linked_observation.
-    - exact (world_report_safe methods x y header target items contents limit fault fail n
-        positionΣ w _ Hclosed Hconsistent Hx Hy Hfault Hreport).
+    - apply (method_report_safe methods x y header target items contents limit fault fail n
+        positionΣ w body _ (method_exit fail commit rollback result)
+        Hclosed Hconsistent Hx Hy Hfault Hreport Hbody).
+      intros k out after Hrun. apply Hexact in Hrun. split; last done.
+      by destruct Hrun as [(_ & _ & ->)|(_ & _ & _ & ->)].
     - intros k out after Hrun (_ & (rows & _ & Hrows) & _).
       have Hactual : payloads (storage after) !! x = Some (header, Published ListPayload rows)
         by exact (proj1 (proj1 Hrows)).
@@ -97,6 +111,26 @@ Section Stored.
       + rewrite /changed_world /put_payload /= lookup_insert_eq in Hactual.
         injection Hactual as <-. by left.
       + cbn [storage] in Hactual. rewrite Hx in Hactual. injection Hactual as <-. by right.
+  Qed.
+
+  Definition position_behavior fail :=
+    method_behavior fail (relative_pop n) (λ k, k = 6) 3.
+
+  Theorem checked_behavior fail :
+    heap_closed (sequence_heap w) -> consistent w ->
+    payloads w !! x = Some (header, Published ListPayload items) ->
+    (x ≠ y -> payloads w !! y = Some (target, Published ListPayload contents)) ->
+    live (sequence_heap w) fault ->
+    pop_index (length items) n = Z.of_nat (length pre) ->
+    position_behavior fail result.
+  Proof.
+    intros Hclosed Hconsistent Hx Hy Hfault Hindex.
+    apply checked_method; try done.
+    - intros γ η δ.
+      exact (relative_pop_typed limit fault fail x header items n positionΣ None γ η δ).
+    - intros k out after.
+      have Htrace := measured_pop_exact limit fault fail x start header items n Hx k out after.
+      rewrite /measured_exit Hindex position_index remove_position in Htrace. exact Htrace.
   Qed.
 
   Corollary stored_behavior fail :

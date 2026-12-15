@@ -1,31 +1,34 @@
 /* CPython-only rollback check in a separate interpreter process.
-   Fail exactly one reallocation of the selected list's item buffer. */
+   Refuse selected reallocations of the selected list's item buffer. */
 #include <Python.h>
 
 PyObject *client_list_pop(PyObject *, Py_ssize_t);
 Py_ssize_t client_list_pop_length(PyObject *, Py_ssize_t);
+PyObject *client_retry_pop(PyObject *, Py_ssize_t);
+Py_ssize_t client_retry_length(PyObject *, Py_ssize_t);
 Py_ssize_t client_reject_length(PyObject *);
 
 static PyMemAllocatorEx previous;
 static void *target;
-static int refused;
+static int refused, limit;
 
-static void *fail_once(void *ctx, void *ptr, size_t size)
+static void *fail_resizes(void *ctx, void *ptr, size_t size)
 {
-    if (!refused && ptr == target) {
-        refused = 1;
+    if (refused < limit && ptr == target) {
+        ++refused;
         return NULL;
     }
     return previous.realloc(ctx, ptr, size);
 }
 
-static void refuse_next_resize(PyObject *xs)
+static void refuse_resizes(PyObject *xs, int failures)
 {
     target = ((PyListObject *)xs)->ob_item;
     refused = 0;
+    limit = failures;
     PyMem_GetAllocator(PYMEM_DOMAIN_MEM, &previous);
     PyMemAllocatorEx hook = previous;
-    hook.realloc = fail_once;
+    hook.realloc = fail_resizes;
     PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &hook);
 }
 
@@ -44,7 +47,7 @@ static int check_rollback(int self, int measure)
     /* Two append operations give capacity four in this build. Removing
        the first item moves the second before list_resize tries to shrink. */
     Py_ssize_t refs = Py_REFCNT(first);
-    refuse_next_resize(xs);
+    refuse_resizes(xs, 1);
     Py_ssize_t length = -1;
     if (measure)
         length = client_list_pop_length(xs, -2);
@@ -92,7 +95,7 @@ static int check_same_error(PyObject *xs)
     if (PyList_Append(xs, xs) || PyList_Append(xs, Py_True))
         return 8;
     Py_ssize_t refs = Py_REFCNT(xs);
-    refuse_next_resize(xs);
+    refuse_resizes(xs, 1);
     Py_ssize_t n = client_list_pop_length(xs, -2);
     PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &previous);
     if (!refused || n != -1 || !PyErr_ExceptionMatches(PyExc_MemoryError))
@@ -109,6 +112,50 @@ static int check_same_error(PyObject *xs)
         Py_REFCNT(xs) != refs - 1)
         return 12;
     return 0;
+}
+
+/* One failed resize followed by a successful pop, or two refusals
+   followed by propagation. A raising slot runs after the successful
+   retry and must never trigger another deletion. */
+static int check_retry(PyObject *xs, int failures, int measure, int raises)
+{
+    if (PyList_Append(xs, xs) || PyList_Append(xs, Py_True))
+        return 13;
+    Py_ssize_t refs = Py_REFCNT(xs);
+    PyObject *owned = NULL;
+    Py_ssize_t n = -1;
+    refuse_resizes(xs, failures);
+    if (measure)
+        n = client_retry_length(xs, -2);
+    else
+        owned = client_retry_pop(xs, -2);
+    PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &previous);
+
+    int result = 14;
+    if (refused != failures)
+        goto done;
+    if (failures == 2 || raises) {
+        if (owned || n != -1 || !PyErr_ExceptionMatches(PyExc_MemoryError))
+            goto done;
+        PyErr_Clear();
+    } else if (PyErr_Occurred() || (measure ? n != 1 : owned != xs)) {
+        goto done;
+    }
+    result = 15;
+    if (failures == 2) {
+        if (PyList_GET_SIZE(xs) != 2 || PyList_GET_ITEM(xs, 0) != xs ||
+            PyList_GET_ITEM(xs, 1) != Py_True || Py_REFCNT(xs) != refs)
+            goto done;
+    } else if (PyList_GET_SIZE(xs) != 1 || PyList_GET_ITEM(xs, 0) != Py_True ||
+               Py_REFCNT(xs) != refs - measure) {
+        goto done;
+    }
+    result = 0;
+done:
+    Py_XDECREF(owned);
+    if (!result && PyList_SetSlice(xs, 0, PY_SSIZE_T_MAX, NULL))
+        return 16;
+    return result;
 }
 
 /* The slot raises MemoryError after successful removal. Unlike the
@@ -136,6 +183,9 @@ static int check_committed_error(void)
     Py_DECREF(type);
     if (!xs)
         return result;
+    result = check_retry(xs, 1, 1, 1);
+    if (result)
+        goto done;
     result = check_same_error(xs);
     if (result)
         goto done;
@@ -170,6 +220,13 @@ int main(void)
         result = check_rollback(0, 1);
     if (!result)
         result = check_rollback(1, 1);
+    PyObject *xs = PyList_New(0);
+    if (!xs)
+        result = 17;
+    for (int failures = 1; !result && failures <= 2; ++failures)
+        for (int measure = 0; !result && measure <= 1; ++measure)
+            result = check_retry(xs, failures, measure, 0);
+    Py_XDECREF(xs);
     if (!result)
         result = check_committed_error();
     if (PyErr_Occurred())

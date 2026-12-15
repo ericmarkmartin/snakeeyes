@@ -44,3 +44,30 @@ Py_ssize_t client_reject_length(PyObject *Py_UNUSED(receiver))
     PyErr_NoMemory();
     return -1;
 }
+
+
+/* For a list and a valid index, retry one failed deletion. Callers
+   relying on the original index need exception cleanup to preserve
+   the list. Neither a successful deletion nor a method gets retried. */
+PyObject *client_retry_pop(PyObject *receiver, Py_ssize_t index)
+{
+    PyObject *item = client_list_pop(receiver, index);
+    if (item) {
+        return item;
+    }
+    PyErr_Clear();
+    return client_list_pop(receiver, index);
+}
+
+
+/* Use the same measuring caller with the retrying operation. */
+Py_ssize_t client_retry_length(PyObject *receiver, Py_ssize_t index)
+{
+    PyObject *temporary = client_retry_pop(receiver, index);
+    if (temporary) {
+        Py_ssize_t size = PyObject_Size(temporary);
+        Py_DecRef(temporary);
+        return size;
+    }
+    return -1;
+}

@@ -11,6 +11,12 @@ pop.restype = ctypes.c_void_p
 measure = lib.client_list_pop_length
 measure.argtypes = pop.argtypes
 measure.restype = ctypes.c_ssize_t
+retry_pop = lib.client_retry_pop
+retry_pop.argtypes = pop.argtypes
+retry_pop.restype = pop.restype
+retry_length = lib.client_retry_length
+retry_length.argtypes = pop.argtypes
+retry_length.restype = measure.restype
 release = ctypes.pythonapi.Py_DecRef
 release.argtypes = [ctypes.c_void_p]
 release.restype = None
@@ -216,3 +222,35 @@ if len(sys.argv) > 2:
         assert items[0] is first and items[1] is last and items[2] is items
         assert sys.getrefcount(items) == refs
     items.clear()
+
+
+# A successful pop followed by a failing slot must leave the next
+# item in place. Retrying the entire measured call would remove it.
+class RejectMeasurement:
+    def __init__(self):
+        self.calls = 0
+
+    def __len__(self):
+        self.calls += 1
+        raise MemoryError("after commit")
+
+
+failed = RejectMeasurement()
+items = [failed, [first, last]]
+refs = sys.getrefcount(failed)
+try:
+    retry_length(items, 0)
+except MemoryError as exc:
+    assert exc.args == ("after commit",)
+else:
+    raise AssertionError("length failure after successful pop was retried")
+assert items == [[first, last]] and failed.calls == 1
+assert sys.getrefcount(failed) == refs - 1
+
+# Transfer the only reference on a successful first attempt.
+items = [first, Item(), last]
+watch = weakref.ref(items[1])
+ptr = retry_pop(items, -2)
+assert ptr == id(watch()) and watch() is not None and items == [first, last]
+release(ptr)
+assert watch() is None

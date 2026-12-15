@@ -39,6 +39,16 @@ Section Frames.
   Definition linked_run p σ k out τ :=
     steps k ([p],σ) [] ([linked_value out],inr τ).
 
+  Lemma finished_frame v σ k out τ :
+    frame_steps m (Finished v) σ k (Finished out) τ <->
+    k = 0 ∧ v = out ∧ σ = τ.
+  Proof.
+    pose side := Sequential Finished finished (transition m) (language_laws m).
+    destruct k; first by split; [inversion 1|intros (_ & -> & ->); constructor].
+    rewrite /frame_steps (sequential_more side). split; last by intros [H _].
+    intros (q & υ & Hstep & _). unfold side in Hstep. cbn [advance] in Hstep. inversion Hstep.
+  Qed.
+
   Lemma run_caller p σ k out τ :
     linked_run (Caller p) (inr σ) k out τ <-> frame_steps m p σ k (Finished out) τ.
   Proof.

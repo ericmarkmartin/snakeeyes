@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
 From SnakeEyes.Iris Require Import Contract Ownership Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
-  ReturnObject ReturnUpdate FrameTyping Framing FramedReturn ListPop RelativeIndex RelativePop
+  ReturnObject ReturnTyping ReturnUpdate FrameTyping Framing FramedReturn ListPop RelativeIndex RelativePop
   PopMeasurement PopObserved Refinement CaseAnalysis CaseTyping PopCases.
 
 Section Check.
@@ -48,18 +48,28 @@ Section Check.
 
   (* The input owns one row in the self case and two rows otherwise.
      The same derivation handles misses, rollback and measurement errors. *)
+  Theorem link_pop_cases body paths :
+    object_typed active γ δ objects aux start [] body
+      (update_post x header items (without_item items (pop_index (length items) n))
+        (pop_outcome fault fallible items (pop_index (length items) n)) γ η None) ->
+    chain_cases visit source = Some paths ->
+    linked (with_resource saved start) body (ReturnLength 0) (post paths).
+  Proof.
+    intros Hbody Hrun.
+    eapply (chain_typed active γ δ ε objects aux owns resolve visit _ _ _ _ source paths);
+      [done| | |apply measure_cases|exact Hrun].
+    - by eapply object_frame; [done|exact Hbody].
+    - iIntros (w r) "[[%Hout Hrow] HR]".
+      iExists (after_update items (without_item items (pop_index (length items) n)) r).
+      iSplit; last by iFrame. iPureIntro. by apply pop_cases_exact.
+  Qed.
+
   Theorem pop_cases_typed paths :
     chain_cases visit source = Some paths ->
     linked (with_resource saved start) (relative_pop n) (ReturnLength 0) (post paths).
   Proof.
-    intros Hrun.
-    eapply (chain_typed active γ δ ε objects aux owns resolve visit _ _ _ _ source paths);
-      [done| | |apply measure_cases|exact Hrun].
-    - eapply object_frame; first done.
-      exact (relative_pop_typed limit fault fallible x header items n Σ None γ η δ).
-    - iIntros (w r) "[[%Hout Hrow] HR]".
-      iExists (after_update items (without_item items (pop_index (length items) n)) r).
-      iSplit; last by iFrame. iPureIntro. by apply pop_cases_exact.
+    apply link_pop_cases.
+    exact (relative_pop_typed limit fault fallible x header items n Σ None γ η δ).
   Qed.
 
   Lemma observe_cases paths w out :
