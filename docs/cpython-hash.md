@@ -46,3 +46,57 @@ contracts. `wp_disabled_hash_client` needs no callback or preparation
 contract when the receiver's slot already points to the CPython
 diagnostic. `wp_cpython_unhashable_client` covers that exported API
 directly.
+
+## The Python hash slot
+
+`HashMethodClients.wp_hash_method_case` follows an existing Python slot
+from the generated C client through `PyObject_Hash`, `slot_tp_hash`,
+`lookup_maybe_method` and `call_unbound_noarg`. It applies to the callback,
+wrong-result, method-error, getter-error and getter-returning-None cases
+in the example. `HashSlotClients.wp_hash_with_slot` instead installs this
+handler in the general dispatch proof. This leaves separate contracts for
+type initialization, native and integer handlers.
+
+* `MethodLookup` proves the class lookup call and flag test. The
+  `_PyType_LookupRef` contract connects the receiver's dynamic type and
+  the interned name to the model's class search. A successful search
+  brings back a strong descriptor reference. On the direct path,
+  `Py_TPFLAGS_METHOD_DESCRIPTOR` corresponds to a target with an implicit
+  receiver. Other cases read `tp_descr_get`. A getter is called with the
+  descriptor, receiver and dynamic owner. `MethodGetter` proves the
+  `Py_SETREF` store and release. The model's getter effect includes this
+  temporary release. The direct plan here supports prepending the
+  receiver. Class binding can use the getter path.
+* `HashChoice` and `HashNone` distinguish a missing method, a failed
+  getter and a target identical to the None singleton. In the last case
+  `Py_CLEAR` stores NULL before the release. The identity test needs
+  live pointers and agreement of numerical addresses with model
+  identity. `MethodCall` dispatches a non-None target to the one-argument
+  or zero-argument call primitive. `HashInvoke` releases the target
+  before inspecting the return, preserving a pending exception.
+* `HashFinish` checks the integer-subclass bit and releases a wrong
+  result before setting the type error. `HashCast` and `HashCondition`
+  use the contracts for `PyLong_AsSsize_t`, `PyErr_Occurred` and
+  `PyErr_Clear`. The indicator is queried only on a conversion result of
+  `-1`. In the overflow case `HashFallback` loads `PyLong_Type.tp_hash`
+  irrespective of the result's dynamic type. It needs proof that the
+  surviving integer's payload is preserved across exception cleanup
+  and that the selected integer slot returns the model's reduced hash.
+  `HashRemap` converts a successful `-1` to `-2` and executes the release.
+
+The callback primitives and object-specific releases remain contracts.
+The representation supplies fields, reference ownership, live pointer
+comparisons, exception-class cells and literal bytes. No Python source
+translation is involved.
+
+The `hashslot` generator mode checks the nested path to the interned
+`__hash__` object and each projected field against the CPython layout.
+The calculated address is 39,568 bytes into `_PyRuntime`. The two
+`__typeof__` expressions in each macro expansion are specialized to the
+checked `PyObject *` locals. The mixed integer and pointer guard uses an
+explicit comparison against NULL. A native comparison keeps the static
+entry point reachable and rejects changed object code. The frontend
+warns about potential nondeterminism at the guard. The emitted Caesium
+expression is a short-circuit conjunction and the proof checks both
+evaluation paths. The native comparison is a regression check for this
+compiler and configuration.

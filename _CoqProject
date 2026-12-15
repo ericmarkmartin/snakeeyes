@@ -1528,3 +1528,13 @@ implementations/cpython/HashFinish.v
 implementations/cpython/MethodDispatch.v
 implementations/cpython/HashInvoke.v
 implementations/cpython/HashNone.v
+implementations/cpython/HashChoice.v
+implementations/cpython/HashSlot.v
+implementations/cpython/HashSlotClients.v
+implementations/cpython/MethodLookupFrame.v
+implementations/cpython/MethodFeature.v
+implementations/cpython/MethodLookupModel.v
+implementations/cpython/MethodGetter.v
+implementations/cpython/MethodBinding.v
+implementations/cpython/MethodLookup.v
+implementations/cpython/HashMethodClients.v
