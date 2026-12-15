@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result.
-From SnakeEyes.Iris Require Import Contract ObjectCall.
+From SnakeEyes.Iris Require Import Contract Effects ObjectCall.
 From SnakeEyes.CAPI Require Import Reference Binding.
 
 Section ObjectCall.
@@ -27,5 +27,22 @@ Section ObjectCall.
       iApply (wp_wand with "Hcall"); iIntros (v) "[$ Hpost]".
     - by rewrite -object_post_equiv.
     - by rewrite object_post_equiv.
+  Qed.
+  (* Constructor-style calls have no argument loan to return. The
+     underlying call still has to supply one owned reference on success
+     and the absent value on failure. *)
+  Lemma object_effect_equiv (action : W -> api_result O E -> W -> Prop) arg w :
+    WP call arg {{ object_post runtime owned_ref (action w) }} ⊣⊢
+    run_effect runtime object_binding arg action w (λ _ _, emp)%I.
+  Proof.
+    iSplit; iIntros "H"; iApply (wp_wand with "H"); iIntros (v) "H".
+    - iEval (rewrite object_post_equiv) in "H".
+      iDestruct "H" as (out after Hout) "H".
+      iEval (rewrite -result_reference_equiv) in "H".
+      iDestruct "H" as "[Href Hw]". iExists out. iFrame "Href".
+      iExists after. by iFrame.
+    - iDestruct "H" as (out) "[Href H]". iDestruct "H" as (after Hout) "[_ Hw]".
+      rewrite object_post_equiv. iExists out, after. iSplit; first done.
+      rewrite -result_reference_equiv. by iFrame.
   Qed.
 End ObjectCall.
