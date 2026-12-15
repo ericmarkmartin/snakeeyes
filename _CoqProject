@@ -534,3 +534,7 @@ implementations/cpython/GivenFields.v
 implementations/cpython/GivenDispatch.v
 implementations/cpython/GivenClass.v
 implementations/cpython/GivenStop.v
+implementations/cpython/GivenLoop.v
+implementations/cpython/GivenTuple.v
+implementations/cpython/Given.v
+implementations/cpython/GivenClients.v

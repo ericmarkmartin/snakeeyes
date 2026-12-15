@@ -422,9 +422,11 @@ already visible to any finalizers.
 
 [Clear.v](../implementations/cpython/Clear.v) follows `PyErr_Clear`
 to the three null arguments passed to `_PyErr_Restore`. Its contract
-for the latter is specific to clearing. [ExceptionMatch.v](../implementations/cpython/ExceptionMatch.v)
-checks the empty-indicator branch and reduces the nonempty branch to
-`PyErr_GivenExceptionMatches` with the borrowed class.
+for the latter is specific to clearing.
+[ExceptionMatch.v](../implementations/cpython/ExceptionMatch.v)
+checks `PyErr_ExceptionMatches` under the C API precondition that an
+exception is pending. It passes the borrowed exception class to
+`PyErr_GivenExceptionMatches`.
 [NextHelpers.v](../implementations/cpython/NextHelpers.v) combines
 the helper proofs for iteration. The premises include a class test
 against `StopIteration`, access to the pending exception reference
@@ -435,6 +437,38 @@ the three thread and indicator access rules with a shared count model.
 The pending exception contributes a root. Moving it between the thread's
 cell and a C caller transfers that root without changing the physical
 count. The root also proves the instance is live for the type lookup.
+
+## Exception matching
+
+[Given.v](../implementations/cpython/Given.v) proves
+`given_matches_spec` for CPython's `PyErr_GivenExceptionMatches` in
+`Python/errors.c`. The C API premise supplies a valid exception class or
+instance and a well-formed catch target. The target may be a single
+class, an empty tuple or a nested tuple of targets. The proof covers
+these inputs and preserves the exception indicator and both receiver
+permissions.
+
+[GivenFields.v](../implementations/cpython/GivenFields.v) and
+[GivenClass.v](../implementations/cpython/GivenClass.v) check the type
+and feature bits. For a class target the implementation replaces an
+instance with its class in the local argument slot and calls
+`PyType_IsSubtype`. It uses the MRO and base-chain proofs above.
+For a tuple, [GivenLoop.v](../implementations/cpython/GivenLoop.v) and
+[GivenTuple.v](../implementations/cpython/GivenTuple.v) follow the
+`PyTuple_Size` call and direct indexed reads. The loop exits on the
+first match. Its invariant bounds the signed increment by the tuple
+length. Each item cell is returned before recursion. The proof relates
+the per-child answers to the runtime model's flattened list of classes.
+
+The memory premise connects object IDs to addresses and makes the
+relevant headers, flag words, tuple cells and subtype information
+available for temporary reads. The function table includes the
+recursive function itself and its generated helpers. The generator
+checks `PyTupleObject.ob_item` against the pinned headers and removes
+the disabled assertion in the `PyTuple_GET_ITEM` expansion.
+[GivenClients.v](../implementations/cpython/GivenClients.v) links both
+matching clients. The pending-exception variant also needs a borrowed
+receiver for the current exception class.
 
 ## Iterator advancement
 
@@ -457,9 +491,16 @@ short-circuit expression and compares native assembly before and after.
 the next-item client and the client that discards one item and reads
 the pending error. It uses `Py_DecRef` for the yielded item and
 `Py_XDECREF` when clearing a matched exception. Both use the counted
-thread model. The supplied code obligations still include the iterator
-slot, the class-pair comparison for `StopIteration` and last-reference
-deallocation, along with the memory and function-table premises.
+thread model.
+
+The corollary `wp_skip_error_with_matching` uses
+[`wp_given_stop`](../implementations/cpython/GivenStop.v) for the
+`StopIteration` test. Both arguments are classes, so this specialization
+needs their header bits and subtype data alone. It uses the generated
+matcher and subtype functions without any assumption about the result
+of a matching call. The remaining code obligations concern the iterator
+slot and last-reference deallocation. The memory and function-table
+premises still apply.
 
 ## Running the checks
 

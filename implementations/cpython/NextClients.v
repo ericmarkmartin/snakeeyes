@@ -4,7 +4,7 @@ From SnakeEyes.Iris Require Import Ownership.
 From SnakeEyes.CAPI Require Import Unary Reference Exception Iteration.
 From SnakeEyes.Examples.Iteration Require Import Code Proof.
 From SnakeEyes.CPython Require Import ReferenceCounts ReleaseCode Release ReleaseCounts
-  ExceptionCode Raised Clear ThreadCounts NextError Next NextHelpers NextCounts.
+  ExceptionCode Raised Clear ThreadCounts NextError Next NextHelpers NextCounts GivenStop.
 
 Section Clients.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id}.
@@ -103,5 +103,28 @@ Section Clients.
     iPoseProof (wp_counted_release γ ptr outside state finalize _ _ _ _ _
       with "Hapi Hx Hd Htest Hfree") as "#Hdec".
     by iApply (wp_skip_error with "Hclient Hiter Hdec Hread Hp Hw").
+  Qed.
+
+  (* Instantiate the single StopIteration test with the actual
+     PyErr_GivenExceptionMatches and PyType_IsSubtype implementations. *)
+  Corollary wp_skip_error_with_matching test sub client occurred next api dealloc check p x h :
+    supports CheckIterator (caps h x) = true ->
+    fntbl_entry client (impl_client_skip_error occurred next api) -∗
+    fntbl_entry next (next_body env) -∗
+    fntbl_entry occurred (impl_PyErr_Occurred (next_occurred env) (next_get env)) -∗
+    fntbl_entry api (impl_Py_DecRef xdec) -∗
+    next_entries env lib -∗ next_releases dealloc check -∗
+    next_callback runtime receiver owned caps slot advance -∗
+    stop_entries lib test sub -∗ stop_fields runtime exception_type is_stop env sub -∗
+    receiver p x -∗ runtime h None -∗
+    WP call_ptr client p {{ v, receiver p x ∗ ∃ item err mid after,
+      ⌜next_call advance is_stop release_stop x h item err mid⌝ ∗
+      ⌜drop_effect release item err mid after⌝ ∗
+      ⌜indicator_value exception_type after err v⌝ ∗ runtime after err }}.
+  Proof.
+    iIntros (Hiter) "Hclient Hnext Hoccurred Hapi Hentries Hrelease Hslot Htest Hfields Hp Hw".
+    iPoseProof (wp_given_stop with "Htest Hfields") as "#Hgiven".
+    by iApply (wp_linked_skip_error with
+      "Hclient Hnext Hoccurred Hapi Hentries Hrelease Hslot Hgiven Hp Hw").
   Qed.
 End Clients.
