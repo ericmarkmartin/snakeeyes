@@ -46,6 +46,7 @@
 -Q examples/integral SnakeEyes.Examples.Integral
 -Q examples/introspection SnakeEyes.Examples.Introspection
 -Q examples/iteration SnakeEyes.Examples.Iteration
+-Q examples/legacy_tls SnakeEyes.Examples.LegacyTLS
 -Q examples/length SnakeEyes.Examples.Length
 -Q examples/locale_strings SnakeEyes.Examples.LocaleStrings
 -Q examples/long_conversion SnakeEyes.Examples.LongConversion
@@ -168,6 +169,7 @@ theories/Runtime/Introspection.v
 theories/Runtime/Iteration.v
 theories/Runtime/IteratorObjects.v
 theories/Runtime/IteratorStorage.v
+theories/Runtime/LegacyTLS.v
 theories/Runtime/Length.v
 theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
@@ -294,6 +296,7 @@ theories/Iris/ImportMetadata.v
 theories/Iris/Introspection.v
 theories/Iris/Iteration.v
 theories/Iris/IteratorStorage.v
+theories/Iris/LegacyTLS.v
 theories/Iris/LocalStorage.v
 theories/Iris/LocaleStrings.v
 theories/Iris/LockStorage.v
@@ -411,10 +414,12 @@ theories/CAPI/ImportHooks.v
 theories/CAPI/ImportLevel.v
 theories/CAPI/ImportMetadata.v
 theories/CAPI/Indexed.v
+theories/CAPI/IntBranch.v
 theories/CAPI/Integer.v
 theories/CAPI/Integral.v
 theories/CAPI/Introspection.v
 theories/CAPI/Iteration.v
+theories/CAPI/LegacyTLS.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
 theories/CAPI/Lookup.v
@@ -581,6 +586,8 @@ examples/introspection/Code.v
 examples/introspection/Proof.v
 examples/iteration/Code.v
 examples/iteration/Proof.v
+examples/legacy_tls/Code.v
+examples/legacy_tls/Proof.v
 examples/length/Code.v
 examples/length/Method.v
 examples/length/Proof.v

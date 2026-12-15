@@ -126,6 +126,8 @@ proposition and a transferable release token. A failed attempt returns
 the caller's share without granting access to the protected data.
 [Thread-specific storage](docs/thread-local.md) separates each worker's
 cell and invalidates old cells when a key is deleted and recreated.
+[Legacy TLS](docs/legacy-tls.md) uses the same rules with integer keys
+and covers a platform failure hidden by the void return of a clear.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
