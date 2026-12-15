@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    getiter|GetIterCode.v) module=getiter; files=(abstract.c); target=GetIterCode.v ;;
     itersearch|IterSearchCode.v) module=itersearch; files=(abstract.c); target=IterSearchCode.v ;;
     search|SearchCode.v) module=search; files=(abstract.c); target=SearchCode.v ;;
     hashslot|HashSlotCode.v) module=hashslot; files=(typeobject.c abstract.c object.c); target=HashSlotCode.v ;;
@@ -104,7 +105,7 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash") else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
@@ -115,6 +116,7 @@ layouts = [
         (128, "ternaryfunc", "tp_call"),
         (160, "PyBufferProcs *", "tp_as_buffer"),
         (168, "unsigned long", "tp_flags"),
+        *([(216, "getiterfunc", "tp_iter")] if module == "getiter" else []),
         (224, "iternextfunc", "tp_iternext"),
         *([(264, "PyObject *", "tp_dict")] if module == "hash" else []),
         *([(272, "descrgetfunc", "tp_descr_get")] if module == "hashslot" else []),
@@ -139,6 +141,7 @@ layouts = [
         (8, "binaryfunc", "mp_subscript"),
     ]),
     ("PyAsyncMethods", "asynchronous", 32, [
+        *([(8, "unaryfunc", "am_aiter")] if module == "getiter" else []),
         (16, "unaryfunc", "am_anext"),
     ]),
     ("PyBufferProcs", "buffer", 16, [
@@ -261,6 +264,8 @@ typedef struct opaque_tuple PyTupleObject;
 typedef struct opaque_bytes PyBytesObject;
 typedef struct opaque_bytearray PyByteArrayObject;
 """
+if module == "getiter":
+    callbacks.append(("getiterfunc", "PyObject *", "PyObject *"))
 for name, tag, _, _ in layouts:
     declarations += f"typedef struct {tag} {name};\n"
 for name, ret, args in callbacks:
@@ -992,6 +997,24 @@ if module in ("promote", "indexed"):
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
 """
 
+if module == "getiter":
+    declarations = declarations.replace(
+        "extern PyObject *type_error(const char *msg, PyObject *obj);", "")
+    declarations += """
+extern PyObject *PyExc_TypeError;
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern PyObject *PySeqIter_New(PyObject *);
+extern int PySequence_Check(PyObject *);
+extern int PyIter_Check(PyObject *);
+extern int PyAIter_Check(PyObject *);
+extern void Py_DECREF(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyErr_Format,
+    PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
+"""
+
 if module == "itersearch":
     declarations += """
 typedef unsigned long size_t;
@@ -1291,6 +1314,10 @@ def extract(texts):
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
                                   r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
                                   r"int\nPyBuffer_IsContiguous"]}
+    elif module == "getiter":
+        exports = {"abstract.c": [r"static PyObject \*\ntype_error",
+                                  r"PyObject \*\nPyObject_GetIter",
+                                  r"PyObject \*\nPyObject_GetAIter"]}
     elif module == "itersearch":
         inline = []
         exports = {"abstract.c": [r"Py_ssize_t\n_PySequence_IterSearch"]}
@@ -1528,6 +1555,13 @@ diagnostics = {
         ("not_writable", '"Object is not writable."', 1),
         ("format_byte", '"B"', 1),
     ],
+    "getiter": [
+        ("not_iterable", '"\'%.200s\' object is not iterable"', 1),
+        ("not_async_iterable", '"\'%.200s\' object is not an async iterable"', 1),
+        ("bad_iterator", '"iter() returned non-iterator "\n'
+                         '                         "of type \'%.100s\'"', 1),
+        ("bad_async_iterator", '"aiter() returned not an async iterator of type \'%.100s\'"', 1),
+    ],
     "itersearch": [
         ("iter_type_message", '"argument of type \'%.200s\' is not iterable"', 1),
         ("count_overflow", '"count exceeds C integer size"', 1),
@@ -1644,6 +1678,46 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "getiter":
+    types = """
+#define CHECK_GETITER(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_GETITER(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_GETITER(PyObject_GetIter, PyObject *, PyObject *);
+CHECK_GETITER(PyObject_GetAIter, PyObject *, PyObject *);
+CHECK_GETITER(PySequence_Check, int, PyObject *);
+CHECK_GETITER(PySeqIter_New, PyObject *, PyObject *);
+CHECK_GETITER(PyIter_Check, int, PyObject *);
+CHECK_GETITER(PyAIter_Check, int, PyObject *);
+CHECK_GETITER(Py_DECREF, void, PyObject *);
+CHECK_GETITER(type_error, PyObject *, const char *, PyObject *);
+"""
+    original = unit.read_text()
+    for header in [sources["abstract.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # Spell out the two types inferred by each Py_SETREF. Preserve
+    # evaluation of the saved destination address, store and release.
+    adapted = original
+    for local in ("res", "it"):
+        decl = f"PyObject *{local} = (*f)(o);"
+        inferred = f"__typeof__({local})"
+        if adapted.count(decl) != 1 or adapted.count(inferred) != 2:
+            raise SystemExit(f"unexpected iterator temporary {local}")
+        adapted = adapted.replace(inferred, "PyObject *")
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("explicit Py_SETREF types changed native code")
+    unit.write_text(adapted)
+    fixed_vararg_call(unit, "PyErr_Format", [
+        "PyErr_Format(PyExc_TypeError, msg, Py_TYPE(((PyObject*)((obj))))->tp_name)",
+        """PyErr_Format(PyExc_TypeError,
+                         bad_iterator,
+                         Py_TYPE(((PyObject*)((res))))->tp_name)""",
+        """PyErr_Format(PyExc_TypeError,
+                     bad_async_iterator,
+                     Py_TYPE(((PyObject*)((it))))->tp_name)""",
+    ], "snakeeyes_iter_type_error", "PyObject *exc, const char *fmt, const char *name",
+        "exc, fmt, name")
 
 if module == "itersearch":
     # Use the pinned interpreter's signed-overflow configuration for
