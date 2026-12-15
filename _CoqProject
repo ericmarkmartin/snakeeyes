@@ -359,6 +359,7 @@ theories/Runtime/SetCleanup.v
 theories/Runtime/SetCount.v
 theories/Runtime/SetFactory.v
 theories/Runtime/SetFamily.v
+theories/Runtime/SetFold.v
 theories/Runtime/SetGrowth.v
 theories/Runtime/SetInsertion.v
 theories/Runtime/SetLayout.v
@@ -411,6 +412,9 @@ theories/Runtime/Traceback.v
 theories/Runtime/Tracing.v
 theories/Runtime/Truth.v
 theories/Runtime/TuplePack.v
+theories/Runtime/TupleSet.v
+theories/Runtime/TupleSetCount.v
+theories/Runtime/TupleSnapshot.v
 theories/Runtime/TupleView.v
 theories/Runtime/TypeCall.v
 theories/Runtime/TypeChecks.v
@@ -728,6 +732,7 @@ theories/Iris/SetExample.v
 theories/Iris/SetExchange.v
 theories/Iris/SetFactory.v
 theories/Iris/SetFamily.v
+theories/Iris/SetFold.v
 theories/Iris/SetInsertion.v
 theories/Iris/SetMeasure.v
 theories/Iris/SetQuery.v
@@ -787,6 +792,10 @@ theories/Iris/TupleExample.v
 theories/Iris/TuplePack.v
 theories/Iris/TupleProtocol.v
 theories/Iris/TupleRoots.v
+theories/Iris/TupleSet.v
+theories/Iris/TupleSetExample.v
+theories/Iris/TupleSetRun.v
+theories/Iris/TupleSnapshot.v
 theories/Iris/TypeCall.v
 theories/Iris/TypeChecks.v
 theories/Iris/TypeInfo.v
@@ -1071,6 +1080,7 @@ examples/codecs/Proof.v
 examples/collections/Code.v
 examples/collections/Proof.v
 examples/collections/SetFactory.v
+examples/collections/TupleSet.v
 examples/compilation/Code.v
 examples/compilation/Proof.v
 examples/constants/Code.v

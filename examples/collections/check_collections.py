@@ -156,3 +156,43 @@ for measure in (lib.client_set_new_size, lib.client_frozen_new_size):
         raise AssertionError("lost the constructor error")
     del source
     assert observed == ["released"]
+
+
+
+class Collision:
+    def __hash__(self):
+        hashed.append(id(self))
+        return 0
+
+
+class TupleOverride(tuple):
+    def __iter__(self):
+        return iter([self[0], self[0]])
+
+
+def check_tuple_source(make, measure):
+    keys = {key: Collision() for key in (4, 6, 7, 8, 9)}
+    source = tuple(keys[key] for key in (4, 6, 7, 4, 6, 8, 9, 4))
+    expected = [id(key) for key in source]
+    before = [sys.getrefcount(key) for key in keys.values()]
+    hashed.clear()
+    result = make(id(source))
+    assert hashed == expected
+    assert {id(key) for key in result} == set(expected)
+    assert [sys.getrefcount(key) for key in keys.values()] == [n + 1 for n in before]
+    del result
+    hashed.clear()
+    assert measure(id(source)) == 5
+    assert hashed == expected
+    assert [sys.getrefcount(key) for key in keys.values()] == before
+
+    # The direct tuple rules require the built-in iteration behavior.
+    override = TupleOverride(source)
+    hashed.clear()
+    assert measure(id(override)) == 1
+    assert hashed == expected[:1] * 2
+
+
+hashed = []
+check_tuple_source(lib.client_set_new, lib.client_set_new_size)
+check_tuple_source(lib.client_frozen_new, lib.client_frozen_new_size)

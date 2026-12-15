@@ -21,7 +21,6 @@ Section Measure.
   Local Notation fact := (set_fact γ ζ target 1).
   Local Notation hold := (root γ).
   Local Notation own := (graph_handle γ).
-  Local Notation free w := (SetFactory.fresh target w).
   Local Notation given w := (prepared classes target w).
   Local Notation created w frozen := (allocate classes target w frozen).
   Implicit Types (w : state) (frozen : bool) (err : option Id).
@@ -85,6 +84,24 @@ Section Measure.
     iExists _. rewrite /set_store /dictionary_store /sequence_store. by iFrame.
   Qed.
 
+  Lemma measure_factory {A I : Type} (argument : A -> I -> iProp Σ)
+      (first : I -> effect state Id Id) (entry : binding Σ A (option Id)) p input w :
+    sized view SetEntries (first input) w -> realizable entry ->
+    unary_spec runtime argument first (owned_binding denotes own entry) -∗
+    argument p input -∗ runtime w None ==∗
+    ∃ out after, ⌜temporary_size view SetEntries release (first input) w out after⌝ ∗
+      argument p input ∗ runtime after (pending out).
+  Proof.
+    iIntros (Hchecked Hreal) "Hentry Hp Hw".
+    iMod (perform_measured view SetEntries runtime argument own own denotes tested release
+      first entry read drop p input w Hchecked Hreal (realize_size γ η κ ζ maximum)
+      (realize_drop γ) with "Hentry [] [] [] Hp Hw") as (out) "H".
+    - iApply factory_size.
+    - iApply factory_release.
+    - iIntros "!>" (h x) "Hx". iFrame. by auto.
+    - iModIntro. by iExists out.
+  Qed.
+
   Lemma run_measured_null w frozen :
     sized view SetEntries (source frozen None) w ->
     runtime w None ==∗
@@ -92,23 +109,12 @@ Section Measure.
       runtime after (pending out).
   Proof.
     iIntros (Hchecked) "Hw".
-    iPoseProof (run_measured view SetEntries runtime null_input own own denotes tested release
-      (source frozen) (constructor frozen) read drop None None w Hchecked
-      with "[] [] [] [] [] Hw") as "H".
+    iMod (measure_factory null_input (source frozen) (constructor frozen) None None w Hchecked
+      (realize_make γ η κ ζ classes target δ memory_error frozen)
+      with "[] [] Hw") as (out after Hstep) "[_ Hw]".
     - iApply constructor_correct.
-    - iApply factory_size.
-    - iApply factory_release.
-    - iIntros "!>" (h x) "Hx". iFrame. by auto.
     - done.
-    - iMod (realize_make γ η κ ζ classes target δ memory_error frozen None _
-        with "H") as (v) "[[_ H]|H]".
-      + iDestruct "H" as (e after Hstep) "[_ Hw]". iModIntro.
-        iExists (Raised e),after. by iFrame.
-      + iDestruct "H" as (h Hv) "[_ H]".
-        iMod (realize_size γ η κ ζ maximum h _ with "H") as (n) "H".
-        iMod (realize_drop γ v _ with "H") as (_) "H".
-        iDestruct "H" as (after Hstep) "[_ Hw]". iModIntro.
-        iExists (Returned n),after. by iFrame.
+    - iModIntro. iExists out,after. by iFrame.
   Qed.
 
   (* The release consumes the returned root. This deferred-collection

@@ -2,7 +2,7 @@ From Stdlib Require Import ZArith.
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Length ContainerSize TemporarySize.
-From SnakeEyes.Iris Require Import Contract Effects Reference ObjectCall Temporary ContainerSize.
+From SnakeEyes.Iris Require Import Contract Effects Reference ObjectCall Temporary ContainerSize Realization.
 
 Section Measure.
   Context {Σ : gFunctors} {W O E I A H V : Type} {maximum : Z}.
@@ -52,5 +52,27 @@ Section Measure.
       exists mid. split; last done. by exists n.
     - iLeft. iFrame "Href". iExists e,mid. iFrame. iPureIntro.
       exists (Raised e),mid. by split.
+  Qed.
+
+  (* For a language-neutral implementation execute just the calls
+     selected by the branch, preserving the measured result across
+     the final release. *)
+  Lemma perform_measured make read drop p input w :
+    sized view kind (first input) w ->
+    realizable make -> realizable read -> realizable drop ->
+    unary_spec runtime argument first (owned_binding denotes owns make) -∗
+    container_size_spec view runtime receiver kind read -∗
+    release_spec runtime denotes owns release drop -∗
+    object_loan receiver owns test -∗ argument p input -∗ runtime w None ==∗
+    ∃ out, measured_post p input w out.
+  Proof.
+    iIntros (Hready Hmake Hread Hdrop) "Hmake Hread Hdrop Hloan Hp Hw".
+    iPoseProof (run_measured make read drop p input w Hready
+      with "Hmake Hread Hdrop Hloan Hp Hw") as "H".
+    iMod (Hmake p _ with "H") as (v) "[[_ H]|H]".
+    - iDestruct "H" as (e) "H". by iExists (Raised e).
+    - iDestruct "H" as (h _) "[_ H]".
+      iMod (Hread h _ with "H") as (n) "H".
+      iMod (Hdrop v _ with "H") as (_) "H". by iExists (Returned n).
   Qed.
 End Measure.

@@ -101,6 +101,8 @@ leaves the set empty despite a successful insertion.
 [Set and frozenset constructors](docs/set-factory.md) allocate a class
 edge and an empty table together. A caller either measures and releases
 the new set or propagates an allocation failure.
+[The exact tuple case](docs/tuple-set.md) retains repeated items
+independently while building a private mutable or frozen set.
 
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a
