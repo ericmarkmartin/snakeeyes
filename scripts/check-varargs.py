@@ -73,6 +73,13 @@ check(scalar.replace("unsigned char *a", "char *a"), False)
 check(scalar.replace("short *b", "unsigned short *b"), False)
 # long and long long have the same width here but remain distinct types.
 check(scalar.replace("unsigned long long *c", "unsigned long *c"), False)
+views = f"""{mark}PyArg_ParseTuple(Py_buffer *, char **, void **)
+int parse(PyObject *args, Py_buffer *a, Py_buffer *b, Py_buffer *c)
+{{ return PyArg_ParseTuple(args, "s*y*w*", a, (char **)b, (void **)c); }}
+"""
+check(views)
+check(views.replace("(void **)c", "c"), False)
+check(views.replace("(char **)b", "(void **)b"), False)
 cursor = """
 PyObject *client_v(const char *fmt, va_list values)
 {

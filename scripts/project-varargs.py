@@ -46,7 +46,7 @@ ALLOWED = {
     "PyObject **", "PyTypeObject *", "Py_buffer *", "int *", "long *",
     "unsigned char *", "short *", "unsigned short *", "unsigned int *",
     "unsigned long *", "long long *", "unsigned long long *",
-    "Py_ssize_t *", "const char **", "char **",
+    "Py_ssize_t *", "const char **", "char **", "void **",
 }
 # The profile spelling avoids parentheses and commas inside a type.
 # Both the native _Generic and the projected prototype see this exact type.
