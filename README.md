@@ -122,7 +122,9 @@ mapping length before sequence length, the reverse of size dispatch.
 [Structural checks](implementations/cpython/Protocol.v) cover all eight
 queries in the protocol client. The linked proofs read concrete method
 fields and flags while preserving the incoming exception indicator.
-The numeric check still assumes the subtype test used in its fallback.
+[Type proofs](implementations/cpython/Types.v) cover `PyType_GetFlags`
+and `PyType_IsSubtype`, including the method resolution order scan and
+the base chain used before the MRO exists.
 [Container size proofs](implementations/cpython/Container.v) link seven
 typed size clients to the built-in payload readers. These proofs require
 a matching receiver family and access to its size field.

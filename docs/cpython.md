@@ -212,6 +212,37 @@ native assembly for the extracted and adapted bodies under `cc -O2`.
 This is a regression check. The proofs start from the generated
 Caesium terms.
 
+## Type flags and subtype checks
+
+[Types.v](../implementations/cpython/Types.v) links the generated
+`PyType_GetFlags` and `PyType_IsSubtype` clients to the extracted CPython
+implementations. The former reads an unsigned `tp_flags` field.
+[Subtype.v](../implementations/cpython/Subtype.v) reads `tp_mro` and
+follows one of two paths.
+
+- With a tuple, the [scan](../implementations/cpython/MroLoop.v)
+  checks type pointer equality until the first hit or the end.
+  The invariant pairs the current index with the remaining suffix.
+  [Tuple access](../implementations/cpython/TypeOps.v) requires an
+  allocation bound and read permission for each visited element,
+  including those past the single declared array element. The
+  [increment rule](../theories/CAPI/Ssize.v) requires a strict bound
+  before adding one.
+- With a null MRO, the [base chain](../implementations/cpython/BaseChain.v)
+  follows `tp_base` through a finite list. Reaching the end also
+  accepts `PyBaseObject_Type`.
+
+The heap must justify the correspondence between the abstract subtype
+relation and these concrete fields, along with the liveness of compared
+pointers. These theorems check the lookup on an existing hierarchy.
+They do not establish how the runtime constructs an MRO or updates it
+when the bases change.
+
+[SubtypeFamilies.v](../implementations/cpython/SubtypeFamilies.v)
+discharges the subtype helper contracts used in numeric and set
+checks. The binding supplies access to the concrete type hierarchy
+during each query and recovers its resources afterwards.
+
 ## Built-in payload sizes
 
 [Container.v](../implementations/cpython/Container.v) proves
