@@ -202,6 +202,10 @@ view keeps the backing storage on loan after the parent releases it.
 
 ## CPython implementation proofs
 
+[Built-in function getters](docs/cpython-c-functions.md) link retrieved
+code and self pointers to a verified indirect call. The exact echo example
+uses the CPython retain helpers to create the returned reference.
+
 [Buffer ownership](docs/cpython-buffer.md) links the stack-based size
 client to CPython's `PyObject_GetBuffer` and `PyBuffer_Release`. Release
 clears the descriptor's owner pointer before decrementing the reference.
