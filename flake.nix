@@ -72,13 +72,14 @@
       packages.${system}.refinedc = frontend;
       checks.${system} = {
         length = pkgs.runCommand "snakeeyes-length" {
-          nativeBuildInputs = [ rocq ];
+          nativeBuildInputs = [ rocq pkgs.python313 ];
           buildInputs = [ caesium ] ++ proofLibraries;
         } ''
           cp ${./_CoqProject} _CoqProject
           ${pkgs.lib.concatMapStringsSep "\n" installProof proofFiles}
           rocq makefile -f _CoqProject -o Makefile
           make -j"$NIX_BUILD_CORES"
+          python3 ${./scripts/check-assumptions.py}
           mkdir -p "$out"
           find theories examples implementations -name '*.vo' -exec cp --parents {} "$out" \;
         '';

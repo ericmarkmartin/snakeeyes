@@ -15,7 +15,12 @@ nix flake check
 The check translates the C examples against CPython 3.13 Limited API
 headers, compiles the generated Caesium modules and their Iris proofs with
 Rocq 9.1.1, and exercises the C clients in a live CPython interpreter.
-It also checks each example library's Python imports against the pinned
+The [assumption audit](scripts/check-assumptions.py) asks Rocq to check
+the global assumptions of the named theorems, lemmas and examples it
+finds in the registered handwritten modules. Explicit hypotheses of a
+theorem remain obligations for its users.
+
+The build also checks each example library's Python imports against the pinned
 CPython source tree's `Misc/stable_abi.toml`. This checks dynamic symbols.
 The compiler checks source visibility with `Py_LIMITED_API=0x030D0000` and
 the native tests exercise behavior.
@@ -25,6 +30,7 @@ To build the proofs interactively, run these commands inside `nix develop`.
 scripts/generate-examples
 rocq makefile -f _CoqProject -o Makefile.rocq
 make -f Makefile.rocq
+python3 scripts/check-assumptions.py
 ```
 
 The build discovers example directories from `examples/*/Code.v` entries in
