@@ -31,27 +31,6 @@ Section Clients.
          ⌜indicator_value exception_type after (Some e) v⌝ ∗ runtime after (Some e)
      end)%I.
 
-  (* Both generated clients discard the conversion value and return a
-     nullary query. Keep the conversion resources for the second call. *)
-  Local Lemma wp_after_conversion client query convert p o w (Φ : val -> iProp Σ) :
-    fntbl_entry client (impl_client_conversion_error query convert) -∗
-    as_ssize_spec payload raise_error runtime receiver convert -∗ receiver p o -∗ runtime w None -∗
-    (∀ r, as_ssize_post payload raise_error runtime receiver p o w r -∗
-       WP Call (Val query) [] {{ Φ }}) -∗ WP call_ptr client p {{ Φ }}.
-  Proof.
-    iIntros "Hclient #Hconvert Hp Hw Hquery". iApply (wp_unary with "Hclient").
-    iIntros (frame blocks Hframe) "Harg".
-    rewrite /subst_stmt /subst_l /subst /=.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Harg");
-      [by right | apply val_to_of_loc | exact Hframe | apply val_of_loc_n_length |].
-    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
-    iApply (wp_wand with "(Hconvert Hp Hw)"). iIntros (r) "Hconverted".
-    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. wps_bind.
-    iApply (wp_wand with "(Hquery Hconverted)"). iIntros (v) "Hv".
-    iApply wps_return. iFrame "Hv". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
-  Qed.
-
   Lemma wp_conversion_probe client occurred convert p o w :
     fntbl_entry client (impl_client_conversion_error occurred convert) -∗
     as_ssize_spec payload raise_error runtime receiver convert -∗
@@ -59,7 +38,8 @@ Section Clients.
     WP call_ptr client p {{ conversion_probe_post p o w }}.
   Proof.
     iIntros "Hclient #Hconvert #Hoccurred Hp Hw".
-    iApply (wp_after_conversion with "Hclient Hconvert Hp Hw").
+    iPoseProof ("Hconvert" with "Hp Hw") as "Hcall".
+    iApply (wp_after_unary with "Hclient Hcall").
     iIntros (r) "[Hp Hconverted]". rewrite /conversion_probe_post.
     destruct (as_ssize (max_int ssize_t) (payload w o)) as [n|why].
     - iDestruct "Hconverted" as "[_ Hw]".
@@ -114,7 +94,8 @@ Section Clients.
       end }}.
   Proof.
     iIntros "Hclient Hhelper #Hconvert #Hclear #Hoccurred Hp Hw".
-    iApply (wp_after_conversion with "Hclient Hconvert Hp Hw").
+    iPoseProof ("Hconvert" with "Hp Hw") as "Hcall".
+    iApply (wp_after_unary with "Hclient Hcall").
     iIntros (r) "[Hp Hconverted]".
     destruct (as_ssize (max_int ssize_t) (payload w o)) as [n|why].
     - iDestruct "Hconverted" as "[_ Hw]".

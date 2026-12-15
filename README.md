@@ -185,7 +185,7 @@ the API on every path. A Python `None` result still carries a strong reference.
 The checked presence calls propagate other errors. The older calls report
 them through the unraisable hook and return zero.
 
-### Numeric dispatch and integer conversion
+### Numeric dispatch and conversions
 
 - The [operator clients](examples/operators/Proof.v) cover the ordinary and
   in-place binary number operations, `PyNumber_Divmod`, `PyNumber_Power` and
@@ -207,9 +207,14 @@ them through the unraisable hook and return zero.
   The [runtime rules](theories/Runtime/Integral.v) also describe integer
   constructors and `PyBool_FromLong`. A strong reference may point to a
   cached integer or boolean.
-- `PyNumber_Float` passes Python object pointers across the C interface.
-  Native C floating-point arguments are still open. The pinned RefinedC
-  frontend rejects the argument layout of `PyFloat_FromDouble(double)`.
+- The [floating-point clients](examples/floating/Proof.v) return opaque C
+  doubles, discard them before checking the exception indicator, or pass
+  limits directly to constructors such as `PyFloat_FromDouble(PyFloat_GetMax())`.
+  The [runtime rules](theories/Runtime/Floating.v) distinguish a successful
+  `-1.0` from a conversion failure and describe complex component lookup.
+  With the pinned RefinedC frontend, these proofs avoid double parameters,
+  local storage, comparisons and arithmetic. A [native test adapter](examples/floating/inspect.c)
+  checks the actual error sentinel alongside the exception indicator.
 
 ### Containers and ownership
 

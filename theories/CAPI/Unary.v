@@ -55,6 +55,27 @@ Section Client.
     iFrame "Hv". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
   Qed.
 
+  (* Discard the scalar return and pass its postcondition to a nullary query. *)
+  Lemma wp_after_unary client (query convert p : loc) Φ (Ψ : val -> iProp Σ) :
+    fntbl_entry client (unary_function "receiver"
+      (expr: (Call (Val convert) [@{expr} use{PtrOp} ("receiver") ]) ;
+       Return (Call (Val query) [@{expr} ]))%E) -∗
+    WP call_ptr convert p {{ Ψ }} -∗
+    (∀ r, Ψ r -∗ WP Call (Val query) [] {{ Φ }}) -∗ WP call_ptr client p {{ Φ }}.
+  Proof.
+    iIntros "Hclient Hcall Hquery". iApply (wp_unary with "Hclient").
+    iIntros (frame blocks Hframe) "Harg".
+    rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg");
+      [by right | apply val_to_of_loc | exact Hframe | apply val_of_loc_n_length |].
+    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
+    iApply (wp_wand with "Hcall"). iIntros (r) "Hconverted".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. wps_bind.
+    iApply (wp_wand with "(Hquery Hconverted)"). iIntros (v) "Hv".
+    iApply wps_return. iFrame "Hv". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
+  Qed.
+
 End Client.
 
 (* A C integer argument has its own layout and load operation. *)
