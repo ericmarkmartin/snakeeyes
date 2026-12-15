@@ -162,6 +162,8 @@ theories/Runtime/SurrogateEscape.v
 theories/Runtime/SyntaxLocation.v
 theories/Runtime/Text.v
 theories/Runtime/TextTransform.v
+theories/Runtime/ThreadIdentity.v
+theories/Runtime/Threads.v
 theories/Runtime/TracePrinting.v
 theories/Runtime/Traceback.v
 theories/Runtime/Truth.v
