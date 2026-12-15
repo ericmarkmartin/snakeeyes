@@ -300,6 +300,26 @@ read. `wp_linked_dict_length` follows the missing sequence slot through
 the specified table entries and heap fields. The callback bodies
 themselves are checked in both proofs.
 
+## Index bounds and item cells
+
+[IndexFields.v](../implementations/cpython/IndexFields.v) relates
+abstract list and tuple contents to the family flag, stored length and
+selected pointer cell. An out-of-range read requires no item storage.
+The generator checks the sizes, alignments and offsets along the
+`_PyRuntime` path to the list index error string.
+
+[IndexBounds.v](../implementations/cpython/IndexBounds.v) proves the
+tuple bounds test for all signed indices. The list helper uses an
+unsigned comparison. `unsigned_valid_index` proves that C's conversion
+modulo 2⁶⁴ followed by the comparison is equivalent to the signed
+bounds test when the length is nonnegative. The pinned Caesium cast
+rule requires the source integer to fit the target type. The lemma
+`negative_cast_unavailable` proves that a negative index has no such
+step. `wp_valid_index_nonnegative` checks the generated helper on the
+remaining inputs. An implementation proof for all list indices must
+therefore supply a contract for the missing case. The C clients still
+have a contract for negative indices.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the

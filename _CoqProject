@@ -309,3 +309,5 @@ implementations/cpython/Subtype.v
 implementations/cpython/Types.v
 implementations/cpython/SubtypeFamilies.v
 implementations/cpython/IndexedCode.v
+implementations/cpython/IndexBounds.v
+implementations/cpython/IndexFields.v
