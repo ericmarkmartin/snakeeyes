@@ -837,6 +837,8 @@ theories/Iris/Weakrefs.v
 theories/Iris/WideText.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
+theories/Palladium/AbstractCalls.v
+theories/Palladium/Analysis.v
 theories/Palladium/Append.v
 theories/Palladium/AppendExamples.v
 theories/Palladium/Binding.v
@@ -850,6 +852,10 @@ theories/Palladium/Execution.v
 theories/Palladium/FrameSweep.v
 theories/Palladium/Handling.v
 theories/Palladium/HandlingExamples.v
+theories/Palladium/Infer.v
+theories/Palladium/InferAdequacy.v
+theories/Palladium/InferExamples.v
+theories/Palladium/InferSound.v
 theories/Palladium/Initialization.v
 theories/Palladium/ItemExamples.v
 theories/Palladium/Items.v
@@ -878,6 +884,7 @@ theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v
 theories/Palladium/Tactics.v
 theories/Palladium/Typing.v
+theories/Palladium/Unreachable.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v

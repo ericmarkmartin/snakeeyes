@@ -13,6 +13,10 @@ example, after `y = x` and a callback on `y`, the proof of `len(x)` must
 account for changes to both the payload and the class's length method.
 Other examples retain a loaded item through a list clear and catch and
 re-raise an exception through aliased locals.
+[A verified checker](docs/palladium.md#computing-a-refinement) infers
+an interval for the returned integer and tracks possible exceptions.
+It handles a single sequence with multiple aliases and rejects a stale
+length after mutation.
 [A paired proof](docs/palladium.md#comparing-a-generated-c-client)
 compares a generated C client and a named Palladium program that append
 a list to itself and then measure it. Each completed C call has a matching

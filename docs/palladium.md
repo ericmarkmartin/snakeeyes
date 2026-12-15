@@ -206,6 +206,54 @@ and gets stuck because the callback requires a list. A payload miss
 with an invalid success continuation fails the structural check even
 though the Iris proof establishes that this continuation is unreachable.
 
+## Computing a refinement
+
+[Infer.v](../theories/Palladium/Infer.v) lowers a named program, checks
+its indices and analyzes the resulting instructions. For example, the
+following query uses the definitions from
+[InferExamples.v](../theories/Palladium/InferExamples.v).
+
+```coq
+Compute (analyze_named TrackUpdates 100%Z ListPayload "x"
+  (starting_facts receiver_items) (named_alias TryAppendSelf)).
+```
+
+It computes `Some (Report (Some (Interval 3 3)) true)`. Any successful
+return is exactly 3 and a resize failure is possible. Consequently
+`check_value` rejects an unconditional guarantee of 3. The outer
+`None` means the checker could not analyze the program, while
+`Report None true` rules out any successful return.
+
+[Analysis.v](../theories/Palladium/Analysis.v) describes one published
+sequence, with separate facts for its stored count and effective slot.
+Every object local aliases this sequence. Each scalar register has its
+own interval. A write through any alias updates the common facts.
+
+| Callback on a two-item sequence | `TrackUpdates` | `ForgetWrites` |
+| --- | --- | --- |
+| Preserving call | 2 | 2 |
+| Append the list to itself | 3 | Bounded result or exception |
+| Install an override returning 7 | 7 | Bounded result or exception |
+| Arbitrarily change slot dispatch | Bounded result or exception | Bounded result or exception |
+
+The second policy retains facts outside the callback's write footprint.
+Both policies preserve scalar snapshots. If a branch condition is
+unknown the analysis joins the two possible result intervals.
+
+[AbstractCalls.v](../theories/Palladium/AbstractCalls.v) validates the
+callback effects against the machine and the Iris graph.
+[InferSound.v](../theories/Palladium/InferSound.v) turns each successful
+analysis into a derivation of `typed_regs`.
+[InferAdequacy.v](../theories/Palladium/InferAdequacy.v) proves safety
+and the inferred result for the named program from a suitable initial
+heap. `check_value_sound` gives the exact scalar when the check succeeds.
+
+The checker covers copies, callbacks, scalar measurements and branches,
+and length, constant and scalar returns. A reachable item load, handler
+or explicit raise still needs a manual proof.
+[Unreachable.v](../theories/Palladium/Unreachable.v) permits any
+well-scoped continuation after an unconditionally raising call.
+
 ## Sharing a local's permission
 
 Each local keeps its own root. [Refinement.v](../theories/Palladium/Refinement.v)
