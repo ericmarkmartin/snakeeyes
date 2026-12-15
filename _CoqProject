@@ -82,6 +82,7 @@
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
 -Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
 -Q examples/parse_strings SnakeEyes.Examples.ParseStrings
+-Q examples/parse_views SnakeEyes.Examples.ParseViews
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/path_hooks SnakeEyes.Examples.PathHooks
 -Q examples/pending_calls SnakeEyes.Examples.PendingCalls
@@ -322,6 +323,7 @@ theories/Runtime/ParseScalars.v
 theories/Runtime/ParseSimple.v
 theories/Runtime/ParseStrings.v
 theories/Runtime/ParseUnits.v
+theories/Runtime/ParseViews.v
 theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
 theories/Runtime/PendingCalls.v
@@ -424,6 +426,7 @@ theories/Runtime/VectorCall.v
 theories/Runtime/VectorCases.v
 theories/Runtime/VectorDispatch.v
 theories/Runtime/VectorForward.v
+theories/Runtime/ViewRollback.v
 theories/Runtime/WarningPolicy.v
 theories/Runtime/Warnings.v
 theories/Runtime/WeakCapture.v
@@ -675,6 +678,7 @@ theories/Iris/ParseSimple.v
 theories/Iris/ParseStore.v
 theories/Iris/ParseStrings.v
 theories/Iris/ParseUnits.v
+theories/Iris/ParseViews.v
 theories/Iris/PathConversion.v
 theories/Iris/PathHooks.v
 theories/Iris/PendingCalls.v
@@ -953,6 +957,7 @@ theories/CAPI/ParseScalars.v
 theories/CAPI/ParseSimple.v
 theories/CAPI/ParseStrings.v
 theories/CAPI/ParseUnits.v
+theories/CAPI/ParseViews.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v
 theories/CAPI/PendingCalls.v
@@ -1217,6 +1222,8 @@ examples/parse_scalars/Code.v
 examples/parse_scalars/Proof.v
 examples/parse_strings/Code.v
 examples/parse_strings/Proof.v
+examples/parse_views/Code.v
+examples/parse_views/Proof.v
 examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
 examples/path_hooks/Code.v

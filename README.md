@@ -143,6 +143,9 @@ and character units. A truth callback can change the next index result.
 [Borrowed strings](docs/parse-args.md#borrowed-string-parameters)
 cover `s`, `z`, `y` and their counted variants, including the different
 pointer writes on an embedded-zero error.
+[Active views](docs/parse-args.md#active-buffer-views) cover `s*`,
+`z*`, `y*` and `w*`. A rollback proof tracks the replacement exception
+and the order of two release callbacks.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

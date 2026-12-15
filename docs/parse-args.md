@@ -274,3 +274,48 @@ the pointer written before an embedded-zero error from the null pointer
 written on a rejected export. [Text tests](../examples/parse_strings/check_parse_strings.py)
 and [binary tests](../examples/parse_binary/check_parse_binary.py) inspect
 the actual addresses and untouched words on both paths.
+
+## Active buffer views
+
+The [view rules](../theories/Runtime/ParseViews.v) use the same tuple
+check and cleanup algorithm as `O&`. All four successful units register
+a cleanup. The resources left in each descriptor depend on the path.
+
+| Unit and input | On success | During release |
+| --- | --- | --- |
+| `y*` or non-text `s*` | A simple export | Invoke the returned provider's hook when present, then release its reference |
+| `w*` | A writable export | As above |
+| `s*` or `z*` on Unicode | A read-only view of the UTF-8 cache | Check for a release hook on the string's current class and release the root |
+| `z*` on Python `None` | A null owner and base, size zero | Leave the world unchanged |
+
+For other non-null inputs, `z*` follows `s*`. [The Iris proof](../theories/Iris/ParseViews.v)
+uses the existing export and release contracts. A redirected export
+owns a ticket for the returned provider. The two `PyBuffer_FillInfo`
+paths use separate initialization contracts. A failed conversion leaves
+storage available to the caller, with no permission to release that
+failed descriptor. An earlier registered export has already been released
+and its owner field is null. The caller must release each view retained
+on success, even when several came from the same exporter.
+
+A failed [writable request](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L1174-L1197)
+clears the exporter's error before the parser reports its own. Both
+actions can affect the runtime. [The rollback theorem](../theories/Runtime/ViewRollback.v)
+characterizes `s*y*w*` when two simple requests succeed and the writable
+request fails. It records the two provider releases in their actual order
+and threads the replacement exception through both. It allows arbitrary
+tickets, reentrant callbacks and separate worlds at each step.
+
+[The generated clients](../examples/parse_views/Proof.v) prove this
+rollback, a successful `z*w*` on `None` and a writable exporter, and a
+`y*` client that reads the length before releasing the descriptor.
+The last result is exactly the existing acquire, measure and release
+relation. [The wrappers](../examples/parse_views/parse_views.c) use
+`Py_buffer *` slots and explicitly cast to the types retrieved by
+the pinned [`y` branch](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L839-L853)
+and `w` branch. [The pointer proof](../theories/CAPI/PointerCasts.v)
+accounts for these casts in the generated functions.
+
+[Native tests](../examples/parse_views/check_parse_views.py) verify
+release order via Python callbacks and check that a bytearray stays
+pinned until the last of three views is released. They also exercise
+the different `y*` and `w*` diagnostics for the same raising exporter.
