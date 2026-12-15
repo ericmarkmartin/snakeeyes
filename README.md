@@ -142,7 +142,9 @@ payload, and follow a custom `tp_alloc` slot through `PyType_GenericNew`.
 [Buffer exports](docs/buffer-exports.md) separate lifetime from byte
 access. Two views of a bytearray may alias. A write through one view
 can be observed through the other, and resizing must wait for both
-exports to be released.
+exports to be released. [Buffer layout](docs/buffer-layout.md) covers
+contiguity, stride construction, dynamic format lookup and byte reads
+through reversed or indirect views.
 
 ## CPython implementation proofs
 

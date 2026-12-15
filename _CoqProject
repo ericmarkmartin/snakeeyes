@@ -2,6 +2,7 @@
 -Q implementations/cpython SnakeEyes.CPython
 -Q examples/ascii_conversion SnakeEyes.Examples.AsciiConversion
 -Q examples/attributes SnakeEyes.Examples.Attributes
+-Q examples/buffer_layout SnakeEyes.Examples.BufferLayout
 -Q examples/byte_escape SnakeEyes.Examples.ByteEscape
 -Q examples/calls SnakeEyes.Examples.Calls
 -Q examples/capsules SnakeEyes.Examples.Capsules
@@ -71,6 +72,8 @@ theories/Runtime/Alias.v
 theories/Runtime/AsciiConversion.v
 theories/Runtime/Attributes.v
 theories/Runtime/BufferExports.v
+theories/Runtime/BufferFormat.v
+theories/Runtime/BufferLayout.v
 theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
 theories/Runtime/Calls.v
@@ -166,6 +169,7 @@ theories/Iris/Allocation.v
 theories/Iris/AsciiConversion.v
 theories/Iris/Attributes.v
 theories/Iris/BufferExports.v
+theories/Iris/BufferLayout.v
 theories/Iris/ByteArrayExports.v
 theories/Iris/ByteEscape.v
 theories/Iris/Calls.v
@@ -232,6 +236,7 @@ theories/CAPI/Attributes.v
 theories/CAPI/Binary.v
 theories/CAPI/Binding.v
 theories/CAPI/Branch.v
+theories/CAPI/BufferLayout.v
 theories/CAPI/ByteEscape.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
@@ -318,6 +323,8 @@ examples/ascii_conversion/Code.v
 examples/ascii_conversion/Proof.v
 examples/attributes/Code.v
 examples/attributes/Proof.v
+examples/buffer_layout/Code.v
+examples/buffer_layout/Proof.v
 examples/byte_escape/Code.v
 examples/byte_escape/Proof.v
 examples/calls/Code.v
