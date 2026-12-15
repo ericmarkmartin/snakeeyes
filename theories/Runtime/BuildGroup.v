@@ -1,6 +1,6 @@
 From Stdlib Require Import List ssreflect.
 From stdpp Require Import list.
-From SnakeEyes.Runtime Require Import Result Effects BuildValue BuildDrain.
+From SnakeEyes.Runtime Require Import Result Effects BuildValue BuildDrain BuildCollect.
 
 (* A successful allocation gives the worker a private, incomplete
    sequence. Every store consumes one new reference. Cancellation receives
@@ -24,19 +24,10 @@ Section Group.
   Variable ops : sequence W O E R.
   Local Notation task := (effect W O E).
 
-  Fixpoint fill (jobs : list task) (r : R) : task :=
-    λ w out after,
-      match jobs with
-      | [] => exists x, out = Returned x /\ deliver ops r w x after
-      | make :: more =>
-          exists got mid, make w got mid /\
-          match got with
-          | Returned x => exists next written, store ops r x mid next written /\
-                              fill more next written out after
-          | Raised original => exists e cleaned, out = Raised e /\
-                discard m replace more original mid e cleaned /\ cancel ops r e cleaned after
-          end
-      end.
+  Definition publication (r : R) : task :=
+    λ w out after, exists x, out = Returned x /\ deliver ops r w x after.
+
+  Definition fill := collect m replace (store ops) (cancel ops) publication.
 
   Definition group (jobs : list task) : task := λ w out after,
     exists start mid, allocate ops (length jobs) w start mid /\

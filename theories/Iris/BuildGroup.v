@@ -1,7 +1,7 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Effects BuildValue BuildDrain BuildGroup.
-From SnakeEyes.Iris Require Import Contract Effects Bind Methods BuildJob BuildDrain.
+From SnakeEyes.Runtime Require Import Result Effects BuildValue BuildDrain BuildCollect BuildGroup.
+From SnakeEyes.Iris Require Import Contract Effects Bind Methods BuildJob BuildDrain BuildCollect.
 
 Record entries (Σ : gFunctors) (O E R : Type) := Entries {
   new : binding Σ nat (api_result R E);
@@ -35,33 +35,18 @@ Section Group.
   Definition new_spec :=
     (□ ∀ n w, runtime w None -∗ run_effect runtime (new impl) n (allocate ops n) w
       (λ out _, success_refs (λ r, private r n) out))%I.
-  Definition push_spec :=
-    (□ ∀ r n x w, private r (S n) -∗ hold x -∗ runtime w None -∗
-      run (push impl) (r,x) (λ next, ∃ after, ⌜store ops r x w next after⌝ ∗
-        private next n ∗ runtime after None))%I.
+  Definition push_spec := write_spec (store ops) runtime hold private (push impl).
   Definition publish_spec :=
     (□ ∀ r w, private r 0 -∗ runtime w None -∗
       run (publish impl) r (λ x, ∃ after, ⌜deliver ops r w x after⌝ ∗
         hold x ∗ runtime after None))%I.
-  Definition abandon_spec :=
-    (□ ∀ r n w e, private r n -∗ runtime w (Some e) -∗
-      run (abandon impl) (r,e) (λ _, ∃ after, ⌜cancel ops r e w after⌝ ∗
-        runtime after (Some e)))%I.
+  Definition abandon_spec := cancel_spec (cancel ops) runtime private (abandon impl).
   Definition spec := (new_spec ∗ push_spec ∗ publish_spec ∗ abandon_spec)%I.
 
   Local Notation step := (program Σ result).
 
-  Fixpoint fill_ops (jobs : list step) (r : R) : program Σ result :=
-    match jobs with
-    | [] => invoke (publish impl) r (λ x, finish (Returned x))
-    | j :: more => invoke j tt (λ got,
-        match got with
-        | Returned x => invoke (push impl) (r,x) (fill_ops more)
-        | Raised original =>
-            invoke (discard_ops svc more original) tt (λ e,
-              invoke (abandon impl) (r,e) (λ _, finish (Raised e)))
-        end)
-    end.
+  Definition publication_code r : step := invoke (publish impl) r (λ x, finish (Returned x)).
+  Definition fill_ops := collect_ops svc (push impl) (abandon impl) publication_code.
 
   Definition group_ops (jobs : list step) : program Σ result :=
     invoke (new impl) (length jobs) (λ start,
@@ -82,29 +67,14 @@ Section Group.
     run_effect runtime (fill_code jobs r) tt (fill m replace ops (action <$> jobs) r) w
       (λ out _, returned jobs ∗ success_refs hold out).
   Proof.
-    iIntros "#Hsvc (_ & #Hpush & #Hpub & #Habort)".
-    iInduction jobs as [|j more] "IH" forall (r w); iIntros "Hjobs Hr Hw".
-    - iApply (run_wand with "(Hpub Hr Hw)"). iIntros (x) "H".
-      iDestruct "H" as (after Hd) "[Hx Hw]".
-      iExists after. iSplit; first by iPureIntro; exists x.
-      by rewrite /returned /=; iFrame.
-    - iDestruct "Hjobs" as "[Hj Hmore]".
-      iApply (run_wand with "(Hj Hw)"). iIntros (out) "H".
-      iDestruct "H" as (mid Hjob) "[[Hback Hx] Hw]". destruct out as [x|err].
-      + iApply (run_wand with "(Hpush Hr Hx Hw)"). iIntros (next) "H".
-        iDestruct "H" as (written Hwrite) "[Hr Hw]".
-        iApply (run_wand with "(IH Hmore Hr Hw)"). iIntros (out) "H".
-        iDestruct "H" as (after Htail) "[[Hrest Hresult] Hw]".
-        iExists after. iFrame. iPureIntro. exists (Returned x),mid.
-        split; first done. by exists next,written.
-      + iPoseProof (run_discard m replace runtime hold raised svc more err mid
-          with "Hsvc Hmore Hw") as "Hdiscard".
-        iApply (run_wand with "Hdiscard"). iIntros (e) "H".
-        iDestruct "H" as (cleaned Hd) "[Hrest Hw]".
-        iApply (run_wand with "(Habort Hr Hw)"). iIntros (_) "H".
-        iDestruct "H" as (after Hc) "Hw". iExists after. iSplit.
-        * iPureIntro. exists (Raised err),mid. split; first done. by exists e,cleaned.
-        * by iFrame.
+    iIntros "#Hsvc (_ & #Hpush & #Hpub & #Habort) Hjobs Hr Hw".
+    iApply (run_collect m replace (store ops) (cancel ops) (publication ops)
+      runtime hold raised private svc (push impl) (abandon impl) publication_code
+      jobs r w with "Hsvc Hpush Habort [] Hjobs Hr Hw").
+    iIntros "!>" (cursor world) "Hr Hw".
+    iApply (run_wand with "(Hpub Hr Hw)"). iIntros (x) "H".
+    iDestruct "H" as (after Hd) "[Hx Hw]".
+    iExists after. iSplit; first by iPureIntro; exists x. by iFrame.
   Qed.
 
   Theorem prepare_group jobs :

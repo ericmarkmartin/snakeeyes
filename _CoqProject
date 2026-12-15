@@ -175,6 +175,7 @@ theories/Runtime/BufferExports.v
 theories/Runtime/BufferFormat.v
 theories/Runtime/BufferLayout.v
 theories/Runtime/BufferOrder.v
+theories/Runtime/BuildCollect.v
 theories/Runtime/BuildDrain.v
 theories/Runtime/BuildFormat.v
 theories/Runtime/BuildGroup.v
@@ -604,6 +605,7 @@ theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
 theories/Iris/BufferLayout.v
 theories/Iris/BuildCall.v
+theories/Iris/BuildCollect.v
 theories/Iris/BuildConverter.v
 theories/Iris/BuildDrain.v
 theories/Iris/BuildGroup.v
