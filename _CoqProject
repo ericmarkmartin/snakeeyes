@@ -2180,3 +2180,6 @@ implementations/cpython/ListRuntime.v
 implementations/cpython/ListAppendApi.v
 implementations/cpython/ListClients.v
 implementations/cpython/ListReverseCode.v
+implementations/cpython/ListReverseOps.v
+implementations/cpython/ListReverseLoop.v
+implementations/cpython/ListSlotUpdate.v
