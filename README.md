@@ -457,6 +457,10 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
   and UTF-32 encoding. Other codecs, custom handlers and their effects
   come from the runtime binding.
+- [Stateful UTF decoding](docs/stateful-decode.md) covers incremental
+  UTF-7, UTF-8, UTF-16 and UTF-32 input. The rules track the undecoded
+  suffix, optional consumed count and byte order, including partial
+  updates on failure.
 - [Codec registry contracts](docs/codec-registry.md) model search, cache
   invalidation, registration and conversion. The [install client](examples/registry/Proof.v)
   checks the registration status before looking up the new handler.

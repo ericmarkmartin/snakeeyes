@@ -28,6 +28,7 @@
 -Q examples/search SnakeEyes.Examples.Search
 -Q examples/sequence SnakeEyes.Examples.Sequence
 -Q examples/state SnakeEyes.Examples.State
+-Q examples/stateful SnakeEyes.Examples.Stateful
 -Q examples/text SnakeEyes.Examples.Text
 -Q examples/transform SnakeEyes.Examples.Transform
 -Q examples/truth SnakeEyes.Examples.Truth
@@ -70,6 +71,7 @@ theories/Runtime/Sequence.v
 theories/Runtime/Slices.v
 theories/Runtime/Ssize.v
 theories/Runtime/State.v
+theories/Runtime/StatefulDecode.v
 theories/Runtime/Text.v
 theories/Runtime/TextTransform.v
 theories/Runtime/Truth.v
@@ -89,6 +91,7 @@ theories/Iris/ObjectCall.v
 theories/Iris/Ownership.v
 theories/Iris/Reference.v
 theories/Iris/Size.v
+theories/Iris/StatefulDecode.v
 theories/Iris/Truth.v
 theories/CAPI/Array.v
 theories/CAPI/Attributes.v
@@ -131,6 +134,7 @@ theories/CAPI/Sequence.v
 theories/CAPI/Size.v
 theories/CAPI/Slices.v
 theories/CAPI/State.v
+theories/CAPI/StatefulDecode.v
 theories/CAPI/Status.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
@@ -196,6 +200,8 @@ examples/sequence/Code.v
 examples/sequence/Proof.v
 examples/state/Code.v
 examples/state/Proof.v
+examples/stateful/Code.v
+examples/stateful/Proof.v
 examples/text/Code.v
 examples/text/Proof.v
 examples/transform/Code.v
