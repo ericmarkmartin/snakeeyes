@@ -31,9 +31,11 @@ Section Tables.
       ⌜has_layout_loc cell (it_layout i32)⌝ ∗
       ∃ q v, ⌜val_to_Z v i32 = Some (comparison_code (swapped op))⌝ ∗ cell ↦{q} v)%I.
 
-  Definition rd_name_cell op p : iProp Σ :=
-    (let cell := rd_names env offset{void*}ₗ (comparison_code op) in
+  Definition rd_pointer_cell table op p : iProp Σ :=
+    (let cell := table offset{void*}ₗ (comparison_code op) in
       ⌜has_layout_loc cell void*⌝ ∗ ∃ q, cell ↦{q} val_of_loc p)%I.
+
+  Definition rd_name_cell := rd_pointer_cell (rd_names env).
 
   Lemma wp_rd_swapped a i op (Φ : val -> iProp Σ) :
     has_layout_loc a (it_layout i32) -> val_to_Z i i32 = Some (comparison_code op) ->
@@ -54,10 +56,10 @@ Section Tables.
     iSplit; first done. iExists q, v. by iFrame.
   Qed.
 
-  Lemma read_rd_operator a i op p :
+  Lemma read_rd_pointer table a i op p :
     has_layout_loc a (it_layout i32) -> val_to_Z i i32 = Some (comparison_code op) ->
-    ⊢ reads_ptr (a ↦ i ∗ rd_name_cell op p)
-      (use{PtrOp} (rd_index void* (rd_names env) a))%E p.
+    ⊢ reads_ptr (a ↦ i ∗ rd_pointer_cell table op p)
+      (use{PtrOp} (rd_index void* table a))%E p.
   Proof.
     intros Ha Hi. iIntros "!>" (Φ) "[Ha [%Hcell Hslot]] Hnext".
     iDestruct "Hslot" as (q) "Hslot".
@@ -69,4 +71,10 @@ Section Tables.
     iNext. iIntros (st) "Hslot". rewrite mem_cast_id_loc.
     iApply ("Hnext" with "[$Ha Hslot]"). iSplit; first done. by iExists q.
   Qed.
+
+  Lemma read_rd_operator a i op p :
+    has_layout_loc a (it_layout i32) -> val_to_Z i i32 = Some (comparison_code op) ->
+    ⊢ reads_ptr (a ↦ i ∗ rd_name_cell op p)
+      (use{PtrOp} (rd_index void* (rd_names env) a))%E p.
+  Proof. apply read_rd_pointer. Qed.
 End Tables.

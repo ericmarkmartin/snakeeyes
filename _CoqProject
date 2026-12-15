@@ -1882,3 +1882,8 @@ implementations/cpython/RichSlotFrame.v
 implementations/cpython/RichSlotStack.v
 implementations/cpython/RichSlotModel.v
 implementations/cpython/RichSlotCall.v
+implementations/cpython/MethodCounts.v
+implementations/cpython/RichSlotLookup.v
+implementations/cpython/RichSlot.v
+implementations/cpython/RichSlotCounts.v
+implementations/cpython/RichSlotLinks.v

@@ -63,6 +63,45 @@ model's `try_compare`. A missing slot gives a pure decline. The callback
 contract returns an object or an exception with its post-call world.
 The caller handles the interpretation of that object.
 
+## Comparison methods on Python classes
+
+[RichSlotLinks.wp_method_comparisons](../implementations/cpython/RichSlotLinks.v)
+specializes both client proofs to the [method comparison model](../theories/Runtime/MethodComparison.v).
+In this specialization a type can lack a comparison slot or install
+CPython's `slot_tp_richcompare`. Other native slots still use the more
+general dispatcher theorem above. `RichSlotModel.rs_matches` relates
+the installed slots and subtype test to the model's object graph and
+reverse priority.
+
+The slot reads `name_op[op]` and calls the verified `lookup_maybe_method`.
+The linker supplies the interned name pointers, `_PyType_LookupRef`
+search, descriptor fields and getter effects for the corresponding
+`__lt__`, `__le__`, `__eq__`, `__ne__`, `__gt__` or `__ge__`.
+A missing attribute and a raising descriptor getter both lead to
+`PyErr_Clear` and an owned `NotImplemented` result. A method that
+raises after successful lookup leaves its exception pending.
+
+For a found method, the proof checks both stores to the local array.
+`VectorUnbound.wp_vectorcall_unbound` proves the count and pointer
+adjustment for any positive `Py_ssize_t` count. On this path an unbound
+descriptor gets the receiver and the other operand, with no scratch slot.
+A bound method gets one argument and the high count bit set. The skipped
+receiver cell can then be used as scratch. The
+`_PyObject_VectorcallTstate` contract borrows read shares of argument
+cells and requires restoration of any writable scratch cell on either
+exit. The slot stores the result before releasing the callable.
+[VectorComparison.wp_comparison_vector_dispatch](../implementations/cpython/VectorComparison.v)
+supplies that contract from the extracted [vectorcall dispatcher](cpython-vectorcall.md)
+and its callback, heap and fallback obligations.
+
+`MethodCounts` accounts for the callable with a root. The caller retains
+the receiver. `RichSlotCounts.counted_rs_clear` supplies TLS access and
+the existing [exception clearing implementation](../implementations/cpython/ThreadClients.v).
+A fractional saturated count for the resident singleton permits a new
+logical root without an increment instruction. The heap must maintain
+that saturated share. Each actual last release still depends on the
+corresponding deallocation contract.
+
 ## Heap and linking obligations
 
 `CompareCounts` and `RichCounts` instantiate the identity and singleton
@@ -111,3 +150,12 @@ review. The Rocq proof concerns the translated forms. The native
 comparisons are regression checks on the pinned build. The formatter
 contract covers that one call shape and leaves variadic semantics and
 formatting internals open.
+
+The `richslot` mode checks all six `name_op` initializer entries against
+the pinned `Objects/typeobject.c`, verifies helper signatures against
+the original and reduced declarations, and removes a disabled assertion.
+RefinedC rejects aggregate assignment to a local array. Only the
+two-element `stack` initializer is expanded into two indexed stores to
+the same array. The generator checks byte equality of native object
+code with the static slot exposed in both translations.
+`RichSlotCode.v` records the source before that expansion.
