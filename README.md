@@ -438,6 +438,8 @@ Direct dictionary replacement needs evidence that the layout supports it.
 
 [Import cache](docs/import-cache.md) covers module lookup, revalidation
 after callbacks and a client that adds a module only on a clean miss.
+[Module execution](docs/import-execution.md) covers compiling and publishing
+code, including a module that replaces its own cache entry while running.
 
 [Module clients](docs/modules.md) cover construction, metadata,
 dictionary borrows, private pointers, adding values and setting
