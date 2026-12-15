@@ -31,14 +31,14 @@ Section Error.
         (idx_error_cell env ↦{q} val_of_loc (idx_exception env) -∗
           cstring_fraction msg r assignment_message -∗ runtime w None))%I.
 
-  Definition assignment_setter env msg : iProp Σ :=
+  Definition assignment_setter_post env msg (post : W -> iProp Σ) : iProp Σ :=
     (□ ∀ w, runtime w None -∗
       WP call_pair (idx_set_string env) (idx_exception env) msg
-        {{ _, raised_index model runtime w }})%I.
+        {{ _, post w }})%I.
 
-  Lemma wp_setitem_error env msg w :
-    assignment_globals env msg -∗ assignment_setter env msg -∗ runtime w None -∗
-    WP setitem_error env msg {{ _, raised_index model runtime w }}.
+  Lemma wp_assignment_error env msg (post : W -> iProp Σ) w :
+    assignment_globals env msg -∗ assignment_setter_post env msg post -∗ runtime w None -∗
+    WP setitem_error env msg {{ _, post w }}.
   Proof.
     iIntros "#Hglobals #Hset Hw".
     iDestruct ("Hglobals" with "Hw") as "[%Hl Hglobal]".
@@ -49,4 +49,12 @@ Section Error.
     iNext. iIntros (st) "Hcell". rewrite mem_cast_id_loc.
     rewrite /AddrOf. iApply @wp_value. by iApply ("Hset" with "(Hclose Hcell Hmsg)").
   Qed.
+
+  Definition assignment_setter env msg :=
+    assignment_setter_post env msg (raised_index model runtime).
+
+  Lemma wp_setitem_error env msg w :
+    assignment_globals env msg -∗ assignment_setter env msg -∗ runtime w None -∗
+    WP setitem_error env msg {{ _, raised_index model runtime w }}.
+  Proof. by apply wp_assignment_error. Qed.
 End Error.

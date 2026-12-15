@@ -2402,3 +2402,10 @@ implementations/cpython/ListNewSpace.v
 implementations/cpython/ListNewFinish.v
 implementations/cpython/ListNewCalloc.v
 implementations/cpython/ListNew.v
+implementations/cpython/ListSize.v
+implementations/cpython/ListVacant.v
+implementations/cpython/ListNewServices.v
+implementations/cpython/ListFill.v
+implementations/cpython/ListNewMemory.v
+implementations/cpython/ListNewApi.v
+implementations/cpython/ListSizeApi.v

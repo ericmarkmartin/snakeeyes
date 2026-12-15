@@ -99,14 +99,13 @@ Section Payload.
        Return (Call (Val get_size) [@{expr} UnOp (CastOp PtrOp) PtrOp (use{PtrOp} name) ]))%E]}
   |}.
 
-  Lemma read_cached_prefix name api get_size p n :
+  Lemma read_cached_from name api get_size p n P :
     name <> "op" ->
-    fntbl_entry get_size impl_Py_SIZE -∗
+    reads_size P (call_ptr get_size p) n -∗
     fntbl_entry api (cached_fn name get_size) -∗
-    reads_size (var_size p n) (call_ptr api p) n.
+    reads_size P (call_ptr api p) n.
   Proof.
-    intros Hname. iIntros "#Hsize #Hfn !>" (Φ) "Hfield HΦ".
-    iPoseProof (read_Py_SIZE _ p n with "Hsize") as "#Hread".
+    intros Hname. iIntros "#Hread #Hfn !>" (Φ) "Hfield HΦ".
     iApply (wp_one_local "op" name with "Hfn"); [done|done|done|].
     iIntros (a tmp Ha) "Ha Htmp".
     iPoseProof (read_local a p Ha) as "#Hlocal".
@@ -123,6 +122,17 @@ Section Payload.
     iApply wps_return. iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
     iSplitL "Htmp"; first by iApply (forget_pointer with "Htmp").
     by iApply ("HΦ" with "[] Hfield").
+  Qed.
+
+  Lemma read_cached_prefix name api get_size p n :
+    name <> "op" ->
+    fntbl_entry get_size impl_Py_SIZE -∗
+    fntbl_entry api (cached_fn name get_size) -∗
+    reads_size (var_size p n) (call_ptr api p) n.
+  Proof.
+    iIntros (Hname) "#Hsize #Hfn".
+    iApply (read_cached_from _ _ get_size _ _ _ Hname with "[] Hfn").
+    by iApply (read_Py_SIZE with "Hsize").
   Qed.
 
   Lemma read_cached_size (bytearray : bool) api get_size p n :

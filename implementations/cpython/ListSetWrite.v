@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Memory Indexed SequenceStorage.
 From SnakeEyes.CAPI Require Import Branch Stack PointerArray.
-From SnakeEyes.CPython Require Import Fields ListSetCode ListCells ListWrite ListSlots
+From SnakeEyes.CPython Require Import Fields ReferenceWrappers ListSetCode ListCells ListWrite ListSlots
   ListSlotUpdate ListSetFrame.
 
 Local Open Scope string_scope.
@@ -49,6 +49,46 @@ Section Update.
     by iApply "Hback".
   Qed.
 
+  (* The previous value may be a pointer or eight zero bytes from
+     calloc. Preserve its exact byte representation in the temporary,
+     through the pointer load and its later use by Py_XDECREF. *)
+  Lemma wps_setitem_exchange_raw env msg xdec f p base iv i old raw q Φ :
+    has_layout_loc (si_self f) void* -> has_layout_loc (si_index f) (it_layout i64) ->
+    has_layout_loc (si_value f) void* -> val_to_Z iv i64 = Some i ->
+    val_to_loc raw = Some old -> has_layout_loc (base offset{void*}ₗ i) void* ->
+    si_self f ↦ val_of_loc p -∗ si_index f ↦ iv -∗ si_value f ↦ val_of_loc q -∗
+    si_tmp f ↦|void*| -∗ list_items p base -∗ (base offset{void*}ₗ i) ↦ raw -∗
+    (⌜has_layout_loc (si_tmp f) void*⌝ -∗
+      si_self f ↦|void*| -∗ si_index f ↦|it_layout i64| -∗ si_value f ↦|void*| -∗
+      si_tmp f ↦ raw -∗ list_items p base -∗
+      (base offset{void*}ₗ i) ↦ val_of_loc q -∗
+      WPs (expr: Call (Val xdec) [@{expr} UnOp (CastOp $ PtrOp) PtrOp (use{PtrOp} (Val (si_tmp f)))];
+        Val (si_ret f) <-{IntOp i32} i2v 0 i32; Goto "end")
+        {{ setitem_blocks env msg xdec f, Φ }}) -∗
+    WPs Goto "#2" {{ setitem_blocks env msg xdec f, Φ }}.
+  Proof.
+    iIntros (Hs Hb Hc Hiv Hraw Hslot) "Hs Hb Hc Hm Hitems Hold Hnext".
+    iPoseProof (heap_mapsto_loc_in_bounds_0 with "Hold") as "#Bslot".
+    iPoseProof (read_local _ p Hs) as "#Hself".
+    iPoseProof (read_list_items _ _ _ base with "Hself") as "#Harray".
+    setitem_jump. wps_bind. wp_bind.
+    iApply (wp_int_local _ _ _ _ _ Hb Hiv with "Hb"). iIntros "Hb".
+    set table := (!{PtrOp} ((!{PtrOp} (Val (si_self f))) at{struct_listobject} "ob_item"))%E.
+    wp_bind. subst table. iApply ("Harray" with "[$Hs $Hitems]"). iIntros "[Hs Hitems]".
+    wp_bind. iApply (wp_ptr_offset with "Bslot"); [apply val_to_of_loc|done|]. iNext.
+    iApply (wp_reference_load _ _ _ _ Hslot Hraw with "Hold"). iIntros "Hold".
+    iApply (wps_store _ _ _ PtrOp with "Hm"); first exact (val_to_loc_length raw (ex_intro _ _ Hraw)).
+    iIntros (Hm) "Hm". wps_bind.
+    iApply (wp_ptr_local _ _ _ Hc with "Hc"). iIntros "Hc".
+    iPoseProof (forget_reference _ _ _ Hslot Hraw with "Hold") as "Hold".
+    iApply (wps_list_item _ _ _ _ _ _ _ _ _ _ _ Hb Hiv with "Hself Hs Hb Hitems Hold").
+    iIntros "Hs Hb Hitems Hq".
+    iPoseProof (forget_pointer _ _ Hs with "Hs") as "Hs".
+    iPoseProof (forget_pointer _ _ Hc with "Hc") as "Hc".
+    iPoseProof (forget_int _ _ _ _ Hb Hiv with "Hb") as "Hb".
+    by iApply ("Hnext" with "[] Hs Hb Hc Hm Hitems Hq").
+  Qed.
+
   (* A successful write exposes the displaced pointer and the entire
      updated array to the release continuation. No slot is borrowed across
      that call, so a reentrant finalizer may change the list again. *)
@@ -69,24 +109,9 @@ Section Update.
   Proof.
     iIntros (Hs Hb Hc Hiv Hindex) "Hs Hb Hc Hm Hitems Hslots Hnext".
     iDestruct (list_slots_replace _ _ _ _ _ q Hindex with "Hslots") as "(%Hslot & Hold & Hclose)".
-    iPoseProof (heap_mapsto_loc_in_bounds_0 with "Hold") as "#Bslot".
-    iPoseProof (read_local _ p Hs) as "#Hself".
-    iPoseProof (read_list_items _ _ _ base with "Hself") as "#Harray".
-    setitem_jump. wps_bind. wp_bind.
-    iApply (wp_int_local _ _ _ _ _ Hb Hiv with "Hb"). iIntros "Hb".
-    set table := (!{PtrOp} ((!{PtrOp} (Val (si_self f))) at{struct_listobject} "ob_item"))%E.
-    wp_bind. subst table. iApply ("Harray" with "[$Hs $Hitems]"). iIntros "[Hs Hitems]".
-    wp_bind. iApply (wp_ptr_offset with "Bslot"); [apply val_to_of_loc|done|]. iNext.
-    iApply (wp_ptr_local _ _ _ Hslot with "Hold"). iIntros "Hold".
-    iApply (wps_store _ _ _ PtrOp with "Hm"); first apply val_of_loc_n_length.
-    iIntros (Hm) "Hm". wps_bind.
-    iApply (wp_ptr_local _ _ _ Hc with "Hc"). iIntros "Hc".
-    iPoseProof (forget_pointer _ _ Hslot with "Hold") as "Hold".
-    iApply (wps_list_item _ _ _ _ _ _ _ _ _ _ _ Hb Hiv with "Hself Hs Hb Hitems Hold").
-    iIntros "Hs Hb Hitems Hq".
-    iPoseProof (forget_pointer _ _ Hs with "Hs") as "Hs".
-    iPoseProof (forget_pointer _ _ Hc with "Hc") as "Hc".
-    iPoseProof (forget_int _ _ _ _ Hb Hiv with "Hb") as "Hb".
+    iApply (wps_setitem_exchange_raw _ _ _ _ _ _ _ _ _ _ _ _ Hs Hb Hc Hiv
+      (val_to_of_loc old) Hslot with "Hs Hb Hc Hm Hitems Hold").
+    iIntros (Hm) "Hs Hb Hc Hm Hitems Hq".
     by iApply ("Hnext" with "[] Hs Hb Hc Hm Hitems (Hclose Hq)").
   Qed.
 End Update.
