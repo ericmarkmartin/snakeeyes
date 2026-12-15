@@ -186,6 +186,7 @@ theories/Runtime/BuildPlan.v
 theories/Runtime/BuildRead.v
 theories/Runtime/BuildScalar.v
 theories/Runtime/BuildSequence.v
+theories/Runtime/BuildStack.v
 theories/Runtime/BuildStrings.v
 theories/Runtime/BuildTrace.v
 theories/Runtime/BuildUnits.v
@@ -619,6 +620,7 @@ theories/Iris/BuildMap.v
 theories/Iris/BuildPlan.v
 theories/Iris/BuildReader.v
 theories/Iris/BuildScalar.v
+theories/Iris/BuildStack.v
 theories/Iris/BuildStrings.v
 theories/Iris/BuildValue.v
 theories/Iris/BuilderArray.v
