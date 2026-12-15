@@ -1010,3 +1010,5 @@ implementations/cpython/CFunctionNewClients.v
 implementations/cpython/LinkCounts.v
 implementations/cpython/CFunctionHeap.v
 implementations/cpython/CFunctionInstall.v
+implementations/cpython/CFunctionOpen.v
+implementations/cpython/CFunctionEcho.v
