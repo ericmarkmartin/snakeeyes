@@ -17,8 +17,11 @@ headers, compiles the generated Caesium modules and their Iris proofs with
 Rocq 9.1.1, and exercises the C clients in a live CPython interpreter.
 The [assumption audit](scripts/check-assumptions.py) asks Rocq to check
 the global assumptions of the named theorems, lemmas and examples it
-finds in the registered handwritten modules. Explicit hypotheses of a
-theorem remain obligations for its users.
+finds in the registered handwritten modules. It also asks Rocq for the
+dependencies of named client proofs in `Proof.v` files and checks that
+every translated `client_*` function occurs there. This allows a client
+proof to go through a shared helper. Explicit hypotheses of a theorem
+remain obligations for its users.
 
 The build also checks each example library's Python imports against the pinned
 CPython source tree's `Misc/stable_abi.toml`. This checks dynamic symbols.

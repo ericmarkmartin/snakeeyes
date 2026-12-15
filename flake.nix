@@ -97,6 +97,12 @@
           mkdir -p "$out"
           find theories examples implementations -name '*.vo' -exec cp --parents {} "$out" \;
         '';
+        audit = pkgs.runCommand "snakeeyes-audit-tests" {
+          nativeBuildInputs = [ rocq pkgs.python313 ];
+        } ''
+          python3 ${./scripts/test-assumptions.py} ${./scripts/check-assumptions.py}
+          touch "$out"
+        '';
         probes = pkgs.runCommand "snakeeyes-cpython-probes" {
           nativeBuildInputs = [ pkgs.stdenv.cc pkgs.python313 ];
         } ''
