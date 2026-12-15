@@ -10,9 +10,12 @@ Record member_model (W B O D E : Type) := MemberModel {
   strings : name_model W O E;
   none : O;
   as_bool : O -> option bool;
+  bool_exact : forall obj b, as_bool obj = Some b <-> obj = boolean numbers b;
   (* Successful conversion exposes the bytes and length, including
      embedded zeros. Any encoding exception is replaced by BadArgument. *)
   as_utf8 : O -> effect W text E;
+  encoded : forall obj w bytes after, as_utf8 obj w (Returned bytes) after ->
+    utf8_payload strings after obj bytes;
   replace_error : E -> W -> E -> W -> Prop;
   round_single : D -> D -> Prop;
   error : member_error -> member_def -> B -> W -> E -> W -> Prop;
@@ -26,6 +29,8 @@ Arguments floating {W B O D E} _.
 Arguments strings {W B O D E} _.
 Arguments none {W B O D E} _.
 Arguments as_bool {W B O D E} _.
+Arguments bool_exact {W B O D E} _.
+Arguments encoded {W B O D E} _.
 Arguments as_utf8 {W B O D E} _.
 Arguments replace_error {W B O D E} _.
 Arguments round_single {W B O D E} _.
@@ -51,7 +56,8 @@ Section Members.
   Definition read_field (cell : field O D) : effect W O E :=
     match layout d, cell with
     | BoolField, Number n => construct im MakeBool n
-    | Character, Number b => decode_name (strings m) Decode [b]
+    | Character, Number b => if b <? 128 then decode_name (strings m) Decode [b]
+                             else fail InvalidCharacterByte
     | _, Number n => construct im MakeInt n
     | StringField _, BytesField (Some s) => decode_name (strings m) Decode s
     | StringField false, BytesField None | Reference false, ObjectField None
@@ -125,7 +131,7 @@ Section Members.
   Definition character obj : effect W unit E :=
     fun w out after => exists result mid, as_utf8 m obj w result mid /\
       match result with
-      | Returned [b] => save (Number b) mid out after
+      | Returned [b] => 0 <= b < 128 /\ save (Number b) mid out after
       | Returned _ => fail NeedChar mid out after
       | Raised e => reject (replace_error m e) mid out after
       end.
@@ -169,6 +175,29 @@ Section Members.
   Lemma readonly_first value :
     relative d = false -> read_only d = true -> set value = fail ReadOnly.
   Proof. intros Hrel Hro. by rewrite /set Hrel Hro. Qed.
+
+  Lemma boolean_required obj w after :
+    relative d = false -> read_only d = false -> layout d = BoolField ->
+    set (Some obj) w (Returned tt) after ->
+    exists b, obj = boolean im b /\ here after = Some (Number (if b then 1 else 0)).
+  Proof.
+    intros Hr Hro Hkind. rewrite /set Hr Hro /assign Hkind.
+    destruct (as_bool m obj) as [b|] eqn:Hb; last by intros [e [[=] _]].
+    intros [_ [_ [_ Hview]]]. exists b. split; last done. by apply bool_exact.
+  Qed.
+
+  Lemma single_byte obj w after :
+    relative d = false -> read_only d = false -> layout d = Character ->
+    set (Some obj) w (Returned tt) after ->
+    exists b mid, 0 <= b < 128 /\ utf8_payload (strings m) mid obj [b] /\
+      here after = Some (Number b).
+  Proof.
+    intros Hr Hro Hkind. rewrite /set Hr Hro /assign Hkind /character.
+    intros [[bytes|e] [mid [Hutf Hsave]]]; last by destruct Hsave as [? [[=] _]].
+    destruct bytes as [|b [|c tail]]; try by destruct Hsave as [? [[=] _]].
+    destruct Hsave as [Hrange [_ [_ [_ Hview]]]]. exists b, mid.
+    split; first done. split; last done. exact (encoded m obj w [b] mid Hutf).
+  Qed.
 
   Lemma read_reference strict w x out after :
     relative d = false -> layout d = Reference strict -> here w = Some (ObjectField (Some x)) ->

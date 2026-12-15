@@ -96,7 +96,7 @@ Definition valid {O D} (kind : format) (v : field O D) :=
 Inductive warning := Truncated | NegativeUnsigned.
 Inductive member_error :=
 | RelativeOffset | BadMember | ReadOnly | CannotDelete | MissingValue
-| NeedBool | NeedChar | FixedString.
+| NeedBool | NeedChar | InvalidCharacterByte | FixedString.
 
 Lemma char_truncation :
   fits true 8 255 = false /\ truncate true 8 255 = -1 /\

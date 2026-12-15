@@ -197,6 +197,8 @@ theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
 theories/Runtime/Lookup.v
+theories/Runtime/MemberDispatch.v
+theories/Runtime/MemberStorage.v
 theories/Runtime/MemberType.v
 theories/Runtime/Members.v
 theories/Runtime/Memory.v
@@ -342,6 +344,7 @@ theories/Iris/LocalStorage.v
 theories/Iris/LocaleStrings.v
 theories/Iris/LockStorage.v
 theories/Iris/LongConversion.v
+theories/Iris/MemberStorage.v
 theories/Iris/Members.v
 theories/Iris/Memory.v
 theories/Iris/MemoryViewStorage.v

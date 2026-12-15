@@ -29,6 +29,15 @@ previous one. The finalizer may replace the field again. The composed
 client `client_set_get` reads the resulting field after a successful
 write. On a failed write it returns null with the exception still set.
 
+The [heap proof](../theories/Iris/MemberStorage.v) stores object
+fields by offset and tracks their strong edges, including repeated
+values. A read with fractional evidence can promote the edge to a
+caller root. Updating requires the complete record. It preserves the
+caller's input root, returns the old reference for release and proves
+other offsets unchanged at this point. No distinctness between old and
+new objects is required. The [descriptor specialization](../theories/Runtime/MemberDispatch.v)
+uses these same operations for audited reads and replacement.
+
 ## Fields after failure
 
 The [format table](../theories/Runtime/MemberType.v) covers the member
