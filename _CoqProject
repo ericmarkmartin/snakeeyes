@@ -363,6 +363,7 @@ theories/Runtime/ParseConverters.v
 theories/Runtime/ParseEncoded.v
 theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
+theories/Runtime/ParseObjectSchedule.v
 theories/Runtime/ParseObjects.v
 theories/Runtime/ParsePair.v
 theories/Runtime/ParsePinned.v
@@ -372,6 +373,7 @@ theories/Runtime/ParseScalars.v
 theories/Runtime/ParseScan.v
 theories/Runtime/ParseSchedule.v
 theories/Runtime/ParseSimple.v
+theories/Runtime/ParseSingle.v
 theories/Runtime/ParseSparse.v
 theories/Runtime/ParseStrings.v
 theories/Runtime/ParseUnits.v
@@ -809,6 +811,7 @@ theories/Iris/ParseKeywords.v
 theories/Iris/ParseScalars.v
 theories/Iris/ParseSchedule.v
 theories/Iris/ParseSimple.v
+theories/Iris/ParseSingle.v
 theories/Iris/ParseSparse.v
 theories/Iris/ParseStore.v
 theories/Iris/ParseStrings.v
@@ -1225,6 +1228,7 @@ theories/CAPI/ParseProfile.v
 theories/CAPI/ParseScalars.v
 theories/CAPI/ParseScan.v
 theories/CAPI/ParseSimple.v
+theories/CAPI/ParseSingle.v
 theories/CAPI/ParseSparse.v
 theories/CAPI/ParseStrings.v
 theories/CAPI/ParseTail.v

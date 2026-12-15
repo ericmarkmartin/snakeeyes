@@ -26,6 +26,24 @@ excludes a separate allocation failure. The model records the reason for
 an error and delegates exception construction to the runtime. It assumes
 valid initialized tuple elements and a stable view of their addresses.
 
+### Single-object formats
+
+[The compatibility rule](../theories/Runtime/ParseSingle.v) uses the
+same units and cleanup engine as the tuple parser. Zero units accept
+only a null argument. One required unit accepts the object itself.
+A missing required object raises a wrong-count error. Optional or
+multiple inputs raise the old-style format error even if the supplied
+object is a tuple of exactly the right length. These rejections precede
+conversion. `single_equiv` proves agreement with the original object
+contract, including untouched output words.
+
+[The Iris proof](../theories/Iris/ParseSingle.v) assumes a format reader
+and null test. It lends the input handle to the converter on the
+one-object path and requires no conversion permissions on a rejected
+call. The [Caesium binding](../theories/CAPI/ParseSingle.v) counts C
+pointers separately. For example, `O!` takes a type and an output
+pointer but still consumes a single input object.
+
 ## Ownership
 
 The [Iris contract](../theories/Iris/ParseArgs.v) returns the input

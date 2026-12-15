@@ -44,8 +44,10 @@ Section Profile.
   Definition profile_api n api :=
     tuple_spec m runtime receiver slot name n (profile_entry api).
 
-  Definition profile_for admit api :=
-    tuple_spec_for m runtime receiver slot name admit (profile_entry api).
+  Definition action_api {X} (input : loc -> X -> iProp Σ) action admit api :=
+    positional_spec_for runtime slot name input action admit (profile_entry api).
+
+  Definition profile_for admit := action_api receiver (parse m) admit.
 
   Local Notation condition := (W -> O -> nat -> list A -> list D -> text -> Prop)%type.
 
@@ -135,11 +137,13 @@ Section Profile.
     repeat split; try done. change (2 <= 8)%nat. lia.
   Qed.
 
-  Lemma wp_forward_profile (admit : condition) (names : list var_name) client api :
+  Lemma wp_forward_action {X : Type} (input : loc -> X -> iProp Σ) action
+      (admit : W -> X -> nat -> list A -> list D -> text -> Prop)
+      (names : list var_name) client api :
     (forall w t n us ds bytes, admit w t n us ds bytes -> shape ds -> length (flat_map spread ds) = length names) ->
     forwards (parser_params names) api ->
     fntbl_entry client (forwarder (parser_params names) api) -∗
-    profile_for admit api -∗ profile_for admit client.
+    action_api input action admit api -∗ action_api input action admit client.
   Proof.
     iIntros (Hcount Hforward) "#Hfn #Hapi !>". iIntros (h f ds t us minimum fmt w Hok) "Hh Hf Hd Hw %Hs".
     iPoseProof ("Hapi" $! h f ds t us minimum fmt w with "[//] Hh Hf Hd Hw [//]") as "H".
@@ -147,6 +151,13 @@ Section Profile.
       (val_of_loc <$> (h :: f.1 :: flat_map spread ds)) with "Hfn H"); first done.
     apply pointers_typed. simpl. by rewrite (Hcount w t minimum us ds fmt Hok Hs).
   Qed.
+
+  Lemma wp_forward_profile (admit : condition) (names : list var_name) client api :
+    (forall w t n us ds bytes, admit w t n us ds bytes -> shape ds -> length (flat_map spread ds) = length names) ->
+    forwards (parser_params names) api ->
+    fntbl_entry client (forwarder (parser_params names) api) -∗
+    profile_for admit api -∗ profile_for admit client.
+  Proof. apply wp_forward_action. Qed.
 
   Lemma wp_profile n (names : list var_name) client api :
     (forall ds, length ds = n -> shape ds -> length (flat_map spread ds) = length names) ->
