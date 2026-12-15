@@ -42,11 +42,6 @@ Section Helpers.
     by iApply ("HΦ" with "[] Htag").
   Qed.
 
-  Lemma wp_right_operand op ot ot' (lhs : val) (rhs : expr) (Φ : val -> iProp Σ) :
-    WP rhs {{ v, WP BinOp op ot ot' (Val lhs) (Val v) {{ Φ }} }} -∗
-    WP BinOp op ot ot' (Val lhs) rhs {{ Φ }}.
-  Proof. iIntros "Hrhs". wp_bind. done. Qed.
-
   Definition sign_mask_expr a :=
     BinOp AndOp (IntOp u64) (IntOp u64) (tag_expr a)
       (UnOp (CastOp (IntOp u64)) (IntOp i32) (i2v 3 i32)).

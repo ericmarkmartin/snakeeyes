@@ -28,6 +28,11 @@ Proof.
   iApply wp_bind. by iApply "H".
 Qed.
 
+Lemma wp_right_operand `{!refinedcG Σ} op ot ot' (lhs : val) (rhs : expr) (Φ : val -> iProp Σ) :
+  WP rhs {{ v, WP BinOp op ot ot' (Val lhs) (Val v) {{ Φ }} }} -∗
+  WP BinOp op ot ot' (Val lhs) rhs {{ Φ }}.
+Proof. iIntros "Hrhs". wp_bind. done. Qed.
+
 Lemma wp_operand `{!refinedcG Σ} op ot (inner : expr) (Φ : val -> iProp Σ) :
   WP inner {{ v, WP UnOp op ot (Val v) {{ Φ }} }} -∗ WP UnOp op ot inner {{ Φ }}.
 Proof.
