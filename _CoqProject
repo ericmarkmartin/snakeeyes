@@ -370,3 +370,5 @@ implementations/cpython/ReferenceWrappers.v
 implementations/cpython/Retain.v
 implementations/cpython/ReferenceCounts.v
 implementations/cpython/ReferenceClients.v
+implementations/cpython/ReleaseCode.v
+implementations/cpython/Immortal.v

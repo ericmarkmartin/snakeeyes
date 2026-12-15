@@ -373,3 +373,21 @@ This regenerates both runtime modules and C clients.
 The dev shell sets `SNAKEEYES_CPYTHON_SOURCE` to the pinned archive.
 Other functions emitted from headers are outside the scope of these
 theorems.
+
+## Decrement and immortality
+
+`ReleaseCode.v` contains the original `_Py_IsImmortal` test. The
+frontend rejects an expression with pre-decrement in `Py_DECREF`.
+For this nonvolatile field the generator expands it into one read,
+a subtraction, a store and a test of the stored value. It checks the
+exact source occurrence and compares the optimized assembly.
+
+[Immortal.v](../implementations/cpython/Immortal.v) checks the original
+signed cast for counts below 2³¹. The pinned Caesium rules cannot narrow
+a larger count to a signed 32-bit integer. The generator therefore also
+emits the separate helper `snakeeyes_immortal_bit`. It selects bit 31
+by unsigned shifting and masking. The proof checks this code for
+every 32-bit count and relates the result to signed narrowing on the
+target. The generator compares native assembly with both tests,
+including a standalone call. Using this helper for a high count assumes
+the target's signed-narrowing convention.
