@@ -5,6 +5,7 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
+    geometry|GeometryCode.v)   module=geometry; files=(abstract.c); target=GeometryCode.v ;;
     size|SizeCode.v)           module=size; files=(abstract.c); target=SizeCode.v ;;
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
@@ -199,6 +200,28 @@ extern PyObject *_PyObject_NextNotImplemented(PyObject *);
 extern int PyType_IsSubtype(PyTypeObject *, PyTypeObject *);
 
 """
+
+if module in ("geometry", "buffer"):
+    # Py_buffer is an anonymous struct in CPython. Complete the forward
+    # declaration locally, including the two adjacent four-byte fields.
+    view_fields = [
+        (0, "void *", "buf"), (8, "PyObject *", "obj"),
+        (16, "Py_ssize_t", "len"), (24, "Py_ssize_t", "itemsize"),
+        (32, "int", "readonly"), (36, "int", "ndim"),
+        (40, "char *", "format"), (48, "Py_ssize_t *", "shape"),
+        (56, "Py_ssize_t *", "strides"), (64, "Py_ssize_t *", "suboffsets"),
+        (72, "void *", "internal"),
+    ]
+    declarations += "struct opaque_buffer {\n"
+    checks += "LAYOUT(Py_buffer, 80);\n"
+    for offset, ty, field in view_fields:
+        declarations += f"    {ty} {field};\n"
+        width = 4 if ty == "int" else 8
+        checks += f"""_Static_assert(offsetof(Py_buffer, {field}) == {offset}
+            && sizeof({ty}) == {width} && _Alignof({ty}) == {width}
+            && _Generic(((Py_buffer *)0)->{field}, {ty}: 1, default: 0), "Py_buffer.{field}");
+"""
+    declarations += "};\n"
 
 if module == "release":
     declarations += "extern void _Py_Dealloc(PyObject *);\n"
@@ -419,7 +442,12 @@ for header in [native, declarations]:
 
 def extract(texts):
     inline = [r"static inline PyTypeObject\* Py_TYPE"]
-    if module == "size":
+    if module == "geometry":
+        inline = []
+        exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
+                                  r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
+                                  r"int\nPyBuffer_IsContiguous"]}
+    elif module == "size":
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
                                   for name in ("Size", "Length")]}
@@ -520,6 +548,7 @@ functions = extract(sources)
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "geometry": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 4)],
     "long": [("    ((void) (0));\n", 6)],
     "given": [("((void) (0)), ", 1)],
     "exception": [("        ((void) (0));\n", 3), ("    ((void) (0));\n", 4)],
@@ -620,6 +649,31 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "geometry":
+    # The frontend lacks character constants. On this target each has
+    # the C type int and the corresponding ASCII value.
+    original = unit.read_text()
+    adapted = original
+    for char, count in [("A", 1), ("C", 1), ("F", 2)]:
+        if adapted.count(f"'{char}'") != count:
+            raise SystemExit(f"unexpected {char} order test")
+        adapted = adapted.replace(f"'{char}'", str(ord(char)))
+    if assembly(adapted) != assembly(original):
+        raise SystemExit("order constants changed native code")
+    unit.write_text(adapted)
+    types = """
+_Static_assert('A' == 65 && 'C' == 67 && 'F' == 70, "ASCII order codes");
+_Static_assert(_Generic(&PyBuffer_FillContiguousStrides,
+    void (*)(int, Py_ssize_t *, Py_ssize_t *, int, char): 1, default: 0), "PyBuffer_FillContiguousStrides");
+_Static_assert(_Generic(&PyBuffer_GetPointer,
+    void *(*)(const Py_buffer *, const Py_ssize_t *): 1, default: 0), "PyBuffer_GetPointer");
+_Static_assert(_Generic(&PyBuffer_IsContiguous,
+    int (*)(const Py_buffer *, char): 1, default: 0), "PyBuffer_IsContiguous");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "long":
     types = """
