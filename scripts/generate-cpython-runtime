@@ -9,6 +9,7 @@ case "$module" in
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
     indexed|IndexedCode.v)     module=indexed; files=(tupleobject.c listobject.c); target=IndexedCode.v ;;
+    constant|ConstantCode.v)   module=constant; files=(object.c); target=ConstantCode.v ;;
     promote|PromoteCode.v)     module=promote; files=(object.c abstract.c); target=PromoteCode.v ;;
     release|ReleaseCode.v)     module=release; files=(object.c); target=ReleaseCode.v ;;
     reference|ReferenceCode.v) module=reference; files=(object.c); target=ReferenceCode.v ;;
@@ -189,6 +190,25 @@ if module == "release":
 _Static_assert(_Generic(&_Py_Dealloc, void (*)(PyObject *): 1, default: 0), "_Py_Dealloc");
 """
 
+if module == "constant":
+    # Preserve the table's actual shape and static initializers. The
+    # runtime contract supplies the contents after interpreter startup.
+    initializers = re.findall(r"^static PyObject\* constants\[\] = \{\n.*?^\};$",
+                              sources["object.c"], re.M | re.S)
+    if len(initializers) != 1:
+        raise SystemExit("expected a single CPython constants table")
+    declarations += """
+extern PyObject _Py_EllipsisObject, _Py_NotImplementedStruct;
+extern void _PyErr_BadInternalCall(const char *, int);
+""" + initializers[0] + "\n"
+    checks += """
+_Static_assert(_Generic(&_Py_EllipsisObject, PyObject *: 1, default: 0), "_Py_EllipsisObject");
+_Static_assert(_Generic(&_Py_NotImplementedStruct, PyObject *: 1, default: 0), "_Py_NotImplementedStruct");
+_Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+_Static_assert(_Generic(&constants, PyObject *(*)[10]: 1, default: 0), "constants");
+_Static_assert(sizeof(constants) == 80 && _Alignof(__typeof__(constants)) == 8, "constants layout");
+"""
+
 if module == "container":
     declarations += """
 extern PyTypeObject PySet_Type, PyFrozenSet_Type;
@@ -283,6 +303,11 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
+if module == "constant":
+    native += initializers[0] + "\n"
+    for index, name in enumerate(["NONE", "FALSE", "TRUE", "ELLIPSIS", "NOT_IMPLEMENTED",
+                                  "ZERO", "ONE", "EMPTY_STR", "EMPTY_BYTES", "EMPTY_TUPLE"]):
+        native += f'_Static_assert(Py_CONSTANT_{name} == {index}, "Py_CONSTANT_{name}");\n'
 if module == "indexed":
     native += "#include <internal/pycore_runtime.h>\n"
 for header in [native, declarations]:
@@ -296,6 +321,9 @@ def extract(texts):
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
                                   for name in ("Size", "Length")]}
+    elif module == "constant":
+        inline = []
+        exports = {"object.c": [r"PyObject\*\nPy_GetConstant", r"PyObject\*\nPy_GetConstantBorrowed"]}
     elif module == "promote":
         exports = {"object.c": [r"PyObject \*\nPyObject_SelfIter"],
                    "abstract.c": [r"PyObject \*\nPyObject_Type"]}
@@ -383,6 +411,7 @@ for noop, count in noops.get(module, []):
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "constant": [("object_filename", '"Objects/object.c"', 1)],
     "size": [
         ("not_sequence", '"%.200s is not a sequence"', 1),
         ("not_mapping", '"%.200s is not a mapping"', 1),
@@ -405,6 +434,8 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "constant" and functions.count("_PyErr_BadInternalCall(" + literal + ", 3077)") != 1:
+        raise SystemExit("unexpected constant diagnostic")
     if module == "size" and functions.count("type_error(" + literal + ",") != count:
         raise SystemExit(f"unexpected type_error argument for {name}")
     declarations += f"const char {name}[] = {literal};\n"
@@ -444,6 +475,27 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "constant":
+    constant_types = """
+#define CHECK_CONSTANT(fn) _Static_assert(_Generic(&(fn), PyObject *(*)(unsigned int): 1, default: 0), #fn)
+CHECK_CONSTANT(Py_GetConstant);
+CHECK_CONSTANT(Py_GetConstantBorrowed);
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + constant_types,
+                       text=True, check=True)
+
+    # Cerberus rejects pointer casts in static initializers. The proof
+    # starts after initialization, so import the initialized table with
+    # the checked bound and element type. Keep the getter bodies intact.
+    original = unit.read_text()
+    if original.count(initializers[0]) != 1:
+        raise SystemExit("unexpected constants initializer")
+    projection = original.replace(initializers[0], "extern PyObject *constants[10];")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=projection + checks,
+                   text=True, check=True)
+    unit.write_text(projection)
 
 if module == "promote":
     promote_types = """
