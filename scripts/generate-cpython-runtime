@@ -6,6 +6,7 @@ archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or ru
 module=${4:-size}
 case "$module" in
     vectorcount|VectorCountCode.v) module=vectorcount; files=(call.c); target=VectorCountCode.v ;;
+    buffer|BufferCode.v)       module=buffer; files=(abstract.c); target=BufferCode.v ;;
     geometry|GeometryCode.v)   module=geometry; files=(abstract.c); target=GeometryCode.v ;;
     size|SizeCode.v)           module=size; files=(abstract.c); target=SizeCode.v ;;
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
@@ -71,7 +72,7 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module == "container" else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer") else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
         (104, "PySequenceMethods *", "tp_as_sequence"),
@@ -102,6 +103,7 @@ layouts = [
     ]),
     ("PyBufferProcs", "buffer", 16, [
         (0, "getbufferproc", "bf_getbuffer"),
+        *([(8, "releasebufferproc", "bf_releasebuffer")] if module == "buffer" else []),
     ]),
 ]
 callbacks = [
@@ -131,6 +133,8 @@ _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneSt
 _Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
 _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
 """
+if module == "buffer":
+    callbacks.append(("releasebufferproc", "void", "PyObject *, Py_buffer *"))
 if module == "vectorcount":
     declarations += "typedef unsigned long size_t;\n"
 if module == "release":
@@ -225,6 +229,29 @@ if module in ("geometry", "buffer"):
             && _Generic(((Py_buffer *)0)->{field}, {ty}: 1, default: 0), "Py_buffer.{field}");
 """
     declarations += "};\n"
+
+if module == "buffer":
+    declarations += """
+extern PyObject *PyExc_TypeError, *PyExc_BufferError;
+extern void _PyErr_BadInternalCall(const char *, int);
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern void PyErr_SetString(PyObject *, const char *);
+extern PyObject *_Py_XNewRef(PyObject *);
+extern void Py_DECREF(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyExc_BufferError, PyObject **: 1, default: 0), "PyExc_BufferError");
+_Static_assert(_Generic(&_PyErr_BadInternalCall,
+    void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+_Static_assert(_Generic(&PyErr_Format,
+    PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
+_Static_assert(_Generic(&PyErr_SetString,
+    void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
+_Static_assert(_Generic(&_Py_XNewRef,
+    PyObject *(*)(PyObject *): 1, default: 0), "_Py_XNewRef");
+_Static_assert(_Generic(&Py_DECREF, void (*)(PyObject *): 1, default: 0), "Py_DECREF");
+"""
 
 if module == "release":
     declarations += "extern void _Py_Dealloc(PyObject *);\n"
@@ -448,6 +475,9 @@ def extract(texts):
     if module == "vectorcount":
         inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
         exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
+    elif module == "buffer":
+        exports = {"abstract.c": [r"int\nPyObject_GetBuffer", r"int\nPyBuffer_FillInfo",
+                                  r"void\nPyBuffer_Release"]}
     elif module == "geometry":
         inline = []
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
@@ -549,11 +579,38 @@ def assembly(unit):
     return subprocess.check_output(cc + ["-O2", "-S", "-o", "-", "-xc", "-"], input=unit, text=True)
 
 
+def object_code(text):
+    obj = work / "projection.o"
+    subprocess.run(cc + ["-O2", "-g0", "-c", "-o", str(obj), "-xc", "-"],
+                   input=text, text=True, check=True)
+    return obj.read_bytes()
+
+
+def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObject *"):
+    # Compare the original translation unit to the version with an
+    # inline adapter. RefinedC sees an external fixed-arity function
+    # whose behavior is a separate obligation of the linking proof.
+    original = unit.read_text()
+    if (original.count(call) != 1 or original.count(target + "(") != 2 or
+            not call.startswith(target + "(") or adapter in original):
+        raise SystemExit(f"unexpected use of {target}")
+    signature = f"{result} {adapter}({params})"
+    wrapper = f"static inline {signature} {{ return {target}({args}); }}\n"
+    adapted = original.replace(call, adapter + call[len(target):])
+    if not original.startswith(declarations):
+        raise SystemExit("unexpected declaration block in adapter check")
+    start = len(declarations)
+    if object_code(original) != object_code(adapted[:start] + wrapper + adapted[start:]):
+        raise SystemExit(f"adapter for {target} changed native object code")
+    unit.write_text(adapted[:start] + "extern " + signature + ";\n" + adapted[start:])
+
+
 functions = extract(sources)
 
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "buffer": [("    ((void) (0));\n", 1)],
     "geometry": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 4)],
     "long": [("    ((void) (0));\n", 6)],
     "given": [("((void) (0)), ", 1)],
@@ -571,6 +628,13 @@ for noop, count in noops.get(module, []):
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "buffer": [
+        ("abstract_filename", '"Objects/abstract.c"', 2),
+        ("bytes_required", '"a bytes-like object is required, not \'%.100s\'"', 1),
+        ("view_null", '"PyBuffer_FillInfo: view==NULL argument is obsolete"', 1),
+        ("not_writable", '"Object is not writable."', 1),
+        ("format_byte", '"B"', 1),
+    ],
     "long": [
         ("long_filename", '"Objects/longobject.c"', 1),
         ("integer_message", '"an integer is required"', 1),
@@ -606,7 +670,11 @@ for name, literal, count in diagnostics.get(module, []):
         raise SystemExit("unexpected constant diagnostic")
     if module == "size" and functions.count("type_error(" + literal + ",") != count:
         raise SystemExit(f"unexpected type_error argument for {name}")
-    declarations += f"const char {name}[] = {literal};\n"
+    if module == "buffer" and name == "abstract_filename":
+        if any(functions.count(f"_PyErr_BadInternalCall({literal}, {line})") != 1 for line in (430, 772)):
+            raise SystemExit("unexpected buffer diagnostic")
+    qualifier = "" if name == "format_byte" else "const "
+    declarations += f"{qualifier}char {name}[] = {literal};\n"
     functions = functions.replace(literal, name)
 
 if module == "next":
@@ -655,6 +723,25 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "buffer":
+    types = """
+_Static_assert(_Generic(&PyObject_GetBuffer,
+    int (*)(PyObject *, Py_buffer *, int): 1, default: 0), "PyObject_GetBuffer");
+_Static_assert(_Generic(&PyBuffer_Release,
+    void (*)(Py_buffer *): 1, default: 0), "PyBuffer_Release");
+_Static_assert(_Generic(&PyBuffer_FillInfo,
+    int (*)(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int): 1, default: 0), "PyBuffer_FillInfo");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "PyErr_Format",
+        """PyErr_Format(PyExc_TypeError,
+                     bytes_required,
+                     Py_TYPE(((PyObject*)((obj))))->tp_name)""",
+        "snakeeyes_buffer_type_error", "PyObject *exc, const char *fmt, const char *name",
+        "exc, fmt, name")
 
 if module == "vectorcount":
     types = """
@@ -724,11 +811,6 @@ _Static_assert(_Generic(&_PyLong_NonCompactSign, int (*)(const PyLongObject *): 
         else break;
     }""")
 
-    def object_code(text):
-        obj = work / "long.o"
-        subprocess.run(cc + ["-O2", "-g0", "-c", "-o", str(obj), "-xc", "-"],
-                       input=text, text=True, check=True)
-        return obj.read_bytes()
     if object_code(original) != object_code(adapted):
         raise SystemExit("PyLong_AsSsize_t loop rewrite changed native object code")
     # The pinned compiler gives a defined value to these integer
