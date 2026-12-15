@@ -564,6 +564,7 @@ theories/Runtime/WeakStorage.v
 theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
 theories/Runtime/WithIterator.v
+theories/Iris/Adoption.v
 theories/Iris/Allocation.v
 theories/Iris/Argument.v
 theories/Iris/ArgumentList.v
@@ -1275,6 +1276,7 @@ theories/CAPI/BufferField.v
 theories/CAPI/BufferLayout.v
 theories/CAPI/BuildCall.v
 theories/CAPI/BuildConverter.v
+theories/CAPI/BuildDispatch.v
 theories/CAPI/BuildFormat.v
 theories/CAPI/BuildInput.v
 theories/CAPI/BuildLink.v

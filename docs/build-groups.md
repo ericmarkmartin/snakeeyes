@@ -150,3 +150,13 @@ prove that the reader decodes the concrete arguments, that each
 service has its stated effect and that the implementation's execution
 realizes the composed program. These theorems do not assume that
 CPython's builder body has been verified.
+
+The [dispatch proof](../theories/CAPI/BuildDispatch.v) uses the physical
+token to choose the operation. `O` and `S` obtain a new reference,
+`N` consumes one and all three ampersand forms call the supplied function.
+A [held reference](../theories/Iris/Adoption.v) hides the binding's handle
+while retaining its ownership. Importing a failed call requires both an
+absent handle and evidence of the pending exception. Publication hands
+out the very same reference, without another retain. The theorem
+`assemble` leaves the container services, singletons, null error and
+integer and string constructors as separate premises.
