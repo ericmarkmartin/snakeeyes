@@ -51,3 +51,25 @@ variadic implementation still requires a calling convention and linking
 argument. In particular no proof equates a call through a C function
 pointer of incompatible type with the variadic call. The projection
 never uses such a cast.
+
+## Forwarding an existing argument list
+
+On the supported SysV x86-64 target, `va_list` is a one-element array.
+In parameter position it adjusts to a pointer to the element. The generator
+checks that adjustment with the native compiler, together with the
+24-byte size and 8-byte alignment. The frontend's default integer
+declaration would give the wrong call frame. For a client that forwards an
+existing list, the generator uses a pointer to an opaque structure and
+checks the preprocessed body. Each occurrence of `va_list` must declare
+a final parameter passed once at the end of a direct return call to a
+supported V function. Opening or copying a cursor in the translated
+client is outside this profile.
+
+[`VaList.v`](../theories/CAPI/VaList.v) distinguishes a live cursor with
+an ordered list of typed arguments from one that only permits cleanup.
+A live cursor with zero remaining arguments still has a different
+contract from a spent cursor. The predicate owns the cursor exclusively.
+The binding must relate its bytes to the register save area and overflow
+storage. Permissions to the objects or strings reached through pointer
+arguments are supplied separately. Each function specifies whether it
+works on a private copy or consumes the caller's cursor.

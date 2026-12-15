@@ -429,6 +429,7 @@ theories/CAPI/TypeInfo.v
 theories/CAPI/TypeSpec.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
+theories/CAPI/VaList.v
 theories/CAPI/VectorArray.v
 theories/CAPI/VectorCall.v
 theories/CAPI/VectorCount.v

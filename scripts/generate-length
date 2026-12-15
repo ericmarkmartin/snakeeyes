@@ -10,13 +10,18 @@ python_include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-if grep -q 'snakeeyes-variadic' "$source_file"; then
+if grep -Eq 'snakeeyes-variadic|\bva_list\b' "$source_file"; then
     python3 "$project_varargs" "$source_file" "$python_include" > client.c
 else
     cp "$source_file" client.c
 fi
 # Check the target facts used below against the native compiler's headers.
 cc -std=c11 -x c -fsyntax-only - <<'ABI'
+#include <stdarg.h>
+_Static_assert(sizeof(va_list) == 24 && _Alignof(va_list) == 8 &&
+               sizeof((*(va_list *)0)[0]) == sizeof(va_list), "SysV va_list");
+_Static_assert(_Generic((void (*)(va_list))0,
+    void (*)(__typeof__((*(va_list *)0)[0]) *): 1, default: 0), "va_list parameter adjustment");
 #include <limits.h>
 #include <stdint.h>
 _Static_assert(UCHAR_MAX == 255, "unexpected byte size");
@@ -49,6 +54,11 @@ cat > check-layout.c <<'ABI'
 #define Py_LIMITED_API 0x030D0000
 #include <Python.h>
 #include <stddef.h>
+#if !defined(__linux__) || !defined(PY_HAVE_THREAD_NATIVE_ID)
+#error The target must expose the Linux native thread ID
+#endif
+_Static_assert(_Generic(&PyThread_get_thread_native_id,
+                        unsigned long (*)(void): 1, default: 0), "native thread ID");
 _Static_assert(sizeof(PyObject) == 16 && _Alignof(PyObject) == 8, "PyObject");
 _Static_assert(offsetof(PyObject, ob_refcnt) == 0 &&
                _Generic(((PyObject *)0)->ob_refcnt, Py_ssize_t: 1, default: 0), "ob_refcnt");
@@ -71,10 +81,19 @@ CONFIG
 # Cerberus supplies symbolic integer types in stdint.h. Specialize the
 # ones needed by inttypes.h and Python's preprocessor to this Linux ABI.
 cat > target.h <<'HEADER'
+#define __linux__ 1
 #define __cerbvar_UCHAR_MAX 255
 #define __cerbty_intmax_t long
 #define __cerbty_uintmax_t unsigned long
 HEADER
+# Cerberus uses int for va_list. The host passes the adjusted parameter
+# as a pointer. project-varargs.py only accepts direct forwarding here.
+if grep -qw va_list "$source_file"; then
+    cat >> target.h <<'HEADER'
+#define _STDARG_H_
+typedef struct snakeeyes_va_cursor *va_list;
+HEADER
+fi
 refinedc check --no-locs --no-build -I "$work/limited" -I "$python_include" \
     -I "$CERB_RUNTIME/libc/include/posix" --include target.h client.c
 cp proofs/client/generated_code.v "$output"

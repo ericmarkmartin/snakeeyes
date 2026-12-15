@@ -54,4 +54,21 @@ check(both + f"{mark}PyTuple_Pack(int, int)\n", False)
 check(both + f"{mark}PyTuple_Pack(short)\n", False)
 check(both + f"{mark}PyTuple_Pack(int)\n", False)
 check(both + f"{mark}PyNotInTheManifest(void *)\n", False)
-print(f"checked {len(samples)} variadic prefixes and multi-arity projection")
+cursor = """
+PyObject *client_v(const char *fmt, va_list values)
+{
+    return Py_VaBuildValue(fmt, values);
+}
+"""
+assert check(cursor) == header + cursor
+check(both + cursor)
+check(cursor.replace("return", "va_end(values); return"), False)
+check(cursor.replace("return", "va_list copy; va_copy(copy, values); return"), False)
+check(cursor.replace("return", "(void)sizeof *values; return"), False)
+check(cursor.replace("return", "HIDE(values); return").replace(
+    "PyObject *client_v", "#define HIDE(a) va_end(a)\nPyObject *client_v"), False)
+check(cursor.replace("fmt, values", "fmt, 0"), False)
+check(cursor.replace("fmt, values", "values, values"), False)
+check(cursor.replace("Py_VaBuildValue", "Py_BuildValue"), False)
+check(cursor + "va_list saved;\n", False)
+print(f"checked {len(samples)} variadic prefixes, multi-arity projection and va_list forwarding")

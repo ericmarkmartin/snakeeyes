@@ -127,8 +127,38 @@ def body(code, include):
     return TOKEN.findall(client)
 
 
+CURSOR_FUNCTIONS = {
+    "PyOS_vsnprintf", "PyArg_VaParse", "PyArg_VaParseTupleAndKeywords",
+    "PyBytes_FromFormatV", "PyUnicode_FromFormatV", "PyErr_FormatV", "Py_VaBuildValue",
+}
+
+
+def check_cursors(code, include):
+    # The opaque type is valid for an adjusted parameter only. Examine
+    # the preprocessed body so a macro cannot hide a cursor operation.
+    tokens = body(code, include)
+    if tokens.count("va_list") != len(re.findall(r"\bva_list\b", code)):
+        raise ValueError("unexpected va_list declaration after preprocessing")
+    calls = "|".join(sorted(CURSOR_FUNCTIONS))
+    direct = re.compile(
+        rf", va_list (\w+) \) \{{ return (?:{calls}) \( ((?:\w+ , )+)\1 \) ; \}}"
+    )
+    for i, token in enumerate(tokens):
+        if token != "va_list":
+            continue
+        match = direct.match(" ".join(tokens[i - 1:]))
+        if not match or match.group(1) in match.group(2).split():
+            raise ValueError("va_list must be a final parameter forwarded exactly once")
+
+
 def validate(code, include):
-    native, fixed, fixed_body, shapes = project(code)
+    if "va_list" in code:
+        check_cursors(code, include)
+    if MARK.strip() in code:
+        native, fixed, fixed_body, shapes = project(code)
+    else:
+        native = fixed = fixed_body = code
+        shapes = {}
     for text in (native, fixed):
         subprocess.run(
             ["cc", "-std=c11", "-fsyntax-only", "-Werror=implicit-function-declaration",
