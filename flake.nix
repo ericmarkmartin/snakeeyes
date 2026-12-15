@@ -1,5 +1,5 @@
 {
-  description = "Development shell for the Snakiris runtime semantics";
+  description = "Development shell for the SnakeEyes runtime semantics";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -44,7 +44,7 @@
               then generateCode (./. + "/${dir}/${builtins.baseNameOf dir}.c")
               else ./. + "/${path}";
         in "install -Dm644 ${src} ${pkgs.lib.escapeShellArg path}";
-      editorSite = pkgs.writeTextDir "share/nvim/site/plugin/snakiris.lua" ''
+      editorSite = pkgs.writeTextDir "share/nvim/site/plugin/snakeeyes.lua" ''
         -- Use the proof engine linked to this shell's Rocq 9.1 installation.
         if vim.lsp.enable then vim.lsp.enable("vscoqtop", false) end
         vim.opt.runtimepath:prepend("${pkgs.vimPlugins.Coqtail}")
@@ -80,7 +80,7 @@
       devShells.${system}.default = pkgs.mkShell {
         buildInputs = [ caesium ] ++ proofLibraries;
         CERB_RUNTIME = "${frontend}/runtime";
-        SNAKIRIS_ABI_MANIFEST = stableABI;
+        SNAKEEYES_ABI_MANIFEST = stableABI;
         packages = [
           editorSite
           pkgs.rocqPackages_9_1.coq # Coqtail uses the matching coqidetop XML server.

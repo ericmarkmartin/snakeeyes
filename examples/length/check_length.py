@@ -10,6 +10,7 @@ lib.client_length.argtypes = [ctypes.py_object]
 lib.client_length.restype = ctypes.c_ssize_t
 
 Box = lib.make_box_type()
+assert Box.__module__ == "snakeeyes" and Box.__name__ == "Box"
 assert lib.client_length(Box()) == 7
 
 

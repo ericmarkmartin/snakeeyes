@@ -1,6 +1,6 @@
-# Snakiris
+# SnakeEyes
 
-Snakiris models Python 3.13 Limited API calls and verifies C clients against
+SnakeEyes models Python 3.13 Limited API calls and verifies C clients against
 their contracts in Iris. The target is an initialized runtime on x86-64 Linux
 with one interpreter thread. Most operations require a clear exception
 indicator on entry. Reference and exception operations can also handle

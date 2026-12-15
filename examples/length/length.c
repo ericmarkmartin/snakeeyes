@@ -18,7 +18,7 @@ PyObject *make_box_type(void)
         {0, NULL}
     };
     static PyType_Spec spec = {
-        .name = "snakiris.Box",
+        .name = "snakeeyes.Box",
         .flags = Py_TPFLAGS_DEFAULT,
         .slots = slots
     };

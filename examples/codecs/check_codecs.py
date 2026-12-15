@@ -74,6 +74,6 @@ def recover(error):
     return "?", error.end
 
 
-codecs.register_error("snakiris", recover)
-assert lib.client_decode_utf8(b"x\xffy", 3, b"snakiris") == "x?y"
+codecs.register_error("snakeeyes", recover)
+assert lib.client_decode_utf8(b"x\xffy", 3, b"snakeeyes") == "x?y"
 assert events == [1]

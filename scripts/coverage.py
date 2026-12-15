@@ -35,7 +35,7 @@ def client_calls(directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, default=os.environ.get("SNAKIRIS_ABI_MANIFEST"))
+    parser.add_argument("--manifest", type=Path, default=os.environ.get("SNAKEEYES_ABI_MANIFEST"))
     parser.add_argument("--prefix", default="", help="restrict to names starting with this prefix")
     parser.add_argument("--list", choices=["covered", "missing"])
     args = parser.parse_args()
