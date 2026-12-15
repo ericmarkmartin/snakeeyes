@@ -979,3 +979,5 @@ implementations/cpython/CFunctionWrappers.v
 implementations/cpython/CFunctionFrame.v
 implementations/cpython/CFunctionSwitch.v
 implementations/cpython/CFunctionClass.v
+implementations/cpython/CFunctionStorage.v
+implementations/cpython/CFunctionWrite.v
