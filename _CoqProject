@@ -1726,3 +1726,6 @@ implementations/cpython/GetIterFrame.v
 implementations/cpython/GetIterBranches.v
 implementations/cpython/GetIterValidate.v
 implementations/cpython/GetIterReject.v
+implementations/cpython/GetIterSlot.v
+implementations/cpython/GetIterMissing.v
+implementations/cpython/GetIter.v
