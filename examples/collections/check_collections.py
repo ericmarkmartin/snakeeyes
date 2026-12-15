@@ -1095,3 +1095,81 @@ def check_iteration_cleanup(convert, releases):
 
 check_iteration_cleanup(lib.client_sequence_list, ["cursor", "item"])
 check_iteration_cleanup(lib.client_sequence_tuple, ["item", "cursor"])
+
+
+
+def check_method_conversion(name):
+    project = getattr(lib, "client_mapping_" + name)
+    events = []
+    token = object()
+    stop = None
+    problem = None
+
+    def visit(stage):
+        events.append(stage)
+        if stop == stage:
+            raise problem
+
+    class Initial:
+        def __iter__(self):
+            visit("second acquire")
+            return iter((token, token))
+
+        def __next__(self):
+            raise AssertionError("the first iterator was advanced")
+
+        def __length_hint__(self):
+            visit("hint")
+            return 1
+
+        def __del__(self):
+            events.append("release iterator")
+
+    class Raw:
+        def __iter__(self):
+            visit("first acquire")
+            return Initial()
+
+        def __del__(self):
+            events.append("release raw")
+
+    class Source(dict):
+        def override(self):
+            visit("method")
+            return Raw()
+
+        keys = values = items = override
+
+    result = project(Source(a=0))
+    assert type(result) is list and result == [token, token]
+    assert events == [
+        "method", "first acquire", "release raw", "second acquire",
+        "hint", "release iterator",
+    ], events
+
+    for stop, problem, replaced in (
+        ("method", TypeError("method body"), False),
+        ("first acquire", TypeError("bad result"), True),
+        ("first acquire", LookupError("callback"), False),
+        ("second acquire", TypeError("second iterator"), False),
+    ):
+        events.clear()
+        try:
+            project(Source())
+        except (LookupError, TypeError) as error:
+            if replaced:
+                assert type(error) is TypeError and error is not problem
+                assert f".{name}() returned a non-iterable" in str(error)
+            else:
+                assert error is problem
+            error.__traceback__ = None
+            problem.__traceback__ = None
+        else:
+            raise AssertionError(f"lost the {stop} exception")
+        assert "hint" not in events
+        if stop == "second acquire":
+            assert events.index("release raw") < events.index(stop)
+
+
+for projection_name in ("keys", "values", "items"):
+    check_method_conversion(projection_name)

@@ -3,7 +3,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Calls Iteration IteratorObjects
   IteratorDispatch Search IterSearch.
 From SnakeEyes.Iris Require Import Contract Effects Publication Methods LengthConversion
-  RootedOperation ExceptionFilter IteratorNext Comparison ItemCalls Loop Scan.
+  RootedOperation ExceptionFilter IteratorAcquisition IteratorNext Comparison ItemCalls Loop Scan.
 
 Section Steps.
   Context {Σ : gFunctors} {W O S E : Type}.
@@ -28,19 +28,7 @@ Section Steps.
         hold x ∗ runtime after (Some e)))%I.
 
   Definition acquisition_binding (entry : acquire) (test : binding Σ E bool)
-      (replace : diagnose) : acquire.
-  Proof.
-    refine {| run := λ x Φ, run entry x (λ out, match out with
-    | Returned it => Φ (Returned it)
-    | Raised e => run test e (λ b, if b then run replace (x,e) (λ new, Φ (Raised new))
-                                   else Φ (Raised e))
-    end) |}.
-    iIntros (x Φ Ψ) "H Hk". iApply (run_wand with "H"). iIntros ([it|e]) "H".
-    - by iApply "Hk".
-    - iApply (run_wand with "H"). iIntros ([|]) "H".
-      + iApply (run_wand with "H"). iIntros (new) "H". by iApply "Hk".
-      + by iApply "Hk".
-  Defined.
+      (replace : diagnose) := checked_binding entry test replace.
 
   (* Obtain the iterator through the ordinary protocol. Only the
      TypeError branch replaces its pending error and may change state. *)
@@ -50,16 +38,15 @@ Section Steps.
     acquisition_spec model runtime hold hold valid (acquisition_binding entry test replace).
   Proof.
     iIntros "#Hget #Htest #Hreplace !>" (x w) "Hx Hw".
-    iApply (run_wand entry with "(Hget Hx Hw)"). iIntros (out) "H".
-    iDestruct "H" as (mid Hget) "([Hx Hit] & Hw)". destruct out as [it|e].
-    - iExists mid. iFrame. iSplit; first by iPureIntro; apply acquired.
-      iPureIntro. exact (proj2 (proj2 Hget)).
-    - iApply (run_wand test with "(Htest Hw)"). iIntros (b) "(-> & Hw)".
-      destruct (search_type_error p e) eqn:Htype.
-      + iApply (run_wand replace with "(Hreplace [//] Hx Hw)"). iIntros (new) "H".
-        iDestruct "H" as (after Hfail) "[Hx Hw]". iExists after. iFrame.
-        iPureIntro. apply acquire_error. right. by exists e, mid.
-      + iExists mid. iFrame. iPureIntro. apply acquire_error. by left.
+    iPoseProof (run_checked runtime hold get (search_type_error p) (not_iterable p)
+      emp%I entry test replace x w with "Hget Htest [] [] Hx Hw") as "H"; last first.
+    - iApply (run_effect_wand with "H"). iIntros ([it|e] mid Hrun) "(_ & Hx & Hit)".
+      + iFrame. iPureIntro. apply acquired in Hrun. exact (proj2 (proj2 Hrun)).
+      + by iFrame.
+    - done.
+    - iIntros "!>" (obj e mid Htype) "_ Hobj Hw".
+      iApply (run_wand with "(Hreplace [//] Hobj Hw)"). iIntros (reason) "H".
+      iDestruct "H" as (after Hfail) "[Hx Hw]". iExists after. by iFrame.
   Qed.
 
   Definition observation_binding (read : next) (compare : cmp) (drop : binding Σ O unit)

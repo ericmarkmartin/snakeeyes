@@ -259,6 +259,7 @@ theories/Runtime/ExportResize.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FactoryCount.v
 theories/Runtime/FactoryMeasure.v
+theories/Runtime/FastInput.v
 theories/Runtime/FileObjects.v
 theories/Runtime/FilteredLookup.v
 theories/Runtime/Finalizers.v
@@ -308,6 +309,7 @@ theories/Runtime/IterableChecks.v
 theories/Runtime/IterableScenario.v
 theories/Runtime/IterableSet.v
 theories/Runtime/Iteration.v
+theories/Runtime/IteratorAcquisition.v
 theories/Runtime/IteratorCleanup.v
 theories/Runtime/IteratorDispatch.v
 theories/Runtime/IteratorObjects.v
@@ -325,6 +327,7 @@ theories/Runtime/LinearAdd.v
 theories/Runtime/LinearRemoval.v
 theories/Runtime/LinearSearch.v
 theories/Runtime/LinearSet.v
+theories/Runtime/ListConversion.v
 theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
@@ -335,6 +338,7 @@ theories/Runtime/ManagerCases.v
 theories/Runtime/ManagerProfile.v
 theories/Runtime/ManagerRun.v
 theories/Runtime/ManagerScript.v
+theories/Runtime/MappingOutput.v
 theories/Runtime/MemberDispatch.v
 theories/Runtime/MemberStorage.v
 theories/Runtime/MemberType.v
@@ -646,6 +650,7 @@ theories/Iris/CursorState.v
 theories/Iris/CyclicFinalization.v
 theories/Iris/CyclicNotifications.v
 theories/Iris/CyclicWeakrefs.v
+theories/Iris/DependentEffect.v
 theories/Iris/DescriptorStorage.v
 theories/Iris/DescriptorWrite.v
 theories/Iris/Descriptors.v
@@ -698,6 +703,7 @@ theories/Iris/FactoryExample.v
 theories/Iris/FactoryFamily.v
 theories/Iris/FactoryMeasure.v
 theories/Iris/FactoryRun.v
+theories/Iris/FastInput.v
 theories/Iris/FileObjects.v
 theories/Iris/FilteredLookup.v
 theories/Iris/FinalizerCalls.v
@@ -760,6 +766,7 @@ theories/Iris/IterablePool.v
 theories/Iris/IterableScenario.v
 theories/Iris/IterableSet.v
 theories/Iris/Iteration.v
+theories/Iris/IteratorAcquisition.v
 theories/Iris/IteratorCleanup.v
 theories/Iris/IteratorDispatch.v
 theories/Iris/IteratorNext.v
@@ -775,6 +782,7 @@ theories/Iris/LengthConversion.v
 theories/Iris/LengthHint.v
 theories/Iris/LinearAdd.v
 theories/Iris/LinearRemoval.v
+theories/Iris/ListConversion.v
 theories/Iris/Loan.v
 theories/Iris/LoanList.v
 theories/Iris/LocalStorage.v
@@ -804,6 +812,8 @@ theories/Iris/ManagerSetup.v
 theories/Iris/ManagerSnapshot.v
 theories/Iris/ManagerSweep.v
 theories/Iris/ManagerTrace.v
+theories/Iris/MappingOutput.v
+theories/Iris/MappingProjection.v
 theories/Iris/MemberStorage.v
 theories/Iris/Members.v
 theories/Iris/Memory.v
@@ -928,6 +938,7 @@ theories/Iris/RootExchange.v
 theories/Iris/RootList.v
 theories/Iris/RootedOperation.v
 theories/Iris/RootedSlot.v
+theories/Iris/RootedTest.v
 theories/Iris/RunLookup.v
 theories/Iris/Scan.v
 theories/Iris/ScopedAllocation.v
@@ -1470,6 +1481,7 @@ examples/collections/Factory.v
 examples/collections/Iterable.v
 examples/collections/Iteration.v
 examples/collections/Merge.v
+examples/collections/MethodOutput.v
 examples/collections/Projection.v
 examples/collections/Proof.v
 examples/collections/SetFactory.v
@@ -1694,6 +1706,7 @@ examples/search/Proof.v
 examples/send/Code.v
 examples/send/Proof.v
 examples/sequence/Code.v
+examples/sequence/Fast.v
 examples/sequence/Products.v
 examples/sequence/Proof.v
 examples/signals/Code.v

@@ -1,6 +1,6 @@
 From Stdlib Require Import ZArith ssreflect.
 From stdpp Require Import base.
-From SnakeEyes.Runtime Require Import Result Effects EffectTrace Search Calls Iteration IteratorDispatch.
+From SnakeEyes.Runtime Require Import Result Effects EffectTrace IteratorAcquisition Search Calls Iteration IteratorDispatch.
 Local Open Scope Z_scope.
 
 Section Scan.
@@ -104,44 +104,21 @@ Section Steps.
   Local Notation cmp := (compare_bool (search_comparison p) Equal).
   Local Notation release := (release_item p).
 
-  Definition diagnose_iter x (result : api_result O E) : effect W O E :=
-    match result with
-    | Returned it => succeed it
-    | Raised e => if search_type_error p e then reject (not_iterable p x e)
-                  else λ w out after, out = Raised e /\ after = w
-    end.
-
-  Definition acquire_iter x : effect W O E := λ w out after,
-    exists raw mid, get x w raw mid /\ diagnose_iter x raw mid out after.
+  Definition diagnose_iter (x : O) (result : api_result O E) :=
+    diagnosed (search_type_error p) (not_iterable p) x result.
+  Definition acquire_iter (x : O) :=
+    checked_get get (search_type_error p) (not_iterable p) x.
 
   Lemma acquired x w it after :
     acquire_iter x w (Returned it) after <-> get x w (Returned it) after.
-  Proof.
-    split; last by intros Hget; exists (Returned it), after.
-    intros ([v|e] & mid & Hget & Hstep).
-    - destruct Hstep as [He ->]. by injection He as ->.
-    - rewrite /diagnose_iter in Hstep. destruct (search_type_error p e);
-        [destruct Hstep as (err & He & _)|destruct Hstep as [He _]]; discriminate.
-  Qed.
+  Proof. apply checked_returned. Qed.
 
   Lemma acquire_error x w e after :
     acquire_iter x w (Raised e) after <->
     (get x w (Raised e) after /\ search_type_error p e = false) \/
     (exists original mid, get x w (Raised original) mid /\
       search_type_error p original = true /\ not_iterable p x original mid e after).
-  Proof.
-    split.
-    - intros ([v|original] & mid & Hget & Hstep).
-      + destruct Hstep as [He _]. discriminate.
-      + rewrite /diagnose_iter in Hstep. destruct (search_type_error p original) eqn:Htype.
-        * destruct Hstep as (err & He & Hfail). injection He as <-.
-          right. by exists original, mid.
-        * destruct Hstep as [He ->]. injection He as <-. by left.
-    - intros [[Hget Htype]|(original & mid & Hget & Htype & Hfail)].
-      + exists (Raised e), after. split; first done. by rewrite /diagnose_iter Htype.
-      + exists (Raised original), mid. split; first done.
-        rewrite /diagnose_iter Htype. by exists e.
-  Qed.
+  Proof. apply checked_raised. Qed.
 
   Definition search_next := iterator_next (advance_search p) (search_stop p) (clear_stop p).
 

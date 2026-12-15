@@ -170,3 +170,85 @@ for count in 0, -1:
     answer = irepeat(clearing, count)
     assert answer is clearing and answer == [item]
     assert observed == [(2, []), (1, [item])]
+
+
+
+def check_fast_acquisition():
+    events = []
+    token = object()
+    stop = None
+    issue = None
+
+    def visit(stage):
+        events.append(stage)
+        if stop == stage:
+            raise issue
+
+    class Cursor:
+        def __iter__(self):
+            visit("again")
+            return iter((token, token))
+
+        def __next__(self):
+            raise AssertionError("advanced the wrong iterator")
+
+        def __length_hint__(self):
+            visit("hint")
+            return "invalid" if stop == "invalid hint" else 1
+
+        def __del__(self):
+            events.append("release")
+
+    class Input(tuple):
+        def __iter__(self):
+            visit("open")
+            return Cursor()
+
+    source = Input((1,))
+    message = b"expected an iterable"
+    count = sys.getrefcount(source)
+    for _ in range(2):
+        events.clear()
+        result = fast(source, message)
+        assert type(result) is list and result == [token, token]
+        assert events == ["open", "again", "hint", "release"]
+        assert sys.getrefcount(source) == count
+
+    # A TypeError in the hint call requests the default estimate.
+    # A malformed hint is a separate validation error which propagates.
+    stop, issue = "hint", TypeError("optional")
+    events.clear()
+    assert fast(source, message) == [token, token]
+    issue.__traceback__ = None
+    assert events == ["open", "again", "hint", "release"]
+    stop = "invalid hint"
+    try:
+        fast(source, message)
+    except TypeError as error:
+        assert "__length_hint__" in str(error)
+    else:
+        raise AssertionError("invalid hint accepted")
+
+    for stop, issue, changed in (
+        ("open", TypeError("first"), True),
+        ("open", LookupError("first"), False),
+        ("again", TypeError("second"), False),
+        ("hint", LookupError("hint"), False),
+    ):
+        events.clear()
+        try:
+            fast(source, message)
+        except (LookupError, TypeError) as error:
+            if changed:
+                assert error is not issue and str(error) == message.decode()
+            else:
+                assert error is issue
+            error.__traceback__ = None
+            issue.__traceback__ = None
+        else:
+            raise AssertionError(f"missing error from {stop}")
+        assert events.count("release") == (stop != "open")
+        assert sys.getrefcount(source) == count
+
+
+check_fast_acquisition()
