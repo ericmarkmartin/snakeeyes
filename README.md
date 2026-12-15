@@ -178,6 +178,9 @@ fractional tuple fact and evidence about its effective class slot.
 [Interpreter metadata](docs/metadata.md) gives read access to process
 strings and snapshots of the configured paths. The tests use both a
 fresh embedding process and the running interpreter.
+[Preconfiguration](docs/preconfiguration.md) covers replacing the program
+name and Python home before initialization and protecting the source
+from deallocation during replacement.
 
 [File-like callbacks](docs/file-objects.md) use shared [sequencing
 and cleanup rules](theories/Runtime/Effects.v). The echo client releases
