@@ -1762,3 +1762,9 @@ implementations/cpython/GetIter.v
 implementations/cpython/GetIterClients.v
 implementations/cpython/GetIterSearch.v
 implementations/cpython/CompareCode.v
+implementations/cpython/CompareFrame.v
+implementations/cpython/CompareIdentity.v
+implementations/cpython/CompareEnter.v
+implementations/cpython/CompareTruth.v
+implementations/cpython/RichCompare.v
+implementations/cpython/RichCompareBool.v
