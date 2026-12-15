@@ -188,3 +188,11 @@ reporting and final deallocation. Lookup and invocation of the Python
 method are separate from these checks. No correctness contract for
 `long_hash`, `PyLong_AsSsize_t`, `PyErr_Occurred`, `PyErr_Clear` or the
 return-value decrement is required by `counted_hash_finish`.
+
+[HashLink.wp_hash_link](../implementations/cpython/HashLink.v) derives
+the full hash API contract for a profile containing both a Python
+method and the built-in integer slot. `hash_method_entry_parts`
+separates the method lookup and invocation from validation, so
+`counted_hash_finish` can supply the latter. The profile still supplies
+type preparation, its heap access predicates and contracts for native
+slots.
