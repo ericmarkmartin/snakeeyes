@@ -58,6 +58,7 @@
 -Q examples/metadata SnakeEyes.Examples.Metadata
 -Q examples/module_creation SnakeEyes.Examples.ModuleCreation
 -Q examples/module_def SnakeEyes.Examples.ModuleDef
+-Q examples/module_execution SnakeEyes.Examples.ModuleExecution
 -Q examples/module_functions SnakeEyes.Examples.ModuleFunctions
 -Q examples/modules SnakeEyes.Examples.Modules
 -Q examples/mutation SnakeEyes.Examples.Mutation
@@ -195,6 +196,7 @@ theories/Runtime/MethodDef.v
 theories/Runtime/Methods.v
 theories/Runtime/ModuleCreation.v
 theories/Runtime/ModuleDef.v
+theories/Runtime/ModuleExecution.v
 theories/Runtime/ModuleFunctions.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
@@ -333,6 +335,7 @@ theories/Iris/Metadata.v
 theories/Iris/Methods.v
 theories/Iris/ModuleCreation.v
 theories/Iris/ModuleDef.v
+theories/Iris/ModuleExecution.v
 theories/Iris/ModuleFunctions.v
 theories/Iris/Modules.v
 theories/Iris/NativeSignals.v
@@ -468,6 +471,7 @@ theories/CAPI/Metadata.v
 theories/CAPI/MethodDef.v
 theories/CAPI/ModuleCreation.v
 theories/CAPI/ModuleDef.v
+theories/CAPI/ModuleExecution.v
 theories/CAPI/ModuleFunctions.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
@@ -658,6 +662,8 @@ examples/module_creation/Code.v
 examples/module_creation/Proof.v
 examples/module_def/Code.v
 examples/module_def/Proof.v
+examples/module_execution/Code.v
+examples/module_execution/Proof.v
 examples/module_functions/Code.v
 examples/module_functions/Proof.v
 examples/modules/Code.v
