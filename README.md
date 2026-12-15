@@ -40,12 +40,21 @@ tuple items or class bases when applicable. The closure invariant requires
 those edges to point to live objects. Object identities remain distinct
 even when a runtime later reuses an address.
 
-The [Iris resources](theories/Iris/Ownership.v) track object facts and
+The [Iris resources](docs/iris.md) track object facts and
 logical roots. A root keeps an object live. Fractional facts give a stable
 view of its record. The runtime can update the record with exclusive
 ownership. `retain_item_retire_tuple` proves that a client can root an item
 and keep it live when its containing tuple retires. None of these rules
 requires a particular collector or object layout.
+
+The [language-independent Iris contracts](theories/Iris/Contract.v)
+transfer the runtime state to the selected handler, including during a
+callback. [Reference and exception protocols](theories/Iris/Reference.v)
+separate logical ownership from the representation of a handle.
+A [Caesium binding](theories/CAPI/Binding.v) supplies the concrete call
+and result encoding. A runtime written in another language could supply
+its own binding. Linking that runtime to C would also require a proof of
+interoperability.
 
 ## Runtime and C API
 
@@ -66,6 +75,10 @@ relates its initial and final worlds, including nested effects.
 the return value, receiver ownership and exception state. When a client
 can establish that the selected handler preserves the world and returns
 a particular length, `wp_size_known_length` yields that exact result.
+`size_spec_equiv` proves both directions of the equivalence between
+this C contract and the [generic size contract](theories/Iris/Size.v)
+specialized to Caesium. `wp_size_known_tuple` derives a length from a
+fractional tuple fact and evidence about its effective class slot.
 
 ## CPython implementation proofs
 

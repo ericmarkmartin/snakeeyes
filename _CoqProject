@@ -65,9 +65,13 @@ theories/Runtime/Text.v
 theories/Runtime/Truth.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/Weakrefs.v
+theories/Iris/Contract.v
 theories/Iris/Ownership.v
+theories/Iris/Reference.v
+theories/Iris/Size.v
 theories/CAPI/Array.v
 theories/CAPI/Binary.v
+theories/CAPI/Binding.v
 theories/CAPI/Branch.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
