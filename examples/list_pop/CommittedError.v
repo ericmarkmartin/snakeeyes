@@ -7,7 +7,7 @@ From SnakeEyes.Runtime Require Import Length Effects.
 From SnakeEyes.CAPI Require Import Indexed Unary Size Reference.
 From SnakeEyes.CPython Require Import NoMemoryGuard GCTrackFrame ReserveState ReserveHeap.
 From SnakeEyes.Examples.ListPop Require Import Code ReadBounds DeleteTail Observation RejectedLength
-  UseResult Linked Protected Rejection LastItem.
+  SelfMeasurement UseResult Linked Protected Rejection LastItem.
 
 Section Linked.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id)}.
@@ -23,7 +23,6 @@ Section Linked.
   Variable t interp cls mt : loc.
   Local Notation reserve := (reserve_heap o c d t interp cls mt).
   Local Notation runtime := (list_runtime token γ η ptr outside resident reserve).
-  Local Notation owned := (tested_reference γ ptr).
   Variable effects : sequence_effects Id loc.
   Variable x a b : Id.
   Variable header : sequence_header Id.
@@ -46,10 +45,10 @@ Section Linked.
     measured_post runtime release (selected fn) no_missing (reject_call interp) first w v -∗
     committed_error p v.
   Proof.
-    iIntros (Hprotected) "Hp H". iDestruct "H" as (out after Hv Huse) "Hw".
-    destruct Huse as (r & mid & (_ & -> & ->) & observed & Hcall & _ & Hstable).
-    destruct (known_slot (reject_selected x a b header w fn) Hcall) as (pool & -> & ->).
-    specialize (Hstable Hprotected). subst after.
+    iIntros (Hprotected) "Hp H".
+    iDestruct (selected_result token γ η ptr outside resident reserve effects
+      x a b header w fn (reject_call interp) v Hprotected with "H")
+      as (out after Hv [pool [-> ->]]) "Hw".
     iFrame "Hp". iSplit; first done. iExists pool. by iApply changed_row.
   Qed.
 
@@ -73,20 +72,11 @@ Section Linked.
   Proof.
     iIntros (Hprotect Hsame Hi Hrow)
       "Hclient Hpop Hread Hcleanup Hslice Hentries Hmethods Hmethod Hp Hw".
-    have Hitems : storage_contents ListPayload w x = Some [a;b;x].
-    { by rewrite /storage_contents Hrow. }
-    iPoseProof (wp_pop_self token γ η ptr outside resident reserve effects x a b header w
-      pop get splice size dec p iv Hi Hitems with "Hpop Hread Hslice Hp Hw") as "Hpop".
-    iPoseProof (protect_cleanup with "Hcleanup") as "Hcleanup".
-    iPoseProof (linked_cleanup token γ η ptr outside resident reserve
-      (protected_effects outside effects) dec with "Hcleanup") as "Hdec".
-    { intros y s. split; first by apply Hsame. done. }
     iPoseProof (measure_rejected token γ η ptr outside resident o c d t interp cls mt
       x a b header w env table fn measure with "Hentries Hmethods Hmethod") as "Hmeasure".
-    iPoseProof (wp_use_result runtime owned release (selected fn) no_missing
-      (reject_call interp) first w client pop measure dec p iv _ (receiver p x) Hi
-      with "Hclient Hmeasure Hdec [] Hpop") as "H".
-    { by iApply test_counted. }
+    iPoseProof (wp_self_measurement token γ η ptr outside resident reserve effects
+      x a b header w fn (reject_call interp) client pop get splice size measure dec p iv
+      Hsame Hi Hrow with "Hclient Hpop Hread Hcleanup Hslice Hmeasure Hp Hw") as "H".
     iApply (wp_wand with "H"). iIntros (v) "[Hp H]".
     by iApply (error_after_commit fn p v Hprotect with "Hp H").
   Qed.

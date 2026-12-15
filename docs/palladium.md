@@ -1344,12 +1344,25 @@ and uses the [strong read](../examples/list_pop/LastItem.v) to retain
 [generated failing slot](../examples/list_pop/RejectedLength.v).
 That slot invokes `PyErr_NoMemory`, whose
 [reserve proof](../implementations/cpython/ReserveHeap.v) supplies a
-preallocated exception or the interpreter's fallback. The client retains
-an [independent strong reference](../examples/list_pop/Protected.v)
-to the receiver, so dropping the temporary cannot trigger its finalizer.
+preallocated exception or the interpreter's fallback. The proof assumes an
+[independent strong reference](../examples/list_pop/Protected.v)
+to the receiver outside the modeled heap, so dropping the temporary cannot
+trigger its finalizer.
 The postcondition [opens the physical row](../examples/list_pop/Observation.v)
 with size two, both stored pointers and the pending error. The caller
 can restore these resources to close the runtime.
+
+Selecting the [built-in slot](../examples/list_pop/BuiltIn.v) in the
+[same caller](../examples/list_pop/SelfMeasurement.v) returns `2` with a
+clear indicator. [The CPython proof](../implementations/cpython/ListLength.v)
+follows `list_length`, `PyList_GET_SIZE` and `Py_SIZE`, preserving write
+access to the size cell. [CommittedRun.v](../examples/list_pop/CommittedRun.v)
+records a six-step Palladium execution for either slot. The first five
+steps read, delete, return and deliver the object. The sixth observes
+the slot result. These witnesses use the same three starting identities,
+a storage model permitting the deletion and a nonfinal release of the
+removed edge. The mapping to logical exception identities is supplied
+by the binding.
 
 For arbitrary items the [general C proof](../examples/list_pop/Proof.v)
 permits reentry during [measurement and release](../examples/list_pop/UseResult.v).

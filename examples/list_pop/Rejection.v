@@ -6,7 +6,7 @@ From SnakeEyes.CPython Require Import ReferenceCounts ReservePool ListRuntime Li
 From SnakeEyes.Runtime Require Import Length Effects.
 From SnakeEyes.CAPI Require Import Unary Size.
 From SnakeEyes.CPython Require Import NoMemoryGuard GCTrackFrame ReserveState ReserveHeap.
-From SnakeEyes.Examples.ListPop Require Import ReadBounds DeleteTail Observation RejectedLength UseResult.
+From SnakeEyes.Examples.ListPop Require Import ReadBounds DeleteTail Observation RejectedLength UseResult SelfMeasurement.
 
 Section Linked.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id)}.
@@ -26,14 +26,8 @@ Section Linked.
 
   (* Only queries for this class on a published list are specified.
      The selected error is determined by the physical reserve at entry. *)
-  Definition reject_lookup (class : Id) (fn : addr) (s : sequence_world Id) y :=
-    match payloads s !! y with
-    | Some (h, Published ListPayload _) =>
-        if decide (sequence_class h = class) then Some fn else None
-    | _ => None
-    end.
-  Definition no_missing (_ : Id) (_ : sequence_world Id) (_ : loc)
-    (_ : sequence_world Id) := False.
+  Definition reject_lookup (class : Id) := class_slot class.
+  Definition no_missing (x : Id) := SelfMeasurement.no_missing x.
   Definition reject_call (_ : addr) (_ : Id) :
       effect (sequence_world Id) (length_value (max_int ssize_t)) loc :=
     λ before out after, ∃ pool, out = Raised (selected_error interp pool) ∧ after = before.
@@ -45,7 +39,7 @@ Section Linked.
 
   Lemma reject_selected fn :
     reject_lookup (sequence_class header) fn short x = Some fn.
-  Proof. by rewrite /reject_lookup /shortened /put_payload /= lookup_insert !decide_True. Qed.
+  Proof. apply shortened_slot. Qed.
 
   Theorem measure_rejected env table fn size :
     reject_entries o c d env size fn -∗

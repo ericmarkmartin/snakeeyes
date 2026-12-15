@@ -1682,10 +1682,12 @@ examples/length/PairedStorage.v
 examples/length/Proof.v
 examples/length/Registration.v
 examples/length/SetCount.v
+examples/list_pop/BuiltIn.v
 examples/list_pop/Caller.v
 examples/list_pop/Calls.v
 examples/list_pop/Code.v
 examples/list_pop/CommittedError.v
+examples/list_pop/CommittedRun.v
 examples/list_pop/Control.v
 examples/list_pop/DeleteTail.v
 examples/list_pop/Deletion.v
@@ -1711,6 +1713,7 @@ examples/list_pop/ReadBounds.v
 examples/list_pop/RejectedLength.v
 examples/list_pop/Rejection.v
 examples/list_pop/Remove.v
+examples/list_pop/SelfMeasurement.v
 examples/list_pop/Shared.v
 examples/list_pop/Storage.v
 examples/list_pop/UseResult.v
@@ -2517,3 +2520,4 @@ implementations/cpython/MemMoveModel.v
 implementations/cpython/MemMoveForward.v
 implementations/cpython/MemMoveBackward.v
 implementations/cpython/MemMoveApi.v
+implementations/cpython/ListLength.v
