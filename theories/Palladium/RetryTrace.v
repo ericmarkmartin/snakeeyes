@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Indexed SequenceStorage.
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.Palladium Require Import Language Sequences Items ReturnObject ListEdits ListPop
-  RelativeIndex FrameLink FrameExecution ReturnTrace RetryPop MeasuredUpdate PopTrace.
+  RelativeIndex FrameLink FrameExecution ReturnTrace RetryPop MeasuredUpdate PopTrace PopRules UpdateTrace Replay.
 
 Section Retry.
   Context `{Countable Id}.
@@ -30,81 +30,34 @@ Section Retry.
     rewrite (item_exact _ _ _ _ _ _ _ _ _ Hrow). by rewrite /item_result Hhit.
   Qed.
 
-  Local Lemma selected_erase out after :
-    invoke_callback active n x w out after <->
-    (out = Returned tt ∧ after = changed) ∨ (fail = true ∧ out = Raised fault ∧ after = w).
+  Local Notation failed := (λ e, fail = true ∧ e = fault).
+  Local Notation read := (read_payload active n x).
+  Local Notation change := (λ _ : Id, invoke_callback active n x).
+
+  Local Lemma attempt_exact k out after :
+    update_trace read change w k out after <-> attempt_exit w y changed failed k out after.
   Proof.
-    cbn [invoke_callback relative_model].
-    rewrite (relative_exact (λ j, erase_action fault fail (cut_one j))
-      n header ListPayload items x w Hrow).
-    by apply erase_exact.
+    rewrite (relative_trace_exact limit fault fail x w header items n Hrow).
+    rewrite /attempt_exit /pop_outcome /item_result /pop_cost /pop_after Hhit.
+    destruct out; naive_solver.
   Qed.
 
-  (* The same read and deletion run in both frames. On the second
-     visit, the caught exception and first read shift the receiver's
-     index. They do not change its identity or the chosen occurrence. *)
-  Local Notation entry j handler :=
-    (BindItem j n (guarded_call n (S j) (ReturnObject 0) handler)).
-  Local Notation attempt xs j handler :=
-    (object_steps active (Running xs (entry j handler)) w None).
-  Local Notation rejected xs handler :=
-    (object_steps active (resume_call (y::xs) (ReturnObject 0) handler (Raised fault))
-      w (Some fault)).
-  Local Notation ok out after := (out = Returned y ∧ after = changed).
-
-  Local Lemma attempt_exact xs j handler k out after :
-    xs !! j = Some x ->
-    attempt xs j handler k out after <->
-    (k = 4 ∧ ok out after) ∨ (fail = true ∧ ∃ count, k = S (S count) ∧
-      rejected xs handler count out after).
-  Proof.
-    intros Hj. rewrite (read_steps active xs j x _ _ _ _ _ _ Hj).
-    have Hnext : (y::xs) !! S j = Some x by done.
-    have Hsuccess : resume_call (y::xs) (ReturnObject 0) handler (Returned tt) =
-        Running (y::xs) (ReturnObject 0) by destruct handler.
-    split.
-    - intros (a & value & mid & -> & Hread & Hstep).
-      apply selected_read in Hread as [-> ->].
-      apply (invoke_steps active _ _ _ _ _ _ _ _ _ _ Hnext) in Hstep as
-        (b & result & last & -> & Hcall & Htail).
-      apply selected_erase in Hcall as [[-> ->]|[Hfail [-> ->]]].
-      + left. rewrite Hsuccess in Htail. apply (publish_steps active _ _ y) in Htail; [by destruct Htail as (-> & -> & ->)|done].
-      + right. split; first done. by exists b.
-    - intros [(-> & -> & ->)|(Hfail & b & -> & Htail)].
-      + exists 3, (Returned y), w. split; first done. split; first by apply selected_read.
-        apply (invoke_steps active _ _ _ _ _ _ _ _ _ _ Hnext).
-        exists 2, (Returned tt), changed. split; first done.
-        split; first by apply selected_erase; left. rewrite Hsuccess. by apply (publish_steps active _ _ y).
-      + exists (S b), (Returned y), w. split; first done. split; first by apply selected_read.
-        apply (invoke_steps active _ _ _ _ _ _ _ _ _ _ Hnext).
-        exists b, (Raised fault), w. split; first done.
-        split; first by apply selected_erase; right. done.
-  Qed.
-
-  Definition retry_exit k out after :=
-    (k = 4 ∧ ok out after) ∨
-    (fail = true ∧ ((k = 7 ∧ ok out after) ∨ (k = 5 ∧ out = Raised fault ∧ after = w))).
+  Definition retry_exit (k : nat) (out : api_result Id Id) after :=
+    (k = 4 ∧ out = Returned y ∧ after = changed) ∨
+    (fail = true ∧ ((k = 7 ∧ out = Returned y ∧ after = changed) ∨
+      (k = 5 ∧ out = Raised fault ∧ after = w))).
 
   Theorem retry_object_exact k out after :
     object_steps active (Running [x] (retry_pop n)) w None k out after <->
     retry_exit k out after.
   Proof.
-    change (attempt [x] 0 (Some (entry 2 None)) k out after <-> retry_exit k out after).
-    rewrite (attempt_exact [x] 0 _ _ _ _ eq_refl).
-    split.
-    - intros [Hsuccess|(Hfail & count & -> & Herr)]; first by left.
-      right. split; first done.
-      apply capture_steps in Herr as (rest & -> & Hnext).
-      apply (attempt_exact [fault;y;x] 2 None _ _ _ eq_refl) in Hnext as
-        [(-> & -> & ->)|(_ & k & -> & Htail)]; first by left.
-      apply stopped_error in Htail as (-> & -> & ->). by right.
-    - intros [Hsuccess|(Hfail & Hfinal)]; first by left.
-      right. split; first done. destruct Hfinal as [(-> & -> & ->)|(-> & -> & ->)].
-      + exists 5. split; first done. apply capture_steps. exists 4. split; first done.
-        apply (attempt_exact [fault;y;x] 2 None _ _ _ eq_refl). by left.
-      + exists 3. split; first done. apply capture_steps. exists 2. split; first done.
-        apply (attempt_exact [fault;y;x] 2 None _ _ _ eq_refl). right. split; first done.
-        exists 0. split; first done. by apply stopped_error.
+    rewrite replay_steps; last first.
+    { intros e mid Hread. by apply selected_read in Hread as [Hbad _]. }
+    have Hsummary : replay_exit w y changed failed k out after <-> retry_exit k out after.
+    { rewrite /retry_exit /replay_exit. naive_solver. }
+    rewrite -Hsummary. split.
+    - eapply replay_outcomes. intros j r last. by apply attempt_exact.
+    - eapply replay_realize. intros j r last. by apply attempt_exact.
   Qed.
 
   Definition retry_measurement k out after :=

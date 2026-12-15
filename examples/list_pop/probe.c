@@ -114,14 +114,15 @@ static int check_same_error(PyObject *xs)
     return 0;
 }
 
-/* One failed resize followed by a successful pop, or two refusals
-   followed by propagation. A raising slot runs after the successful
+/* Test the direct path, a failed resize then success, and
+   propagation of a second refusal. A raising slot runs after the successful
    retry and must never trigger another deletion. */
-static int check_retry(PyObject *xs, int failures, int measure, int raises)
+static int check_retry(PyObject *xs, PyObject *first, int failures, int measure, int raises)
 {
-    if (PyList_Append(xs, xs) || PyList_Append(xs, Py_True))
+    if (PyList_Append(xs, first) || PyList_Append(xs, Py_True))
         return 13;
-    Py_ssize_t refs = Py_REFCNT(xs);
+    Py_ssize_t refs = Py_REFCNT(first);
+    Py_ssize_t receiver_refs = Py_REFCNT(xs);
     PyObject *owned = NULL;
     Py_ssize_t n = -1;
     refuse_resizes(xs, failures);
@@ -132,24 +133,26 @@ static int check_retry(PyObject *xs, int failures, int measure, int raises)
     PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &previous);
 
     int result = 14;
-    if (refused != failures)
+    if (refused != failures || (xs != first && Py_REFCNT(xs) != receiver_refs))
         goto done;
     if (failures == 2 || raises) {
         if (owned || n != -1 || !PyErr_ExceptionMatches(PyExc_MemoryError))
             goto done;
         PyErr_Clear();
-    } else if (PyErr_Occurred() || (measure ? n != 1 : owned != xs)) {
+    } else if (PyErr_Occurred() || (measure ? n != (first == xs ? 1 : 0) : owned != first)) {
         goto done;
     }
     result = 15;
     if (failures == 2) {
-        if (PyList_GET_SIZE(xs) != 2 || PyList_GET_ITEM(xs, 0) != xs ||
-            PyList_GET_ITEM(xs, 1) != Py_True || Py_REFCNT(xs) != refs)
+        if (PyList_GET_SIZE(xs) != 2 || PyList_GET_ITEM(xs, 0) != first ||
+            PyList_GET_ITEM(xs, 1) != Py_True || Py_REFCNT(first) != refs)
             goto done;
     } else if (PyList_GET_SIZE(xs) != 1 || PyList_GET_ITEM(xs, 0) != Py_True ||
-               Py_REFCNT(xs) != refs - measure) {
+               Py_REFCNT(first) != refs - measure) {
         goto done;
     }
+    if (first != xs && PyList_GET_SIZE(first) != 0)
+        goto done;
     result = 0;
 done:
     Py_XDECREF(owned);
@@ -183,9 +186,11 @@ static int check_committed_error(void)
     Py_DECREF(type);
     if (!xs)
         return result;
-    result = check_retry(xs, 1, 1, 1);
-    if (result)
-        goto done;
+    for (int failures = 0; failures <= 2; ++failures) {
+        result = check_retry(xs, xs, failures, 1, 1);
+        if (result)
+            goto done;
+    }
     result = check_same_error(xs);
     if (result)
         goto done;
@@ -221,11 +226,14 @@ int main(void)
     if (!result)
         result = check_rollback(1, 1);
     PyObject *xs = PyList_New(0);
-    if (!xs)
+    PyObject *other = PyList_New(0);
+    if (!xs || !other)
         result = 17;
-    for (int failures = 1; !result && failures <= 2; ++failures)
+    for (int failures = 0; !result && failures <= 2; ++failures)
         for (int measure = 0; !result && measure <= 1; ++measure)
-            result = check_retry(xs, failures, measure, 0);
+            for (int self = 0; !result && self <= 1; ++self)
+                result = check_retry(xs, self ? xs : other, failures, measure, 0);
+    Py_XDECREF(other);
     Py_XDECREF(xs);
     if (!result)
         result = check_committed_error();

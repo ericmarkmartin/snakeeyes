@@ -1235,6 +1235,7 @@ theories/Palladium/Examples.v
 theories/Palladium/ExceptionalJoin.v
 theories/Palladium/Execution.v
 theories/Palladium/ForeignMeasurement.v
+theories/Palladium/ForeignReplay.v
 theories/Palladium/FrameAnalysis.v
 theories/Palladium/FrameAnalysisExamples.v
 theories/Palladium/FrameAnalysisSafety.v
@@ -1346,6 +1347,7 @@ theories/Palladium/RegisterExamples.v
 theories/Palladium/RelativeExamples.v
 theories/Palladium/RelativeIndex.v
 theories/Palladium/RelativePop.v
+theories/Palladium/Replay.v
 theories/Palladium/ResolveLabels.v
 theories/Palladium/ResolvedPair.v
 theories/Palladium/Resources.v
@@ -1785,6 +1787,7 @@ examples/list_pop/BuiltIn.v
 examples/list_pop/CPythonSlice.v
 examples/list_pop/Caller.v
 examples/list_pop/Calls.v
+examples/list_pop/ClearReserve.v
 examples/list_pop/Code.v
 examples/list_pop/CommittedAppend.v
 examples/list_pop/CommittedError.v
@@ -1831,6 +1834,10 @@ examples/list_pop/ResizeCall.v
 examples/list_pop/ResizeMethod.v
 examples/list_pop/ResizeTrace.v
 examples/list_pop/Retry.v
+examples/list_pop/RetryAlias.v
+examples/list_pop/RetryCall.v
+examples/list_pop/RetryService.v
+examples/list_pop/RetryTrial.v
 examples/list_pop/SelfMeasurement.v
 examples/list_pop/Shared.v
 examples/list_pop/Storage.v

@@ -1466,8 +1466,19 @@ in-bounds index and a deletion failure that restores the original row.
 It catches the deletion error in a local. The first fetched item and
 the caught error stay rooted while the retry reads the list again.
 The C wrapper drops the first temporary and clears the exception
-before retrying. Comparing their visible states requires a proof that
-these releases preserve the list.
+before retrying. The [physical proof](../examples/list_pop/RetryService.v)
+uses an outside reference to protect the selected item and establishes
+that these releases preserve the list. It allows CPython’s private
+reserve of memory errors to change.
+
+[ClearReserve.v](../examples/list_pop/ClearReserve.v) follows
+`PyErr_Clear` through thread lookup, clearing the pending field and
+decrementing the exception’s count. The caller supplies the upper
+word of the fallback exception’s count for the full-width read.
+Decrementing that immortal fallback preserves it. If a mortal reserve
+object reaches zero, the proof gives its fields and zero count to an
+assumed recycling service. That service can update the reserve and
+must preserve the caller’s framed list resources.
 
 | Path | Steps to return from the pop | Steps including delivery and any length call |
 | --- | --- | --- |
@@ -1486,11 +1497,28 @@ class with no length slot. Dispatch after a first-attempt commit and
 two failed deletions both take six steps and raise the same fault. The
 two states of the receiver still differ.
 
+[Replay.v](../theories/Palladium/Replay.v) derives the schedule from
+the read and update relations. It only needs a successful initial read
+to place the handler correctly. The first failed update may change the
+world. [ForeignReplay.v](../theories/Palladium/ForeignReplay.v)
+interprets each error at the end of its own attempt and relates this
+schedule to the linked Palladium execution. The
+[consuming C client](../examples/list_pop/RetryCall.v) uses the
+same schedule and invokes the slot on the committed state.
+
+For the [paired stored-length proof](../examples/list_pop/RetryAlias.v)
+the two Palladium executions agree on the result, store and step count.
+[RetryTrial.v](../examples/list_pop/RetryTrial.v) specializes the proof
+to `x = [y, b]` and index `-2`. Measuring the removed item returns 1
+when `y is x` and 0 when `y` is a separate empty list. Two failed
+deletions leave the original row and the final exception pointer.
+The two models use the same abstract fault for every reserve handle.
+
 The [native tests](../examples/list_pop/check_list_pop.py) include a
 Python method that raises `MemoryError` after removal. The
-[allocator probe](../examples/list_pop/probe.c) additionally checks
-one or two forced resize failures, ownership transfer and dispatch
-of the failing C slot after a successful retry.
+[allocator probe](../examples/list_pop/probe.c) checks both identities,
+both ownership paths and the failing C slot with zero, one or two
+forced resize failures.
 
 #### When length raises after deletion
 
