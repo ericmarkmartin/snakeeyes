@@ -24,6 +24,10 @@ set_trace = bind("set_trace", [obj, obj], c.c_int)
 set_cause = bind("set_cause", [obj, address], None)
 set_context = bind("set_context", [obj, address], None)
 context_to_cause = bind("context_to_cause", [obj], None)
+lib.inspect_delete_trace.argtypes = [obj]
+lib.inspect_delete_trace.restype = c.c_int
+lib.inspect_pending.argtypes = [obj, obj]
+lib.inspect_pending.restype = c.c_int
 incref = c.pythonapi.Py_IncRef
 decref = c.pythonapi.Py_DecRef
 for fn in (incref, decref):
@@ -78,6 +82,7 @@ for bad in (c.py_object(), 1):
         assert exc.__traceback__ is trace
     else:
         raise AssertionError("traceback setter accepted deletion or a non-traceback")
+assert lib.inspect_delete_trace(exc) == 1 and exc.__traceback__ is trace
 assert set_trace(exc, None) == 0
 assert get_trace(exc) is None and sys.getrefcount(trace) == before
 
@@ -100,6 +105,7 @@ assert sys.getrefcount(inner) == before + 1 and not exc.__suppress_context__
 get_strong(get_context, exc, inner)
 context_to_cause(exc)
 assert exc.__cause__ is exc.__context__ is inner and exc.__suppress_context__
+assert lib.inspect_pending(exc, OverflowError()) == 1
 assert sys.getrefcount(inner) == before + 2
 get_strong(get_cause, exc, inner)
 set_context(exc, None)
