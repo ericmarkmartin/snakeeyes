@@ -40,6 +40,28 @@ Section Profile.
   Definition profile_api n api :=
     tuple_spec m runtime receiver slot name n (profile_entry api).
 
+  Definition profile_for admit api :=
+    tuple_spec_for m runtime receiver slot name admit (profile_entry api).
+
+  Local Notation condition := (W -> O -> nat -> list A -> list D -> text -> Prop)%type.
+
+  Lemma wp_single_for (admit : condition) api h f d t a x bytes w :
+    contents (arrays (arguments m)) TuplePayload w t = Some [x] ->
+    admit w t 1%nat [a] [d] bytes -> shape [d] ->
+    profile_for admit api -∗ receiver h t -∗ name f bytes -∗ slot a d Unchanged -∗ runtime w None -∗
+    WP unit_call spread api (h,f,[d]) {{ v,
+      receiver h t ∗ name f bytes ∗ ∃ out after,
+      ⌜val_to_Z v i32 = Some (encode_result (λ _, 1) 0 out).1 ∧ advance m a x w out after⌝ ∗
+      slot a d (initial (step_of out)) ∗ runtime after (unit_error out) }}.
+  Proof.
+    iIntros (Hx Hfmt Hshape) "Hapi Hh Hf Hd Hw".
+    iPoseProof (run_single_for m runtime receiver slot name admit (profile_entry api)
+      h f d t a x bytes w Hx Hfmt with "Hapi Hh Hf Hd Hw") as "H".
+    iApply (wp_wand with "(H [//])"). iIntros (v) "H".
+    iDestruct "H" as (r Hv) "($ & $ & H)". iDestruct "H" as (out after [-> Hout]) "[Hd Hw]".
+    iExists out, after. iFrame. by destruct out as [[y b]|[written e]].
+  Qed.
+
   Lemma wp_single api h f d t a x bytes w :
     contents (arrays (arguments m)) TuplePayload w t = Some [x] ->
     matches_body (spelling m a) bytes -> shape [d] ->
@@ -49,12 +71,32 @@ Section Profile.
       ⌜val_to_Z v i32 = Some (encode_result (λ _, 1) 0 out).1 ∧ advance m a x w out after⌝ ∗
       slot a d (initial (step_of out)) ∗ runtime after (unit_error out) }}.
   Proof.
-    iIntros (Hx Hfmt Hshape) "Hapi Hh Hf Hd Hw".
-    iPoseProof (run_single m runtime receiver slot name (profile_entry api)
-      h f d t a x bytes w Hx Hfmt with "Hapi Hh Hf Hd Hw") as "H".
+    intros Hx Hfmt Hshape. apply (wp_single_for (λ _ _, profile m 1) api h f d t a x bytes w Hx);
+      last done.
+    rewrite /profile /valid /body /= !app_nil_r.
+    repeat split; try done. change (1 <= 8)%nat. lia.
+  Qed.
+
+  Lemma wp_two_for (admit : condition) api h f d1 d2 t a b x y bytes w :
+    contents (arrays (arguments m)) TuplePayload w t = Some [x;y] ->
+    admit w t 2%nat [a;b] [d1;d2] bytes -> shape [d1;d2] ->
+    profile_for admit api -∗ receiver h t -∗ name f bytes -∗
+    slot a d1 Unchanged -∗ slot b d2 Unchanged -∗ runtime w None -∗
+    WP unit_call spread api (h,f,[d1;d2]) {{ v,
+      receiver h t ∗ name f bytes ∗ ∃ r after,
+      ⌜val_to_Z v i32 = Some (encode_result (λ _, 1) 0 (outcome r)).1 ∧
+        convert_all m [a;b] [x;y] w r after⌝ ∗
+      slots slot [a;b] [d1;d2] (outputs r) ∗ runtime after (pending (outcome r)) }}.
+  Proof.
+    iIntros (Ht Hfmt Hshape) "#Hapi Hh Hf Hd1 Hd2 Hw".
+    iPoseProof ("Hapi" $! h f [d1;d2] t [a;b] 2%nat bytes w
+      with "[//] Hh Hf [Hd1 Hd2] Hw") as "H".
+    { rewrite /fresh /=. by iFrame. }
     iApply (wp_wand with "(H [//])"). iIntros (v) "H".
-    iDestruct "H" as (r Hv) "($ & $ & H)". iDestruct "H" as (out after [-> Hout]) "[Hd Hw]".
-    iExists out, after. iFrame. by destruct out as [[y b]|[written e]].
+    iDestruct "H" as (r Hv) "($ & $ & H)".
+    iDestruct "H" as (after Hparse) "[Hd Hw]".
+    iExists r, after. iFrame. iPureIntro. split; first done.
+    by apply (exact_count m [a;b] t [x;y] w r after Ht eq_refl).
   Qed.
 
   Lemma wp_two api h f d1 d2 t a b x y bytes w :
@@ -68,17 +110,23 @@ Section Profile.
         convert_all m [a;b] [x;y] w r after⌝ ∗
       slots slot [a;b] [d1;d2] (outputs r) ∗ runtime after (pending (outcome r)) }}.
   Proof.
-    iIntros (Ht Hfmt Hshape) "#Hapi Hh Hf Hd1 Hd2 Hw".
-    iPoseProof ("Hapi" $! h f [d1;d2] t [a;b] 2%nat bytes w
-      with "[] Hh Hf [Hd1 Hd2] Hw") as "H".
-    { iPureIntro. rewrite /profile /valid /body /= !app_nil_r.
-      repeat split; try done. change (2 <= 8)%nat. lia. }
-    { rewrite /fresh /=. by iFrame. }
-    iApply (wp_wand with "(H [//])"). iIntros (v) "H".
-    iDestruct "H" as (r Hv) "($ & $ & H)".
-    iDestruct "H" as (after Hparse) "[Hd Hw]".
-    iExists r, after. iFrame. iPureIntro. split; first done.
-    by apply (exact_count m [a;b] t [x;y] w r after Ht eq_refl).
+    intros Ht Hfmt Hshape. apply (wp_two_for (λ _ _, profile m 2) api h f d1 d2 t a b x y bytes w Ht);
+      last done.
+    rewrite /profile /valid /body /= !app_nil_r.
+    repeat split; try done. change (2 <= 8)%nat. lia.
+  Qed.
+
+  Lemma wp_forward_profile (admit : condition) (names : list var_name) client api :
+    (forall w t n us ds bytes, admit w t n us ds bytes -> shape ds -> length (flat_map spread ds) = length names) ->
+    forwards (parser_params names) api ->
+    fntbl_entry client (forwarder (parser_params names) api) -∗
+    profile_for admit api -∗ profile_for admit client.
+  Proof.
+    iIntros (Hcount Hforward) "#Hfn #Hapi !>". iIntros (h f ds t us minimum fmt w Hok) "Hh Hf Hd Hw %Hs".
+    iPoseProof ("Hapi" $! h f ds t us minimum fmt w with "[//] Hh Hf Hd Hw [//]") as "H".
+    iApply (wp_forward (parser_params names) client api
+      (val_of_loc <$> (h :: f.1 :: flat_map spread ds)) with "Hfn H"); first done.
+    apply pointers_typed. simpl. by rewrite (Hcount w t minimum us ds fmt Hok Hs).
   Qed.
 
   Lemma wp_profile n (names : list var_name) client api :
@@ -87,10 +135,7 @@ Section Profile.
     fntbl_entry client (forwarder (parser_params names) api) -∗
     profile_api n api -∗ profile_api n client.
   Proof.
-    iIntros (Hcount Hforward) "#Hfn #Hapi !>". iIntros (h f ds t us minimum fmt w Hok) "Hh Hf Hd Hw %Hs".
-    iPoseProof ("Hapi" $! h f ds t us minimum fmt w with "[//] Hh Hf Hd Hw [//]") as "H".
-    iApply (wp_forward (parser_params names) client api
-      (val_of_loc <$> (h :: f.1 :: flat_map spread ds)) with "Hfn H"); first done.
-    apply pointers_typed. simpl. by rewrite (Hcount ds (proj2 (proj2 Hok)) Hs).
+    intros Hcount. apply (wp_forward_profile (λ _ _, profile m n)).
+    intros w t k us ds bytes Hok Hs. exact (Hcount ds (proj2 (proj2 Hok)) Hs).
   Qed.
 End Profile.

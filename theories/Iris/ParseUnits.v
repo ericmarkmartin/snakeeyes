@@ -224,11 +224,43 @@ Section Rules.
   Definition profile count n us (ds : list D) bytes :=
     valid m n us bytes ∧ length us = count ∧ length ds = count.
 
-  Definition tuple_spec count (entry : binding Σ arguments_type (answer Y E)) : iProp Σ :=
-    (□ ∀ h f ds t us n bytes w, ⌜profile count n us ds bytes⌝ -∗
+  (* A profile may also require facts about the supplied objects, such
+     as readable termination for an uncounted byte string. *)
+  Definition domain := (W -> O -> nat -> list A -> list D -> text -> Prop)%type.
+  Definition tuple_spec_for (admit : domain) (entry : binding Σ arguments_type (answer Y E)) : iProp Σ :=
+    (□ ∀ h f ds t us n bytes w, ⌜admit w t n us ds bytes⌝ -∗
       receiver h t -∗ name f bytes -∗ fresh us ds -∗ runtime w None -∗
       run entry (h,f,ds) (λ r, receiver h t ∗ name f bytes ∗
         result_post (parse m n us t) us ds w r))%I.
+
+  Definition tuple_spec count := tuple_spec_for (λ _ _, profile count).
+
+  Lemma restrict_tuple count (admit : domain) entry :
+    (forall w t n us ds bytes, admit w t n us ds bytes -> profile count n us ds bytes) ->
+    tuple_spec count entry -∗ tuple_spec_for admit entry.
+  Proof.
+    iIntros (Hok) "#H !>". iIntros (h f ds t us n bytes w Ha) "Hh Hf Hd Hw".
+    iApply ("H" with "[] Hh Hf Hd Hw"). iPureIntro. by eapply Hok.
+  Qed.
+
+  Lemma run_single_for (admit : domain) entry h f d t a x bytes w :
+    contents (arrays (arguments m)) TuplePayload w t = Some [x] ->
+    admit w t 1 [a] [d] bytes ->
+    tuple_spec_for admit entry -∗
+    receiver h t -∗ name f bytes -∗ slot a d Unchanged -∗ runtime w None -∗
+    run entry (h,f,[d]) (λ r, receiver h t ∗ name f bytes ∗ ∃ out after,
+      ⌜r = single out ∧ advance m a x w out after⌝ ∗
+      slot a d (initial (step_of out)) ∗ runtime after (unit_error out)).
+  Proof.
+    iIntros (Ht Hfmt) "#Hapi Hh Hf Hd Hw".
+    iPoseProof ("Hapi" $! h f [d] t [a] 1 bytes w with "[//] Hh Hf [Hd] Hw") as "H".
+    { rewrite /fresh /=. by iFrame. }
+    iApply (run_wand with "H"). iIntros (r) "($ & $ & H)".
+    iDestruct "H" as (after Hparse) "[Hd Hw]".
+    apply (parse_one m a t x w r after Ht) in Hparse as (out & Ha & ->).
+    iExists out, after. iSplit; first done. iDestruct "Hd" as "[Hd _]".
+    rewrite /single /= pending_status. by iFrame.
+  Qed.
 
   Lemma run_single entry h f d t a x bytes w :
     contents (arrays (arguments m)) TuplePayload w t = Some [x] ->
@@ -239,16 +271,9 @@ Section Rules.
       ⌜r = single out ∧ advance m a x w out after⌝ ∗
       slot a d (initial (step_of out)) ∗ runtime after (unit_error out)).
   Proof.
-    iIntros (Ht Hfmt) "#Hapi Hh Hf Hd Hw".
-    iPoseProof ("Hapi" $! h f [d] t [a] 1 bytes w with "[] Hh Hf [Hd] Hw") as "H".
-    { iPureIntro. rewrite /profile /valid /body /= !app_nil_r.
-      repeat split; try done. change (1 <= 8)%nat. lia. }
-    { rewrite /fresh /=. by iFrame. }
-    iApply (run_wand with "H"). iIntros (r) "($ & $ & H)".
-    iDestruct "H" as (after Hparse) "[Hd Hw]".
-    apply (parse_one m a t x w r after Ht) in Hparse as (out & Ha & ->).
-    iExists out, after. iSplit; first done. iDestruct "Hd" as "[Hd _]".
-    rewrite /single /= pending_status. by iFrame.
+    intros Ht Hfmt. apply (run_single_for (λ _ _, profile 1) entry h f d t a x bytes w Ht).
+    rewrite /profile /valid /body /= !app_nil_r.
+    repeat split; try done. change (1 <= 8)%nat. lia.
   Qed.
 
   (* Preflight validates the tuple and count before visiting any unit.
