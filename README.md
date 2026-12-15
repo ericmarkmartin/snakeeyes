@@ -330,6 +330,9 @@ distinguish representation cycles from failures.
   `PySeqIter_New`, `PyCallIter_New` and `PyIter_Send`. The
   [C client](examples/send/Proof.v) keeps a final result, releases a
   yielded item, and propagates an exception with a null result.
+  [Iterator ownership](docs/iterator-storage.md) ties an active cursor to
+  its sources. The proof handles list growth, nested calls during release
+  and retirement after exhaustion.
 - [Reference contracts](theories/CAPI/Reference.v) cover `Py_IncRef` and
   `Py_DecRef`, including null arguments. The [skip client](examples/iteration/Proof.v)
   advances an iterator, releases any yielded item and checks the exception

@@ -94,6 +94,7 @@ theories/Runtime/Integer.v
 theories/Runtime/Integral.v
 theories/Runtime/Iteration.v
 theories/Runtime/IteratorObjects.v
+theories/Runtime/IteratorStorage.v
 theories/Runtime/Length.v
 theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
@@ -156,6 +157,7 @@ theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
 theories/Iris/GC.v
 theories/Iris/Iteration.v
+theories/Iris/IteratorStorage.v
 theories/Iris/LocaleStrings.v
 theories/Iris/LongConversion.v
 theories/Iris/Memory.v
