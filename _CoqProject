@@ -10,6 +10,7 @@
 -Q examples/constants SnakeEyes.Examples.Constants
 -Q examples/construction SnakeEyes.Examples.Construction
 -Q examples/conversion SnakeEyes.Examples.Conversion
+-Q examples/dict_walk SnakeEyes.Examples.DictWalk
 -Q examples/dictionary SnakeEyes.Examples.Dictionary
 -Q examples/errors SnakeEyes.Examples.Errors
 -Q examples/fields SnakeEyes.Examples.Fields
@@ -55,6 +56,7 @@ theories/Runtime/Construction.v
 theories/Runtime/ContainerSize.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
+theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
 theories/Runtime/Dispatch.v
 theories/Runtime/Errors.v
@@ -102,6 +104,7 @@ theories/Iris/CodecRegistry.v
 theories/Iris/Collection.v
 theories/Iris/ContextManager.v
 theories/Iris/Contract.v
+theories/Iris/DictWalk.v
 theories/Iris/Iteration.v
 theories/Iris/Modules.v
 theories/Iris/Number.v
@@ -132,6 +135,7 @@ theories/CAPI/Constants.v
 theories/CAPI/Construction.v
 theories/CAPI/ContainerSize.v
 theories/CAPI/Conversion.v
+theories/CAPI/DictWalk.v
 theories/CAPI/Dictionary.v
 theories/CAPI/Discard.v
 theories/CAPI/Errors.v
@@ -195,6 +199,8 @@ examples/construction/Code.v
 examples/construction/Proof.v
 examples/conversion/Code.v
 examples/conversion/Proof.v
+examples/dict_walk/Code.v
+examples/dict_walk/Proof.v
 examples/dictionary/Code.v
 examples/dictionary/Proof.v
 examples/errors/Code.v

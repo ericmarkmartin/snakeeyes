@@ -2,6 +2,13 @@ From caesium Require Import proofmode.
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.CAPI Require Import Reference.
 
+Lemma ptr_layout v (p : loc) :
+  val_to_loc v = Some p -> has_layout_val v void* /\ mem_cast_id v PtrOp.
+Proof.
+  intros Hv. split; first by apply val_to_loc_length; eauto.
+  by intros st; rewrite /mem_cast /= Hv.
+Qed.
+
 Section ReferenceOutput.
   Context `{!refinedcG Σ}.
   Context {Arg R O : Type}.

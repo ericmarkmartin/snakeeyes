@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Text TextTransform.
-From SnakeEyes.CAPI Require Import Binary Indexed Ternary Forward Reference Text TextTransform.
+From SnakeEyes.CAPI Require Import Binary Indexed Ternary Forward Reference Output Text TextTransform.
 From SnakeEyes.Examples.Transform Require Import Code.
 
 Definition split_client dir :=
@@ -115,13 +115,6 @@ Section Clients.
     new_ref_result runtime owned_ref out w v ⊣⊢
     optional_ref owned_ref (returned_object out) v ∗ runtime w (pending out).
   Proof. destruct out; done. Qed.
-
-  Local Lemma ptr_layout v (p : loc) :
-    val_to_loc v = Some p -> has_layout_val v void* /\ mem_cast_id v PtrOp.
-  Proof.
-    intros Hv. split; first by apply val_to_loc_length; eauto.
-    by intros st; rewrite /mem_cast /= Hv.
-  Qed.
 
   Local Lemma ref_layout obj v :
     optional_ref owned_ref obj v -∗ ⌜has_layout_val v void* /\ mem_cast_id v PtrOp⌝.

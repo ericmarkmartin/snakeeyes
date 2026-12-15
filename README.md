@@ -398,6 +398,11 @@ contract, including the null return and pending exception for an invalid ID.
   `PyDict_GetItemWithError` and `PyDict_GetItemRef`. A missing key and a
   `KeyError` from hashing are distinct in the checked variants. The strong
   getter initializes the caller's output slot on every path.
+- [Dictionary traversal](examples/dict_walk/Proof.v) covers `PyDict_Next`,
+  `PyDictProxy_New` and `PyArg_ValidateKeywordArguments`. A generated
+  loop counts live entries even when the [cursor](theories/Runtime/DictWalk.v)
+  skips deleted slots. A second client promotes a borrowed value before
+  a possible mutation. On exhaustion it leaves the output unread.
 - [Reference promotion](theories/CAPI/Reference.v) covers `Py_NewRef` and
   `Py_XNewRef` through their exported ABI functions. The tuple and dictionary
   clients immediately promote borrowed results with `Py_XNewRef`. The
