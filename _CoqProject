@@ -32,6 +32,7 @@
 -Q examples/fields SnakeEyes.Examples.Fields
 -Q examples/file_objects SnakeEyes.Examples.FileObjects
 -Q examples/floating SnakeEyes.Examples.Floating
+-Q examples/fork_hooks SnakeEyes.Examples.ForkHooks
 -Q examples/formatted_errors SnakeEyes.Examples.FormattedErrors
 -Q examples/formatted_objects SnakeEyes.Examples.FormattedObjects
 -Q examples/frame_scopes SnakeEyes.Examples.FrameScopes
@@ -165,6 +166,8 @@ theories/Runtime/ExceptionStack.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FileObjects.v
 theories/Runtime/Floating.v
+theories/Runtime/ForkHooks.v
+theories/Runtime/ForkRecovery.v
 theories/Runtime/FormattedErrors.v
 theories/Runtime/FormattedObjects.v
 theories/Runtime/FrameScopes.v
@@ -310,6 +313,8 @@ theories/Iris/Evaluation.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
+theories/Iris/ForkHooks.v
+theories/Iris/ForkRecovery.v
 theories/Iris/FormattedErrors.v
 theories/Iris/FormattedObjects.v
 theories/Iris/FrameScopes.v
@@ -449,6 +454,7 @@ theories/CAPI/ExceptionSetup.v
 theories/CAPI/ExtensionDef.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
+theories/CAPI/ForkHooks.v
 theories/CAPI/FormattedErrors.v
 theories/CAPI/FormattedObjects.v
 theories/CAPI/Forward.v
@@ -616,6 +622,8 @@ examples/file_objects/Code.v
 examples/file_objects/Proof.v
 examples/floating/Code.v
 examples/floating/Proof.v
+examples/fork_hooks/Code.v
+examples/fork_hooks/Proof.v
 examples/formatted_errors/Code.v
 examples/formatted_errors/Proof.v
 examples/formatted_objects/Code.v

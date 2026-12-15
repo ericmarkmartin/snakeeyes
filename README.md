@@ -141,6 +141,8 @@ failure. Host thread creation and termination are binding assumptions.
 [Pending calls](docs/pending-calls.md) transfer payloads to a bounded queue.
 The dispatcher proof tracks FIFO order, recursion, signals and callbacks
 that submit more work.
+[Fork hooks](docs/fork-hooks.md) distinguish the surviving child from the
+parent, including the parent cleanup required after a failed fork.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
