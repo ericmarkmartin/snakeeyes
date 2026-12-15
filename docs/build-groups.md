@@ -160,3 +160,21 @@ absent handle and evidence of the pending exception. Publication hands
 out the very same reference, without another retain. The theorem
 `assemble` leaves the container services, singletons, null error and
 integer and string constructors as separate premises.
+
+## Recovering the tree from arguments
+
+For the canonical grammar, the [decoder](../theories/Runtime/BuildRead.v)
+consumes typed arguments from the front while matching closing delimiters
+with their openers. A second byte `#` or `&` consumes a second argument.
+The theorem `decode_plan` recovers the erased tree for every well-formed
+input. This is a round trip on the supported grammar. The decoder alone
+does not validate unknown format bytes or argument types.
+
+[The C reader](../theories/CAPI/BuildReader.v) proves
+`dispatch_determined`. For the same format bytes, fixed import and
+argument values, two different logical descriptions must produce the
+same dispatch tree. The theorem `direct_api` uses the argument values
+and the theorem `cursor_api` uses a loan on an active typed cursor.
+Both return the format and the argument source to the caller.
+The reader proves the decoding step over those loans. Reading a real
+variadic call frame still requires an implementation of the ABI projection.

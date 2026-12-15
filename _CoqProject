@@ -178,6 +178,7 @@ theories/Runtime/BuildGroup.v
 theories/Runtime/BuildMap.v
 theories/Runtime/BuildPayload.v
 theories/Runtime/BuildPlan.v
+theories/Runtime/BuildRead.v
 theories/Runtime/BuildScalar.v
 theories/Runtime/BuildSequence.v
 theories/Runtime/BuildStrings.v
@@ -606,6 +607,7 @@ theories/Iris/BuildJob.v
 theories/Iris/BuildLink.v
 theories/Iris/BuildMap.v
 theories/Iris/BuildPlan.v
+theories/Iris/BuildReader.v
 theories/Iris/BuildScalar.v
 theories/Iris/BuildStrings.v
 theories/Iris/BuildValue.v
@@ -1281,6 +1283,7 @@ theories/CAPI/BuildFormat.v
 theories/CAPI/BuildInput.v
 theories/CAPI/BuildLink.v
 theories/CAPI/BuildPlan.v
+theories/CAPI/BuildReader.v
 theories/CAPI/BuildScalar.v
 theories/CAPI/BuildStrings.v
 theories/CAPI/BuildValue.v
