@@ -629,6 +629,7 @@ theories/Iris/AttributeWrite.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
 theories/Iris/AuditDispatch.v
+theories/Iris/AuditEntry.v
 theories/Iris/AuditHook.v
 theories/Iris/AuditInstall.v
 theories/Iris/AuditLink.v
@@ -1392,6 +1393,7 @@ theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v
 theories/CAPI/Attributes.v
 theories/CAPI/Audit.v
+theories/CAPI/AuditCompat.v
 theories/CAPI/AuditLink.v
 theories/CAPI/AuditPlan.v
 theories/CAPI/Binary.v
@@ -1608,6 +1610,7 @@ examples/async_exc/Proof.v
 examples/attributes/Code.v
 examples/attributes/Proof.v
 examples/audit/Code.v
+examples/audit/General.v
 examples/audit/Proof.v
 examples/audit_plan/Callbacks.v
 examples/audit_plan/Code.v

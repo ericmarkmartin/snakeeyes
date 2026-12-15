@@ -21,6 +21,14 @@ generated for each variadic arity.
   The [generalized rule](../theories/Runtime/AuditPlan.v) agrees with
   this client for one object, including a null argument.
 
+[The entry-point proof](../theories/Iris/AuditEntry.v) derives the
+null-format rule directly from the event phase and derives the tuple
+entry from the null-format and one-object entries. It assumes services
+for type inspection, constructing the type error and borrowing the
+literal `O` for the nested call. [The original C client](../examples/audit/General.v)
+retains its one-object guarantee when supplied with the generalized
+contract via [the compatibility lemma](../theories/CAPI/AuditCompat.v).
+
 The no-thread and no-listener paths skip argument construction. A
 successful dispatch restores a saved exception. A failing dispatch
 propagates the new one and releases the saved exception. A successful
