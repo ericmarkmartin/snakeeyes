@@ -1,0 +1,50 @@
+"""Test complete, incomplete, and refused list/tuple construction."""
+import ctypes
+import sys
+
+lib = ctypes.PyDLL(sys.argv[1])
+lib.inspect_build.argtypes = [ctypes.c_int, ctypes.py_object, ctypes.py_object, ctypes.c_ssize_t]
+lib.inspect_build.restype = ctypes.py_object
+lib.inspect_shared.argtypes = [ctypes.py_object, ctypes.py_object]
+lib.inspect_shared.restype = ctypes.c_int
+
+
+def fails(error, fn, *args):
+    try:
+        fn(*args)
+    except error:
+        return
+    raise AssertionError(f"expected {error}")
+
+
+first, second = object(), object()
+before = sys.getrefcount(first), sys.getrefcount(second)
+for kind in (list, tuple):
+    new = getattr(lib, f"client_{kind.__name__}_new")
+    new.argtypes = [ctypes.c_ssize_t]
+    new.restype = ctypes.py_object
+    assert new(0) == kind()
+    fails(SystemError, new, -1)
+    fails((MemoryError, OverflowError), new, sys.maxsize)
+
+    one = getattr(lib, f"client_{kind.__name__}_one")
+    one.argtypes = [ctypes.py_object]
+    one.restype = ctypes.py_object
+    assert one(None) == kind([None])
+    obj = one(first)
+    assert type(obj) is kind and obj[0] is first and len(obj) == 1
+    assert sys.getrefcount(first) == before[0] + 1
+    del obj
+    assert sys.getrefcount(first) == before[0]
+
+    obj = lib.inspect_build(kind is tuple, first, second, 0)
+    assert type(obj) is kind and obj[0] is first and obj[1] is second
+    assert (sys.getrefcount(first), sys.getrefcount(second)) == (before[0] + 1, before[1] + 1)
+    del obj
+    for index in (-1, 2):
+        fails(IndexError, lib.inspect_build, kind is tuple, first, second, index)
+        assert (sys.getrefcount(first), sys.getrefcount(second)) == before
+
+shared = (first,)
+fails(SystemError, lib.inspect_shared, shared, second)
+assert shared == (first,) and sys.getrefcount(second) == before[1]

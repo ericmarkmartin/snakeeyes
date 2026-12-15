@@ -228,6 +228,16 @@ contract, including the null return and pending exception for an invalid ID.
 
 ### Containers and ownership
 
+- [List and tuple construction](examples/construction/Proof.v) uses a
+  private construction resource for the slots of a newly allocated
+  container. A null slot differs from a slot containing Python `None`.
+  Publication requires a reference in every slot. `wp_one` verifies the
+  generated allocation branch for both kinds of container. If allocation
+  succeeds, the client retains its input, transfers the new reference into
+  slot zero and returns a strong reference to the completed singleton.
+  On failure the client propagates the allocation error without retaining
+  the input. The [store rules](theories/Runtime/Construction.v) also cover
+  replacement, bad indices and refusal of a shared tuple write.
 - [Indexed access](examples/indexed/Proof.v) covers list and tuple getters,
   `PyList_GetItemRef`, `PyList_SetItem`, `PyList_Insert` and sequence item
   reads, assignments and deletions. The concrete getters require initialized

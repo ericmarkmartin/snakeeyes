@@ -3,6 +3,7 @@
 -Q examples/codecs SnakeEyes.Examples.Codecs
 -Q examples/collections SnakeEyes.Examples.Collections
 -Q examples/constants SnakeEyes.Examples.Constants
+-Q examples/construction SnakeEyes.Examples.Construction
 -Q examples/conversion SnakeEyes.Examples.Conversion
 -Q examples/dictionary SnakeEyes.Examples.Dictionary
 -Q examples/floating SnakeEyes.Examples.Floating
@@ -25,6 +26,7 @@ theories/Runtime/Calls.v
 theories/Runtime/Codecs.v
 theories/Runtime/Collections.v
 theories/Runtime/Constants.v
+theories/Runtime/Construction.v
 theories/Runtime/ContainerSize.v
 theories/Runtime/Conversion.v
 theories/Runtime/Dictionary.v
@@ -56,6 +58,7 @@ theories/CAPI/Calls.v
 theories/CAPI/Codecs.v
 theories/CAPI/Collections.v
 theories/CAPI/Constants.v
+theories/CAPI/Construction.v
 theories/CAPI/ContainerSize.v
 theories/CAPI/Conversion.v
 theories/CAPI/Dictionary.v
@@ -92,6 +95,8 @@ examples/collections/Code.v
 examples/collections/Proof.v
 examples/constants/Code.v
 examples/constants/Proof.v
+examples/construction/Code.v
+examples/construction/Proof.v
 examples/conversion/Code.v
 examples/conversion/Proof.v
 examples/dictionary/Code.v
