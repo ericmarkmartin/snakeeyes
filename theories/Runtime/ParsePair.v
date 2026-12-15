@@ -47,13 +47,15 @@ Section Pair.
     injection Heq as -> ->. simpl in Hfinish. subst. by exists fault.
   Qed.
 
-  Lemma both_stored a b x y w first reg mid second reg' last r after :
+  Lemma both_steps a b x y w first reg mid second reg' last r after :
     (forall out ready, advance m a x w out ready ->
       out = Returned (first,reg) /\ ready = mid) ->
     (forall out ready, advance m b y mid out ready ->
       out = Returned (second,reg') /\ ready = last) ->
     convert_all m [a;b] [x;y] w r after ->
-    r = Answer [Stored first; Stored second] (Returned tt) /\ after = last.
+    r = Answer [Stored first; Stored second] (Returned tt) /\ after = last /\
+    advance m a x w (Returned (first,reg)) mid /\
+    advance m b y mid (Returned (second,reg')) last.
   Proof.
     intros Hfirst Hsecond (steps & out & ready & Hscan & Hfinish & ->).
     inversion Hscan as [|? ? ? ? ? ? ? ? Ha|? ? ? ? ? u k ? ? ? ? Ha Hrest]; subst;
@@ -62,5 +64,18 @@ Section Pair.
     inversion Hrest as [|? ? ? ? ? ? ? ? Hb|? ? ? ? ? v l ? ? ? ? Hb Htail]; subst;
       destruct (Hsecond _ _ Hb) as [Heq He]; try discriminate.
     injection Heq as -> ->. subst. inversion Htail; subst. by destruct reg, reg'.
+  Qed.
+
+  Lemma both_stored a b x y w first reg mid second reg' last r after :
+    (forall out ready, advance m a x w out ready ->
+      out = Returned (first,reg) /\ ready = mid) ->
+    (forall out ready, advance m b y mid out ready ->
+      out = Returned (second,reg') /\ ready = last) ->
+    convert_all m [a;b] [x;y] w r after ->
+    r = Answer [Stored first; Stored second] (Returned tt) /\ after = last.
+  Proof.
+    intros Ha Hb Hrun.
+    destruct (both_steps a b x y w first reg mid second reg' last r after Ha Hb Hrun)
+      as (-> & -> & _). done.
   Qed.
 End Pair.
