@@ -63,14 +63,15 @@ Section Borrow.
     iExists (address w x). iFrame "Href". iPureIntro. by destruct Hlive as [_ Hlive].
   Qed.
 
-  Lemma wp_borrow_at_loan kind env api p iv items o w i :
+  Lemma wp_borrow_at_loan_guarded kind env api p iv items o w i :
     val_to_Z iv ssize_t = Some i -> contents model kind w o = Some items ->
     fntbl_entry api (borrow_body kind env) -∗ array_checks env -∗ loans kind -∗
-    index_globals runtime kind env -∗ index_setter model runtime kind env -∗
+    (⌜at_index items i = None⌝ -∗ index_globals runtime kind env ∗
+      index_setter model runtime kind env) -∗
     index_guard kind (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
     WP call_index api p iv {{ post (borrowed_access kind) p items o w i }}.
   Proof.
-    iIntros (Hi Hitems) "Hfn #Hchecks #Hheap #Hglobals #Hsetter Hvalid Hp Hw".
+    iIntros (Hi Hitems) "Hfn #Hchecks #Hheap Hmiss Hvalid Hp Hw".
     iApply (wp_index_frame _ _ _ _ i with "Hfn"); [by destruct kind|by destruct kind|by destruct kind|done|].
     iIntros (a b Ha Hb) "Ha Hb".
     destruct (borrowed_paths kind env a b) as (H0 & H6 & H1 & H3 & H4 & H2).
@@ -89,9 +90,23 @@ Section Borrow.
       iFrame "Ha Hb". iApply (read_hit _ _ _ _ _ _ _ Hx Hlive with "Hp Hw").
       by destruct kind.
     - iApply wps_goto; [exact H3|iNext].
+      iDestruct ("Hmiss" with "[]") as "[Hglobals Hsetter]"; first done.
       iApply (wps_index_error _ _ _ _ _ _ _ with "Hglobals Hsetter Hw").
       iIntros "Herr". iDestruct (forget_index _ _ _ _ _ Ha Hb Hi with "Ha Hb") as "[Ha Hb]".
       iFrame "Ha Hb". by iApply (read_miss _ _ _ _ _ _ Hx with "Hp Herr").
+  Qed.
+
+  Lemma wp_borrow_at_loan kind env api p iv items o w i :
+    val_to_Z iv ssize_t = Some i -> contents model kind w o = Some items ->
+    fntbl_entry api (borrow_body kind env) -∗ array_checks env -∗ loans kind -∗
+    index_globals runtime kind env -∗ index_setter model runtime kind env -∗
+    index_guard kind (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
+    WP call_index api p iv {{ post (borrowed_access kind) p items o w i }}.
+  Proof.
+    iIntros (Hi Hitems) "Hfn Hchecks Hheap Hglobals Hsetter".
+    iApply (wp_borrow_at_loan_guarded kind env api p iv items o w i Hi Hitems
+      with "Hfn Hchecks Hheap [Hglobals Hsetter]").
+    iIntros "_". by iFrame.
   Qed.
 
   Lemma wp_borrow_at kind env api p iv items o w i :

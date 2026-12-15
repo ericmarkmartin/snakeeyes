@@ -33,6 +33,26 @@ Section Read.
     | _ => emp%I
     end.
 
+  Lemma wp_read_at_loan_guarded access env api p iv items o w i :
+    val_to_Z iv ssize_t = Some i -> contents model (family access) w o = Some items ->
+    read_entries access env api -∗ (⌜at_index items i = None⌝ -∗ read_errors (family access) env) -∗
+    loans (family access) -∗ read_promotion access -∗
+    index_guard (family access) (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
+    WP call_index api p iv {{ post access p items o w i }}.
+  Proof.
+    iIntros (Hiv Hitems) "(Hfn & Hchecks & Hextra) Hmiss Hloans Hpromote Hvalid Hp Hw".
+    destruct access.
+    - by iApply (wp_borrow_at_loan_guarded _ _ _ _ _ _ ListPayload _ _ _ _ _ _ _ _ Hiv Hitems
+        with "Hfn Hchecks Hloans Hmiss Hvalid Hp Hw").
+    - iDestruct "Hextra" as "[Href Hretain]".
+      iDestruct "Hretain" as (inc) "[Hnew Hinc]".
+      iApply (wp_strong_at_loan_guarded _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hiv Hitems
+        with "Hfn Hchecks Hloans Hmiss Href [Hnew Hinc Hpromote] Hvalid Hp Hw").
+      by iApply (wp__Py_NewRef with "Hnew Hinc Hpromote").
+    - by iApply (wp_borrow_at_loan_guarded _ _ _ _ _ _ TuplePayload _ _ _ _ _ _ _ _ Hiv Hitems
+        with "Hfn Hchecks Hloans Hmiss Hvalid Hp Hw").
+  Qed.
+
   Lemma wp_read_at_loan access env api p iv items o w i :
     val_to_Z iv ssize_t = Some i -> contents model (family access) w o = Some items ->
     read_entries access env api -∗ read_errors (family access) env -∗
@@ -40,17 +60,10 @@ Section Read.
     index_guard (family access) (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
     WP call_index api p iv {{ post access p items o w i }}.
   Proof.
-    iIntros (Hiv Hitems) "(Hfn & Hchecks & Hextra) [Hglobals Hset] Hloans Hpromote Hvalid Hp Hw".
-    destruct access.
-    - by iApply (wp_borrow_at_loan _ _ _ _ _ _ ListPayload _ _ _ _ _ _ _ _ Hiv Hitems
-        with "Hfn Hchecks Hloans Hglobals Hset Hvalid Hp Hw").
-    - iDestruct "Hextra" as "[Href Hretain]".
-      iDestruct "Hretain" as (inc) "[Hnew Hinc]".
-      iApply (wp_strong_at_loan _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hiv Hitems
-        with "Hfn Hchecks Hloans Hglobals Hset Href [Hnew Hinc Hpromote] Hvalid Hp Hw").
-      by iApply (wp__Py_NewRef with "Hnew Hinc Hpromote").
-    - by iApply (wp_borrow_at_loan _ _ _ _ _ _ TuplePayload _ _ _ _ _ _ _ _ Hiv Hitems
-        with "Hfn Hchecks Hloans Hglobals Hset Hvalid Hp Hw").
+    iIntros (Hi Hitems) "Hfn Herr".
+    iApply (wp_read_at_loan_guarded access env api p iv items o w i Hi Hitems
+      with "Hfn [Herr]").
+    by iIntros "_".
   Qed.
 
   Lemma wp_read_loan access env api :

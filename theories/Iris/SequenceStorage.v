@@ -346,6 +346,32 @@ Section Storage.
     iModIntro. iPureIntro. exact (replacement_committed effects _ _ _ _ _ _ _ Hrow Hindex Hlive).
   Qed.
 
+  (* Remove one published edge and keep its object rooted until the
+     release call. A self-reference or repeated edge is handled exactly
+     like any other occurrence of the retired item. *)
+  Lemma remove_list γ η w roots x header pre y post :
+    let updated := (pre ++ post)%list in
+    let mid := put_payload w x header (Published ListPayload updated) in
+    sequence_store γ η w roots -∗
+    published γ η x 1 header ListPayload (pre ++ y :: post) ==∗
+    sequence_store γ η mid (roots ⊎ {[+ y +]}) ∗
+    published γ η x 1 header ListPayload updated ∗ root γ y ∗
+    ⌜committed arrays x w updated mid⌝.
+  Proof.
+    iIntros (updated mid) "Hs Hpub".
+    iDestruct (payload_lookup with "Hs Hpub") as %Hrow.
+    iDestruct (published_live with "Hs Hpub") as %Hitems.
+    have Hy : live (sequence_heap w) y.
+    { apply Hitems. rewrite elem_of_app elem_of_cons. auto. }
+    have Hlive : items_live w updated.
+    { intros z Hz. apply Hitems. rewrite elem_of_app elem_of_cons.
+      rewrite /updated elem_of_app in Hz. tauto. }
+    iMod (root_from_sequence _ _ _ _ _ Hy with "Hs") as "[Hs $]".
+    iMod (update_payload _ _ _ _ _ _ _ _ (ModifyList _ updated)
+      (proj2 (full_slots_live _ _) Hlive) with "Hs Hpub") as "[$ $]".
+    iModIntro. iPureIntro. exact (commit_published effects _ _ _ _ _ Hrow Hlive).
+  Qed.
+
   (* Insert and append preserve the caller's input root. *)
   Lemma insert_list γ η w roots x header items n y :
     let updated := insert_at items n y in

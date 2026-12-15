@@ -51,7 +51,9 @@ provides the allocation evidence for the new item's non-null test.
 length. The slow path calls `_PyList_AppendTakeRefListResize`.
 
 [ListResize.v](../implementations/cpython/ListResize.v) verifies
-`list_resize` for one-element growth of a list at any valid capacity.
+`list_resize` for any positive target length up to one more than the
+old length. This covers one-element growth and arbitrary shrinking
+to a nonempty list.
 [The capacity check](../implementations/cpython/ListResizeCheck.v) skips
 reallocation when the new length fits and is at least half of the old
 capacity, rounded down. For a sparsely filled list the request can shrink
@@ -116,6 +118,9 @@ the exact permissions after each load lets the error path hand the
 entire runtime to the setter.
 
 The original `valid_index` body suffices on nonnegative indices.
+[wp_list_read_nonnegative_hit](../implementations/cpython/ListReadApi.v)
+derives that bound from a successful lookup and discharges both read
+modes without an error setter or diagnostic globals.
 The all-signed result uses the same unsigned specialization as replacement.
 The [read error obligations](../implementations/cpython/IndexError.v)
 cover access to the exception cell, the message inside `_PyRuntime`
@@ -219,6 +224,109 @@ gives the Iris binding and links the generated `client_list_set` through
 the extracted [retain path](../implementations/cpython/ListRetain.v) and
 the stealing call. The caller keeps its original handle in either case.
 
+## Deletion, rollback and clear
+
+[wp_delete_one](../implementations/cpython/ListSliceApi.v) proves
+`PyList_SetSlice(p, i, i + 1, NULL)` at any occupied position of a
+published list. It gives the ordinary `splice_post` and preserves the
+receiver handle. The implementation follows `PyList_SetSlice`,
+`list_ass_slice` and `list_ass_slice_lock_held`. The NULL replacement
+skips conversion of an iterable. [ListSlicePost.v](../implementations/cpython/ListSlicePost.v)
+shows that clipping removes exactly the selected occurrence.
+
+| Path | Result | Row and release |
+| --- | --- | --- |
+| Last remaining item | 0 | Publish an empty row, drop the item, then free the detached allocation |
+| Positive new size, storage retained | 0 | Shift the suffix and shorten the row before the drop |
+| Successful reallocation | 0 | Install the possibly moved allocation and shorter row before the drop |
+| Failed reallocation or oversized request | −1 | Move the suffix back, restore the saved pointer and retain every original edge |
+
+For a positive new size, [ListSliceDelete.v](../implementations/cpython/ListSliceDelete.v)
+proves that the displaced pointer fits in the stack recycle buffer.
+[ListMove.v](../implementations/cpython/ListMove.v) shifts the suffix
+and [ListSliceRollback.v](../implementations/cpython/ListSliceRollback.v)
+restores it on failure. The [memmove model](../implementations/cpython/MemMoveModel.v)
+and [memcpy model](../implementations/cpython/MemCopyModel.v) are
+Caesium implementations of the required byte operations. The proofs use
+these models at the library calls. A system libc would need separate
+verification. Both directions of overlap preserve the copied pointer
+bytes and their provenance. Deleting the final position of a longer
+list exercises a zero-byte move from a one-past pointer.
+
+[ListDeleteCounts.v](../implementations/cpython/ListDeleteCounts.v)
+transfers the displaced edge to a temporary root without changing any
+physical count. A finalizer can see the committed row and may change
+it again. The slice model must allow the release effect as cleanup of
+the singleton segment, including the unchanged state when the count
+stays positive. [ListSliceFastApi.v](../implementations/cpython/ListSliceFastApi.v)
+rules out resizing failure for known capacities satisfying the in-place
+guard. A positive external count or a separate caller root rules out
+finalization. The rooted variant returns the caller's root, including
+when a preceding `PyList_GetItemRef` supplied it.
+
+[install_deletion](../implementations/cpython/ListSliceMemory.v)
+connects the allocation and failure paths to the same fixed Mem-domain
+table and [exception reserve](cpython-recovery.md). It requires the
+configured reallocation and free callbacks, the deallocator protocol,
+and a resize error relation permitting the selected reserve exception
+with unchanged sequence state. [The allocation bound](../implementations/cpython/ListRegion.v)
+requires the ticket to certify at most `PY_SSIZE_T_MAX` bytes. CPython
+stores the length of the suffix in bytes in a signed local.
+
+[wp_list_clear](../implementations/cpython/ListClear.v) covers the
+internal clear helper for any initialized pointer array, including an
+empty list with or without storage. The full CPython API additionally
+exports [PyList_Clear](../implementations/cpython/ListClearPublic.v).
+[wp_clear_runtime](../implementations/cpython/ListClearApi.v) uses
+[detached roots](../theories/Iris/SequenceClear.v) for each old
+occurrence, including aliases and self-edges. It preserves the incoming
+exception indicator and returns the actual world after the reverse
+release sequence. [ListClearDrops.v](../implementations/cpython/ListClearDrops.v)
+connects this loop to the shared Iris drain binding. Reentrant callbacks
+can repopulate the list before the old allocation is freed.
+
+The `listslice` and `listclear` extraction modes check declarations
+against the pinned source and match two exact loop shapes that RefinedC
+cannot translate directly. The replacement loop moves both updates
+from a comma expression to the end of its body in the same order.
+The deletion proof skips that body. The clear loop moves the decrement
+in `while (--i >= 0)` to immediately before each test, including the
+last test at −1. Neither loop contains a `continue`. The generator checks
+native object bytes before and after each expansion. The proofs concern
+the resulting Caesium bodies.
+
+## Sequence repetition
+
+[RepeatDispatch.v](../implementations/cpython/RepeatDispatch.v) follows
+`PySequence_Repeat` and `PySequence_InPlaceRepeat` through the sequence
+table to a supplied slot, including the fallback to `sq_repeat` when
+`sq_inplace_repeat` is absent. The slot receives the fields used for
+dispatch. The `listrepeat` generator checks the offsets of both slots
+and of the two numeric multiplication fields. It materializes the
+compile-time numeric offsets and renames one shadowed local in the
+in-place dispatcher. Both adaptations pass a native object check.
+These proofs stop before the numeric fallback if both slots are absent.
+
+[wp_PySequence_InPlaceRepeat_early](../implementations/cpython/ListRepeatApi.v)
+links the public call on an exact mutable list to the extracted
+`list_inplace_repeat` and `list_inplace_repeat_lock_held`. Its result is
+the [C API sequence postcondition](../theories/CAPI/Sequence.v) for
+[product_ops](../theories/Runtime/SequenceDispatch.v).
+
+* An empty input or multiplier one returns a new root for the receiver.
+* A nonempty input and nonpositive multiplier use the extracted
+  [clear loop](../implementations/cpython/ListRepeatClear.v). The proof
+  returns a root after all callbacks, with the list in the resulting
+  world. The same memory and release assumptions as clear apply here.
+* A positive product above the signed size limit is detected by the
+  original division guard. The row stays unchanged and the result is
+  null with an allocation exception. [ListRepeatReserve.v](../implementations/cpython/ListRepeatReserve.v)
+  supplies the error service from the interpreter reserve.
+
+For a nonempty input with a larger representable product,
+`wp_repeat_dispatch` hands the remaining generated code and its stack
+cells to a separate growth obligation.
+
 ## Private construction
 
 [wp_PyList_New](../implementations/cpython/ListNewApi.v) proves
@@ -284,5 +392,6 @@ The remaining allocation obligation is the callback installed in the
 fixed Mem-domain table, including pointer alignment, prefix preservation
 and preservation of the original block on failure. The recovery theorem
 starts with a clear indicator and the initialized
-[exception reserve](cpython-recovery.md). Deletion, bulk extension and
-concurrent list access need separate proofs.
+[exception reserve](cpython-recovery.md). General slice replacement,
+multi-item slice deletion, bulk extension and concurrent list access
+need separate proofs.

@@ -27,9 +27,64 @@ Definition growth_bytes (c : loc) :=
 Section GrowthChecks.
   Context `{!refinedcG Σ}.
 
-  (* A one-element insertion is always smaller than the extra space
-     reserved by the growth rule, so the "do not overallocate" branch
-     cannot be taken on this path. *)
+  (* Py_ssize_t difference compared with the spare capacity. CPython
+     computes the latter in size_t before casting the result back. *)
+  Lemma wp_check_growth a b c get p n target v u (Φ : val -> iProp Σ) :
+    has_layout_loc a void* -> has_layout_loc b (it_layout i64) ->
+    has_layout_loc c (it_layout u64) -> val_to_Z v i64 = Some target ->
+    val_to_Z u u64 = Some (grown_slots target) -> 0 < target ≤ max_int i64 ->
+    0 ≤ n ->
+    fntbl_entry get impl_Py_SIZE -∗ a ↦ val_of_loc p -∗ b ↦ v -∗ c ↦ u -∗
+    list_size_cell p n -∗
+    (a ↦ val_of_loc p -∗ b ↦ v -∗ c ↦ u -∗ list_size_cell p n -∗ Φ (i2v (bool_to_Z
+      (bool_decide (target - n > grown_slots target - target))) i32)) -∗
+    WP skip_growth a b c get {{ Φ }}.
+  Proof.
+    iIntros (Ha Hb Hc Hv Hu Hx Hn) "#Hget Ha Hb Hc Hn HΦ".
+    destruct (growth_range _ Hx) as (Hx' & _ & _ & _ & _ & Hextra).
+    iPoseProof (read_list_size _ p n with "Hget") as "#Hread".
+    iPoseProof (read_size_call _ _ _ _ _ Ha with "Hread") as "#Hcall".
+    rewrite /skip_growth. iApply wp_left_operand. iApply wp_left_operand.
+    iApply (wp_int_local _ _ _ _ _ Hb Hv with "Hb"). iIntros "Hb".
+    iApply wp_right_operand. iApply ("Hcall" with "[$Ha $Hn]"). iIntros (m Hm) "[Ha Hn]".
+    iApply (wp_int_arithop _ _ _ _ target n (target-n)); [done|done|done| |].
+    { have Hrange := val_to_Z_in_range _ _ _ Hm.
+      change (-2^63 ≤ n ≤ 2^63-1) in Hrange. change (0 < target ≤ 2^63-1) in Hx.
+      change (-2^63 ≤ target-n ≤ 2^63-1). lia. }
+    iIntros (delta Hd). iNext.
+    iApply wp_right_operand. iApply wp_operand. iApply wp_left_operand.
+    iApply (wp_int_local _ _ _ _ _ Hc Hu with "Hc"). iIntros "Hc".
+    iApply wp_right_operand. iApply wp_operand.
+    iApply (wp_int_local _ _ _ _ _ Hb Hv with "Hb"). iIntros "Hb".
+    iApply (wp_integer_cast _ _ _ _ _ Hv Hx'). iIntros (v' Hv').
+    set extra := grown_slots target - target.
+    iApply (wp_int_arithop _ _ _ _ (grown_slots target) target extra); [done|done|done| |].
+    { change (3 ≤ extra ≤ 2^63-1) in Hextra. change (0 ≤ extra ≤ 2^64-1). lia. }
+    iIntros (r Hr). iNext. iApply (wp_integer_cast _ _ extra); [by eapply val_to_of_Z| |].
+    { change (3 ≤ extra ≤ 2^63-1) in Hextra. change (-2^63 ≤ extra ≤ 2^63-1). lia. }
+    iIntros (s Hs). iApply (wp_int_gt _ _ _ (target-n) extra); [by eapply val_to_of_Z|done|].
+    iNext. by iApply ("HΦ" with "Ha Hb Hc Hn").
+  Qed.
+
+  (* Shrinking or growing by one item never triggers the branch that
+     suppresses overallocation. Compute the signed size difference before
+     comparing it with the unsigned extra space cast back to Py_ssize_t. *)
+  Lemma wp_skip_growth_to a b c get p n target v u (Φ : val -> iProp Σ) :
+    has_layout_loc a void* -> has_layout_loc b (it_layout i64) ->
+    has_layout_loc c (it_layout u64) -> val_to_Z v i64 = Some target ->
+    val_to_Z u u64 = Some (grown_slots target) -> 0 < target ≤ max_int i64 ->
+    0 ≤ n -> target - n ≤ 1 ->
+    fntbl_entry get impl_Py_SIZE -∗ a ↦ val_of_loc p -∗ b ↦ v -∗ c ↦ u -∗
+    list_size_cell p n -∗
+    (a ↦ val_of_loc p -∗ b ↦ v -∗ c ↦ u -∗ list_size_cell p n -∗ Φ (i2v 0 i32)) -∗
+    WP skip_growth a b c get {{ Φ }}.
+  Proof.
+    intros Ha Hb Hc Hv Hu Hx Hn Hchange.
+    destruct (growth_range _ Hx) as (_ & _ & _ & _ & _ & Hextra).
+    have Htest := wp_check_growth a b c get p n target v u Φ Ha Hb Hc Hv Hu Hx Hn.
+    rewrite bool_decide_false in Htest; [done|lia].
+  Qed.
+
   Lemma wp_skip_growth a b c get p n v u (Φ : val -> iProp Σ) :
     has_layout_loc a void* -> has_layout_loc b (it_layout i64) ->
     has_layout_loc c (it_layout u64) -> val_to_Z v i64 = Some (n+1) ->
@@ -39,28 +94,8 @@ Section GrowthChecks.
     (a ↦ val_of_loc p -∗ b ↦ v -∗ c ↦ u -∗ list_size_cell p n -∗ Φ (i2v 0 i32)) -∗
     WP skip_growth a b c get {{ Φ }}.
   Proof.
-    iIntros (Ha Hb Hc Hv Hu Hx) "#Hget Ha Hb Hc Hn HΦ".
-    destruct (growth_range _ Hx) as (Hx' & _ & _ & _ & _ & Hextra).
-    iPoseProof (read_list_size _ p n with "Hget") as "#Hread".
-    iPoseProof (read_size_call _ _ _ _ _ Ha with "Hread") as "#Hcall".
-    rewrite /skip_growth. iApply wp_left_operand. iApply wp_left_operand.
-    iApply (wp_int_local _ _ _ _ _ Hb Hv with "Hb"). iIntros "Hb".
-    iApply wp_right_operand. iApply ("Hcall" with "[$Ha $Hn]"). iIntros (m Hm) "[Ha Hn]".
-    iApply (wp_int_arithop _ _ _ _ (n+1) n (n+1-n)); [done|done|done| |].
-    { replace (n+1-n) with 1 by lia. done. }
-    iIntros (delta Hd). iNext.
-    iApply wp_right_operand. iApply wp_operand. iApply wp_left_operand.
-    iApply (wp_int_local _ _ _ _ _ Hc Hu with "Hc"). iIntros "Hc".
-    iApply wp_right_operand. iApply wp_operand.
-    iApply (wp_int_local _ _ _ _ _ Hb Hv with "Hb"). iIntros "Hb".
-    iApply (wp_integer_cast _ _ _ _ _ Hv Hx'). iIntros (v' Hv').
-    set extra := grown_slots (n+1) - (n+1).
-    iApply (wp_int_arithop _ _ _ _ (grown_slots (n+1)) (n+1) extra); [done|done|done| |].
-    { change (3 ≤ extra ≤ 2^63-1) in Hextra. change (0 ≤ extra ≤ 2^64-1). lia. }
-    iIntros (r Hr). iNext. iApply (wp_integer_cast _ _ extra); [by eapply val_to_of_Z| |].
-    { change (3 ≤ extra ≤ 2^63-1) in Hextra. change (-2^63 ≤ extra ≤ 2^63-1). lia. }
-    iIntros (s Hs). iApply (wp_int_gt _ _ _ (n+1-n) extra); [by eapply val_to_of_Z|done|].
-    iNext. rewrite bool_decide_false; last lia. by iApply ("HΦ" with "Ha Hb Hc Hn").
+    intros Ha Hb Hc Hv Hu Hx. by apply (wp_skip_growth_to _ _ _ _ _ n (n+1) _ _ _
+      Ha Hb Hc Hv Hu Hx ltac:(lia) ltac:(lia)).
   Qed.
 
   Lemma wp_growth_limit c u m (Φ : val -> iProp Σ) :

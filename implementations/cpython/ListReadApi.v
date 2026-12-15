@@ -33,19 +33,48 @@ Section Reads.
     ⊢ read_promotion runtime owned alive address access.
   Proof. destruct access; try done. by iApply list_borrowed_counts. Qed.
 
+  Theorem wp_list_read_nonnegative_guarded access env api p iv items x w i :
+    family access = ListPayload -> val_to_Z iv ssize_t = Some i -> 0 ≤ i ->
+    contents arrays ListPayload w x = Some items ->
+    read_entries access env api -∗ (⌜at_index items i = None⌝ -∗ errors env) -∗
+    fntbl_entry (idx_valid env) impl_valid_index -∗
+    receiver p x -∗ runtime w None -∗ WP call_index api p iv {{ post access p items x w i }}.
+  Proof.
+    iIntros (Hfamily Hiv Hi Hitems) "Hfn Herr Hvalid Hp Hw".
+    iApply (wp_read_at_loan_guarded arrays runtime receiver owned alive address access env api p iv
+      items x w i Hiv ltac:(by rewrite Hfamily) with "Hfn [Herr] [] [] [Hvalid] Hp Hw").
+    - by rewrite Hfamily.
+    - rewrite Hfamily. by iApply list_read_loans.
+    - by iApply list_read_promotion.
+    - rewrite Hfamily. by iApply (wp_valid_index_nonnegative with "Hvalid").
+  Qed.
+
   Theorem wp_list_read_nonnegative access env api p iv items x w i :
     family access = ListPayload -> val_to_Z iv ssize_t = Some i -> 0 ≤ i ->
     contents arrays ListPayload w x = Some items ->
     read_entries access env api -∗ errors env -∗ fntbl_entry (idx_valid env) impl_valid_index -∗
     receiver p x -∗ runtime w None -∗ WP call_index api p iv {{ post access p items x w i }}.
   Proof.
-    iIntros (Hfamily Hiv Hi Hitems) "Hfn Herr Hvalid Hp Hw".
-    iApply (wp_read_at_loan arrays runtime receiver owned alive address access env api p iv
-      items x w i Hiv ltac:(by rewrite Hfamily) with "Hfn [Herr] [] [] [Hvalid] Hp Hw").
-    - by rewrite Hfamily.
-    - rewrite Hfamily. by iApply list_read_loans.
-    - by iApply list_read_promotion.
-    - rewrite Hfamily. by iApply (wp_valid_index_nonnegative with "Hvalid").
+    iIntros (Hfamily Hiv Hi Hitems) "Hfn Herr".
+    iApply (wp_list_read_nonnegative_guarded access env api p iv items x w i
+      Hfamily Hiv Hi Hitems with "Hfn [Herr]").
+    by iIntros "_".
+  Qed.
+
+  (* A known hit avoids both the signed-to-unsigned extension at negative
+     indices and all dependencies on the globals and error setter. *)
+  Theorem wp_list_read_nonnegative_hit access env api p iv items x w i y :
+    family access = ListPayload -> val_to_Z iv ssize_t = Some i ->
+    contents arrays ListPayload w x = Some items -> at_index items i = Some y ->
+    read_entries access env api -∗ fntbl_entry (idx_valid env) impl_valid_index -∗
+    receiver p x -∗ runtime w None -∗ WP call_index api p iv {{ post access p items x w i }}.
+  Proof.
+    iIntros (Hfamily Hiv Hitems Hhit) "Hfn".
+    have Hi : 0 ≤ i by rewrite /at_index in Hhit;
+      destruct (i <? 0) eqn:Hi; [discriminate|by apply Z.ltb_ge].
+    iApply (wp_list_read_nonnegative_guarded access env api p iv items x w i
+      Hfamily Hiv Hi Hitems with "Hfn []").
+    iIntros (Hmiss). congruence.
   Qed.
 
   Theorem wp_list_read access env api :

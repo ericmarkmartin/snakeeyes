@@ -141,13 +141,14 @@ Section ListRetain.
       (Goto "#3") (Goto "#4").
 
   Local Lemma wps_strong_result env a b m p items o w i v :
-    index_globals runtime ListPayload env -∗ index_setter model runtime ListPayload env -∗
+    (⌜at_index items i = None⌝ -∗ index_globals runtime ListPayload env ∗
+      index_setter model runtime ListPayload env) -∗
     receiver p o -∗ runtime w None -∗ retained w (at_index items i) v -∗
     a ↦|void*| -∗ b ↦|it_layout ssize_t| -∗ m ↦|void*| -∗
     WPs (Val m <-{PtrOp} Val v; check_item m)
       {{ strong_blocks env a b m, strong_post a b m (post ListStrong p items o w i) }}.
   Proof.
-    iIntros "#Hglobals #Hsetter Hp Hw Hitem Ha Hb Hm".
+    iIntros "Hmiss Hp Hw Hitem Ha Hb Hm".
     destruct (at_index items i) as [x|] eqn:Hx.
     - iDestruct "Hitem" as "(-> & %Hlive & #Hbounds & Href)".
       iApply (wps_store _ _ _ PtrOp with "Hm"); first apply val_of_loc_n_length.
@@ -168,6 +169,7 @@ Section ListRetain.
       iApply ("Hread" with "Hm"). iIntros "Hm".
       iApply wp_test_null. iApply (wps_if _ _ _ _ _ _ _ 1%Z); first done.
       iApply wps_goto; [by rewrite /strong_blocks lookup_fmap /=|iNext].
+      iDestruct ("Hmiss" with "[]") as "[Hglobals Hsetter]"; first done.
       iApply (wps_index_error model runtime ListPayload env w _ _ with "Hglobals Hsetter Hw").
       iIntros "Herr". iFrame "Ha Hb".
       iSplitL "Hm"; first by iApply (forget_pointer with "Hm").
@@ -178,15 +180,16 @@ Section ListRetain.
     (deps ListPayload env ∗ fntbl_entry (idx_get_ref env) (list_ref_body env) ∗
       retain_item (idx_retain env))%I.
 
-  Lemma wp_strong_at_loan env api p iv items o w i :
+  Lemma wp_strong_at_loan_guarded env api p iv items o w i :
     val_to_Z iv ssize_t = Some i -> contents model ListPayload w o = Some items ->
     fntbl_entry api (strong_body env) -∗ array_checks env -∗ loans ListPayload -∗
-    index_globals runtime ListPayload env -∗ index_setter model runtime ListPayload env -∗
+    (⌜at_index items i = None⌝ -∗ index_globals runtime ListPayload env ∗
+      index_setter model runtime ListPayload env) -∗
     fntbl_entry (idx_get_ref env) (list_ref_body env) -∗ retain_item (idx_retain env) -∗
     valid_index_at (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
     WP call_index api p iv {{ post ListStrong p items o w i }}.
   Proof.
-    iIntros (Hi Hitems) "Hfn #Hchecks #Hheap #Hglobals #Hsetter #Href #Hretain
+    iIntros (Hi Hitems) "Hfn #Hchecks #Hheap Hmiss #Href #Hretain
       #Hvalid Hp Hw".
     iApply (wp_strong_frame _ _ _ _ i with "Hfn"); first done.
     iIntros (a b m Ha Hb) "Ha Hb Hm".
@@ -206,7 +209,21 @@ Section ListRetain.
     iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & Hw & Hitem)".
     iDestruct (forget_index _ _ _ _ _ Ha Hb Hi with "Ha Hb") as "[Ha Hb]".
     by iApply (wps_strong_result env a b m p items o w i v
-      with "Hglobals Hsetter Hp Hw Hitem Ha Hb Hm").
+      with "Hmiss Hp Hw Hitem Ha Hb Hm").
+  Qed.
+
+  Lemma wp_strong_at_loan env api p iv items o w i :
+    val_to_Z iv ssize_t = Some i -> contents model ListPayload w o = Some items ->
+    fntbl_entry api (strong_body env) -∗ array_checks env -∗ loans ListPayload -∗
+    index_globals runtime ListPayload env -∗ index_setter model runtime ListPayload env -∗
+    fntbl_entry (idx_get_ref env) (list_ref_body env) -∗ retain_item (idx_retain env) -∗
+    valid_index_at (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
+    WP call_index api p iv {{ post ListStrong p items o w i }}.
+  Proof.
+    iIntros (Hi Hitems) "Hfn Hchecks Hheap Hglobals Hsetter".
+    iApply (wp_strong_at_loan_guarded env api p iv items o w i Hi Hitems
+      with "Hfn Hchecks Hheap [Hglobals Hsetter]").
+    iIntros "_". by iFrame.
   Qed.
 
   Lemma wp_strong_at env api p iv items o w i :
