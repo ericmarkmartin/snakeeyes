@@ -1029,3 +1029,5 @@ implementations/cpython/CFunctionOrdinary.v
 implementations/cpython/CFunctionRoundtrip.v
 implementations/cpython/GCNewCode.v
 implementations/cpython/GCTrackCode.v
+implementations/cpython/GCReference.v
+implementations/cpython/GCHeader.v
