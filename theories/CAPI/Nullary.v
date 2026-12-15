@@ -32,3 +32,19 @@ Section Client.
     iApply wps_return. done.
   Qed.
 End Client.
+
+(* A parameterless client may have branches and multiple basic blocks.
+   It has no stack storage to recover when the continuation returns. *)
+Lemma wp_nullary_blocks `{!refinedcG Σ} fn (client : loc) (Φ : val -> iProp Σ) :
+  f_args fn = [] -> f_local_vars fn = [] ->
+  fntbl_entry client fn -∗
+  WPs Goto (f_init fn) {{ subst_stmt [] <$> f_code fn, Φ }} -∗
+  WP Call (Val client) [] {{ Φ }}.
+Proof.
+  iIntros (Hargs Hlocals) "Hfn Hbody".
+  iApply (wp_call (val_of_loc client) [] with "Hfn"); [apply val_to_of_loc|by rewrite Hargs|].
+  rewrite Hargs Hlocals. iNext. iIntros (args locals _) "Hargs Hlocals".
+  iDestruct (big_sepL2_nil_inv_r with "Hargs") as %->.
+  iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
+  simpl. iExists Φ. iSplitL "Hbody"; first done. iIntros (v) "H". by iFrame.
+Qed.

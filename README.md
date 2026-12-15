@@ -187,7 +187,8 @@ fresh embedding process and the running interpreter.
 name and Python home before initialization and protecting the source
 from deallocation during replacement. [Low-level exit callbacks](docs/exit-callbacks.md)
 transfer resources on successful registration and run in reverse order
-after interpreter cleanup.
+after interpreter cleanup. [Embedding](docs/embedding.md) covers repeated
+starts, public status flags and the effect of stream failures on shutdown.
 
 [File-like callbacks](docs/file-objects.md) use shared [sequencing
 and cleanup rules](theories/Runtime/Effects.v). The echo client releases
