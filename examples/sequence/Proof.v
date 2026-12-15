@@ -159,3 +159,36 @@ Section Clients.
     by iApply (wp_splice with "Hapi Hp Hq Hw").
   Qed.
 End Clients.
+
+
+From SnakeEyes.Runtime Require Import Result Effects KeyedTemporary.
+From SnakeEyes.Iris Require Import Temporary.
+Require SnakeEyes.Iris.Sequence.
+From SnakeEyes.CAPI Require Import ObjectCall KeyedTemporary.
+
+Section Repeated.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable ops : sequence_ops W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Variable release : O -> option E -> W -> W -> Prop.
+
+  Lemma wp_fast_twice_client client api drop p q x msg w :
+    fntbl_entry client (impl_client_fast_twice api drop) -∗
+    fast_spec ops runtime receiver owned api -∗
+    decref_spec runtime owned release drop -∗ object_loan receiver owned wp_if_precond -∗
+    receiver p x -∗ cstring q msg -∗ runtime w None -∗
+    WP call_pair client p q {{ v, receiver p x ∗ cstring q msg ∗
+      object_post runtime owned (twice ops release x msg w) v }}.
+  Proof.
+    iIntros "Hfn Hapi Hdrop Hloan Hp Hq Hw".
+    iEval (rewrite fast_spec_equiv) in "Hapi". iDestruct "Hapi" as "#Hapi".
+    have Hbody : impl_client_fast_twice api drop = with_keyed_temporary api api drop
+      by reflexivity.
+    iEval (rewrite Hbody) in "Hfn".
+    iApply (wp_keyed_temporary runtime receiver receiver owned cstring
+      Iris.Sequence.any Iris.Sequence.any (fast ops) (fast ops) release
+      client api api drop p q x msg w I ltac:(by intros)
+      with "Hfn Hapi Hapi Hdrop Hloan Hp Hq Hw").
+  Qed.
+End Repeated.

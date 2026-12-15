@@ -18,6 +18,7 @@ iconcat = bind("iconcat", [obj, obj])
 repeat = bind("repeat", [obj, index])
 irepeat = bind("irepeat", [obj, index])
 fast = bind("fast", [obj, c.c_char_p])
+fast_twice = bind("fast_twice", [obj, c.c_char_p])
 new = bind("slice_new", [ptr] * 3)
 concrete = bind("list_slice", [obj, index, index])
 tuples = bind("tuple_slice", [obj, index, index])
@@ -60,13 +61,14 @@ for fn, args in [(concat, (Seq(), Numeric())), (repeat, (Numeric(), 3))]:
     else:
         raise AssertionError("unexpected numeric fallback")
 
-for x in ([1], (1,)):
-    count = sys.getrefcount(x)
-    same = fast(x, b"message")
-    assert same is x and sys.getrefcount(x) == count + 1
-    del same
-    assert sys.getrefcount(x) == count
-assert fast(iter(xs), b"message") == xs
+for convert in fast, fast_twice:
+    for x in ([1], (1,)):
+        count = sys.getrefcount(x)
+        same = convert(x, b"message")
+        assert same is x and sys.getrefcount(x) == count + 1
+        del same
+        assert sys.getrefcount(x) == count
+    assert convert(iter(xs), b"message") == xs
 
 
 def broken():
@@ -173,7 +175,7 @@ for count in 0, -1:
 
 
 
-def check_fast_acquisition():
+def check_fast_acquisition(fast):
     events = []
     token = object()
     stop = None
@@ -251,4 +253,5 @@ def check_fast_acquisition():
         assert sys.getrefcount(source) == count
 
 
-check_fast_acquisition()
+check_fast_acquisition(fast)
+check_fast_acquisition(fast_twice)

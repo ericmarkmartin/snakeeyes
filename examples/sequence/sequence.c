@@ -60,3 +60,15 @@ PyObject *client_slice_new(PyObject *receiver, PyObject *key, PyObject *value)
 {
     return PySlice_New(receiver, key, value);
 }
+
+
+PyObject *client_fast_twice(PyObject *receiver, const char *value)
+{
+    PyObject *temporary = PySequence_Fast(receiver, value);
+    if (temporary) {
+        PyObject *result = PySequence_Fast(temporary, value);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

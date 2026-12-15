@@ -69,6 +69,56 @@ Section Client.
       + iApply (wp_wand with "H"). iIntros (u) "H". by iApply "Hpost".
   Qed.
 
+  Definition saved_pointer drop (Φ : val -> iProp Σ) h r :=
+    (⌜∃ k, val_to_loc r = Some k⌝ ∗ WP call_ptr drop h {{ _, Φ r }})%I.
+
+  (* Keep the borrowed arguments available across the branch. The
+     continuation can then choose the unary or keyed call convention. *)
+  Lemma wps_choose_pointer invoke drop Φ Q Ψ c z yes no join :
+    c ↦|void*| -∗ temporary_steps invoke drop Φ z -∗
+    ((c ↦|void*| -∗ (∀ v, ⌜val_to_loc v = Some NULL_loc⌝ -∗ Φ v) -∗ WPs no {{ Q, Ψ }}) ∧
+     (∀ h, ⌜has_layout_loc c void*⌝ -∗ c ↦ val_of_loc h -∗
+       WP invoke h {{ saved_pointer drop Φ h }} -∗ WPs yes {{ Q, Ψ }})) -∗
+    WPs (Val c <-{PtrOp} Val z;
+      if{PtrOp,join}: use{PtrOp} (Val c) then yes else no) {{ Q, Ψ }}.
+  Proof.
+    iIntros "Hc H Hk".
+    iDestruct (test_temporary invoke drop Φ Φ z with "H []") as "H"; first by auto.
+    iDestruct "H" as (h Hz) "[Htest H]".
+    have Hwidth : has_layout_val z void* by apply val_to_loc_length; eauto.
+    have Hcast : mem_cast_id z PtrOp by intros st'; rewrite /mem_cast /= Hz.
+    iApply (wps_store _ _ _ PtrOp _ _ Hwidth with "Hc"). iIntros (Hc) "Hc".
+    wps_bind. iApply (wp_deref with "Hc"); [by right|apply val_to_of_loc|exact Hc|exact Hwidth|].
+    iNext. iIntros (st) "Hc". rewrite Hcast. iApply (wps_if_ptr with "Htest"); first done.
+    iDestruct "H" as "[[-> Hnull]|[%Hnz Hcall]]".
+    - rewrite bool_decide_false; last by intros H; apply H.
+      iDestruct "Hk" as "[Hk _]". iApply ("Hk" with "[Hc] Hnull"). by iExists z; iFrame.
+    - rewrite bool_decide_true; last by intros ->.
+      destruct (val_of_to_loc _ _ Hz) as [->|[_ ->]]; last done.
+      iDestruct "Hk" as "[_ Hk]". by iApply ("Hk" with "[//] Hc Hcall").
+  Qed.
+
+  Lemma wps_save_pointer drop Φ Q Ψ c v h r :
+    has_layout_loc c void* ->
+    c ↦ val_of_loc h -∗ v ↦|void*| -∗ saved_pointer drop Φ h r -∗
+    (c ↦|void*| -∗ v ↦|void*| -∗ Φ r -∗ Ψ r) -∗
+    WPs (Val v <-{PtrOp} Val r;
+      expr: (Call (drop) [@{expr} use{PtrOp} (Val c)]);
+      Return (use{PtrOp} (Val v))) {{ Q, Ψ }}.
+  Proof.
+    iIntros (Hc) "Hc Hv [%Hr Hdrop] Hk". destruct Hr as [obj Hr].
+    have Hlen : has_layout_val r void* by apply val_to_loc_length; eauto.
+    have Hmem : mem_cast_id r PtrOp by intros st'; rewrite /mem_cast /= Hr.
+    iApply (wps_store _ _ _ PtrOp _ _ Hlen with "Hv"). iIntros (Hv) "Hv".
+    wps_bind. iApply (wp_call_pointer with "Hc"); first done. iIntros "Hc".
+    iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
+    iApply (wp_wand with "Hdrop"). iIntros (u) "Hpost".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+    wps_bind. iApply (wp_deref with "Hv"); [by right|apply val_to_of_loc|exact Hv|exact Hlen|].
+    iNext. iIntros (st2) "Hv". rewrite Hmem. iApply wps_return.
+    iApply ("Hk" with "Hc [Hv] Hpost"). iExists r. by iFrame.
+  Qed.
+
   Lemma wp_selected_pointer source invoke (s v c p h : loc) (Φ : val -> iProp Σ) :
     has_layout_loc s void* -> has_layout_loc c void* ->
     s ↦ val_of_loc p -∗ c ↦ val_of_loc h -∗
@@ -107,38 +157,22 @@ Section Client.
       iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
       iApply (wp_call_pointer with "Hs"); first done. iIntros "Hs".
       iApply (wp_wand with "Hstart"). iIntros (z) "H".
-      iDestruct (test_temporary (λ h, call_ptr invoke (select_input source p h)) drop Φ Φ z with "H []") as "H"; first by auto.
-      iDestruct "H" as (h Hz) "[Htest H]".
-      have Hwidth : has_layout_val z void* by apply val_to_loc_length; eauto.
-      have Hcast : mem_cast_id z PtrOp by intros st'; rewrite /mem_cast /= Hz.
-      iApply (wps_store _ _ _ PtrOp _ _ Hwidth with "Hc"). iIntros (Hc) "Hc".
-      wps_bind. iApply (wp_deref with "Hc"); [by right|apply val_to_of_loc|exact Hc|exact Hwidth|].
-      iNext. iIntros (st) "Hc". rewrite Hcast. iApply (wps_if_ptr with "Htest"); first done.
-      iDestruct "H" as "[[-> Hnull]|[%Hnz Hinvoke]]".
-      + rewrite bool_decide_false; last by intros H; apply H.
+      iApply (wps_choose_pointer (λ h, call_ptr invoke (select_input source p h))
+        drop Φ with "Hc H"). iSplit.
+      + iIntros "Hc Hnull".
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. iApply wps_return.
         iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs".
-        iFrame "Hs Hv". iSplitL "Hc"; first by iExists z; iFrame.
-        iApply "Hnull". iPureIntro. apply val_to_of_loc.
-      + rewrite bool_decide_true; last by intros ->.
-        destruct (val_of_to_loc _ _ Hz) as [->|[_ ->]]; last done.
+        iFrame "Hs Hv Hc". iApply "Hnull". iPureIntro. apply val_to_of_loc.
+      + iIntros (h Hc) "Hc Hinvoke".
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. simpl. wps_bind.
         iApply (wp_selected_pointer source invoke s v c p h _ Hs Hc with "Hs Hc").
         iIntros "Hs Hc".
-        iApply (wp_wand with "Hinvoke"). iIntros (r) "[%Hr Hdrop]". destruct Hr as [obj Hr].
-        have Hlen : has_layout_val r void* by apply val_to_loc_length; eauto.
-        have Hmem : mem_cast_id r PtrOp by intros st'; rewrite /mem_cast /= Hr.
-        iApply (wps_store _ _ _ PtrOp _ _ Hlen with "Hv"). iIntros (Hv) "Hv".
-        wps_bind. iApply (wp_call_pointer with "Hc"); first done. iIntros "Hc".
-        iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
-        iApply (wp_wand with "Hdrop"). iIntros (u) "Hpost".
-        iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-        wps_bind. iApply (wp_deref with "Hv"); [by right|apply val_to_of_loc|exact Hv|exact Hlen|].
-        iNext. iIntros (st2) "Hv". rewrite Hmem. iApply wps_return.
-        iFrame "Hs Hc Hpost". iExists r. by iFrame.
+        iApply (wp_wand with "Hinvoke"). iIntros (r) "Hsaved".
+        iApply (wps_save_pointer drop Φ _ _ _ _ _ _ Hc with "Hc Hv Hsaved").
+        iIntros "Hc Hv Hpost". by iFrame.
   Qed.
 
   Lemma wp_with_temporary client make invoke drop p Φ :

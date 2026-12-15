@@ -332,6 +332,7 @@ theories/Runtime/IteratorObjects.v
 theories/Runtime/IteratorProgram.v
 theories/Runtime/IteratorStorage.v
 theories/Runtime/KeyedSize.v
+theories/Runtime/KeyedTemporary.v
 theories/Runtime/KeywordExample.v
 theories/Runtime/KeywordObjects.v
 theories/Runtime/LegacyTLS.v
@@ -803,6 +804,7 @@ theories/Iris/IteratorProgram.v
 theories/Iris/IteratorStorage.v
 theories/Iris/Keyed.v
 theories/Iris/KeyedSize.v
+theories/Iris/KeyedTemporary.v
 theories/Iris/KeyedThen.v
 theories/Iris/KeywordScan.v
 theories/Iris/KeywordScenario.v
@@ -961,6 +963,7 @@ theories/Iris/ReleaseAll.v
 theories/Iris/RenderASCII.v
 theories/Iris/RenderBytes.v
 theories/Iris/RenderFormat.v
+theories/Iris/RepeatedFast.v
 theories/Iris/Reporting.v
 theories/Iris/Representation.v
 theories/Iris/RequiredItem.v
@@ -1339,6 +1342,7 @@ theories/CAPI/Introspection.v
 theories/CAPI/Iteration.v
 theories/CAPI/Keyed.v
 theories/CAPI/KeyedSize.v
+theories/CAPI/KeyedTemporary.v
 theories/CAPI/LegacyTLS.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
@@ -1773,6 +1777,7 @@ examples/sequence/Conversion.v
 examples/sequence/Fast.v
 examples/sequence/Products.v
 examples/sequence/Proof.v
+examples/sequence/Repeated.v
 examples/signals/Code.v
 examples/signals/Proof.v
 examples/slice_indices/Code.v
