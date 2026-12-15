@@ -688,6 +688,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   buffer can contain embedded zeros. The current input contracts require
   initialized storage, including for the sized bytes and bytearray
   constructors.
+- [Bounded formatting](docs/os-print.md) covers `PyOS_snprintf` and
+  `PyOS_vsnprintf`, including a client that reads the last byte after
+  an unchecked call. The last byte is always NUL in this profile.
 - [String-key clients](examples/names/Proof.v) extend attribute, mapping
   and dictionary operations to C names. [The runtime rules](theories/Runtime/Names.v)
   track decoding, temporary reference release, legacy attribute slots

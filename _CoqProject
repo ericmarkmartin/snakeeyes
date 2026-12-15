@@ -57,6 +57,7 @@
 -Q examples/number SnakeEyes.Examples.Number
 -Q examples/object_init SnakeEyes.Examples.ObjectInit
 -Q examples/operators SnakeEyes.Examples.Operators
+-Q examples/os_print SnakeEyes.Examples.OSPrint
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/path_hooks SnakeEyes.Examples.PathHooks
 -Q examples/protocol SnakeEyes.Examples.Protocol
@@ -170,6 +171,7 @@ theories/Runtime/Mutation.v
 theories/Runtime/Names.v
 theories/Runtime/NativeThreads.v
 theories/Runtime/Number.v
+theories/Runtime/OSPrint.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/Objects.v
 theories/Runtime/OnError.v
@@ -283,6 +285,7 @@ theories/Iris/Methods.v
 theories/Iris/Modules.v
 theories/Iris/NativeThreads.v
 theories/Iris/Number.v
+theories/Iris/OSPrint.v
 theories/Iris/ObjectCall.v
 theories/Iris/ObjectInit.v
 theories/Iris/Observation.v
@@ -395,6 +398,7 @@ theories/CAPI/Names.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
+theories/CAPI/OSPrint.v
 theories/CAPI/ObjectCall.v
 theories/CAPI/ObjectInit.v
 theories/CAPI/Observation.v
@@ -567,6 +571,8 @@ examples/object_init/Code.v
 examples/object_init/Proof.v
 examples/operators/Code.v
 examples/operators/Proof.v
+examples/os_print/Code.v
+examples/os_print/Proof.v
 examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
 examples/path_hooks/Code.v
