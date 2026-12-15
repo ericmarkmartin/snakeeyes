@@ -1,5 +1,6 @@
 From Stdlib Require Import ZArith Ascii String ssreflect.
 From stdpp Require Import gmap list.
+Require SnakeEyes.Runtime.Effects.
 From SnakeEyes.Runtime Require Import Result Objects Attributes.
 
 (* One synchronous context manager. The body includes binding the value
@@ -154,7 +155,7 @@ Section Manager.
           test_exit_result model original obj mid verdict ready /\
           out = resolve_exception original verdict /\
           finish_handling model saved original
-            (match out with Returned _ => None | Raised e => Some e end) ready after
+            (Effects.pending out) ready after
     end.
 
   Definition leave_context saved reason w out after :=

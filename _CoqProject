@@ -69,6 +69,7 @@ theories/Runtime/DictStorage.v
 theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
 theories/Runtime/Dispatch.v
+theories/Runtime/Effects.v
 theories/Runtime/Errors.v
 theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v

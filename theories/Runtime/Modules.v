@@ -1,4 +1,5 @@
 From Stdlib Require Import ZArith List.
+Require SnakeEyes.Runtime.Effects.
 From SnakeEyes.Runtime Require Import Result Names Dictionary Text Codecs Integral.
 Import ListNotations.
 
@@ -60,7 +61,7 @@ Definition consumes {E} mode (out : api_result unit E) :=
   end.
 
 Definition indicator {T E} (out : api_result T E) :=
-  match out with Returned _ => None | Raised e => Some e end.
+  Effects.pending out.
 
 Section Modules.
   Context {W O P E : Type}.

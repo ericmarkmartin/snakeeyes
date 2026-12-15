@@ -1,4 +1,5 @@
 From Stdlib Require Import List Bool ZArith.
+Require SnakeEyes.Runtime.Effects.
 From SnakeEyes.Runtime Require Import Result Indexed Collections Lookup Mutation Sequence Iteration.
 Import ListNotations.
 
@@ -173,8 +174,8 @@ Section Merge.
         exists keys mid, collect_call (store m) (Project Mapping Keys) src w keys mid /\
         match keys with
         | Raised e => out = Raised e /\ after = mid
-        | Returned ks => exists ready, acquire (sequences m) ks mid out ready /\
-            release m [ks] (match out with Returned _ => None | Raised e => Some e end) ready after
+        | Returned ks =>
+            Effects.cleanup (release m) [ks] (acquire (sequences m) ks) mid out after
         end
     end.
 

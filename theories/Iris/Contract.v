@@ -1,5 +1,6 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
+Require SnakeEyes.Runtime.Effects.
 From SnakeEyes.Runtime Require Import Result Dispatch.
 
 (* A binding interprets a call at one entry point. Arguments may include
@@ -14,7 +15,7 @@ Arguments run {Σ Argument Result} _.
 Arguments run_wand {Σ Argument Result} _.
 
 Definition pending_error {R E} (out : api_result R E) : option E :=
-  match out with Returned _ => None | Raised e => Some e end.
+  Effects.pending out.
 
 Section Contract.
   Context {Σ : gFunctors} {W O H R E : Type}.

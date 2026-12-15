@@ -1,4 +1,5 @@
 From Stdlib Require Import List ZArith Bool.
+Require SnakeEyes.Runtime.Effects.
 From SnakeEyes.Runtime Require Import Result Calls Text Codecs Indexed Exception.
 Import ListNotations.
 Local Open Scope Z_scope.
@@ -105,7 +106,7 @@ Arguments incremental_factory {W O E} _.
 Arguments conversion_note {W O E} _.
 
 Definition indicator {A E} (out : api_result A E) :=
-  match out with Returned _ => None | Raised e => Some e end.
+  Effects.pending out.
 
 Section Registry.
   Context {W O E : Type}.

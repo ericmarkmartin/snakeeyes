@@ -1,4 +1,5 @@
 From Stdlib Require Import List ZArith Bool Lia.
+Require SnakeEyes.Runtime.Effects.
 From SnakeEyes.Runtime Require Import Result Text Indexed Sequence Codecs Representation.
 Import ListNotations.
 Local Open Scope Z_scope.
@@ -287,7 +288,7 @@ Arguments known_handler {W O E} _.
 Definition text_ops {W O E} (model : transform_model W O E) :=
   strings (codecs (rendering_ops model)).
 Definition pending {O E} (out : api_result O E) :=
-  match out with Returned _ => None | Raised e => Some e end.
+  Effects.pending out.
 Definition join_message : text :=
   [99;97;110;32;111;110;108;121;32;106;111;105;110;32;97;110;32;105;116;101;114;97;98;108;101].
 
