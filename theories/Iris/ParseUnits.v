@@ -1,6 +1,6 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Effects Text ParseArgs ParseUnits.
+From SnakeEyes.Runtime Require Import Result Effects Text Indexed ParseArgs ParseUnits.
 From SnakeEyes.Iris Require Import Contract.
 
 (* The parser supplies one argument loan and one destination to a unit.
@@ -8,7 +8,7 @@ From SnakeEyes.Iris Require Import Contract.
    The dispose binding hides its result, which the parser ignores. *)
 Section Algorithm.
   Context {Σ : gFunctors} {H D Y E : Type}.
-  Variable visit : binding Σ (D * H) (api_result (Y * bool) E).
+  Variable visit : binding Σ (D * H) (unit_result Y E).
   Variable undo : binding Σ D unit.
 
   Fixpoint walk (ds : list D) (hs : list H)
@@ -20,7 +20,7 @@ Section Algorithm.
         run visit (d,h) (λ out,
           match out with
           | Returned (y,b) => walk rest tail (λ steps r, K (Wrote y b :: steps) r)
-          | Raised e => K (FailedAt :: repeat Skipped (length rest)) (Raised e)
+          | Raised (written,e) => K (FailedAt written :: repeat Skipped (length rest)) (Raised e)
           end)
     end.
 
@@ -38,7 +38,7 @@ Section Algorithm.
     revert hs K L. induction ds as [|d ds IH]; intros [|h hs] K L; simpl;
       iIntros "H Hk"; try by iApply "Hk"; iExact "H".
     - done.
-    - iApply (run_wand with "H"). iIntros ([[y b]|e]) "H"; last by iApply "Hk".
+    - iApply (run_wand with "H"). iIntros ([[y b]|[written e]]) "H"; last by iApply "Hk".
       iApply (IH with "H"). iIntros (steps r) "H". by iApply "Hk".
   Qed.
 
@@ -48,7 +48,7 @@ Section Algorithm.
     revert steps. induction ds as [|d ds IH]; intros [|step steps]; simpl;
       iIntros "H Hk"; try done.
     - by iApply "Hk".
-    - destruct step as [| |y []]; try by iApply (IH with "H Hk").
+    - destruct step as [|written|y []]; try by iApply (IH with "H Hk").
       iApply (run_wand with "H"). iIntros (_) "H". by iApply (IH with "H Hk").
   Qed.
 
@@ -86,7 +86,7 @@ Section Rules.
   Variable runtime : W -> option E -> iProp Σ.
   Variable receiver : H -> O -> iProp Σ.
   Variable slot : A -> D -> cell_state Y -> iProp Σ.
-  Variable visit : binding Σ (D * H) (api_result (Y * bool) E).
+  Variable visit : binding Σ (D * H) (unit_result Y E).
   Variable undo : binding Σ D unit.
 
   Fixpoint slots us ds states : iProp Σ :=
@@ -121,10 +121,10 @@ Section Rules.
   Definition visit_spec : iProp Σ :=
     (□ ∀ d h a x w, slot a d Unchanged -∗ receiver h x -∗ runtime w None -∗
       run visit (d,h) (λ out, ∃ after,
-        ⌜advance m a x w out after⌝ ∗ receiver h x ∗ runtime after (pending out) ∗
+        ⌜advance m a x w out after⌝ ∗ receiver h x ∗ runtime after (unit_error out) ∗
         match out with
         | Returned (y,b) => receipt a d (Wrote y b)
-        | Raised _ => slot a d Refused
+        | Raised (written,_) => slot a d (initial (FailedAt written))
         end))%I.
 
   Lemma skipped us ds :
@@ -153,7 +153,7 @@ Section Rules.
         by iApply (skipped (a::us) (d::ds) with "Hd").
       + iDestruct "Hloan" as "[Hh Hloan]". iDestruct "Hd" as "[Hd Hds]".
         iApply (run_wand with "(Hvisit Hd Hh Hw)").
-        iIntros ([[y b]|e]) "H"; iDestruct "H" as (mid Ha) "(Hh & Hw & Hd)".
+        iIntros ([[y b]|[written e]]) "H"; iDestruct "H" as (mid Ha) "(Hh & Hw & Hd)".
         * have Hle : length xs <= length us by simpl in Hxs; lia.
           iPoseProof (IH ds hs xs mid Hds Hle with "Hvisit Hloan Hds Hw") as "Hrest".
           iApply (walk_wand with "Hrest").
@@ -180,7 +180,7 @@ Section Rules.
       simpl; iIntros "H Hw"; try done.
     - iExists w. by iFrame.
     - iDestruct "H" as "[[Hd Hundo] Hrest]".
-      destruct step as [| |y []].
+      destruct step as [|written|y []].
       all: try (iPoseProof (IH ds rest w with "Hrest Hw") as "Hreclaim";
         iApply (rollback_wand with "Hreclaim");
         iIntros "H"; iDestruct "H" as (after Hrec) "[Hrest Hw]";
@@ -229,6 +229,27 @@ Section Rules.
       receiver h t -∗ name f bytes -∗ fresh us ds -∗ runtime w None -∗
       run entry (h,f,ds) (λ r, receiver h t ∗ name f bytes ∗
         result_post (parse m n us t) us ds w r))%I.
+
+  Lemma run_single entry h f d t a x bytes w :
+    contents (arrays (arguments m)) TuplePayload w t = Some [x] ->
+    matches_body (spelling m a) bytes ->
+    tuple_spec 1 entry -∗
+    receiver h t -∗ name f bytes -∗ slot a d Unchanged -∗ runtime w None -∗
+    run entry (h,f,[d]) (λ r, receiver h t ∗ name f bytes ∗ ∃ out after,
+      ⌜r = single out ∧ advance m a x w out after⌝ ∗
+      slot a d (initial (step_of out)) ∗ runtime after (unit_error out)).
+  Proof.
+    iIntros (Ht Hfmt) "#Hapi Hh Hf Hd Hw".
+    iPoseProof ("Hapi" $! h f [d] t [a] 1 bytes w with "[] Hh Hf [Hd] Hw") as "H".
+    { iPureIntro. rewrite /profile /valid /body /= !app_nil_r.
+      repeat split; try done. change (1 <= 8)%nat. lia. }
+    { rewrite /fresh /=. by iFrame. }
+    iApply (run_wand with "H"). iIntros (r) "($ & $ & H)".
+    iDestruct "H" as (after Hparse) "[Hd Hw]".
+    apply (parse_one m a t x w r after Ht) in Hparse as (out & Ha & ->).
+    iExists out, after. iSplit; first done. iDestruct "Hd" as "[Hd _]".
+    rewrite /single /= pending_status. by iFrame.
+  Qed.
 
   (* Preflight validates the tuple and count before visiting any unit.
      The binding lends each element and receives the loans back after

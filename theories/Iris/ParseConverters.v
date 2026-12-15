@@ -28,7 +28,7 @@ Section Paths.
       | Disposed _ => cleared d.1.2
       end)%I.
 
-  Definition visit_path : binding Σ (D * H) (api_result (O * bool) E).
+  Definition visit_path : binding Σ (D * H) (unit_result O E).
   Proof.
     refine {| run := λ a Φ, run (call a.1.1.1) (a.2,a.1.1.2) (λ code,
       ∃ out, ⌜code = reply out⌝ ∗ Φ (register out))%I |}.

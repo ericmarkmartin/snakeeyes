@@ -5,11 +5,11 @@ From SnakeEyes.Runtime Require Import Result Effects Text Indexed ParseArgs Path
 (* The same O& unit can refer to different converter operations. The
    profile supplies effects for the non-null call and for cleanup. *)
 Definition converters {W O A Y E} args
-    (call : A -> O -> effect W (Y * bool) E) dispose : unit_model W O A Y E :=
+    (call : A -> O -> effect W (Y * bool) (option Y * E)) dispose : unit_model W O A Y E :=
   Units args (fun _ => [79%Z; 38%Z]) call dispose.
 
-Definition register {Y E} (out : api_result Y E) : api_result (Y * bool) E :=
-  match out with Returned y => Returned (y,true) | Raised e => Raised e end.
+Definition register {Y E} (out : api_result Y E) : unit_result Y E :=
+  match out with Returned y => Returned (y,true) | Raised e => Raised (None,e) end.
 
 Section Paths.
   Context {W O E : Type}.
@@ -39,12 +39,12 @@ Section Paths.
       convert paths l y mid (Returned b) after ->
       pair_cases k l x y w (Answer [Stored a; Stored b] (Returned tt)) after.
 
-  Lemma refused kind x w e after :
-    advance path_units kind x w (Raised e) after <->
-    convert paths kind x w (Raised e) after.
+  Lemma refused kind x w written e after :
+    advance path_units kind x w (Raised (written,e)) after <->
+    written = None /\ convert paths kind x w (Raised e) after.
   Proof.
-    split; [intros [[y|e'] [He H]]; try discriminate; by injection He as ->|].
-    intros H. by exists (Raised e).
+    split; [intros [[y|e'] [He H]]; try discriminate; by injection He as -> ->|].
+    intros [-> H]. by exists (Raised e).
   Qed.
 
   Lemma registered kind x w y b after :
@@ -62,18 +62,18 @@ Section Paths.
     intros Ht. rewrite (exact_count path_units [k;l] t [x;y] w out after Ht eq_refl).
     split.
     - intros (steps & r & mid & Hscan & Hfinish & ->).
-      inversion Hscan as [|? ? ? ? ? ? ? Hfirst|? ? ? ? ? a b ? ? ? ? Hfirst Hrest]; subst.
-      + simpl in Hfinish. subst. constructor. by apply refused.
+      inversion Hscan as [|? ? ? ? ? ? ? ? Hfirst|? ? ? ? ? a b ? ? ? ? Hfirst Hrest]; subst.
+      + apply refused in Hfirst as [-> Hfirst]. simpl in Hfinish. subst. by constructor.
       + apply registered in Hfirst as [-> Hfirst].
-        inversion Hrest as [|? ? ? ? ? ? ? Hsecond|? ? ? ? ? c d ? ? ? ? Hsecond Hend]; subst.
-        * simpl in Hfinish. destruct Hfinish as [final [Hrelease ->]].
-          eapply SecondFailure; [exact Hfirst|by apply refused|exact Hrelease].
+        inversion Hrest as [|? ? ? ? ? ? ? ? Hsecond|? ? ? ? ? c d ? ? ? ? Hsecond Hend]; subst.
+        * apply refused in Hsecond as [-> Hsecond]. simpl in Hfinish.
+          destruct Hfinish as [final [Hrelease ->]]. by eapply SecondFailure; eassumption.
         * apply registered in Hsecond as [-> Hsecond]. inversion Hend; subst.
           simpl in Hfinish. subst. by econstructor; eauto.
     - intros Hcases. destruct Hcases.
-      + exists [FailedAt; Skipped], (Raised e), after. split; last done.
+      + exists [FailedAt None; Skipped], (Raised e), after. split; last done.
         constructor. by apply refused.
-      + exists [Wrote a true; FailedAt], (Raised e), failed.
+      + exists [Wrote a true; FailedAt None], (Raised e), failed.
         split; last by split; [exists after|].
         econstructor; first by apply registered; eauto. constructor. by apply refused.
       + exists [Wrote a true; Wrote b true], (Returned tt), after.

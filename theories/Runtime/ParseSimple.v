@@ -4,8 +4,8 @@ From SnakeEyes.Runtime Require Import Result Effects Text Indexed ParseArgs Pars
 
 (* Units such as O!, i and p do not request cleanup. A later error
    preserves earlier writes. The conversion itself may invoke callbacks. *)
-Definition keep {Y E} (r : api_result Y E) : api_result (Y * bool) E :=
-  match r with Returned y => Returned (y,false) | Raised e => Raised e end.
+Definition keep {Y E} (r : api_result Y E) : unit_result Y E :=
+  match r with Returned y => Returned (y,false) | Raised e => Raised (None,e) end.
 
 Definition prefix {Y E} y (r : answer Y E) :=
   Answer (Stored y :: outputs r) (outcome r).
@@ -73,8 +73,8 @@ Section Units.
         split; first constructor. split; first done. by rewrite /finished skipped.
     - split.
       + intros (steps & out & mid & Hscan & Hfin & ->).
-        inversion Hscan as [|? ? ? ? ? e ? Hstop|? ? ? ? ? y b next trace ? ? Hstep Hscan']; subst.
-        * destruct Hstop as [[z|er] [Hbad Ha]]; first discriminate. injection Hbad as <-.
+        inversion Hscan as [|? ? ? ? ? written e ? Hstop|? ? ? ? ? y b next trace ? ? Hstep Hscan']; subst.
+        * destruct Hstop as [[z|er] [Hbad Ha]]; first discriminate. injection Hbad as -> <-.
           exists (Raised e), mid. split; first done. split.
           -- rewrite /finished fmap_cons skipped. done.
           -- by apply (proj1 (skip_reclaim us e mid after)).
@@ -89,7 +89,7 @@ Section Units.
           exists (Wrote y false :: steps), out, final. split.
           -- econstructor; last exact Hscan. by exists (Returned y).
           -- split; [by destruct out|by rewrite finished_cons].
-        * destruct Hrest as [-> ->]. exists (FailedAt :: repeat Skipped (length us)), (Raised e), mid.
+        * destruct Hrest as [-> ->]. exists (FailedAt None :: repeat Skipped (length us)), (Raised e), mid.
           split; first by constructor; exists (Raised e).
           split; [by apply (proj2 (skip_reclaim us e mid mid))|by rewrite /finished fmap_cons skipped].
   Qed.

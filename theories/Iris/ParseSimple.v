@@ -7,7 +7,7 @@ Section Simple.
   Context {Σ : gFunctors} {H D Y E : Type}.
   Variable get : binding Σ (D * H) (api_result Y E).
 
-  Definition keep_binding : binding Σ (D * H) (api_result (Y * bool) E).
+  Definition keep_binding : binding Σ (D * H) (unit_result Y E).
   Proof.
     refine {| run := λ a Q, run get a (λ out, Q (keep out)) |}.
     iIntros (a Q R) "H Hk". iApply (run_wand with "H").
@@ -67,15 +67,12 @@ Section Simple.
     receiver h t -∗ name f bytes -∗ slot a d Unchanged -∗ runtime w None -∗
     run api (h,f,[d]) (unit_post h f d t a x bytes w).
   Proof.
-    iIntros (Ht Hfmt) "#Hapi Hh Hf Hd Hw".
-    iPoseProof ("Hapi" $! h f [d] t [a] 1 bytes w with "[] Hh Hf [Hd] Hw") as "H".
-    { iPureIntro. rewrite /profile /valid /body /= !app_nil_r.
-      repeat split; try done. change (1 <= 8)%nat. lia. }
-    { rewrite /fresh /=. by iFrame. }
+    iIntros (Ht Hfmt) "Hapi Hh Hf Hd Hw".
+    iPoseProof (run_single model runtime receiver slot name api h f d t a x bytes w Ht Hfmt
+      with "Hapi Hh Hf Hd Hw") as "H".
     iApply (run_wand with "H"). iIntros (r) "($ & $ & H)".
-    iDestruct "H" as (after Hparse) "[Hd Hw]".
-    apply (one args spell step a t x w r after Ht) in Hparse as (out & Hstep & ->).
-    iExists out, after. iSplit; first done.
-    destruct out; rewrite /=; iDestruct "Hd" as "[Hd _]"; by iFrame.
+    iDestruct "H" as (out after [-> Hstep]) "[Hd Hw]".
+    destruct Hstep as (result & -> & Hresult). iExists result, after.
+    destruct result; by iFrame.
   Qed.
 End Simple.

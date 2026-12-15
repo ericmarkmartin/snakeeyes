@@ -5,11 +5,16 @@ From SnakeEyes.Runtime Require Import Result Effects Text Indexed ParseArgs.
 (* A flat positional format can mix unit types. A successful conversion
    returns a logical output and a request for cleanup on a later failure.
    An unsuccessful converter has already installed its exception. The
-   failed cell's contents are specified by the binding, not by the parser. *)
+   failure can also report a write at the failing unit. This is independent
+   of the pending error. It never registers that unit for rollback. *)
+Definition unit_result (Y E : Type) := api_result (Y * bool) (option Y * E).
+Definition unit_error {Y E} (r : unit_result Y E) :=
+  match r with Returned _ => None | Raised (_,e) => Some e end.
+
 Record unit_model (W O A Y E : Type) := Units {
   arguments : parser W O E;
   spelling : A -> text;
-  advance : A -> O -> effect W (Y * bool) E;
+  advance : A -> O -> effect W (Y * bool) (option Y * E);
   dispose : A -> Y -> E -> W -> W -> Prop
 }.
 Arguments Units {W O A Y E} _ _ _ _.
@@ -20,10 +25,10 @@ Arguments dispose {W O A Y E} _.
 
 Inductive progress (Y : Type) :=
 | Skipped
-| FailedAt
+| FailedAt (written : option Y)
 | Wrote (value : Y) (registered : bool).
 Arguments Skipped {Y}.
-Arguments FailedAt {Y}.
+Arguments FailedAt {Y} _.
 Arguments Wrote {Y} _ _.
 
 Inductive cell_state (Y : Type) :=
@@ -39,7 +44,8 @@ Arguments Disposed {Y} _.
 Definition initial {Y} (step : progress Y) : cell_state Y :=
   match step with
   | Skipped => Unchanged
-  | FailedAt => Refused
+  | FailedAt None => Refused
+  | FailedAt (Some y) => Stored y
   | Wrote y _ => Stored y
   end.
 Definition finish {Y E} (out : api_result unit E) (step : progress Y) : cell_state Y :=
@@ -60,6 +66,20 @@ Definition before_first {Y E} n e : answer Y E :=
   Answer (repeat Unchanged n) (Raised e).
 Definition finished {Y E} (trace : list (progress Y)) (out : api_result unit E) :=
   Answer (finish out <$> trace) out.
+
+Definition step_of {Y E} (r : unit_result Y E) :=
+  match r with
+  | Returned (y,b) => Wrote y b
+  | Raised (written,_) => FailedAt written
+  end.
+Definition status_of {Y E} (r : unit_result Y E) : api_result unit E :=
+  match r with Returned _ => Returned tt | Raised (_,e) => Raised e end.
+Definition single {Y E} (r : unit_result Y E) :=
+  Answer [initial (step_of r)] (status_of r).
+
+Lemma pending_status {Y E} (r : unit_result Y E) :
+  pending (status_of r) = unit_error r.
+Proof. by destruct r as [[y b]|[written e]]. Qed.
 
 Section Parse.
   Context {W O A Y E : Type}.
@@ -107,9 +127,9 @@ Section Parse.
   Inductive scan : list A -> list O -> W -> list (progress Y) ->
                    api_result unit E -> W -> Prop :=
   | ScanEnd us w : scan us [] w (repeat Skipped (length us)) (Returned tt) w
-  | ScanStop a us x xs w e after :
-      advance m a x w (Raised e) after ->
-      scan (a::us) (x::xs) w (FailedAt :: repeat Skipped (length us)) (Raised e) after
+  | ScanStop a us x xs w written e after :
+      advance m a x w (Raised (written,e)) after ->
+      scan (a::us) (x::xs) w (FailedAt written :: repeat Skipped (length us)) (Raised e) after
   | ScanNext a us x xs w y b mid steps out after :
       advance m a x w (Returned (y,b)) mid ->
       scan us xs mid steps out after ->
@@ -165,6 +185,44 @@ Section Parse.
     intros Htuple Hlen. rewrite /parse /preflight Htuple Hlen Nat.leb_refl /= /succeed.
     split; [by intros [s [mid [[-> ->] H]]]|].
     intros H. by exists (Returned xs), w.
+  Qed.
+
+  Lemma convert_one a x w r after :
+    convert_all [a] [x] w r after <->
+    exists out, advance m a x w out after /\ r = single out.
+  Proof.
+    split.
+    - intros (steps & status & mid & Hscan & Hend & ->).
+      inversion Hscan as [|? ? ? ? ? written e ? Hfail|? ? ? ? ? y b ? ? ? ? Hok Htail]; subst.
+      + simpl in Hend. subst. by exists (Raised (written,e)).
+      + inversion Htail; subst. simpl in Hend. subst.
+        exists (Returned (y,b)). split; first done. by destruct b.
+    - intros ([[y b]|[written e]] & Ha & ->).
+      + exists [Wrote y b], (Returned tt), after.
+        split; [by econstructor; [eassumption|constructor]|by destruct b].
+      + exists [FailedAt written], (Raised e), after. split; last done. by constructor.
+  Qed.
+
+  Lemma parse_one a t x w r after :
+    contents (arrays (arguments m)) TuplePayload w t = Some [x] ->
+    parse 1 [a] t w r after <->
+    exists out, advance m a x w out after /\ r = single out.
+  Proof.
+    intros Ht. by rewrite (exact_count [a] t [x] w r after Ht eq_refl) convert_one.
+  Qed.
+
+  (* One registered output, followed by a unit that can fail after
+     updating its own destination. Only the first unit is rolled back. *)
+  Lemma rollback_pair a b x y w first mid written e failed after :
+    advance m a x w (Returned (first,true)) mid ->
+    advance m b y mid (Raised (written,e)) failed ->
+    dispose m a first e failed after ->
+    convert_all [a;b] [x;y] w
+      (Answer [Disposed first;initial (FailedAt written)] (Raised e)) after.
+  Proof.
+    intros Ha Hb Hdrop. exists [Wrote first true;FailedAt written], (Raised e), failed.
+    split; first by econstructor; [exact Ha|constructor].
+    split; [by exists after|done].
   Qed.
 
   Lemma wrong_count n us t xs w r after :

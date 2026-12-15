@@ -44,16 +44,11 @@ Section Simple.
         collect step [a;b] [x;y] w r after⌝ ∗
       slots slot [a;b] [d1;d2] (outputs r) ∗ runtime after (pending (outcome r)) }}.
   Proof.
-    iIntros (Ht Hfmt Hshape) "#Hapi Hh Hf Hd1 Hd2 Hw".
-    iPoseProof ("Hapi" $! h f [d1;d2] t [a;b] 2%nat bytes w
-      with "[] Hh Hf [Hd1 Hd2] Hw") as "H".
-    { iPureIntro. rewrite /profile /valid /body /= !app_nil_r.
-      repeat split; try done. change (2 <= 8)%nat. lia. }
-    { rewrite /fresh /=. by iFrame. }
-    iApply (wp_wand with "(H [//])"). iIntros (v) "H".
-    iDestruct "H" as (r Hv) "($ & $ & H)".
-    iDestruct "H" as (after Hparse) "[Hd Hw]".
-    iExists r, after. iFrame. iPureIntro. split; first done.
-    by apply (tuple_exact args spell step [a;b] [x;y] t w r after Ht eq_refl).
+    iIntros (Ht Hfmt Hshape) "Hapi Hh Hf Hd1 Hd2 Hw".
+    iPoseProof (wp_two spread shape model runtime receiver slot api h f d1 d2 t a b x y
+      bytes w Ht Hfmt Hshape with "Hapi Hh Hf Hd1 Hd2 Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "($ & $ & H)".
+    iDestruct "H" as (r after [Hv Hsteps]) "[Hd Hw]".
+    iExists r, after. iFrame. iPureIntro. split; first done. by apply (collect_exact args spell).
   Qed.
 End Simple.
