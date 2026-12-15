@@ -921,3 +921,5 @@ implementations/cpython/BytesClients.v
 implementations/cpython/CFunctionCode.v
 implementations/cpython/CFunctionFields.v
 implementations/cpython/CFunctionCheck.v
+implementations/cpython/CFunctionView.v
+implementations/cpython/CFunction.v

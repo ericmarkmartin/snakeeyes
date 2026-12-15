@@ -144,17 +144,18 @@ Section Clients.
   Qed.
   (* Calling a retrieved function pointer requires a separate proof for
      that code and convention. Neither getter certifies the prototype. *)
-  Theorem wp_direct client get_code get_self h p f x w b invoke :
-    inspect m w f = Some b ->
+  Lemma wp_direct_known client get_code get_self h p x w (b : builtin O Fn) invoke (R : iProp Σ) :
     convention_of (flags b) = Some OneArg ->
     fntbl_entry client (impl_client_direct get_code get_self) -∗
-    code_spec get_code -∗ self_spec get_self -∗
+    WP call_ptr get_code h {{ v, ⌜v = val_of_loc (address (callback_code b))⌝ ∗
+       WP call_ptr get_self h {{ z, ⌜borrowed live pointer_of w (exposed_self b) z⌝ ∗
+         R ∗ runtime w None }} }} -∗
     callback_api runtime receiver owned live pointer_of invoke (address (callback_code b)) -∗
-    ref h f -∗ ref p x -∗ runtime w None -∗
-    WP call_pair client h p {{ v, ref h f ∗ ref p x ∗
+    ref p x -∗
+    WP call_pair client h p {{ v, R ∗ ref p x ∗
        object_post runtime owned (invoke (exposed_self b) x w) v }}.
   Proof.
-    iIntros (Hview Hkind) "Hfn Hget Hself Hcallback Hf Hx Hw".
+    iIntros (Hkind) "Hfn Hget Hcallback Hx".
     iApply (wp_call (val_of_loc client) [val_of_loc h; val_of_loc p] with "Hfn").
     - apply val_to_of_loc.
     - do 2 (constructor; first apply val_of_loc_n_length). constructor.
@@ -166,19 +167,17 @@ Section Clients.
       inversion Hrest as [|t ? tail ? Ht Htail]; subst. inversion Htail; subst.
       simpl. iDestruct "Hargs" as "(Ha & Ht & _)".
       iExists (λ v, (a ↦|void*| ∗ t ↦|void*| ∗ s ↦|void*| ∗ k ↦|void*| ∗
-        ref h f ∗ ref p x ∗ object_post runtime owned (invoke (exposed_self b) x w) v)%I).
+        R ∗ ref p x ∗ object_post runtime owned (invoke (exposed_self b) x w) v)%I).
       iSplitL; last first.
       { iIntros (v) "(Ha & Ht & Hs & Hk & Hpost)". by iFrame. }
       iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
       iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
       iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-      iPoseProof (wp_known_code _ _ _ _ _ _ _ _ _ Hview with "Hget Hf Hw") as "Hcall".
-      iApply (wp_wand with "Hcall"). iIntros (v) "(-> & Hf & Hw)".
+      iApply (wp_wand with "Hget"). iIntros (v) "[-> Hself]".
       iApply (wps_store _ _ _ PtrOp with "Hk"); first apply val_of_loc_n_length.
       iIntros (Hk) "Hk". wps_bind.
       iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-      iPoseProof (wp_known_self _ _ _ _ _ _ _ _ _ _ Hview with "Hself Hf Hw") as "Hcall".
-      iApply (wp_wand with "Hcall"). iIntros (z) "(%Hborrow & Hf & Hw)".
+      iApply (wp_wand with "Hself"). iIntros (z) "(%Hborrow & HR & Hw)".
       have Hpointer : is_Some (val_to_loc z).
       { destruct (exposed_self b) as [self|] eqn:Hobj; simpl in Hborrow.
         - destruct Hborrow as [_ [Hz _]]. by eexists.
@@ -197,6 +196,24 @@ Section Clients.
       iDestruct (forget_pointer _ _ Ht with "Ht") as "Ht".
       iDestruct (forget_pointer _ _ Hk with "Hk") as "Hk".
       iApply wps_return. by iFrame.
+  Qed.
+
+  Theorem wp_direct client get_code get_self h p f x w b invoke :
+    inspect m w f = Some b ->
+    convention_of (flags b) = Some OneArg ->
+    fntbl_entry client (impl_client_direct get_code get_self) -∗
+    code_spec get_code -∗ self_spec get_self -∗
+    callback_api runtime receiver owned live pointer_of invoke (address (callback_code b)) -∗
+    ref h f -∗ ref p x -∗ runtime w None -∗
+    WP call_pair client h p {{ v, ref h f ∗ ref p x ∗
+       object_post runtime owned (invoke (exposed_self b) x w) v }}.
+  Proof.
+    iIntros (Hview Hkind) "Hfn Hget Hself Hcallback Hf Hx Hw".
+    iApply (wp_direct_known client get_code get_self h p x w b invoke (ref h f)
+      Hkind with "Hfn [Hget Hself Hf Hw] Hcallback Hx").
+    iPoseProof (wp_known_code _ _ _ _ _ _ _ _ _ Hview with "Hget Hf Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "($ & Hf & Hw)".
+    by iApply (wp_known_self _ _ _ _ _ _ _ _ _ _ Hview with "Hself Hf Hw").
   Qed.
 
   Corollary wp_direct_echo client get_code get_self retain h p f x w b :
