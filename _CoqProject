@@ -2280,3 +2280,6 @@ implementations/cpython/ListSetError.v
 implementations/cpython/ListSet.v
 implementations/cpython/ListSetCounts.v
 implementations/cpython/ListSetRelease.v
+implementations/cpython/ListRetain.v
+implementations/cpython/ListSetApi.v
+implementations/cpython/ListSetClients.v

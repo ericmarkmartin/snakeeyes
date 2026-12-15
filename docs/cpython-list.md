@@ -1,4 +1,4 @@
-# CPython list append, insertion, reversal and indexed reads
+# CPython list mutation and indexed reads
 
 [wp_PyList_Append_reserved](../implementations/cpython/ListServices.v)
 follows an append from the public function through the list stores, growth
@@ -155,6 +155,45 @@ the static helper directly. The proof targets the adapted translation.
 The comparison checks this build and does not establish general compiler
 correctness.
 
+## Replacement and reference ownership
+
+[wp_PyList_SetItem](../implementations/cpython/ListSetApi.v) proves
+`CAPI.Array.list_set_spec` for a published list. The caller gives up one
+owned reference to the new value on **both** outcomes. The proof tracks
+the physical stores and the order of callbacks in the
+[extracted function](../implementations/cpython/ListSet.v).
+
+* On a hit, CPython writes the new pointer before dropping the previous
+  item. [transfer_replace](../implementations/cpython/ListSetCounts.v)
+  turns one root into an incoming edge and the previous edge into a
+  temporary root. This preserves every count, including when the two
+  objects coincide. The old item's finalizer can observe the update and
+  may change the list again before the call returns 0.
+* On a miss, CPython drops the incoming item before reading
+  `PyExc_IndexError` and calling `PyErr_SetString`. The error arises in
+  the world returned by that release. The call returns −1. The
+  [remaining error obligations](../implementations/cpython/ListSetError.v)
+  cover access to the exception cell and the exact assignment diagnostic
+  plus the effect of the setter.
+
+[ListSetRelease.v](../implementations/cpython/ListSetRelease.v) uses the
+extracted `Py_XDECREF` and decrement path with the unsigned immortality
+test. The count representation supplies both halves of the eight-byte
+field. The release relation must allow an unchanged world. Only a last
+mortal reference requires a deallocator call. Its contract receives the
+zero count, all other count permissions and the current list rows, and
+must restore the runtime after any reentrant work. A positive external
+count for every object rules this case out.
+
+The `listset` extraction checks helper types, field offsets and the two
+literal substitutions against the pinned source. The original
+`valid_index` helper suffices for nonnegative indices. The all-signed
+proof uses the [unsigned byte view](../implementations/cpython/UnsignedIndex.v)
+for that helper. [ListSetClients.v](../implementations/cpython/ListSetClients.v)
+gives the Iris binding and links the generated `client_list_set` through
+the extracted [retain path](../implementations/cpython/ListRetain.v) and
+the stealing call. The caller keeps its original handle in either case.
+
 ## Scope
 
 The `listappend` mode of the [generator](../scripts/generate-cpython-runtime)
@@ -169,4 +208,5 @@ The remaining allocation obligation is the callback installed in the
 fixed Mem-domain table, including pointer alignment, prefix preservation
 and preservation of the original block on failure. The recovery theorem
 starts with a clear indicator and the initialized
-[exception reserve](cpython-recovery.md). Replacement, deletion, bulk extension and concurrent list access need separate proofs.
+[exception reserve](cpython-recovery.md). Deletion, bulk extension and
+concurrent list access need separate proofs.
