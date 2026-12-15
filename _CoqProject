@@ -2498,3 +2498,7 @@ implementations/cpython/ListSliceExit.v
 implementations/cpython/ListSliceStart.v
 implementations/cpython/ListSliceSave.v
 implementations/cpython/ListSliceCopy.v
+implementations/cpython/MemMoveModel.v
+implementations/cpython/MemMoveForward.v
+implementations/cpython/MemMoveBackward.v
+implementations/cpython/MemMoveApi.v
