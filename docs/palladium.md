@@ -319,6 +319,22 @@ receiver’s published payload as this evidence before both the read and
 the deletion. The read preserves the payload. The proof would need
 fresh evidence if user code could run between the two operations.
 
+### Specializing a relative position
+
+[UpdateTrace.v](../theories/Palladium/UpdateTrace.v) describes a
+read followed by an update using the selected object. Erasing the
+step count gives the same relation as sequencing the two runtime
+effects and returning the object. [NamedTrace.v](../theories/Palladium/NamedTrace.v)
+proves both directions between this relation and named execution,
+including the world, object channel and pending exception.
+
+[PopLowering.v](../theories/Palladium/PopLowering.v) proves that the
+runtime-index program and its known-count specialization have the same
+terminating executions, step counts and final states. For a negative
+index the specialization needs evidence of the actual payload count.
+For a nonnegative index it needs no count evidence. The proof compares
+the two updates only in states reached by a successful read.
+
 ## Passing the return value to a second frame
 
 [FrameLink.v](../theories/Palladium/FrameLink.v) composes an object-valued

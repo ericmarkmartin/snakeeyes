@@ -1142,6 +1142,7 @@ theories/Palladium/NamedEvaluation.v
 theories/Palladium/NamedExamples.v
 theories/Palladium/NamedFrames.v
 theories/Palladium/NamedRuns.v
+theories/Palladium/NamedTrace.v
 theories/Palladium/NamedUpdate.v
 theories/Palladium/ObjectAnalysis.v
 theories/Palladium/ObjectBranch.v
@@ -1169,6 +1170,7 @@ theories/Palladium/PairSound.v
 theories/Palladium/PairTransfers.v
 theories/Palladium/Pending.v
 theories/Palladium/PopExamples.v
+theories/Palladium/PopLowering.v
 theories/Palladium/PopRules.v
 theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
@@ -1210,6 +1212,7 @@ theories/Palladium/TransferFacts.v
 theories/Palladium/TransferStorage.v
 theories/Palladium/Typing.v
 theories/Palladium/Unreachable.v
+theories/Palladium/UpdateTrace.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v
