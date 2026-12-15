@@ -981,3 +981,5 @@ implementations/cpython/CFunctionSwitch.v
 implementations/cpython/CFunctionClass.v
 implementations/cpython/CFunctionStorage.v
 implementations/cpython/CFunctionWrite.v
+implementations/cpython/CFunctionAlloc.v
+implementations/cpython/CFunctionError.v
