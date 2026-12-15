@@ -1012,3 +1012,5 @@ implementations/cpython/CFunctionHeap.v
 implementations/cpython/CFunctionInstall.v
 implementations/cpython/CFunctionOpen.v
 implementations/cpython/CFunctionEcho.v
+implementations/cpython/CFunctionOrdinary.v
+implementations/cpython/CFunctionRoundtrip.v
