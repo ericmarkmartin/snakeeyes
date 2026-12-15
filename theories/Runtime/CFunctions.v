@@ -1,6 +1,6 @@
 From Stdlib Require Import ZArith ssreflect.
 From stdpp Require Import gmap list.
-From SnakeEyes.Runtime Require Import Result Effects Calls Objects MethodDef.
+From SnakeEyes.Runtime Require Import Result Effects Calls Objects ObjectTable MethodDef.
 
 (* A static method retains its stored self even though the callback
    and the public accessor receive no self argument. *)
@@ -106,14 +106,7 @@ Section Heap.
   Lemma function_valid h cls b :
     is_class h cls -> Forall (live h) (references b) ->
     record_valid h (as_record cls b).
-  Proof.
-    intros Hclass Hlive. split.
-    - intros y [[Heq|[]]|[[key Hlookup]|[Hy|[]]]].
-      + simpl in Heq. subst. by apply live_class.
-      + by rewrite /as_record /= lookup_empty in Hlookup.
-      + by eapply Forall_forall.
-    - intros y [Heq|[]]. by simpl in Heq; subst.
-  Qed.
+  Proof. apply ordinary_valid. Qed.
 
   Lemma exposed_stored b x : exposed_self b = Some x -> x ∈ references b.
   Proof.

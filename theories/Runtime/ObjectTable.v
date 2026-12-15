@@ -58,3 +58,15 @@ Section Table.
     intros ->. congruence.
   Qed.
 End Table.
+
+Lemma ordinary_valid `{Countable Id} (h : object_heap Id) cls refs :
+  is_class h cls -> Forall (live h) refs ->
+  record_valid h (ObjectRecord cls Ordinary ∅ refs).
+Proof.
+  intros Hclass Hlive. split.
+  - intros y [[Heq|[]]|[[key Hlookup]|[Hy|[]]]].
+    + simpl in Heq. subst. by apply live_class.
+    + by rewrite /= lookup_empty in Hlookup.
+    + by eapply Forall_forall.
+  - intros y [Heq|[]]. by simpl in Heq; subst.
+Qed.

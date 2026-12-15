@@ -2,7 +2,7 @@ From iris.base_logic.lib Require Import ghost_map.
 From iris.bi.lib Require Import fractional.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects ObjectTable.
-From SnakeEyes.Iris Require Import Ownership.
+From SnakeEyes.Iris Require Import Ownership RootList ArgumentList.
 
 Definition tableΣ (Id Data : Type) `{Countable Id} : gFunctors :=
   #[objectsΣ Id; ghost_mapΣ Id Data].
@@ -62,6 +62,26 @@ Section Table.
     { exists (describe d). by rewrite /object_at lookup_insert_eq. }
     iModIntro. rewrite /table_store /table_fact /=. iFrame.
     iPureIntro. by apply install_agrees.
+  Qed.
+
+  (* The inputs need only cover the stored edges. One borrowed root
+     suffices even when two fields point to the same object. *)
+  Lemma allocate_linked γ η w roots x d cls refs loans :
+    describe d = ObjectRecord cls Ordinary ∅ refs -> covers loans refs ->
+    table_heap w !! x = None -> is_class (table_heap w) cls ->
+    table_store γ η w roots -∗ list_roots γ loans ==∗
+    ⌜record_valid (table_heap w) (describe d)⌝ ∗
+    table_store γ η (install_row describe w x d) (roots ⊎ {[+ x +]}) ∗
+    table_fact γ η x 1 d ∗ root γ x ∗ list_roots γ loans.
+  Proof.
+    iIntros (Hrow Hcover Hfresh Hclass) "Hs Hl".
+    iAssert ⌜record_valid (table_heap w) (describe d)⌝%I as %Hvalid.
+    { iDestruct "Hs" as "(_ & Hs & _)".
+      iDestruct (list_roots_live with "Hs Hl") as %Hlive.
+      iPureIntro. rewrite Hrow. apply ordinary_valid; first done. apply Forall_forall.
+      intros y Hy. by apply (proj1 (Forall_forall _ _) Hlive), Hcover. }
+    iMod (allocate_row _ _ _ _ _ _ Hfresh Hvalid with "Hs") as "(Hs & Hd & Hr)".
+    by iFrame.
   Qed.
 
   Lemma root_edge γ η w roots x q d y :

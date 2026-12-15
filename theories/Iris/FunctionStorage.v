@@ -24,12 +24,8 @@ Section Functions.
       store γ η after (roots ⊎ {[+ f +]}) ∗ fact γ η f 1 b ∗ root γ f ∗ list_roots γ loans.
   Proof.
     iIntros (b Hok Hcover Hfresh Hclass) "Hs Hloans".
-    iAssert ⌜record_valid (table_heap w) (record b)⌝%I as %Hvalid.
-    { iDestruct "Hs" as "(_ & Hs & _)".
-      iDestruct (list_roots_live with "Hs Hloans") as %Hlive.
-      iPureIntro. apply function_valid; first done. apply Forall_forall.
-      intros y Hy. by apply (proj1 (Forall_forall _ _) Hlive), Hcover. }
-    iMod (allocate_row record γ η w roots f b Hfresh Hvalid with "Hs") as "(Hs & Hb & Hr)".
+    iMod (allocate_linked record γ η w roots f b _ _ loans eq_refl Hcover Hfresh Hclass
+      with "Hs Hloans") as "(%Hvalid & Hs & Hb & Hr & Hloans)".
     iModIntro. iExists _. iFrame. iPureIntro. rewrite /create Hok /=.
     split; [done|by rewrite lookup_insert_eq].
   Qed.
