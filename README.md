@@ -106,6 +106,8 @@ fresh native threads, including a destructor that reenters Python while
 an outer scope releases its state. [Thread-state clients](docs/thread-api.md)
 prove the allow-threads macro pair, attachment, swapping, and state
 queries using distinct resources for saved and running states.
+[Thread and interpreter data](docs/thread-data.md) distinguish borrowed
+dictionaries from a frame returned with its own strong reference.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
