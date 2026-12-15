@@ -627,6 +627,7 @@ theories/Iris/AttributeWrite.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
 theories/Iris/AuditLink.v
+theories/Iris/AuditNative.v
 theories/Iris/AuditPhase.v
 theories/Iris/AuditPlan.v
 theories/Iris/AuditPrepare.v
@@ -829,6 +830,7 @@ theories/Iris/GraphTransfer.v
 theories/Iris/GraphTransition.v
 theories/Iris/GraphTuple.v
 theories/Iris/Guarded.v
+theories/Iris/GuardedLoop.v
 theories/Iris/HashInteger.v
 theories/Iris/HashProbe.v
 theories/Iris/HashReentry.v
