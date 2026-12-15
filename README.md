@@ -26,6 +26,9 @@ size, strong item read and release paths. Successful deletion still
 requires a slice implementation.
 [The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
 uses that reference in a verified second frame and covers exception propagation.
+For example, [measuring the popped object](docs/palladium.md#measuring-a-popped-object)
+reads the shortened list if the result aliases the receiver. A failure in
+the length method leaves the removal in effect.
 [The verified checker](docs/palladium.md#computing-a-refinement) infers
 an interval for the returned integer and tracks possible exceptions.
 It follows aliases through edits to two lists and distinguishes shared
@@ -813,6 +816,9 @@ provenance evidence needed to recover a usable C pointer.
   On failure the client propagates the allocation error without retaining
   the input. The [store rules](theories/Runtime/Construction.v) also cover
   replacement, bad indices and refusal of a shared tuple write.
+  The [linked singleton proof](implementations/cpython/ListBuilderClients.v)
+  uses [CPython’s private construction paths](docs/cpython-list.md#private-construction),
+  including allocation and reuse of a list header.
 - [Tuple packing](docs/tuple-pack.md) verifies that a caller can supply
   one live reference twice to `PyTuple_Pack`. The tuple owns both entries
   and the caller keeps its reference on either exit.
@@ -824,6 +830,8 @@ provenance evidence needed to recover a usable C pointer.
   checks both orders in which CPython can release transferred references.
   [Group construction](docs/build-groups.md) accounts for the callbacks
   still executed during cleanup, even after a conversion raised.
+  The [client proof](docs/build-groups.md#predicting-a-failed-groups-trace)
+  predicts the order of converter calls and capsule destruction.
 - [Indexed access](examples/indexed/Proof.v) covers list and tuple getters,
   `PyList_GetItemRef`, `PyList_SetItem`, `PyList_Insert` and sequence item
   reads, assignments and deletions. The concrete getters require initialized
@@ -858,7 +866,9 @@ provenance evidence needed to recover a usable C pointer.
   [Sequence construction](docs/array-drain.md) follows the actual yields
   through changes in capacity, publication and failure cleanup. A
   [finite source](docs/array-execution.md) supplies a bound independently
-  of the length hint.
+  of the length hint. [Failure rules](docs/array-failure.md) distinguish the
+  last yield from the unread suffix. [Transferring roots](docs/array-transfer.md)
+  accounts for each occurrence, including repeated items.
 - [Dictionary lookups](examples/dictionary/Proof.v) cover `PyDict_GetItem`,
   `PyDict_GetItemWithError` and `PyDict_GetItemRef`. A missing key and a
   `KeyError` from hashing are distinct in the checked variants. The strong
@@ -919,6 +929,8 @@ sequence slot. When those slots are absent, the numeric fallback requires
 a sequence receiver and, for concatenation, a sequence argument.
 `PySequence_Fast` reuses exact lists and tuples. The supplied C error
 message replaces a `TypeError` during iterator acquisition only.
+[A second conversion](docs/keyed-temporary.md) obtains a fresh result
+reference before releasing the first one.
 
 [Slice rules](theories/Runtime/Slices.v) distinguish abstract operations
 from concrete list and tuple access. A negative bound reaches the mapping
