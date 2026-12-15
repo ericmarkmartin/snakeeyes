@@ -1,0 +1,89 @@
+# CPython buffer ownership
+
+The [buffer contracts](buffer-access.md) separate storage, ownership
+of an exporter reference and permission to touch the data. The CPython
+proofs connect these contracts to code extracted from `Objects/abstract.c`
+in CPython 3.13.15.
+
+## Acquiring a view
+
+[BufferGet.v](../implementations/cpython/BufferGet.v) proves
+`wp_PyObject_GetBuffer`. The proof covers all C `int` flags. CPython
+rejects exactly 256 and 512 at the access-mode check. A combined request
+can share one of those bits and still reach the exporter.
+
+The implementation loads `ob_type`, then `tp_as_buffer`. If the table
+is null the second check short-circuits. Otherwise CPython tests
+`bf_getbuffer`, reads it again for the indirect call, passes the original
+object, descriptor and flags, and returns the slot's integer status.
+[BufferMethods.v](../implementations/cpython/BufferMethods.v) borrows
+the fields for selection and restores the runtime resources before the
+call. This lets callbacks change the world, including by running Python.
+
+The representation must justify those field reads. An installed slot
+must implement its own `get_effect`. On success it supplies a conforming
+descriptor and a ticket for the **actual owner**, which can differ from
+the receiver. On failure it returns the descriptor storage and a pending
+exception. The two branches without a slot call use explicit contracts
+for the bad-argument diagnostic and the formatted type error.
+
+## Releasing a view
+
+[BufferRelease.v](../implementations/cpython/BufferRelease.v) proves
+`wp_PyBuffer_Release`. It selects `bf_releasebuffer` from the current
+owner's type. A present callback receives the active view and can change
+the world. Its contract requires that it retire the registration, leave
+the descriptor writable and return the owner's existing reference.
+Without a callback the registration is retired directly. Both paths
+preserve the incoming exception indicator.
+
+[BufferStorage.v](../implementations/cpython/BufferStorage.v) proves
+the store of null to `view->obj` and reconstructs all 80 descriptor
+bytes. The proof tracks that store before `Py_DECREF`, including when
+the drop can run a finalizer. Only the owner cell has specified contents
+after release. The separate `wp_release_unowned` theorem in
+[BufferReleaseFrame.v](../implementations/cpython/BufferReleaseFrame.v)
+covers the early return for an already-null owner.
+
+[BufferRegistration.v](../implementations/cpython/BufferRegistration.v)
+instantiates retirement without a hook using the
+[export ticket](buffer-exports.md) and its object root. The root passes
+to the actual decrement proof, so removing the ticket alone does not
+change the physical count. `wp_registered_release` uses the unsigned
+sign-bit specialization and full count-word permissions from
+[reference counts](reference-counts.md). It leaves the final deallocator
+as a premise. The exporter must return the five words after `ndim` from
+its private descriptor resources on retirement. The specialization
+stores the authoritative ticket table separately from the object heap.
+
+## C clients
+
+[BufferAccessClients.v](../implementations/cpython/BufferAccessClients.v)
+links the generated acquisition, release and size clients to both
+dispatchers. The stack client allocates its own descriptor and recovers
+the entire frame on every exit. The known-size theorem uses evidence
+about the acquisition result to determine the saved byte count, even
+if a release hook mutates the object.
+
+## Extraction and linking
+
+The `buffer` mode in
+[generate-cpython-runtime](../scripts/generate-cpython-runtime)
+checks the pinned prototypes, callback types, structure layouts and
+each visible field. The reduced translation names the diagnostic
+literals and the byte format string. Their addresses and contents are
+linking obligations. It removes one disabled assertion from the
+acquisition path.
+
+The missing-slot branch calls `PyErr_Format` with one type-name
+argument. The frontend cannot translate its variadic call directly.
+The generator checks the sole call against the exact preprocessed text
+and checks the original variadic prototype. It builds an inline adapter
+with the fixed arguments, checking that the original and adapted
+translation units produce byte-identical optimized native object files.
+The Caesium projection calls an external function with that fixed
+signature. Its explicit `no_buffer_spec` requires the format literal,
+the exception-class cell and the type-name string. This leaves the
+adapter's behavior and the implementation of variadic formatting
+outside the proof. The comparison relies on the pinned compiler and
+target ABI.

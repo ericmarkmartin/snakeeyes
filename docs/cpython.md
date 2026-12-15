@@ -571,6 +571,13 @@ optimized object files for standalone calls to the original and
 specialized helpers. This comparison is a check at the helper boundary,
 with the compiler and ABI still trusted.
 
+## Buffer acquisition and release
+
+[Buffer ownership](cpython-buffer.md) describes the two dispatchers,
+their callback assumptions, the descriptor layout and the proof linking
+the size client. The no-hook release case connects a logical export ticket
+to CPython's physical reference-count update.
+
 ## Buffer geometry
 
 [GeometryClients.v](../implementations/cpython/GeometryClients.v) links

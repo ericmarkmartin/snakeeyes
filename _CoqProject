@@ -781,3 +781,5 @@ implementations/cpython/BufferGet.v
 implementations/cpython/BufferStorage.v
 implementations/cpython/BufferReleaseFrame.v
 implementations/cpython/BufferRelease.v
+implementations/cpython/BufferRegistration.v
+implementations/cpython/BufferAccessClients.v
