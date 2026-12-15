@@ -962,3 +962,6 @@ implementations/cpython/CFunction.v
 implementations/cpython/CFunctionClients.v
 implementations/cpython/CFunctionNewCode.v
 implementations/cpython/CFunctionWrappers.v
+implementations/cpython/CFunctionFrame.v
+implementations/cpython/CFunctionSwitch.v
+implementations/cpython/CFunctionClass.v
