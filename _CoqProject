@@ -103,6 +103,7 @@
 -Q examples/sys_argv SnakeEyes.Examples.SysArgv
 -Q examples/sys_objects SnakeEyes.Examples.SysObjects
 -Q examples/sys_output SnakeEyes.Examples.SysOutput
+-Q examples/terminate SnakeEyes.Examples.Termination
 -Q examples/text SnakeEyes.Examples.Text
 -Q examples/thread_api SnakeEyes.Examples.ThreadAPI
 -Q examples/thread_data SnakeEyes.Examples.ThreadData
@@ -270,6 +271,7 @@ theories/Runtime/SyntaxLocation.v
 theories/Runtime/SysArgv.v
 theories/Runtime/SysObjects.v
 theories/Runtime/SysOutput.v
+theories/Runtime/Termination.v
 theories/Runtime/Text.v
 theories/Runtime/TextTransform.v
 theories/Runtime/ThreadAPI.v
@@ -410,6 +412,7 @@ theories/Iris/Resurrection.v
 theories/Iris/ResurrectionCycle.v
 theories/Iris/RootList.v
 theories/Iris/Send.v
+theories/Iris/SequenceCalls.v
 theories/Iris/SequenceStorage.v
 theories/Iris/Signals.v
 theories/Iris/Size.v
@@ -430,6 +433,7 @@ theories/Iris/SysArgv.v
 theories/Iris/SysObjects.v
 theories/Iris/SysOutput.v
 theories/Iris/Temporary.v
+theories/Iris/Termination.v
 theories/Iris/TextTransform.v
 theories/Iris/ThreadAPI.v
 theories/Iris/ThreadBootstrap.v
@@ -591,6 +595,7 @@ theories/CAPI/SyntaxLocation.v
 theories/CAPI/SysArgv.v
 theories/CAPI/SysObjects.v
 theories/CAPI/SysOutput.v
+theories/CAPI/Termination.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
 theories/CAPI/TextTransform.v
@@ -823,6 +828,8 @@ examples/sys_objects/Code.v
 examples/sys_objects/Proof.v
 examples/sys_output/Code.v
 examples/sys_output/Proof.v
+examples/terminate/Code.v
+examples/terminate/Proof.v
 examples/text/Code.v
 examples/text/Proof.v
 examples/thread_api/Code.v

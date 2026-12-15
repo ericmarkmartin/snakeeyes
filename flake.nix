@@ -115,7 +115,7 @@
           ${pkgs.lib.concatMapStringsSep "\n" checkExample exampleDirs}
           python3 ${./scripts/check-stable-abi.py} ${stableABI} ./*.so
           cd ${./.}
-          python3 ${./scripts/coverage.py} --manifest ${stableABI}
+          python3 ${./scripts/coverage.py} --manifest ${stableABI} --require-complete
           touch "$out"
         '';
       };

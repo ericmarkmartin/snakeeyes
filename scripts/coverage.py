@@ -38,6 +38,8 @@ def main():
     parser.add_argument("--manifest", type=Path, default=os.environ.get("SNAKEEYES_ABI_MANIFEST"))
     parser.add_argument("--prefix", default="", help="restrict to names starting with this prefix")
     parser.add_argument("--list", choices=["covered", "missing"])
+    parser.add_argument("--require-complete", action="store_true",
+                        help="fail if any selected target name is missing")
     args = parser.parse_args()
     if not args.manifest:
         parser.error("run inside nix develop or supply --manifest")
@@ -53,6 +55,8 @@ def main():
     if args.list:
         for name in sorted(target - used if args.list == "missing" else target & used):
             print(name)
+    if args.require_complete and target - used:
+        raise SystemExit(f"Missing client calls: {sorted(target - used)}")
 
 
 if __name__ == "__main__":

@@ -193,6 +193,8 @@ after interpreter cleanup. [Embedding](docs/embedding.md) covers repeated
 starts, public status flags and the effect of stream failures on shutdown.
 [Command-line entry points](docs/main-program.md) cover wide and byte
 arguments, early exits, program execution and global path cleanup.
+[Process termination](docs/termination.md) distinguishes orderly exit
+from a fatal abort and states the host obligations.
 
 [File-like callbacks](docs/file-objects.md) use shared [sequencing
 and cleanup rules](theories/Runtime/Effects.v). The echo client releases
@@ -347,8 +349,9 @@ python3 scripts/coverage.py --prefix PyNumber_ --list covered
 python3 scripts/coverage.py --list missing
 ```
 
-The pinned manifest has 704 public function names after excluding ABI-only
-entries and applying the target header's platform conditions. The inventory
+The C clients cover all 704 public function names in the pinned manifest
+after excluding ABI-only entries and applying the target header's platform
+conditions. The build fails if a target name goes missing. The inventory
 counts calls in `client_*` C bodies and checks that each wrapper's generated
 definition appears in the corresponding proof file. It excludes native test
 adapters, type registration, data symbols and macros without manifest
