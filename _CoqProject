@@ -82,6 +82,7 @@
 -Q examples/type_info SnakeEyes.Examples.TypeInfo
 -Q examples/type_spec SnakeEyes.Examples.TypeSpec
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
+-Q examples/vectorcall SnakeEyes.Examples.VectorCall
 -Q examples/warnings SnakeEyes.Examples.Warnings
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 -Q examples/wide_text SnakeEyes.Examples.WideText
@@ -203,6 +204,7 @@ theories/Runtime/TypeInfo.v
 theories/Runtime/TypeSpec.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/VectorArguments.v
+theories/Runtime/VectorCall.v
 theories/Runtime/WarningPolicy.v
 theories/Runtime/Warnings.v
 theories/Runtime/WeakStorage.v
@@ -297,6 +299,7 @@ theories/Iris/Truth.v
 theories/Iris/TypeInfo.v
 theories/Iris/TypeSpec.v
 theories/Iris/VectorArguments.v
+theories/Iris/VectorCall.v
 theories/Iris/VectorPrefix.v
 theories/Iris/Warnings.v
 theories/Iris/WeakCleanup.v
@@ -408,6 +411,8 @@ theories/CAPI/TypeInfo.v
 theories/CAPI/TypeSpec.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
+theories/CAPI/VectorArray.v
+theories/CAPI/VectorCall.v
 theories/CAPI/VectorCount.v
 theories/CAPI/Warnings.v
 theories/CAPI/Weakrefs.v
@@ -579,6 +584,8 @@ examples/type_spec/Code.v
 examples/type_spec/Proof.v
 examples/unicode_errors/Code.v
 examples/unicode_errors/Proof.v
+examples/vectorcall/Code.v
+examples/vectorcall/Proof.v
 examples/warnings/Code.v
 examples/warnings/Proof.v
 examples/weakrefs/Code.v

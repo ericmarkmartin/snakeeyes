@@ -90,7 +90,9 @@ Python-defined `__len__` methods.
 [Vector arguments](docs/vector-arguments.md) keep positional and keyword
 arguments live across callbacks, even when a returned value aliases an
 argument. `nested_prefix_error` proves restoration of a temporary receiver
-slot after a nested call fails.
+slot after a nested call fails. The [vectorcall clients](examples/vectorcall/Proof.v)
+cover both method forwarding paths, the writable prefix, packed arguments
+and the high bit of the positional count.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

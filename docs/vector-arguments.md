@@ -61,3 +61,49 @@ fractional permissions on a ghost cell. `nested_prefix_error` uses
 the same cell twice and restores the original contents after an inner
 failure. A machine binding must prove the actual load and stores,
 array bounds and decoding of the positional count and flag.
+
+## Limited API clients
+
+[VectorCall.v](../theories/Runtime/VectorCall.v) uses the method model
+for positional calls and adds an invocation relation for keywords.
+`PyObject_Vectorcall` allows the ordinary call slot as a fallback.
+`PyObject_VectorcallMethod` first looks up the requested name on the
+receiver in the first cell. The supplied positional count includes that
+receiver. `known_target` gives the exact forwarded argument list under
+deterministic lookup evidence. Lookup failure skips the call and
+the release of the lookup result. A successful lookup has a matching
+release on either call outcome.
+
+The [shared contract](../theories/Iris/VectorCall.v) takes a frame whose
+representation depends on the binding. `rooted_call_equiv` proves that
+the root interpretation of the direct call is equivalent to the earlier
+argument-root rule. `PyVectorcall_Call` accepts a positional tuple and
+optional dictionary. The rule covers a target known to use vectorcall,
+so this case reuses the corresponding `PyObject_Call` contract. The
+implementation can allocate or fail when unpacking keywords.
+
+The [C binding](../theories/CAPI/VectorCall.v) supplies a pointer array,
+a possibly null tuple handle, a read share and the saved pointer for a
+writable cell when applicable. Array elements have their own liveness
+resources. [VectorArray.v](../theories/CAPI/VectorArray.v) proves the
+permission changes for both forwarding decisions. A method call with
+the offset bit needs full ownership only of cell zero. An ordinary
+call with that bit needs a writable cell at index −1 with a saved
+pointer representation. The native tests also exercise null arrays
+when the value count is zero and there is no writable cell.
+
+[VectorCount.v](../theories/CAPI/VectorCount.v) proves that
+`PyVectorcall_NARGS` removes the high bit while preserving every possible
+positional count on the 64-bit target. [The generated-body proofs](../examples/vectorcall/Proof.v)
+include the expansion of `1 | PY_VECTORCALL_ARGUMENTS_OFFSET` through the
+unsigned casts, multiplication, subtraction, shift and bitwise OR. Two
+clients reuse a stack parameter as the entire array. The method client
+passes the receiver with no additional arguments and recovers ownership
+of that cell before returning.
+
+[Native clients](../examples/vectorcall/check_vectorcall.py) check
+keyword order, aliasing, reentrant lookup and restoration on exceptions.
+A [separate CPython observer](../examples/vectorcall/probe.c) tests the
+offset permissions by temporarily overwriting the permitted cell. It
+checks that the unbound descriptor route strips the offset flag. The
+observer is outside the Limited API library and the Rocq proofs.

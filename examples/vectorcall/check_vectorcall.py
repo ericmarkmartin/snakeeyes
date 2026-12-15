@@ -1,0 +1,126 @@
+"""Invoke actual callables with flat values and a separate names tuple."""
+import ctypes as c
+import sys
+
+lib = c.PyDLL(sys.argv[1])
+p, obj, size = c.c_void_p, c.py_object, c.c_size_t
+offset = 1 << 63
+
+
+def bind(name, *args, returns=obj):
+    f = getattr(lib, "client_" + name)
+    f.restype, f.argtypes = returns, args
+    return f
+
+
+nargs = bind("nargs", size, returns=c.c_ssize_t)
+direct = bind("direct", obj, c.POINTER(p), size, p)
+method = bind("method", obj, c.POINTER(p), size, p)
+packed = bind("packed", obj, obj, p)
+one = bind("one", obj, obj)
+method_zero = bind("method_zero", obj, obj)
+for n in (0, 1, 2, 11, offset - 1):
+    assert nargs(n) == nargs(n | offset) == n
+
+
+def call(entry, target, positional, keywords=(), flag=True):
+    names = tuple(k for k, _ in keywords)
+    values = positional + tuple(v for _, v in keywords)
+    # Only the direct caller provides an extra cell before args[0].
+    extra = int(entry is direct and flag)
+    scratch = object()
+    saved = [id(scratch)] * extra + list(map(id, values))
+    storage = (p * len(saved))(*saved)
+    args = c.cast(c.byref(storage, extra * c.sizeof(p)), c.POINTER(p))
+    try:
+        return entry(target, args if saved else None,
+                     len(positional) | (offset if flag else 0), id(names) if names else None)
+    finally:
+        assert list(storage) == saved
+
+
+events = []
+
+
+class Failure(Exception):
+    pass
+
+
+def capture(*args, **keywords):
+    events.append((args, tuple(keywords.items())))
+    return keywords["second"] if keywords else args
+
+
+class Box:
+    def identity(self):
+        return self
+
+    def record(self, *args, **kw):
+        return capture(self, *args, **kw)
+
+    def fail(self):
+        raise Failure(self)
+
+    @property
+    def broken(self):
+        raise Failure("lookup")
+
+    @property
+    def custom(self):
+        assert method_zero("identity", self) is self
+        return capture
+
+    @staticmethod
+    def static(*args):
+        return args
+
+    @classmethod
+    def cls(owner):
+        return owner
+
+    def __call__(self, *args, **kw):
+        return self.record(*args, **kw)
+
+
+def expect(error, arg, fn, *args):
+    try:
+        fn(*args)
+    except error as exc:
+        assert exc.args == (arg,)
+        return
+    raise AssertionError("exception was swallowed")
+
+
+box = Box()
+value = object()
+keywords = (("first", box), ("second", value))
+for flag in (False, True):
+    assert call(direct, capture, (), (), flag) == ()
+    assert call(direct, capture, (), keywords, flag) is value
+    assert events[-1] == ((), keywords)
+    for f in (box.record, box):
+        assert call(direct, f, (value,), keywords, flag) is value
+        assert events[-1] == ((box, value), keywords)
+    assert call(method, "record", (box, value), keywords, flag) is value
+    assert events[-1] == ((box, value), keywords)
+    assert call(method, "custom", (box, value), (), flag) == (value,)
+    assert call(method, "static", (box, value), (), flag) == (value,)
+    assert call(method, "cls", (box,), (), flag) is Box
+    expect(Failure, box, call, direct, box.fail, (), (), flag)
+    expect(Failure, box, call, method, "fail", (box,), (), flag)
+    expect(Failure, "lookup", call, method, "broken", (box,), (), flag)
+
+assert one(box.record, value) == (box, value)
+assert method_zero("identity", box) is box
+expect(Failure, box, method_zero, "fail", box)
+assert packed(capture, (value,), None) == (value,)
+empty, kw = {}, dict(keywords)
+assert packed(capture, (), id(empty)) == ()
+assert packed(capture, (value,), id(kw)) is value
+assert events[-1] == ((value,), keywords)
+try:
+    call(direct, object(), (value,), keywords)
+except TypeError:
+    pass
+else:
+    raise AssertionError("called a non-callable object")
