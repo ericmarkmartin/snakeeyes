@@ -172,7 +172,9 @@ proof tracks exceptions raised by the body, by exit and by truth testing,
 and distinguishes normal control flow from exception suppression. A
 [graph implementation](docs/manager-execution.md) executes ten cases,
 including a body that replaces the class method while the saved exit
-still points at the original function.
+still points at the original function. A [second execution](docs/manager-collection.md)
+finds the replacement after collection retires the first invocation’s
+bound methods.
 
 ## Runtime and C API
 
@@ -292,7 +294,9 @@ and `PyObject_Not`. After the singleton checks and `nb_bool`, it tries
 mapping length before sequence length, the reverse of size dispatch.
 [Hash dispatch](docs/cpython-hash.md) verifies the slot test, optional
 type preparation, second lookup and unhashable diagnostic. Preparation
-and custom slots have explicit contracts.
+and custom slots have explicit contracts. The Python hash case also
+follows the extracted `slot_tp_hash` through descriptor lookup, method
+invocation and integer conversion, assuming the primitive call contracts.
 [Structural checks](implementations/cpython/Protocol.v) cover all eight
 queries in the protocol client. The linked proofs read concrete method
 fields and flags while preserving the incoming exception indicator.
