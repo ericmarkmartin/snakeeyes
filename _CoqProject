@@ -186,6 +186,7 @@ theories/Runtime/ImportMetadata.v
 theories/Runtime/Indexed.v
 theories/Runtime/Integer.v
 theories/Runtime/Integral.v
+theories/Runtime/InterpreterShutdown.v
 theories/Runtime/Introspection.v
 theories/Runtime/Iteration.v
 theories/Runtime/IteratorObjects.v
