@@ -1592,3 +1592,6 @@ implementations/cpython/LongHashFrame.v
 implementations/cpython/LongHashValue.v
 implementations/cpython/LongHashOps.v
 implementations/cpython/LongHashLoop.v
+implementations/cpython/LongHashFinish.v
+implementations/cpython/LongHashSign.v
+implementations/cpython/LongHash.v
