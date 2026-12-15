@@ -1837,3 +1837,5 @@ implementations/cpython/RichFallback.v
 implementations/cpython/RichOrder.v
 implementations/cpython/RichDispatch.v
 implementations/cpython/RichClients.v
+implementations/cpython/RichCounts.v
+implementations/cpython/RichHierarchy.v

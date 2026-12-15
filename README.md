@@ -960,6 +960,9 @@ client.
 [Rich comparison](theories/Runtime/Calls.v) handles reflected operations,
 `NotImplemented`, identity fallback and truth conversion. Only the Boolean
 API shortcuts equality and inequality for identical objects before dispatch.
+[The CPython proof](docs/cpython-comparison.md) follows both generated
+clients through the public entry points and `do_richcompare` for all
+six operators, including reentrant method lookup after `NotImplemented`.
 The clients also cover `PyUnicode_RichCompare`, actual type lookup, flags,
 names, subtype tests and callback-capable instance and subclass checks.
 
