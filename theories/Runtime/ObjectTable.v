@@ -70,3 +70,22 @@ Proof.
     + by eapply Forall_forall.
   - intros y [Heq|[]]. by simpl in Heq; subst.
 Qed.
+
+(* Replacing a payload preserves every live object and every class.
+   Requiring the same kind also preserves tuple contents and class bases. *)
+Lemma replace_closed `{Countable Id} (h : object_heap Id) x old new :
+  heap_closed h -> object_at h x old -> kind old = kind new ->
+  record_valid h new -> heap_closed (<[x := Some new]> h).
+Proof.
+  intros Hclosed Hx Hkind Hvalid.
+  have Hclasses : forall z, is_class h z -> is_class (<[x := Some new]> h) z.
+  { intros z (rec & bases & Hrec & Hbase).
+    destruct (decide (x = z)) as [->|Hne].
+    - unfold object_at in *. assert (rec = old) by congruence. subst rec.
+      exists new, bases. split; [by rewrite /object_at lookup_insert_eq|congruence].
+    - exists rec, bases. split; last done. by rewrite /object_at lookup_insert_ne. }
+  intros z rec Hz. eapply record_valid_mono; [apply live_insert|exact Hclasses|].
+  rewrite /object_at in Hz. destruct (decide (x = z)) as [->|Hne].
+  - rewrite lookup_insert_eq in Hz. by injection Hz as <-.
+  - rewrite lookup_insert_ne // in Hz. by eapply Hclosed.
+Qed.

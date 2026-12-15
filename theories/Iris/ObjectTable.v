@@ -96,6 +96,26 @@ Section Table.
     iModIntro. rewrite /table_store /table_fact. by iFrame.
   Qed.
 
+  (* Updating the row and the heap takes the full observation. Any
+     incoming roots remain valid. Edge transfers are the caller's job. *)
+  Lemma replace_row γ η w roots x old new :
+    kind (describe old) = kind (describe new) ->
+    class_id (describe old) = class_id (describe new) ->
+    record_valid (table_heap w) (describe new) ->
+    table_store γ η w roots -∗ table_fact γ η x 1 old ==∗
+    table_store γ η (install_row describe w x new) roots ∗ table_fact γ η x 1 new.
+  Proof.
+    iIntros (Hkind _ Hvalid) "(%Hag & Hs & Hrows) [Hobj Hrow]".
+    iDestruct (object_lookup with "Hs Hobj") as %Hx.
+    iDestruct "Hs" as "(%Hclosed & %Hlive & Hmap & Hroots)".
+    iMod (ghost_map_update new with "Hrows Hrow") as "[Hrows Hrow]".
+    iMod (ghost_map_update (Some (describe new)) with "Hmap Hobj") as "[Hmap Hobj]".
+    iModIntro. rewrite /table_store /object_store /table_fact /object_fact /=. iFrame.
+    iPureIntro. split; first by apply install_agrees. split.
+    - by eapply replace_closed.
+    - intros y Hy. by apply live_insert, Hlive.
+  Qed.
+
   Lemma delete_row γ η w roots x d :
     x ∉ roots -> no_incoming (table_heap w) x ->
     table_store γ η w roots -∗ table_fact γ η x 1 d ==∗
