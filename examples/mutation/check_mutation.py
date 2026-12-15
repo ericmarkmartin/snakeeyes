@@ -3,11 +3,11 @@ import ctypes
 import sys
 
 lib = ctypes.PyDLL(sys.argv[1])
-for name in ("attr_set", "item_set", "dict_set", "attr_delete", "item_delete",
+for name in ("attr_set", "item_set", "dict_set", "attr_delete", "item_delete", "dict_put_remove",
              "dict_delete", "list_append", "append_reverse", "list_reverse", "list_sort", "set_add",
              "set_discard", "set_contains", "dict_contains", "set_clear", "set_pop", "set_clear_pop"):
     client = getattr(lib, "client_" + name)
-    arity = 3 if name.endswith("_set") else 2
+    arity = 3 if name.endswith("_set") or name == "dict_put_remove" else 2
     if name in ("list_reverse", "list_sort", "set_clear", "set_pop", "set_clear_pop"):
         arity = 1
     client.argtypes = [ctypes.py_object] * arity
@@ -548,3 +548,39 @@ probe_events = []
 assert lib.client_dict_set(table, probe_key, value) == 0
 assert probe_events == ["hash", "equal"]
 assert next(iter(table)) is probe_key and next(iter(table.values())) is value
+
+
+# The generated two-call client reuses its original key and value.
+# A setter error skips deletion. A setter's successful replacement
+# can itself trigger deletion before the client's second call.
+table = {}
+before = sys.getrefcount(value)
+probe_events = []
+assert lib.client_dict_put_remove(table, probe_key, value) == 0
+assert not table and probe_events == ["hash", "hash"]
+try:
+    lib.client_dict_put_remove(table, WriteHashError(), value)
+except KeyError as error:
+    assert error is probe_error
+    error.__traceback__ = None
+else:
+    raise AssertionError("missing first call error")
+assert probe_events == ["hash", "hash", "hash"] and not table
+
+
+class RemoveReplacement:
+    def __del__(self):
+        probe_events.append(("clear", next(iter(table.values())) is value))
+        table.clear()
+
+
+table = {probe_key: RemoveReplacement()}
+probe_events = []
+try:
+    lib.client_dict_put_remove(table, probe_key, value)
+except KeyError as error:
+    assert error.args[0] is probe_key
+else:
+    raise AssertionError("missing second call error")
+assert probe_events == ["hash", ("clear", True), "hash"] and not table
+assert sys.getrefcount(value) == before

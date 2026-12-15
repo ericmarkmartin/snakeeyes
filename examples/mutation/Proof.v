@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Mutation.
-From SnakeEyes.Iris Require Import Contract CollectionCall.
+From SnakeEyes.Iris Require Import Contract CollectionCall WriteThenDelete.
 Require SnakeEyes.Iris.Mutation.
 From SnakeEyes.CAPI Require Import Unary Binary Ternary Status Reference Binding Stack
   Keyed CollectionCall Mutation.
@@ -201,5 +201,68 @@ Section Clients.
     iPoseProof (wp_clear_pop runtime receiver owned_ref tables clear pop p x w Hset Hstable
       with "Hclear Hpop Hp Hw") as "H".
     iApply (wp_clear_then with "Hfn"). iApply (wp_wand with "H"). by iIntros (v) "[_ $]".
+  Qed.
+
+  Definition put_remove_post p k q x key value w v :=
+    (receiver p x ∗ receiver k key ∗ receiver q value ∗
+      status_post runtime (write_then_delete writes DictWrite x key value w) v)%I.
+
+  Lemma wp_put_remove client put remove p k q x key value w :
+    is_dictionary writes w x ->
+    (∀ mid, write_call writes DictWrite x key (Some value) w (Returned tt) mid ->
+      is_dictionary writes mid x) ->
+    fntbl_entry client (impl_client_dict_put_remove remove put) -∗
+    set_spec runtime receiver writes DictWrite put -∗
+    delete_spec runtime receiver writes DictWrite remove -∗
+    receiver p x -∗ receiver k key -∗ receiver q value -∗ runtime w None -∗
+    WP call_three client p (val_of_loc k) q {{ put_remove_post p k q x key value w }}.
+  Proof.
+    iIntros (Hvalid Hstable) "Hfn Hput Hremove Hp Hk Hq Hw".
+    iEval (rewrite set_spec_equiv) in "Hput".
+    iEval (rewrite delete_spec_equiv) in "Hremove".
+    iPoseProof (run_write_then_delete runtime receiver writes DictWrite
+      (int_binding status_code (assign_expr put)) (int_binding status_code (key_expr remove))
+      p k q x key value w Hvalid Hstable with "Hput Hremove Hp Hk Hq Hw") as "H".
+    iApply (wp_call (val_of_loc client) [val_of_loc p; val_of_loc k; val_of_loc q] with "Hfn").
+    - apply val_to_of_loc.
+    - do 3 (constructor; first apply val_of_loc_n_length). constructor.
+    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
+      inversion Hlayout as [|a ? first ? Ha Hfirst]; subst.
+      inversion Hfirst as [|b ? rest ? Hb Hrest]; subst.
+      inversion Hrest as [|c ? lastarg ? Hc Hend]; subst. inversion Hend; subst. simpl.
+      iDestruct "Hargs" as "(Ha & Hb & Hc & _)".
+      iExists (λ v, (a ↦|void*| ∗ b ↦|void*| ∗ c ↦|void*| ∗
+        put_remove_post p k q x key value w v)%I).
+      iSplitL "Ha Hb Hc H"; last first.
+      { iIntros (v) "(Ha & Hb & Hc & Hv)". by iFrame. }
+      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=.
+      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+      iApply (wp_ptr_local _ _ _ Hc with "Hc"). iIntros "Hc".
+      iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
+      iApply (wp_wand with "H"). iIntros (v) "H". iDestruct "H" as (out Hz) "H".
+      iApply (wps_if _ _ _ _ _ _ _ _ Hz). destruct out as [[]|e]; simpl.
+      + do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+        wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+        iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+        iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+        iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+        iApply (wp_wand with "H"). iIntros (r) "H".
+        iDestruct "H" as (result Hstatus) "(Hp & Hk & Hq & H)".
+        iDestruct "H" as (after Hout) "Hw". iApply wps_return.
+        iFrame "Ha Hb Hc". rewrite /put_remove_post. iFrame "Hp Hk Hq".
+        iExists result, after. rewrite int_result_equiv. by iFrame.
+      + iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind. iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|].
+        iNext. iApply wps_return.
+        iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+        iDestruct "H" as "(Hp & Hk & Hq & H)". iDestruct "H" as (after Hout) "Hw".
+        iFrame "Ha Hb Hc". rewrite /put_remove_post. iFrame "Hp Hk Hq".
+        iExists (Raised e),after. by iFrame.
   Qed.
 End Clients.

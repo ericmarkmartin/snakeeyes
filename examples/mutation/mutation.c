@@ -88,3 +88,10 @@ PyObject *client_set_clear_pop(PyObject *receiver)
     PySet_Clear(receiver);
     return PySet_Pop(receiver);
 }
+
+int client_dict_put_remove(PyObject *receiver, PyObject *key, PyObject *value)
+{
+    if (PyDict_SetItem(receiver, key, value))
+        return -1;
+    return PyDict_DelItem(receiver, key);
+}

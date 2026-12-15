@@ -176,6 +176,7 @@ theories/Runtime/DescriptorStorage.v
 theories/Runtime/Descriptors.v
 theories/Runtime/DictMerge.v
 theories/Runtime/DictStorage.v
+theories/Runtime/DictStorageUpdate.v
 theories/Runtime/DictUpdate.v
 theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
@@ -214,6 +215,7 @@ theories/Runtime/HashInteger.v
 theories/Runtime/HashOverride.v
 theories/Runtime/HashProbe.v
 theories/Runtime/HookOverride.v
+theories/Runtime/IdentityTable.v
 theories/Runtime/ImportCache.v
 theories/Runtime/ImportExecution.v
 theories/Runtime/ImportHooks.v
@@ -443,12 +445,18 @@ theories/Iris/CyclicWeakrefs.v
 theories/Iris/DescriptorStorage.v
 theories/Iris/DescriptorWrite.v
 theories/Iris/Descriptors.v
+theories/Iris/DictExample.v
+theories/Iris/DictExchange.v
 theories/Iris/DictMerge.v
+theories/Iris/DictRealization.v
 theories/Iris/DictStorage.v
+theories/Iris/DictStorageRead.v
+theories/Iris/DictStorageUpdate.v
 theories/Iris/DictUpdate.v
 theories/Iris/DictWalk.v
 theories/Iris/Dictionary.v
 theories/Iris/DictionaryProbe.v
+theories/Iris/DictionaryState.v
 theories/Iris/DoubleConversion.v
 theories/Iris/Effects.v
 theories/Iris/Embedding.v
@@ -688,6 +696,7 @@ theories/Iris/WeakTracing.v
 theories/Iris/Weakrefs.v
 theories/Iris/WideText.v
 theories/Iris/WriteLoan.v
+theories/Iris/WriteThenDelete.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v
@@ -1009,6 +1018,7 @@ examples/mutation/Dictionary.v
 examples/mutation/Installed.v
 examples/mutation/Proof.v
 examples/mutation/Setters.v
+examples/mutation/Storage.v
 examples/mutation/Tables.v
 examples/names/Code.v
 examples/names/Proof.v
