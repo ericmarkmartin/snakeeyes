@@ -821,6 +821,16 @@ that override and then reading stored size can establish 4 on
 success. Shadowing the append override with a preserving one
 makes a normal return impossible.
 
+If several methods can return the receiver, the checker keeps their
+common facts independently. Two branches can agree on count 2 even
+when they selected different slots. Two branches can install the
+stored-length slot even after making different edits.
+[ObjectJoinChecks.v](../theories/Palladium/ObjectJoinChecks.v)
+also proves that a caller receiving a known list with an unknown
+count and slot can clear it, install stored-length dispatch, and
+obtain zero. An unrelated item would lack the required list
+permission.
+
 The general [method split](../theories/Palladium/DispatchPaths.v)
 covers both scalar and object reports.
 [ObjectPaths.v](../theories/Palladium/ObjectPaths.v) proves that the

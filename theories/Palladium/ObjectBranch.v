@@ -70,7 +70,7 @@ Section Rules.
       destruct (visit range) as [a|] eqn:Ha; last discriminate.
       injection Hr as <-. intros Hz.
       eapply weaken_object with (a := a); last by eapply Hnext.
-      + by right; left.
+      + apply shape_widens_refl.
       + simpl. by intros ->; rewrite orb_true_r.
   Qed.
 End Rules.

@@ -78,20 +78,25 @@ Definition after_measurement measured (visit : interval -> option object_report)
 
 Local Instance slot_dec : EqDecision length_slot.
 Proof. solve_decision. Defined.
-Local Instance facts_dec : EqDecision facts.
-Proof. solve_decision. Defined.
 Local Instance kind_dec : EqDecision array_kind.
 Proof. solve_decision. Defined.
-Local Instance shape_dec : EqDecision delivery.
-Proof. solve_decision. Defined.
 
-(* Only branches capable of returning normally constrain the caller's
-   object. Distinct successful shapes still guarantee a live root. *)
+Definition common_fact {A} `{EqDecision A} (a b : option A) :=
+  if decide (a = b) then a else None.
+
+Definition common_facts a b :=
+  Facts (common_fact (stored_count a) (stored_count b))
+    (common_fact (known_slot a) (known_slot b)).
+
+(* Only normal branches constrain the delivered value. Preserve
+   receiver identity, count and effective slot independently. *)
 Definition merge_shape a b :=
   match a, b with
   | NeverReturns, _ => b
   | _, NeverReturns => a
-  | _, _ => if decide (a = b) then a else LiveResult
+  | SequenceResult k p, SequenceResult l q =>
+      if decide (k = l) then SequenceResult k (common_facts p q) else LiveResult
+  | _, _ => LiveResult
   end.
 
 Definition merge_objects a b :=

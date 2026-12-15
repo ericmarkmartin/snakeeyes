@@ -103,13 +103,25 @@ End Result.
 Definition shape_alias {Id} (x : Id) shape (y : Id) :=
   match shape with SequenceResult _ _ => y = x | _ => True end.
 
-Definition shape_widens a b := a = NeverReturns ∨ a = b ∨ b = LiveResult.
+Definition shape_widens a b :=
+  match a, b with
+  | NeverReturns, _ | _, LiveResult => True
+  | SequenceResult k p, SequenceResult l q =>
+      k = l ∧
+      (stored_count q = stored_count p ∨ stored_count q = None) ∧
+      (known_slot q = known_slot p ∨ known_slot q = None)
+  | _, _ => False
+  end.
+
+Lemma shape_widens_refl a : shape_widens a a.
+Proof. destruct a; simpl; tauto. Qed.
 
 Lemma merge_shape_sound a b :
   shape_widens a (merge_shape a b) ∧ shape_widens b (merge_shape a b).
 Proof.
-  unfold shape_widens, merge_shape. destruct a, b;
-    repeat case_decide; intuition congruence.
+  destruct a as [| |k p], b as [| |l q]; simpl; try tauto.
+  case_decide as Heq; last done. subst l.
+  simpl. unfold common_fact. repeat case_decide; intuition congruence.
 Qed.
 
 Section Tracked.
@@ -140,7 +152,15 @@ Section Tracked.
   Proof.
     intros Hshape Herror. destruct out as [y|e].
     - rewrite /tracked_result /object_facts.
-      destruct Hshape as [->|[->| ->]]; [by iIntros "[_ []]"|done|by iIntros "_"].
+      destruct (delivers_shape a) as [| |kind p].
+      { by iIntros "[_ []]". }
+      { by destruct (delivers_shape b). }
+      destruct (delivers_shape b) as [| |family q]; first done.
+      { iIntros "_". iSplit; done. }
+      destruct Hshape as [-> [Hcount Hslot]].
+      iIntros "[%Halias Hrow]". iDestruct "Hrow" as (header items Hn) "[Hpub %Hk]".
+      iSplit; first done. iExists header, items. iFrame "Hpub".
+      iPureIntro. split; [by destruct Hcount as [->| ->]|by destruct Hslot as [->| ->]].
     - iIntros "[%Ha ->]". by iPureIntro; split; first apply Herror.
   Qed.
 End Tracked.

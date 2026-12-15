@@ -1102,6 +1102,7 @@ theories/Palladium/NamedFrames.v
 theories/Palladium/NamedRuns.v
 theories/Palladium/ObjectAnalysis.v
 theories/Palladium/ObjectBranch.v
+theories/Palladium/ObjectJoinChecks.v
 theories/Palladium/ObjectMethodChecks.v
 theories/Palladium/ObjectMethodSafety.v
 theories/Palladium/ObjectMethods.v
