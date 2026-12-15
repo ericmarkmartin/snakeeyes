@@ -128,7 +128,8 @@ reentrant cancellation and the distinction between queuing and delivery.
 deleting spare thread states and distinguish a raw interpreter from one
 that has initialized the dictionaries required for cleanup.
 [Subinterpreter visits](docs/subinterpreters.md) save the parent state,
-retire the child and restore the parent explicitly.
+retire the child and restore the parent explicitly. [Interpreter runs](docs/interpreter-run.md)
+connect startup, repeated visits and shutdown to the host callback stack.
 [Native thread clients](docs/native-threads.md) distinguish Python state
 numbers, pthread identifiers and Linux thread IDs. They also check stack
 size changes and preservation of the earlier setting on failure.

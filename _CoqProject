@@ -351,6 +351,8 @@ theories/Iris/ImportExecution.v
 theories/Iris/ImportHooks.v
 theories/Iris/ImportLevel.v
 theories/Iris/ImportMetadata.v
+theories/Iris/InterpreterExit.v
+theories/Iris/InterpreterRun.v
 theories/Iris/Introspection.v
 theories/Iris/Iteration.v
 theories/Iris/IteratorStorage.v
