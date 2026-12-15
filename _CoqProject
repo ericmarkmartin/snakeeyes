@@ -2210,3 +2210,7 @@ implementations/cpython/ListReverseApi.v
 implementations/cpython/ListReverseClients.v
 implementations/cpython/ListInsertCode.v
 implementations/cpython/ListInsertSlots.v
+implementations/cpython/ListInsertFrame.v
+implementations/cpython/ListClip.v
+implementations/cpython/ListShiftOps.v
+implementations/cpython/ListShift.v
