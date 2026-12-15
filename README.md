@@ -452,6 +452,10 @@ Direct dictionary replacement needs evidence that the layout supports it.
 
 ### Modules
 
+[System dictionary clients](docs/sys-objects.md) cover get, set, options
+and warnings. They account for a finalizer replacing the options dictionary
+or repopulating the warning list while the operation is still running.
+
 [Import cache](docs/import-cache.md) covers module lookup, revalidation
 after callbacks and a client that adds a module only on a clean miss.
 [Module execution](docs/import-execution.md) covers compiling and publishing
