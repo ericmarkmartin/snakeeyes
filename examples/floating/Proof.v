@@ -91,8 +91,9 @@ Section Clients.
     rewrite Hbody. iApply (wp_nullary with "Hfn"). iIntros (blocks).
     rewrite /subst_stmt /subst_l /subst /=.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_wand with "(Hget Hw)"). iIntros (v) "[%Hv Hw]".
-    iPoseProof ("Hmake" $! v (bound model which) w with "[] Hw") as "Hcall"; first done.
+    iPoseProof (wp_limit_calls model runtime owned_ref decode which (constructor_for which)
+      get make w with "Hget Hmake Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (r) "Hr". iApply wps_return. done.
   Qed.
 
@@ -106,10 +107,10 @@ Section Clients.
     iIntros "Hfn #Hlo #Hhi #Hmake Hw". iApply (wp_nullary with "Hfn"). iIntros (blocks).
     rewrite /subst_stmt /subst_l /subst /=.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_wand with "(Hlo Hw)"). iIntros (v) "[%Hv Hw]".
-    iApply (wp_wand with "(Hhi Hw)"). iIntros (u) "[%Hu Hw]".
-    iPoseProof ("Hmake" $! v u (bound model MinNormal) (bound model MaxFinite) w
-      with "[] [] Hw") as "Hcall"; try done.
+    iPoseProof (wp_complex_limits_calls model runtime owned_ref decode lo hi make w
+      with "Hlo Hhi Hmake Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "H".
+    iApply (wp_wand with "H"). iIntros (u) "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (r) "Hr". iApply wps_return. done.
   Qed.
 End Clients.

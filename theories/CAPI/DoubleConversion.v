@@ -105,12 +105,7 @@ Section Conversion.
     float_payload fm w x = Some d ->
     extract_spec fm runtime receiver decode FloatValue api -∗ receiver h x -∗ runtime w None -∗
     WP call_ptr api h {{ v, ⌜represents decode v d⌝ ∗ receiver h x ∗ runtime w None }}.
-  Proof.
-    iIntros (Hx) "#Hapi Hh Hw".
-    iApply (wp_wand with "(Hapi Hh Hw)"). iIntros (v) "[$ H]".
-    iDestruct "H" as (out after Hout) "H".
-    unfold extract, as_double in Hout. rewrite Hx in Hout. by destruct Hout as [-> ->].
-  Qed.
+  Proof. apply (wp_known_payload fm runtime receiver decode). Qed.
 
   Variable token : allocation_domain -> loc -> nat -> iProp Σ.
 

@@ -325,6 +325,7 @@ theories/Iris/Evaluation.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
+theories/Iris/Floating.v
 theories/Iris/ForkHooks.v
 theories/Iris/ForkRecovery.v
 theories/Iris/FormattedErrors.v

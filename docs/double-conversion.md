@@ -8,6 +8,19 @@ decimal rounding, digit generation and classification. The proofs use
 identity of carried values without requiring C floating-point operations
 or a model of IEEE arithmetic.
 
+## The shared floating-point protocol
+
+[The generic Iris contracts](../theories/Iris/Floating.v) handle
+extraction, bounds, constructors, conversion from strings and float
+metadata. They use the same opaque payload type as the text conversions.
+A known float or complex payload determines an exact result with no
+callback. Otherwise the extraction relation can invoke Python. The
+[Caesium binding](../theories/CAPI/Floating.v) proves equivalences for
+the six existing contract families, including the ambiguous error
+sentinel and new-reference ownership. The floating-point clients use
+the generic composition lemmas to pass limits straight into constructors.
+The formatting clients use the known-payload lemma.
+
 ## Reading
 
 The scanner follows `Python/dtoa.c`'s `_Py_dg_strtod` and the special
