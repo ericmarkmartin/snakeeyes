@@ -367,8 +367,11 @@ theories/Runtime/ParseArgs.v
 theories/Runtime/ParseChoice.v
 theories/Runtime/ParseConverters.v
 theories/Runtime/ParseEncoded.v
+theories/Runtime/ParseGroupTuple.v
+theories/Runtime/ParseGrouping.v
 theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
+theories/Runtime/ParseNested.v
 theories/Runtime/ParseObjectSchedule.v
 theories/Runtime/ParseObjects.v
 theories/Runtime/ParsePair.v
@@ -527,6 +530,7 @@ theories/Iris/AttributeProbe.v
 theories/Iris/AttributeWrite.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
+theories/Iris/Bind.v
 theories/Iris/BoundedEffect.v
 theories/Iris/BoundedLoop.v
 theories/Iris/BufferAccess.v
@@ -817,8 +821,13 @@ theories/Iris/ParseBinary.v
 theories/Iris/ParseChoice.v
 theories/Iris/ParseConverters.v
 theories/Iris/ParseEncoded.v
+theories/Iris/ParseGroupAccess.v
 theories/Iris/ParseGuards.v
 theories/Iris/ParseKeywords.v
+theories/Iris/ParseNested.v
+theories/Iris/ParseNestedProgram.v
+theories/Iris/ParseNestedRules.v
+theories/Iris/ParseNestedWalk.v
 theories/Iris/ParseScalars.v
 theories/Iris/ParseSchedule.v
 theories/Iris/ParseSimple.v
@@ -1244,6 +1253,7 @@ theories/CAPI/ParseCursor.v
 theories/CAPI/ParseEncoded.v
 theories/CAPI/ParseGuards.v
 theories/CAPI/ParseKeywords.v
+theories/CAPI/ParseNested.v
 theories/CAPI/ParsePinned.v
 theories/CAPI/ParseProfile.v
 theories/CAPI/ParseScalars.v
