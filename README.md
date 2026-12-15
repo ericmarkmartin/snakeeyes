@@ -102,6 +102,9 @@ proves that this reference remains live through a list replacement
 whose cleanup reverses the list. The [tuple implementation](docs/tuple-implementation.md)
 realizes reads and promotion directly on the graph. [Sequence builders](docs/sequence-builders.md)
 keep incomplete payloads private until every slot is filled.
+[Sequence conversions](docs/sequence-conversion.md) distinguish a fresh
+snapshot from an extra reference to the same exact tuple. An iterable
+subclass can call user code while the conversion runs.
 
 [Sparse dictionaries](docs/storage.md) share the same graph and roots.
 `promote_aliases_then_delete` retains a key and value that point to the

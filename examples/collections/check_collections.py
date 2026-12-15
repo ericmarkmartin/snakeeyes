@@ -811,3 +811,59 @@ def check_resurrection(clear):
 
 check_resurrection(lib.client_dict_clear)
 check_resurrection(lib.client_clear_keys)
+
+
+
+# Fast conversion paths, including the canonical empty tuple.
+def check_copies():
+    key, value = object(), object()
+    mapping = {key: 0, None: None, value: 1}
+    del mapping[None]
+    listed = lib.client_sequence_list(mapping)
+    assert type(listed) is list and listed == [key, value]
+    converted = lib.client_sequence_tuple(listed)
+    assert type(converted) is tuple and converted == (key, value)
+    before = sys.getrefcount(converted)
+    second = lib.client_sequence_tuple(converted)
+    assert second is converted and sys.getrefcount(converted) == before + 1
+    del second
+    assert sys.getrefcount(converted) == before
+    for source in (listed, converted):
+        copied = lib.client_sequence_list(source)
+        assert copied is not source and copied[0] is key and copied[1] is value
+        copied.clear()
+        assert len(source) == 2
+
+    empty = lib.client_sequence_list({})
+    singleton = lib.client_list_tuple(empty)
+    assert singleton == () and lib.client_sequence_tuple(empty) is singleton
+    assert lib.client_sequence_tuple(singleton) is singleton
+
+    source = []
+    source.append(source)
+    snapshot = lib.client_list_tuple(source)
+    source.clear()
+    assert snapshot[0] is source and not snapshot[0]
+
+
+check_copies()
+
+
+class SelfIterator(list):
+    def __iter__(self):
+        events.append("iter")
+        return iter([self])
+
+    def __len__(self):
+        events.append("len")
+        return 0
+
+
+special = SelfIterator([marker, None])
+events = []
+direct = lib.client_list_tuple(special)
+assert not events and direct == (marker, None)
+for convert in (lib.client_sequence_tuple, lib.client_sequence_list):
+    events.clear()
+    result = convert(special)
+    assert events == ["iter", "len"] and len(result) == 1 and result[0] is special

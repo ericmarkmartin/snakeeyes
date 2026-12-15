@@ -407,10 +407,13 @@ theories/Runtime/ScalarOrder.v
 theories/Runtime/Search.v
 theories/Runtime/Send.v
 theories/Runtime/Sequence.v
+theories/Runtime/SequenceConversion.v
+theories/Runtime/SequenceConversionExample.v
 theories/Runtime/SequenceCopies.v
 theories/Runtime/SequenceDispatch.v
 theories/Runtime/SequenceIndex.v
 theories/Runtime/SequenceProducts.v
+theories/Runtime/SequenceSnapshot.v
 theories/Runtime/SequenceStorage.v
 theories/Runtime/SetAdd.v
 theories/Runtime/SetCells.v
@@ -865,9 +868,12 @@ theories/Iris/Sequence.v
 theories/Iris/SequenceAccess.v
 theories/Iris/SequenceCalls.v
 theories/Iris/SequenceClear.v
+theories/Iris/SequenceConversion.v
+theories/Iris/SequenceConversionExample.v
 theories/Iris/SequenceDispatch.v
 theories/Iris/SequenceMaterialization.v
 theories/Iris/SequenceProducts.v
+theories/Iris/SequenceSnapshot.v
 theories/Iris/SequenceStorage.v
 theories/Iris/SetAdd.v
 theories/Iris/SetCount.v
@@ -1336,6 +1342,7 @@ examples/collections/Clear.v
 examples/collections/Code.v
 examples/collections/Collision.v
 examples/collections/Computed.v
+examples/collections/Conversion.v
 examples/collections/Dictionary.v
 examples/collections/Factory.v
 examples/collections/Iterable.v
