@@ -2265,3 +2265,8 @@ implementations/cpython/ListInsertCounts.v
 implementations/cpython/ListInsertApi.v
 implementations/cpython/ListInsertClients.v
 implementations/cpython/ListSetCode.v
+implementations/cpython/ListSetFrame.v
+implementations/cpython/ListSetBounds.v
+implementations/cpython/ListSetWrite.v
+implementations/cpython/ListSetError.v
+implementations/cpython/ListSet.v
