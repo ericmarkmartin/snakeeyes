@@ -97,6 +97,7 @@ theories/Runtime/LongLiteral.v
 theories/Runtime/Lookup.v
 theories/Runtime/Memory.v
 theories/Runtime/Metadata.v
+theories/Runtime/Methods.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
@@ -143,6 +144,7 @@ theories/Iris/Contract.v
 theories/Iris/DictMerge.v
 theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
+theories/Iris/Effects.v
 theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
 theories/Iris/GC.v
@@ -151,6 +153,7 @@ theories/Iris/LocaleStrings.v
 theories/Iris/LongConversion.v
 theories/Iris/Memory.v
 theories/Iris/Metadata.v
+theories/Iris/Methods.v
 theories/Iris/Modules.v
 theories/Iris/Number.v
 theories/Iris/ObjectCall.v

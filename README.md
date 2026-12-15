@@ -74,6 +74,11 @@ and result encoding. A runtime written in another language could supply
 its own binding. Linking that runtime to C would also require a proof of
 interoperability.
 
+[Bound methods](docs/methods.md) keep the callable and any leading
+argument live. `implement_method_size` derives the shared size contract
+from descriptor binding, invocation, cleanup and conversion, including
+Python-defined `__len__` methods.
+
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler
 can expose its caller's exception. A cleanup proof preserves that
