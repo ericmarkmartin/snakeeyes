@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    compare|CompareCode.v) module=compare; files=(object.c); target=CompareCode.v ;;
     getiter|GetIterCode.v) module=getiter; files=(abstract.c); target=GetIterCode.v ;;
     itersearch|IterSearchCode.v) module=itersearch; files=(abstract.c); target=IterSearchCode.v ;;
     search|SearchCode.v) module=search; files=(abstract.c); target=SearchCode.v ;;
@@ -997,6 +998,23 @@ if module in ("promote", "indexed"):
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
 """
 
+if module == "compare":
+    declarations += """
+extern PyTypeObject PyBool_Type;
+typedef struct _ts PyThreadState;
+extern PyThreadState *_PyThreadState_GET(void);
+extern PyObject *_PyErr_Occurred(PyThreadState *);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern int _Py_EnterRecursiveCallTstate(PyThreadState *, const char *);
+extern void _Py_LeaveRecursiveCallTstate(PyThreadState *);
+extern PyObject *do_richcompare(PyThreadState *, PyObject *, PyObject *, int);
+extern int PyObject_IsTrue(PyObject *);
+extern void Py_DECREF(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&PyBool_Type, PyTypeObject *: 1, default: 0), "PyBool_Type");
+"""
+
 if module == "getiter":
     declarations = declarations.replace(
         "extern PyObject *type_error(const char *msg, PyObject *obj);", "")
@@ -1147,6 +1165,11 @@ if module == "cfunctionnew":
     native += """
 _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && METH_O == 8 &&
     METH_FASTCALL == 128 && METH_METHOD == 512, "method convention bits");
+"""
+if module == "compare":
+    native += """
+_Static_assert(Py_LT == 0 && Py_LE == 1 && Py_EQ == 2 && Py_NE == 3 &&
+    Py_GT == 4 && Py_GE == 5, "comparison opcodes");
 """
 if module == "itersearch":
     native += """
@@ -1314,6 +1337,10 @@ def extract(texts):
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
                                   r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
                                   r"int\nPyBuffer_IsContiguous"]}
+    elif module == "compare":
+        inline.append(r"static inline int Py_IS_TYPE")
+        exports = {"object.c": [r"PyObject \*\nPyObject_RichCompare",
+                                r"int\nPyObject_RichCompareBool"]}
     elif module == "getiter":
         exports = {"abstract.c": [r"static PyObject \*\ntype_error",
                                   r"PyObject \*\nPyObject_GetIter",
@@ -1480,6 +1507,7 @@ noops = {
     "memoryerror": [("    ((void)0);\n", 2)],
     "memory": [("    ((void)0);\n", 18)],
     "gcalloc": [("    ((void)0);\n", 1)],
+    "compare": [("    ((void) (0));\n", 1)],
     "search": [("        ((void) (0));\n", 1)],
     "hash": [("        ((void) (0));\n", 1)],
     "modules": [("    ((void) (0));\n", 2)],
@@ -1555,6 +1583,10 @@ diagnostics = {
         ("not_writable", '"Object is not writable."', 1),
         ("format_byte", '"B"', 1),
     ],
+    "compare": [
+        ("object_filename", '"Objects/object.c"', 1),
+        ("comparison_context", '" in comparison"', 1),
+    ],
     "getiter": [
         ("not_iterable", '"\'%.200s\' object is not iterable"', 1),
         ("not_async_iterable", '"\'%.200s\' object is not an async iterable"', 1),
@@ -1601,6 +1633,8 @@ for name, literal, count in diagnostics.get(module, []):
         raise SystemExit("unexpected type slot diagnostic")
     if module == "long" and name == "long_filename" and functions.count("_PyErr_BadInternalCall(" + literal + ", 583)") != 1:
         raise SystemExit("unexpected PyLong diagnostic")
+    if module == "compare" and name == "object_filename" and functions.count("_PyErr_BadInternalCall(" + literal + ", 1052)") != 1:
+        raise SystemExit("unexpected invalid comparison diagnostic")
     if module == "constant" and functions.count("_PyErr_BadInternalCall(" + literal + ", 3077)") != 1:
         raise SystemExit("unexpected constant diagnostic")
     if module == "size" and functions.count("type_error(" + literal + ",") != count:
@@ -1678,6 +1712,26 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "compare":
+    types = """
+#define CHECK_RICH(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_RICH(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_RICH(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_RICH(_PyThreadState_GET, PyThreadState *, void);
+CHECK_RICH(_PyErr_Occurred, PyObject *, PyThreadState *);
+CHECK_RICH(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_RICH(_Py_EnterRecursiveCallTstate, int, PyThreadState *, const char *);
+CHECK_RICH(_Py_LeaveRecursiveCallTstate, void, PyThreadState *);
+CHECK_RICH(do_richcompare, PyObject *, PyThreadState *, PyObject *, PyObject *, int);
+CHECK_RICH(PyObject_RichCompareBool, int, PyObject *, PyObject *, int);
+CHECK_RICH(PyObject_RichCompare, PyObject *, PyObject *, PyObject *, int);
+CHECK_RICH(PyObject_IsTrue, int, PyObject *);
+CHECK_RICH(Py_DECREF, void, PyObject *);
+"""
+    for header in [sources["object.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "getiter":
     types = """
