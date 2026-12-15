@@ -386,3 +386,6 @@ implementations/cpython/ReleaseCode.v
 implementations/cpython/Immortal.v
 implementations/cpython/Decrement.v
 implementations/cpython/Release.v
+implementations/cpython/CountWord.v
+implementations/cpython/ReleaseCounts.v
+implementations/cpython/ReleaseClients.v

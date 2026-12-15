@@ -161,7 +161,8 @@ the ordinary increment and the no-store path for a saturated count.
 [Reference counts](docs/reference-counts.md) connect these memory
 operations to graph edges and client roots. Four clients use the
 checked increment to acquire ownership, including tuple promotion
-and strong list reads.
+and strong list reads. An [iteration client](implementations/cpython/ReleaseClients.v)
+links the release path through the zero-count deallocation boundary.
 
 ## Length client example
 

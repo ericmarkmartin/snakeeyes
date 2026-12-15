@@ -33,6 +33,45 @@ and every count. `counted_arguments` uses the receiver's object fact to
 establish liveness. `counted_borrows` instead uses the current heap's
 liveness predicate.
 
+## Release and finalization
+
+`Py_DECREF` reads the full eight-byte `ob_refcnt`.
+[CountWord.v](../implementations/cpython/CountWord.v) proves that
+the increment proof's low word and an exclusively owned zero upper word
+encode this signed value in the aligned object header. It also proves
+the reverse split after a store and handles fractional access at
+saturation. [ReleaseCounts.v](../implementations/cpython/ReleaseCounts.v)
+adds the upper words to `counted_runtime` to form `release_runtime`.
+
+The generator checks the exact pre-decrement expression in the pinned
+source. RefinedC needs it split into a subtraction, a store and a test
+of the stored value. This keeps one read and one write to the original
+field. The generator compares optimized assembly before and after this
+change.
+
+The original `_Py_IsImmortal` narrows the value to signed 32 bits.
+Caesium has no step for that cast above 2³¹ − 1, as
+[Immortal.v](../implementations/cpython/Immortal.v) proves.
+`wp_shared_decref` uses the translated signed check for a shared mortal
+count and needs no deallocator. The general proof uses a separately
+named unsigned sign-bit check. `sign_bit_spec` proves agreement with the
+target's arithmetic interpretation of signed narrowing on every unsigned
+32-bit count. The generator also compares optimized assembly for the
+two implementations, including a standalone guard. These compiler checks
+apply to this build and provide no formal compiler-correctness guarantee.
+
+`wp_counted_release` proves `decref_spec` for that specialization.
+A null argument leaves the runtime unchanged. A non-null argument
+consumes exactly one logical root. Immortals keep the same physical
+count. Shared mortal counts decrease by one. On the last mortal root the
+proof derives that the graph has no edge to the object and its outside
+count is zero. It hands the zeroed header, other counts, updated root
+store and remaining runtime state to `deallocate_last`. With the full
+object fact, `retire_last` also justifies retiring the identity in the
+ghost store. A concrete `_Py_Dealloc` proof still needs to account for
+callbacks, changes to outgoing edges, resurrection or retirement, and
+restore the runtime with the original exception indicator.
+
 ## What the implementation must supply
 
 `counted_runtime` requires an existing object store and the matching
@@ -41,8 +80,6 @@ the separate `outside` counts and a resource `rest h err` for the remaining
 heap and pending exception. The increment proofs preserve all three.
 They do not initialize these resources from a running interpreter, check
 the accuracy of external counts, or maintain them across graph mutations.
-The proofs cover increment and promotion. Release, finalization and
-retirement need their own correspondence with the concrete runtime.
 
 [ReferenceClients.v](../implementations/cpython/ReferenceClients.v) connects
 the generated dictionary and iteration clients to the exported
@@ -53,3 +90,8 @@ uses the generated `valid_index` on nonnegative indices and the generated
 `_Py_NewRef` on a hit. Both indexed proofs still require the
 [array layout and error dependencies](cpython.md) for the selected object
 family.
+
+[ReleaseClients.v](../implementations/cpython/ReleaseClients.v) connects
+the generated iteration client to `Py_DecRef` and its callees. It still
+takes contracts for fetching the next item, examining the exception
+indicator and deallocating the last mortal reference.
