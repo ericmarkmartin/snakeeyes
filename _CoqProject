@@ -53,6 +53,7 @@
 -Q examples/locale_strings SnakeEyes.Examples.LocaleStrings
 -Q examples/long_conversion SnakeEyes.Examples.LongConversion
 -Q examples/lookup SnakeEyes.Examples.Lookup
+-Q examples/members SnakeEyes.Examples.Members
 -Q examples/memory SnakeEyes.Examples.Memory
 -Q examples/memory_views SnakeEyes.Examples.MemoryViews
 -Q examples/metadata SnakeEyes.Examples.Metadata
@@ -189,6 +190,8 @@ theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
 theories/Runtime/Lookup.v
+theories/Runtime/MemberType.v
+theories/Runtime/Members.v
 theories/Runtime/Memory.v
 theories/Runtime/MemoryViews.v
 theories/Runtime/Metadata.v
@@ -329,6 +332,7 @@ theories/Iris/LocalStorage.v
 theories/Iris/LocaleStrings.v
 theories/Iris/LockStorage.v
 theories/Iris/LongConversion.v
+theories/Iris/Members.v
 theories/Iris/Memory.v
 theories/Iris/MemoryViewStorage.v
 theories/Iris/MemoryViews.v
@@ -467,6 +471,7 @@ theories/CAPI/LegacyTLS.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
 theories/CAPI/Lookup.v
+theories/CAPI/Members.v
 theories/CAPI/Memory.v
 theories/CAPI/MemoryViews.v
 theories/CAPI/Metadata.v
@@ -509,6 +514,7 @@ theories/CAPI/Slices.v
 theories/CAPI/Ssize.v
 theories/CAPI/Stack.v
 theories/CAPI/StackPair.v
+theories/CAPI/StackThree.v
 theories/CAPI/State.v
 theories/CAPI/StateLifecycle.v
 theories/CAPI/StateModules.v
@@ -654,6 +660,8 @@ examples/long_conversion/Code.v
 examples/long_conversion/Proof.v
 examples/lookup/Code.v
 examples/lookup/Proof.v
+examples/members/Code.v
+examples/members/Proof.v
 examples/memory/Code.v
 examples/memory/Proof.v
 examples/memory_views/Code.v
