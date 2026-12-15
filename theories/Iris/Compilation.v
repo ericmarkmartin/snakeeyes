@@ -57,6 +57,55 @@ Section Compilation.
     - iIntros "%Hv". iSplit; first by iPureIntro; exists None. done.
   Qed.
 
+  Definition compiled_result p q source filename kind w (R : iProp Σ)
+      (action : O -> effect W O E) v : iProp Σ :=
+    (bytes p source ∗ bytes q filename ∗ R ∗
+      owned_post runtime denotes owns
+        (chain (compile m source filename kind)
+          (λ co, cleanup (release (frames ev)) co (action co)) w) v)%I.
+
+  (* The continuation may reuse either string after successful compilation.
+     Release the temporary code on both exits, preserving the indicator. *)
+  Lemma run_compiled {Arg : Type} make (invoke : binding Σ Arg V) drop
+      (arg : H -> Arg) p q flag source filename kind w R action :
+    mode flag kind ->
+    compile_spec (owned_binding denotes owns make) -∗
+    release_spec runtime denotes owns (release (frames ev)) drop -∗ borrow_code -∗
+    bytes p source -∗ bytes q filename -∗ R -∗ runtime w None -∗
+    (∀ code co mid, ⌜compile m source filename kind w (Returned co) mid⌝ -∗
+      receiver code co -∗ bytes p source -∗ bytes q filename -∗ R -∗ runtime mid None -∗
+      run_effect runtime (owned_binding denotes owns invoke) (arg code) (action co) mid
+        (λ _ _, receiver code co ∗ bytes p source ∗ bytes q filename ∗ R)) -∗
+    run make (p,q,flag) (λ v,
+      (⌜denotes v None⌝ ∗ ∀ z, ⌜denotes z None⌝ -∗
+         compiled_result p q source filename kind w R action z) ∨
+      (∃ code, ⌜denotes v (Some code)⌝ ∗ test code ∗
+         run invoke (arg code) (λ r, ⌜∃ value, denotes r value⌝ ∗
+           run drop v (λ _, compiled_result p q source filename kind w R action r))))%I.
+  Proof.
+    iIntros (Hflag) "#Hmake #Hdrop #Hborrow Hp Hq HR Hw Huse".
+    iPoseProof ("Hmake" $! p q flag source filename kind w with "[//] Hp Hq Hw") as "H".
+    iApply (run_wand make with "H"). iIntros (v) "H".
+    iDestruct "H" as ([co|e]) "[Href H]"; iDestruct "H" as (mid Hrun) "[[Hp Hq] Hw]".
+    - iDestruct "Href" as (code Hv) "Hcode".
+      iDestruct ("Hborrow" with "Hcode") as "(Ht & Hco & Hback)".
+      iRight. iExists code. iFrame "Ht". iSplit; first done.
+      iPoseProof ("Huse" $! code co mid with "[//] Hco Hp Hq HR Hw") as "H".
+      iApply (run_wand invoke with "H"). iIntros (r) "H".
+      iDestruct "H" as (out) "[Href H]".
+      iDestruct (result_handle with "Href") as "[$ Href]".
+      iDestruct "H" as (done Heval) "[(Hco & Hp & Hq & HR) Hw]".
+      iDestruct ("Hback" with "Hco") as "Hcode".
+      iPoseProof ("Hdrop" $! v (Some co) done (pending out) with "[Hcode] Hw")
+        as "H"; first (iExists code; by iFrame).
+      iApply (run_wand with "H"). iIntros (u) "H". iDestruct "H" as (after Hdrop) "Hw".
+      iFrame "Hp Hq HR". iExists out, after. iSplit.
+      + iPureIntro. exists (Returned co), mid. split; first done. by exists done.
+      + rewrite -result_reference_equiv. by iFrame.
+    - iLeft. iFrame "Href". iIntros (z Hz). iFrame "Hp Hq HR". iExists (Raised e), mid.
+      iSplit; last by iFrame. iPureIntro. exists (Raised e), mid. auto.
+  Qed.
+
   (* The temporary code stays alive through evaluation. Release it on
      either exit and keep any pending exception from evaluation intact. *)
   Lemma run_expression make evaluate drop p q h flag null source filename g w :
@@ -72,29 +121,16 @@ Section Compilation.
          run evaluate (code,h,null) (λ r, ⌜∃ value, denotes r value⌝ ∗
            run drop v (λ _, executed p q h source filename g w r))))%I.
   Proof.
-    iIntros (Hflag Hglobals) "#Hmake #Heval #Hdrop #Hborrow Hnull Hp Hq Hg Hw".
-    iPoseProof ("Hmake" $! p q flag source filename (Some Expression) w
-      with "[//] Hp Hq Hw") as "H".
-    iApply (run_wand make with "H"). iIntros (v) "H".
-    iDestruct "H" as ([co|e]) "[Href H]"; iDestruct "H" as (mid Hrun) "[[Hp Hq] Hw]".
-    - iDestruct "Href" as (code Hv) "Hcode".
-      iDestruct ("Hborrow" with "Hcode") as "(Ht & Hco & Hback)".
-      iRight. iExists code. iFrame "Ht". iSplit; first done.
-      have Hvld := ready_to_evaluate _ _ _ _ _ _ _ Hglobals Hrun.
-      iPoseProof ("Heval" $! (code,h,null) (Env co g None) mid
-        with "[] [Hco Hg Hnull] Hw") as "H"; [done|by iFrame|].
-      iApply (run_wand evaluate with "H"). iIntros (r) "H".
-      iDestruct "H" as (out) "[Href H]".
-      iDestruct (result_handle with "Href") as "[$ Href]".
-      iDestruct "H" as (done Heval) "[(Hco & Hg & _) Hw]".
-      iDestruct ("Hback" with "Hco") as "Hcode".
-      iPoseProof ("Hdrop" $! v (Some co) done (pending out) with "[Hcode] Hw")
-        as "H"; first (iExists code; by iFrame).
-      iApply (run_wand with "H"). iIntros (u) "H". iDestruct "H" as (after Hdrop) "Hw".
-      iFrame "Hp Hq Hg". iExists out, after. iSplit.
-      + iPureIntro. exists (Returned co), mid. split; first done. by exists done.
-      + rewrite -result_reference_equiv. by iFrame.
-    - iLeft. iFrame "Href". iIntros (z Hz). iFrame "Hp Hq Hg". iExists (Raised e), mid.
-      iSplit; last by iFrame. iPureIntro. exists (Raised e), mid. auto.
+    iIntros (Hflag Hglobals) "Hmake #Heval Hdrop Hborrow Hnull Hp Hq Hg Hw".
+    iApply (run_compiled make evaluate drop (λ code, (code,h,null)) p q flag
+      source filename (Some Expression) w (receiver h g)
+      (λ co, eval_code ev (Env co g None)) Hflag with "Hmake Hdrop Hborrow Hp Hq Hg Hw").
+    iIntros (code co mid Hrun) "Hco Hp Hq Hg Hw".
+    have Hvld := ready_to_evaluate _ _ _ _ _ _ _ Hglobals Hrun.
+    iPoseProof ("Heval" $! (code,h,null) (Env co g None) mid
+      with "[] [Hco Hg Hnull] Hw") as "H"; [done|by iFrame|].
+    iApply (run_wand (owned_binding denotes owns evaluate) with "H").
+    iIntros (out) "H". iDestruct "H" as (after Hstep) "[(Hco & Hg & _) Hw]".
+    iExists after. by iFrame.
   Qed.
 End Compilation.
