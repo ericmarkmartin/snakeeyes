@@ -88,8 +88,7 @@ Section Slots.
   Variable name : F -> text -> iProp Σ.
   Variable slot : format -> D -> cell_state (write B) -> iProp Σ.
 
-  Definition admitted count w t n us ds bytes :=
-    profile (borrowed_strings m) count n us (ds : list D) bytes /\ safe_inputs m t n us w.
+  Definition admitted := @safe_profile W O format (write B) E D (borrowed_strings m) (permitted m).
 
   Definition strings_spec count :=
     tuple_spec_for (borrowed_strings m) runtime receiver slot name (admitted count).

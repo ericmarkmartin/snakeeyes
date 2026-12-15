@@ -35,6 +35,10 @@ Proof.
   f_equal. apply list_fmap_ext. intros i [|[y|]|y []] _; by destruct r.
 Qed.
 
+Definition requirements {W O A B} (l : A -> O -> W -> Prop)
+    (r : B -> O -> W -> Prop) (k : A + B) :=
+  match k with inl a => l a | inr b => r b end.
+
 Section Mix.
   Context {W O A B Y Z E : Type}.
   Variable left : unit_model W O A Y E.
@@ -67,6 +71,30 @@ Section Mix.
     advance choice (inr a) x w out after <->
     exists r, advance right a x w r after /\ out = inject inr r.
   Proof. done. Qed.
+
+  Lemma left_safe l r a us x xs w :
+    safe_scan choice (requirements l r) (inl a::us) (x::xs) w <->
+    l a x w /\ forall y b mid, advance left a x w (Returned (y,b)) mid ->
+      safe_scan choice (requirements l r) us xs mid.
+  Proof.
+    split; intros [Ha H]; split; try exact Ha.
+    - intros y b mid Hstep. apply (H (inl y) b mid). apply left_step.
+      by exists (Returned (y,b)).
+    - intros y b mid Hstep. apply left_step in Hstep as ([[v flag]|[partial e]] & Hv & He); last discriminate.
+      exact (H v flag mid Hv).
+  Qed.
+
+  Lemma right_safe l r a us x xs w :
+    safe_scan choice (requirements l r) (inr a::us) (x::xs) w <->
+    r a x w /\ forall y b mid, advance right a x w (Returned (y,b)) mid ->
+      safe_scan choice (requirements l r) us xs mid.
+  Proof.
+    split; intros [Ha H]; split; try exact Ha.
+    - intros y b mid Hstep. apply (H (inr y) b mid). apply right_step.
+      by exists (Returned (y,b)).
+    - intros y b mid Hstep. apply right_step in Hstep as ([[v flag]|[partial e]] & Hv & He); last discriminate.
+      exact (H v flag mid Hv).
+  Qed.
 End Mix.
 
 (* Preserve and reflect complete traces of either unmixed family.

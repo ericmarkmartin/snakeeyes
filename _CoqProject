@@ -326,6 +326,7 @@ theories/Runtime/ParseKeywords.v
 theories/Runtime/ParseObjects.v
 theories/Runtime/ParsePair.v
 theories/Runtime/ParsePinned.v
+theories/Runtime/ParsePrefix.v
 theories/Runtime/ParseScalars.v
 theories/Runtime/ParseSimple.v
 theories/Runtime/ParseStrings.v

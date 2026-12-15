@@ -118,14 +118,27 @@ Section Rules.
   (* Only a conversion that registered cleanup must justify an undo
      operation. The destination itself remains linear until the parser
      commits all writes or consumes the request on the failure path. *)
+  Definition visit_post d h a x w out :=
+    (∃ after, ⌜advance m a x w out after⌝ ∗
+      receiver h x ∗ runtime after (unit_error out) ∗
+      match out with
+      | Returned (y,b) => receipt a d (Wrote y b)
+      | Raised (written,_) => slot a d (initial (FailedAt written))
+      end)%I.
+
   Definition visit_spec : iProp Σ :=
     (□ ∀ d h a x w, slot a d Unchanged -∗ receiver h x -∗ runtime w None -∗
-      run visit (d,h) (λ out, ∃ after,
-        ⌜advance m a x w out after⌝ ∗ receiver h x ∗ runtime after (unit_error out) ∗
-        match out with
-        | Returned (y,b) => receipt a d (Wrote y b)
-        | Raised (written,_) => slot a d (initial (FailedAt written))
-        end))%I.
+      run visit (d,h) (visit_post d h a x w))%I.
+
+  Definition visit_spec_for (permit : A -> O -> W -> Prop) : iProp Σ :=
+    (□ ∀ d h a x w, ⌜permit a x w⌝ -∗
+      slot a d Unchanged -∗ receiver h x -∗ runtime w None -∗
+      run visit (d,h) (visit_post d h a x w))%I.
+
+  Lemma restrict_visit permit : visit_spec -∗ visit_spec_for permit.
+  Proof.
+    iIntros "#H !>" (d h a x w _) "Hd Hh Hw". by iApply ("H" with "Hd Hh Hw").
+  Qed.
 
   Lemma skipped us ds :
     fresh us ds -∗ receipts us ds (repeat Skipped (length us)).
@@ -135,14 +148,14 @@ Section Rules.
     by iApply IH.
   Qed.
 
-  Lemma run_walk us ds hs xs w :
-    length ds = length us -> length xs <= length us ->
-    visit_spec -∗ loans hs xs -∗ fresh us ds -∗ runtime w None -∗
+  Lemma run_walk_for permit us ds hs xs w :
+    length ds = length us -> length xs <= length us -> safe_scan m permit us xs w ->
+    visit_spec_for permit -∗ loans hs xs -∗ fresh us ds -∗ runtime w None -∗
     walk visit ds hs (λ steps out, ∃ after,
       ⌜scan m us xs w steps out after⌝ ∗ loans hs xs ∗
       receipts us ds steps ∗ runtime after (pending out)).
   Proof.
-    revert ds hs xs w. induction us as [|a us IH]; intros ds hs xs w Hds Hxs;
+    revert ds hs xs w. induction us as [|a us IH]; intros ds hs xs w Hds Hxs Hsafe;
       iIntros "#Hvisit Hloan Hd Hw"; iDestruct (big_sepL2_length with "Hloan") as %Hhs.
     - destruct ds, hs, xs; simpl in *; try lia.
       iExists w. iFrame. by iPureIntro; constructor.
@@ -151,17 +164,30 @@ Section Rules.
       + cbn [walk]. rewrite /= Hds. iExists w. iFrame "Hloan Hw".
         iSplit; first by iPureIntro; constructor.
         by iApply (skipped (a::us) (d::ds) with "Hd").
-      + iDestruct "Hloan" as "[Hh Hloan]". iDestruct "Hd" as "[Hd Hds]".
-        iApply (run_wand with "(Hvisit Hd Hh Hw)").
+      + destruct Hsafe as [Hhere Hlater].
+        iDestruct "Hloan" as "[Hh Hloan]". iDestruct "Hd" as "[Hd Hds]".
+        iApply (run_wand with "(Hvisit [//] Hd Hh Hw)").
         iIntros ([[y b]|[written e]]) "H"; iDestruct "H" as (mid Ha) "(Hh & Hw & Hd)".
         * have Hle : length xs <= length us by simpl in Hxs; lia.
-          iPoseProof (IH ds hs xs mid Hds Hle with "Hvisit Hloan Hds Hw") as "Hrest".
+          iPoseProof (IH ds hs xs mid Hds Hle (Hlater y b mid Ha) with "Hvisit Hloan Hds Hw") as "Hrest".
           iApply (walk_wand with "Hrest").
           iIntros (steps out) "H". iDestruct "H" as (after Hscan) "(Hloan & Hds & Hw)".
           iExists after. rewrite /loans /=. iFrame. iPureIntro. by econstructor; eauto.
         * rewrite /= Hds. iExists mid. iSplit; first by iPureIntro; constructor.
           iPoseProof (skipped us ds with "Hds") as "Hds". rewrite /loans /= /receipt /=. by iFrame.
   Qed.
+
+  Lemma run_walk us ds hs xs w :
+    length ds = length us -> length xs <= length us ->
+    visit_spec -∗ loans hs xs -∗ fresh us ds -∗ runtime w None -∗
+    walk visit ds hs (λ steps out, ∃ after,
+      ⌜scan m us xs w steps out after⌝ ∗ loans hs xs ∗
+      receipts us ds steps ∗ runtime after (pending out)).
+  Proof.
+    iIntros (Hds Hxs) "Hv". iApply (run_walk_for _ us ds hs xs w Hds Hxs
+      (unrestricted_scan m us xs w) with "[Hv]"). by iApply restrict_visit.
+  Qed.
+
   Lemma commit us ds steps :
     receipts us ds steps -∗ slots us ds (finish (@Returned unit E tt) <$> steps).
   Proof.
@@ -197,14 +223,14 @@ Section Rules.
     (∃ after, ⌜action w r after⌝ ∗ slots us ds (outputs r) ∗
       runtime after (pending (outcome r)))%I.
 
-  Lemma run_conversions us ds hs xs w :
-    length ds = length us -> length xs <= length us ->
-    visit_spec -∗ loans hs xs -∗ fresh us ds -∗ runtime w None -∗
+  Lemma run_conversions_for permit us ds hs xs w :
+    length ds = length us -> length xs <= length us -> safe_scan m permit us xs w ->
+    visit_spec_for permit -∗ loans hs xs -∗ fresh us ds -∗ runtime w None -∗
     run (convert_binding visit undo) (ds,hs) (λ r,
       loans hs xs ∗ result_post (convert_all m us xs) us ds w r).
   Proof.
-    iIntros (Hds Hxs) "#Hvisit Hloan Hd Hw".
-    iPoseProof (run_walk us ds hs xs w Hds Hxs with "Hvisit Hloan Hd Hw") as "H".
+    iIntros (Hds Hxs Hsafe) "#Hvisit Hloan Hd Hw".
+    iPoseProof (run_walk_for permit us ds hs xs w Hds Hxs Hsafe with "Hvisit Hloan Hd Hw") as "H".
     iApply (walk_wand with "H").
     iIntros (steps [[]|e]) "H"; iDestruct "H" as (mid Hscan) "(Hloan & Hsteps & Hw)".
     - iFrame "Hloan". iExists mid. iSplit.
@@ -215,6 +241,16 @@ Section Rules.
       iIntros "H". iDestruct "H" as (after Hrec) "[Hslots Hw]".
       iFrame "Hloan". iExists after. iFrame. iPureIntro.
       by exists steps, (Raised e), mid.
+  Qed.
+
+  Lemma run_conversions us ds hs xs w :
+    length ds = length us -> length xs <= length us ->
+    visit_spec -∗ loans hs xs -∗ fresh us ds -∗ runtime w None -∗
+    run (convert_binding visit undo) (ds,hs) (λ r,
+      loans hs xs ∗ result_post (convert_all m us xs) us ds w r).
+  Proof.
+    iIntros (Hds Hxs) "Hv". iApply (run_conversions_for _ us ds hs xs w Hds Hxs
+      (unrestricted_scan m us xs w) with "[Hv]"). by iApply restrict_visit.
   Qed.
 
   Context {F : Type}.
@@ -290,10 +326,14 @@ Section Rules.
             receiver h t ∗ runtime after (Some e)
         end))%I.
 
-  Theorem implement_tuple count start :
-    start_spec count start -∗ visit_spec -∗ tuple_spec count (tuple_binding visit undo start).
+  Definition safe_profile permit count w t n us ds bytes :=
+    profile count n us ds bytes /\ safe_parse m permit t n us w.
+
+  Theorem implement_tuple_for permit count start :
+    start_spec count start -∗ visit_spec_for permit -∗
+    tuple_spec_for (safe_profile permit count) (tuple_binding visit undo start).
   Proof.
-    iIntros "#Hstart #Hvisit !>" (h f ds t us n bytes w Hok) "Hh Hf Hd Hw".
+    iIntros "#Hstart #Hvisit !>" (h f ds t us n bytes w [Hok Hsafe]) "Hh Hf Hd Hw".
     iPoseProof ("Hstart" $! h f ds t us n bytes w with "[//] Hh Hf Hw") as "H".
     destruct Hok as (_ & <- & Hlen).
     iApply (run_wand with "H"). iIntros ([hs|e]) "[Hf H]".
@@ -302,12 +342,24 @@ Section Rules.
       { pose proof (proj1 (preflight_unpack m n _ _ _ _ _) Hpre) as Hu.
         destruct (unpack_success _ _ _ _ _ _ _ Hu eq_refl) as (ys & _ & [_ Hle] & Heq & _).
         injection Heq as Heq. apply (inj (fmap (@Some O))) in Heq. by subst. }
-      iPoseProof (run_conversions us ds hs xs w Hlen Hn with "Hvisit Hloan Hd Hw") as "H".
+      iPoseProof (run_conversions_for permit us ds hs xs w Hlen Hn (Hsafe xs w Hpre)
+        with "Hvisit Hloan Hd Hw") as "H".
       iApply (run_wand with "H").
       iIntros (r) "[Hloan H]". iDestruct "H" as (after Hconv) "[Hd Hw]".
       iFrame "Hf". iSplitL "Hloan Hclose"; first by iApply "Hclose".
       iExists after. iFrame. iPureIntro. by exists (Returned xs), w.
     - iDestruct "H" as (after Hpre) "[Hh Hw]". simpl. rewrite Hlen.
       iFrame "Hh Hf". iExists after. iFrame. iPureIntro. by exists (Raised e), after.
+  Qed.
+
+  Theorem implement_tuple count start :
+    start_spec count start -∗ visit_spec -∗ tuple_spec count (tuple_binding visit undo start).
+  Proof.
+    iIntros "Hs Hv".
+    iPoseProof (implement_tuple_for (λ _ _ _, True) count start
+      with "Hs [Hv]") as "#H"; first by iApply restrict_visit.
+    iIntros "!>" (h f ds t us n bytes w Hok) "Hh Hf Hd Hw".
+    iApply ("H" with "[] Hh Hf Hd Hw"). iPureIntro.
+    split; first done. intros xs ready _. apply unrestricted_scan.
   Qed.
 End Rules.

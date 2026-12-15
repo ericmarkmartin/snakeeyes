@@ -74,6 +74,20 @@ Section Shape.
   Definition mixed_api kinds :=
     profile_api (spread p) (shape kinds) m runtime input slot (length kinds).
 
+  Definition mixed_api_for permit kinds :=
+    profile_for (spread p) (shape kinds) m runtime input slot
+      (safe_profile m permit (length kinds)).
+
+  Lemma wp_mixed_for permit kinds (names : list var_name) client api :
+    arity kinds = length names -> forwards (parser_params names) api ->
+    fntbl_entry client (forwarder (parser_params names) api) -∗
+    mixed_api_for permit kinds api -∗ mixed_api_for permit kinds client.
+  Proof.
+    iIntros (Hlen Hforward) "Hfn Hapi".
+    iApply (wp_forward_profile with "Hfn Hapi"); last done.
+    intros w t n us ds bytes _ Hs. by rewrite (argument_count _ _ Hs).
+  Qed.
+
   Lemma wp_mixed kinds (names : list var_name) client api :
     arity kinds = length names -> forwards (parser_params names) api ->
     fntbl_entry client (forwarder (parser_params names) api) -∗

@@ -75,20 +75,20 @@ Section Choice.
   (* A successful unit keeps its original linear rollback proof.
      A failed unit may already have modified its own C destination.
      No tag admits storage or output from the other family. *)
-  Theorem combine_visits :
-    visit_spec l runtime receiver first visit_l undo_l -∗
-    visit_spec r runtime receiver second visit_r undo_r -∗
-    visit_spec (choice l r) runtime receiver mixed_slot visit undo.
+  Theorem combine_visits_for pl pr :
+    visit_spec_for l runtime receiver first visit_l undo_l pl -∗
+    visit_spec_for r runtime receiver second visit_r undo_r pr -∗
+    visit_spec_for (choice l r) runtime receiver mixed_slot visit undo (requirements pl pr).
   Proof.
-    iIntros "#Hl #Hr !>" ([p|p] h [a|a] x w) "Hd Hh Hw"; try done.
-    - iApply (run_wand with "(Hl Hd Hh Hw)").
+    iIntros "#Hl #Hr !>" ([p|p] h [a|a] x w Hok) "Hd Hh Hw"; try done.
+    - iApply (run_wand with "(Hl [//] Hd Hh Hw)").
       iIntros ([[y flag]|[partial e]]) "H"; iDestruct "H" as (after Hstep) "(Hh & Hw & Hs)";
         iExists after; iSplit.
       + iPureIntro. apply left_step. by exists (Returned (y,flag)).
       + iFrame "Hh Hw". by destruct flag.
       + iPureIntro. apply left_step. by exists (Raised (partial,e)).
       + iFrame "Hh Hw". by destruct partial.
-    - iApply (run_wand with "(Hr Hd Hh Hw)").
+    - iApply (run_wand with "(Hr [//] Hd Hh Hw)").
       iIntros ([[z flag]|[partial e]]) "H"; iDestruct "H" as (after Hstep) "(Hh & Hw & Hs)";
         iExists after; iSplit.
       + iPureIntro. apply right_step. by exists (Returned (z,flag)).
@@ -97,8 +97,31 @@ Section Choice.
       + iFrame "Hh Hw". by destruct partial.
   Qed.
 
+  Theorem combine_visits :
+    visit_spec l runtime receiver first visit_l undo_l -∗
+    visit_spec r runtime receiver second visit_r undo_r -∗
+    visit_spec (choice l r) runtime receiver mixed_slot visit undo.
+  Proof.
+    iIntros "Hl Hr".
+    iPoseProof (combine_visits_for (λ _ _ _, True) (λ _ _ _, True)
+      with "[Hl] [Hr]") as "#H"; [by iApply restrict_visit|by iApply restrict_visit|].
+    iIntros "!>" (d h a x w) "Hd Hh Hw". iApply ("H" with "[] Hd Hh Hw").
+    by destruct a.
+  Qed.
+
   Context {N : Type}.
   Variable name : N -> text -> iProp Σ.
+
+  Theorem implement_choice_for pl pr count start :
+    start_spec (choice l r) runtime receiver name count start -∗
+    visit_spec_for l runtime receiver first visit_l undo_l pl -∗
+    visit_spec_for r runtime receiver second visit_r undo_r pr -∗
+    tuple_spec_for (choice l r) runtime receiver mixed_slot name
+      (safe_profile (choice l r) (requirements pl pr) count) (tuple_binding visit undo start).
+  Proof.
+    iIntros "Hstart Hl Hr". iApply (implement_tuple_for with "Hstart").
+    by iApply (combine_visits_for with "Hl Hr").
+  Qed.
 
   Theorem implement_choice count start :
     start_spec (choice l r) runtime receiver name count start -∗

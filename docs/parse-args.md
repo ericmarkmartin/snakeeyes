@@ -417,3 +417,20 @@ A Python provider observes the changed byte during release. Further
 cases check that a failed `O!` skips the callbacks and that a failed
 truth test preserves a caller-owned `et#` copy. The generated wrappers
 for these longer formats forward the mixed contract.
+
+### Safety after an earlier callback
+
+[`safe_scan`](../theories/Runtime/ParseUnits.v) requires each unit's
+precondition in every state in which the parser reaches it. For a
+successful prefix this includes every possible callback result.
+A failure or an absent optional argument ends the obligation.
+[`implement_tuple_for`](../theories/Iris/ParseUnits.v) and
+[`implement_choice_for`](../theories/Iris/ParseChoice.v) derive a
+parser contract from unit contracts with these preconditions.
+A family that works on all inputs can use `restrict_visit`.
+
+[`prepend`](../theories/Runtime/ParsePrefix.v) removes a leading
+unit with no cleanup, such as a truth test, from the rest of the
+proof. The suffix runs in the updated world, with the same outcomes
+and cleanup behavior as a parser for that suffix alone. The first
+write survives a later error.

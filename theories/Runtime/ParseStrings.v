@@ -171,16 +171,8 @@ Section ParseStrings.
 
   (* For a later y, check termination in each world that can reach
      that unit. No such obligation arises after an earlier failure. *)
-  Fixpoint accessible us xs w : Prop :=
-    match us,xs with
-    | a::rest,x::tail => permitted a x w /\
-        forall y b mid, convert a x w (Returned (y,b)) mid -> accessible rest tail mid
-    | _,_ => True
-    end.
-
-  Definition safe_inputs t n us w :=
-    forall xs ready, preflight borrowed_strings n (length us) t w (Returned xs) ready ->
-      accessible us xs ready.
+  Definition accessible := safe_scan borrowed_strings permitted.
+  Definition safe_inputs := safe_parse borrowed_strings permitted.
 
   Lemma single_safe t a x w :
     Indexed.contents (arrays (arguments m)) TuplePayload w t = Some [x] ->

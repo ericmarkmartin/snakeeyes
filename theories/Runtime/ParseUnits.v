@@ -122,6 +122,36 @@ Section Parse.
       + split; intros [e' [[= ->] H]]; by exists e'.
   Qed.
 
+  (* Check a unit's safety precondition only at the point of use.
+     A callback in the prefix can establish or invalidate a later
+     requirement. The parser never visits an absent optional input
+     or a suffix following a failure. *)
+  Fixpoint safe_scan (requirement : A -> O -> W -> Prop) us xs w : Prop :=
+    match us,xs with
+    | a::rest,x::tail => requirement a x w /\
+        forall y b mid, advance m a x w (Returned (y,b)) mid ->
+          safe_scan requirement rest tail mid
+    | _,_ => True
+    end.
+
+  Definition safe_parse requirement t n us w :=
+    forall xs ready, preflight n (length us) t w (Returned xs) ready ->
+      safe_scan requirement us xs ready.
+
+  Lemma unrestricted_scan us xs w : safe_scan (λ _ _ _, True) us xs w.
+  Proof.
+    revert xs w. induction us as [|a us IH]; intros [|x xs] w; done.
+  Qed.
+
+  Lemma safe_exact requirement t us xs w :
+    contents (arrays (arguments m)) TuplePayload w t = Some xs ->
+    length xs = length us ->
+    safe_parse requirement t (length us) us w <-> safe_scan requirement us xs w.
+  Proof.
+    intros Ht Hlen. rewrite /safe_parse /preflight Ht Hlen Nat.leb_refl /= /succeed.
+    split; [intros H; by apply H|by intros H ys mid [[= <-] ->]].
+  Qed.
+
   (* Format order determines both the prefix of written outputs and the
      cleanup queue. A refusal never registers its own cleanup. *)
   Inductive scan : list A -> list O -> W -> list (progress Y) ->
