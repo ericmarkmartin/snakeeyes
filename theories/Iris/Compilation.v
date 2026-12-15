@@ -1,7 +1,7 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Text FrameScopes Evaluation Compilation.
-From SnakeEyes.Iris Require Import Contract Effects Reference ObjectCall Evaluation.
+From SnakeEyes.Iris Require Import Contract Effects Reference ObjectCall Temporary Evaluation.
 
 Section Compilation.
   Context {Σ : gFunctors} {W A O E T S M H V : Type}.
@@ -36,8 +36,7 @@ Section Compilation.
   Variable test : H -> iProp Σ.
   Variable optional : H -> option O -> iProp Σ.
 
-  Definition borrow_code : iProp Σ :=
-    (□ ∀ h x, owns h x -∗ test h ∗ receiver h x ∗ (receiver h x -∗ owns h x))%I.
+  Definition borrow_code := object_loan receiver owns test.
 
   Definition eval_input (arg : H * H * H) (env : environment O) : iProp Σ :=
     (receiver arg.1.1 (compiled env) ∗ receiver arg.1.2 (global_dict env) ∗
@@ -46,16 +45,6 @@ Section Compilation.
   Definition executed p q h source filename g w v : iProp Σ :=
     (bytes p source ∗ bytes q filename ∗ receiver h g ∗
       owned_post runtime denotes owns (execute m source filename g w) v)%I.
-
-  Lemma result_handle (out : result) v :
-    result_reference denotes owns out v -∗
-    ⌜∃ value, denotes v value⌝ ∗ result_reference denotes owns out v.
-  Proof.
-    destruct out as [x|e].
-    - iIntros "H". iDestruct "H" as (h Hv) "Hx".
-      iSplit; first by iPureIntro; exists (Some h). iExists h. by iFrame.
-    - iIntros "%Hv". iSplit; first by iPureIntro; exists None. done.
-  Qed.
 
   Definition compiled_result p q source filename kind w (R : iProp Σ)
       (action : O -> effect W O E) v : iProp Σ :=
@@ -85,25 +74,14 @@ Section Compilation.
   Proof.
     iIntros (Hflag) "#Hmake #Hdrop #Hborrow Hp Hq HR Hw Huse".
     iPoseProof ("Hmake" $! p q flag source filename kind w with "[//] Hp Hq Hw") as "H".
-    iApply (run_wand make with "H"). iIntros (v) "H".
-    iDestruct "H" as ([co|e]) "[Href H]"; iDestruct "H" as (mid Hrun) "[[Hp Hq] Hw]".
-    - iDestruct "Href" as (code Hv) "Hcode".
-      iDestruct ("Hborrow" with "Hcode") as "(Ht & Hco & Hback)".
-      iRight. iExists code. iFrame "Ht". iSplit; first done.
-      iPoseProof ("Huse" $! code co mid with "[//] Hco Hp Hq HR Hw") as "H".
-      iApply (run_wand invoke with "H"). iIntros (r) "H".
-      iDestruct "H" as (out) "[Href H]".
-      iDestruct (result_handle with "Href") as "[$ Href]".
-      iDestruct "H" as (done Heval) "[(Hco & Hp & Hq & HR) Hw]".
-      iDestruct ("Hback" with "Hco") as "Hcode".
-      iPoseProof ("Hdrop" $! v (Some co) done (pending out) with "[Hcode] Hw")
-        as "H"; first (iExists code; by iFrame).
-      iApply (run_wand with "H"). iIntros (u) "H". iDestruct "H" as (after Hdrop) "Hw".
-      iFrame "Hp Hq HR". iExists out, after. iSplit.
-      + iPureIntro. exists (Returned co), mid. split; first done. by exists done.
-      + rewrite -result_reference_equiv. by iFrame.
-    - iLeft. iFrame "Href". iIntros (z Hz). iFrame "Hp Hq HR". iExists (Raised e), mid.
-      iSplit; last by iFrame. iPureIntro. exists (Raised e), mid. auto.
+    iApply (run_temporary runtime receiver owns denotes test (release (frames ev))
+      make invoke drop arg (p,q,flag) w (bytes p source ∗ bytes q filename ∗ R)%I
+      (compile m source filename kind) action (compiled_result p q source filename kind w R action)
+      with "[H HR] Hdrop Hborrow [Huse] []").
+    - iApply (run_effect_wand with "H"). iIntros (out after _) "[$ $]". done.
+    - iIntros (code co mid Hrun) "Hco (Hp & Hq & HR) Hw".
+      iApply ("Huse" with "[//] Hco Hp Hq HR Hw").
+    - iIntros (r) "(Hp & Hq & HR) Hpost". by iFrame.
   Qed.
 
   (* The temporary code stays alive through evaluation. Release it on
