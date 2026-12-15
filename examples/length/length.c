@@ -103,3 +103,13 @@ Py_ssize_t client_append_length(PyObject *receiver)
     }
     return PyObject_Size(receiver);
 }
+
+/* A sq_length slot for a list subclass. The resize can fail before
+   the method returns its own length. */
+Py_ssize_t client_append_box_length(PyObject *receiver)
+{
+    if (PyList_Append(receiver, receiver) < 0) {
+        return -1;
+    }
+    return 7;
+}

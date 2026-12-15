@@ -151,3 +151,18 @@ except ValueError as error:
     assert error is failure and obj == []
 else:
     raise AssertionError("lost the exception raised after appending")
+
+
+# The slot is a generated C function. Its length and the built-in
+# storage length differ, and both calls mutate the same list.
+lib.make_append_box_type.argtypes = []
+lib.make_append_box_type.restype = ctypes.py_object
+AppendBox = lib.make_append_box_type()
+obj = AppendBox([item, item])
+assert lib.client_list_size(obj) == 2
+assert lib.client_length(obj) == 7
+assert lib.client_list_size(obj) == 3
+assert obj[0] is obj[1] is item and obj[2] is obj
+assert lib.client_list_size_after_len(obj) == 4
+assert obj[2] is obj[3] is obj
+obj.clear()

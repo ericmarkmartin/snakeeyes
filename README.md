@@ -17,17 +17,23 @@ re-raise an exception through aliased locals.
 reference to the caller even if clearing a list removes its self-reference.
 [The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
 uses that reference in a verified second frame and covers exception propagation.
-[A verified checker](docs/palladium.md#computing-a-refinement) infers
+[The verified checker](docs/palladium.md#computing-a-refinement) infers
 an interval for the returned integer and tracks possible exceptions.
-It handles a single sequence with multiple aliases and rejects a stale
-length after mutation.
-[A paired proof](docs/palladium.md#comparing-a-generated-c-client)
-compares a generated C client and a named Palladium program that append
-a list to itself and then measure it. Each completed C call has a matching
-Palladium execution with the same final state and exception indicator.
-The model allows both success and a resize failure. The C proof
-[tracks CPython's dispatcher and built-in length slot](docs/palladium.md#following-cpythons-actual-length-dispatch)
-under the specified pointer, heap and append contracts.
+It follows aliases through edits to two lists and distinguishes shared
+class slots from shared identity. A caller that retries after an error
+can see [two different final lengths](docs/palladium.md#when-a-callback-raises-after-changing-the-list).
+[Evidence about the callback body](docs/palladium.md#refining-a-known-implementation)
+can rule one out.
+
+[A paired proof](docs/palladium.md#following-cpythons-actual-length-dispatch)
+checks a generated C client and a named Palladium program that use a
+length method with a side effect. The method appends the list to itself
+and returns 7. A direct size read then sees 3. The C proof follows
+CPython's dispatcher and append implementation through both spare
+capacity and [growth](examples/length/PairedBlock.v), including rollback
+on failure. It assumes the initial heap and method tables, a reallocator
+and error reporting. The comparison supplies matching executions.
+Calling between the two machines still requires an interoperability proof.
 
 ## Check the proofs
 

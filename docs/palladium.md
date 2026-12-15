@@ -869,6 +869,15 @@ immortality threshold, so the physical low word follows
 `rollback_count`. The theorem is parameterized by a resizing contract
 that provides the array cell or reports allocation failure.
 
+[PairedBlock.v](../examples/length/PairedBlock.v) specializes that
+contract using [ListReallocApi.v](../implementations/cpython/ListReallocApi.v).
+It starts with one allocation holding two copies of the same item
+pointer. A successful call returns ownership of one block with those
+two pointers followed by the receiver. This holds for in-place growth
+and relocation. A failed call returns ownership of the original block.
+The remaining assumptions include the reallocator contract, an
+error-reporting call on failure and the initial field permissions.
+
 The [native fixture](../examples/length/inspect.c) registers this C
 slot on a list subclass. The [test](../examples/length/check_length.py)
 checks the slot result, the stored length and the resulting self-edges.

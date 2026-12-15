@@ -103,7 +103,14 @@ Section Rules.
         (∀ w, graph_runtime heap γ id extra w None -∗ evidence Γ w -∗
           ⌜exception_instance m w e⌝) ->
         (∀ w, evidence Γ w -∗ Q w (Raised e)) ->
-        typed_regs Γ zs (RaiseLocal i) Q.
+        typed_regs Γ zs (RaiseLocal i) Q
+    (* Logical alternatives do not change the local roots or execute
+       a machine branch. Each proof handles the identical program. *)
+    | TyCases Γ L R (A B : Prop) zs body Q :
+        names Γ = names L -> names Γ = names R ->
+        (∀ w, evidence Γ w -∗ (⌜A⌝ ∗ evidence L w) ∨ (⌜B⌝ ∗ evidence R w)) ->
+        (A -> typed_regs L zs body Q) -> (B -> typed_regs R zs body Q) ->
+        typed_regs Γ zs body Q.
 
   Definition typed Γ body Q := typed_regs Γ [] body Q.
 
@@ -120,7 +127,8 @@ Section Rules.
        Γ zs i z yes no Q Hi _ IHyes _ IHno|Γ zs i z Q Hi Hpost|
        Γ D P zs i n x next Q Hi Hitem Hnames _ IH|
        Γ Δ D N P zs f i x yes no Q Hi Hnames Hsep Htry Hfailure _ IHyes _ IHno|
-       Γ zs i e Q Hi Hsep Hvalid Hpost]; iIntros (w) "Hframe".
+       Γ zs i e Q Hi Hsep Hvalid Hpost|
+       Γ L R A B zs body Q HL HR Hcases _ IHleft _ IHright]; iIntros (w) "Hframe".
     - iDestruct "Hframe" as "(Hlocals & Htypes & Htoken & Hw)".
       iApply (wp_copy m δ _ i x next w _ Hi with "Htoken"). iIntros "Htoken".
       iMod (copy_frame γ δ heap extra Γ w x with "[$Hlocals $Htypes $Htoken $Hw]") as "H".
@@ -196,6 +204,10 @@ Section Rules.
       iApply (wp_raise_local m δ _ zs i e w _ Hi Hok with "Ht"). iIntros "Ht".
       iMod (raise_from_locals heap γ extra w _ i e Hsep Hi with "Hlocals Hr") as "Hr".
       iModIntro. iExists w. iFrame "Ht Hr". by iApply Hpost.
+    - iDestruct "Hframe" as "(Hlocals & Htypes & Ht & Hr)".
+      iDestruct (Hcases w with "Htypes") as "[[%HA Hleft]|[%HB Hright]]".
+      + rewrite HL. iApply (IHleft HA w). rewrite /frame -HL. by iFrame.
+      + rewrite HR. iApply (IHright HB w). rewrite /frame -HR. by iFrame.
   Qed.
 
   Theorem typed_sound Γ body Q :

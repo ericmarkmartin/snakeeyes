@@ -25,6 +25,16 @@ Arguments invoke_callback {W Id Slot F} _.
 Arguments read_payload {W Id Slot F} _.
 Arguments exception_instance {W Id Slot F} _.
 
+Definition runtime_action (W Id A : Type) := Id -> W -> api_result A Id -> W -> Prop.
+
+(* Change the callback table and length bodies while retaining the
+   original lookup, payload access and exception protocol. *)
+Definition runtime_layer {W Id Slot F G} (m : runtime_model W Id Slot F)
+    (impl : G -> runtime_action W Id unit)
+    (methods : Slot -> runtime_action W Id (length_value (maximum m))) :=
+  RuntimeModel (maximum m) (lookup_length m) (missing_length m) methods
+    impl (read_payload m) (exception_instance m).
+
 Definition size_action {W Id Slot F} (m : runtime_model W Id Slot F) :=
   length_call (maximum m) (lookup_length m) (missing_length m) (invoke_length m).
 

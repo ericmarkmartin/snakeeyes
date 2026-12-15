@@ -14,6 +14,28 @@ Section Client.
     WP call_ptr size p {{ Φ }} -∗ WP call_ptr client p {{ Φ }}.
   Proof. apply wp_forward_ptr. Qed.
 
+  (* Both generated bodies first branch on the status of the
+     self-append. Expose the expression returned on success. *)
+  Local Ltac append_branch :=
+    let Ha := fresh "Ha" in let Hv := fresh "Hv" in
+    iIntros "Hfn Hcall";
+    iApply (wp_pointer_blocks "receiver" with "Hfn"); [done|done|done|];
+    iIntros (a Ha) "Ha"; rewrite /pointer_blocks;
+    iApply wps_goto; [rewrite lookup_fmap; reflexivity|];
+    iNext; rewrite /subst_stmt /subst_l /subst /=; wps_bind;
+    iApply wp_left_operand; iApply wp_call_bind; iApply @wp_value; simpl;
+    do 2 (iApply (wp_ptr_local _ _ _ Ha with "Ha"); iIntros "Ha");
+    iApply (wp_wand with "Hcall"); iIntros (v) "[[%Hv H] | [%Hv H]]";
+    (iApply (wp_int_lt _ _ _ _ 0); [exact Hv|apply (i2v_bool_Some false)|]);
+    (iNext; iApply wps_if; [apply i2v_bool_Some|simpl]).
+
+  Local Ltac append_error :=
+    iApply wps_goto; [rewrite lookup_fmap; reflexivity|];
+    iNext; simpl; wps_bind; iApply wp_operand;
+    iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]; iNext;
+    iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]; iNext;
+    iApply wps_return; iFrame "H"; by iApply (forget_pointer with "Ha").
+
   (* The same local supplies both arguments of PyList_Append. The
      first call determines whether control reaches the size call. *)
   Lemma wp_client_append_length client append size p Φ :
@@ -23,22 +45,54 @@ Section Client.
       (⌜val_to_Z v i32 = Some (-1)⌝ ∗ Φ (i2v (-1) ssize_t)) }} -∗
     WP call_ptr client p {{ Φ }}.
   Proof.
-    iIntros "Hfn Hcall".
+    append_branch.
+    - do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+      wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_wand with "H"). iIntros (result) "H". iApply wps_return.
+      iFrame "H". by iApply (forget_pointer with "Ha").
+    - append_error.
+  Qed.
+
+  Lemma wp_client_append_box_length client append p Φ :
+    fntbl_entry client (impl_client_append_box_length append) -∗
+    WP call_pair append p p {{ v,
+      (⌜val_to_Z v i32 = Some 0⌝ ∗ Φ (i2v 7 ssize_t)) ∨
+      (⌜val_to_Z v i32 = Some (-1)⌝ ∗ Φ (i2v (-1) ssize_t)) }} -∗
+    WP call_ptr client p {{ Φ }}.
+  Proof.
+    append_branch.
+    - do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+      wps_bind. iApply (wp_cast_int _ _ (i2v 7 ssize_t) 7); [done|done|].
+      iNext. iApply wps_return. iFrame "H". by iApply (forget_pointer with "Ha").
+    - append_error.
+  Qed.
+
+  Lemma wp_client_list_size_after_len {E : Type} client size direct p Φ :
+    fntbl_entry client (impl_client_list_size_after_len direct size) -∗
+    WP call_ptr size p {{ v, ∃ out : api_result (length_value (max_int ssize_t)) E,
+      ⌜size_encoding v out⌝ ∗
+      match out with
+      | Returned _ => WP call_ptr direct p {{ Φ }}
+      | Raised _ => Φ (i2v (-1) ssize_t)
+      end }} -∗ WP call_ptr client p {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcalls".
     iApply (wp_pointer_blocks "receiver" with "Hfn"); [done|done|done|].
     iIntros (a Ha) "Ha". rewrite /pointer_blocks.
     iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
     iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply wp_left_operand. iApply wp_call_bind. iApply @wp_value. simpl.
-    do 2 (iApply (wp_ptr_local _ _ _ Ha with "Ha"); iIntros "Ha").
-    iApply (wp_wand with "Hcall"). iIntros (v) "[[%Hv H] | [%Hv H]]".
-    all: iApply (wp_int_lt _ _ _ _ 0); [exact Hv|apply (i2v_bool_Some false)|].
-    - iNext. iApply wps_if; first apply i2v_bool_Some. simpl.
+    iApply wp_left_operand. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "Hcalls"). iIntros (v) "H". iDestruct "H" as (out Hv) "H".
+    iApply wp_right_operand. iApply (wp_cast_int _ _ (i2v 0 ssize_t) 0); [done|done|].
+    iNext. iApply (wp_int_lt _ _ _ _ 0); [exact Hv|done|].
+    iNext. iApply wps_if; first apply i2v_bool_Some. destruct out as [n|e]; simpl.
+    - have Hn : ¬ (length_Z n < 0)%Z by apply Z.nlt_ge, length_nonnegative.
+      rewrite (bool_decide_false _ Hn). simpl.
       do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
       wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-      iApply (wp_wand with "H"). iIntros (result) "H". iApply wps_return.
-      iFrame "H". by iApply (forget_pointer with "Ha").
-    - iNext. iApply wps_if; first apply i2v_bool_Some. simpl.
-      iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+      iApply (wp_wand with "H"). iIntros (u) "Hpost". iApply wps_return.
+      iFrame "Hpost". by iApply (forget_pointer with "Ha").
+    - iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
       iNext. simpl. wps_bind. iApply wp_operand.
       iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
       iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]. iNext.
@@ -190,26 +244,7 @@ Section Containers.
     iIntros (Hview) "Hfn Hsize Hdirect Hp Hw".
     iPoseProof (wp_size_then_payload_calls view runtime receiver lookup missing invoke
       ListItems size direct p o w Hview with "Hsize Hdirect Hp Hw") as "Hcalls".
-    iApply (wp_pointer_blocks "receiver" with "Hfn"); [done|done|done|].
-    iIntros (a Ha) "Ha". rewrite /pointer_blocks.
-    iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply wp_left_operand. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-    iApply (wp_wand with "Hcalls"). iIntros (v) "H". iDestruct "H" as (out Hv) "H".
-    iApply wp_right_operand. iApply (wp_cast_int _ _ (i2v 0 ssize_t) 0); [done|done|].
-    iNext. iApply (wp_int_lt _ _ _ _ 0); [exact Hv|done|].
-    iNext. iApply wps_if; first apply i2v_bool_Some. destruct out as [n|e]; simpl.
-    - have Hn : ¬ (length_Z n < 0)%Z by apply Z.nlt_ge, length_nonnegative.
-      rewrite (bool_decide_false _ Hn). simpl.
-      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
-      wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-      iApply (wp_wand with "H"). iIntros (u) "Hpost". iApply wps_return.
-      iFrame "Hpost". by iApply (forget_pointer with "Ha").
-    - iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-      iNext. simpl. wps_bind. iApply wp_operand.
-      iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
-      iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]. iNext.
-      iApply wps_return. iFrame "H". by iApply (forget_pointer with "Ha").
+    by iApply (wp_client_list_size_after_len with "Hfn Hcalls").
   Qed.
 
   Corollary wp_resized_list client size direct p o w slot reported after actual :

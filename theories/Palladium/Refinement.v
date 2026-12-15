@@ -89,18 +89,30 @@ Section Consequence.
   Local Notation operation := (operation_typed γ δ heap extra).
   Implicit Types (Γ Δ Θ : env) (Q R : post).
 
+  (* The primitive sees its explicit receiver root and the supplied
+     evidence. The enclosing instruction is responsible for checking
+     its local index and the identities in the next frame. *)
+  Lemma operation_evidence {A} (action : Id -> W -> api_result A Id -> W -> Prop)
+      x Γ Δ K L :
+    operation action Γ x K ->
+    (∀ w, evidence Δ w ⊢ evidence Γ w) -> (∀ after out, K after out ⊢ L after out) ->
+    operation action Δ x L.
+  Proof.
+    iIntros (Hcall Hpre Hpost w) "Hx Hw Henv".
+    iPoseProof (Hpre w with "Henv") as "Henv".
+    iApply (run_wand (transition_binding δ action) with "[Hx Hw Henv]").
+    { by iApply (Hcall w with "Hx Hw Henv"). }
+    iIntros (r) "H". iDestruct "H" as (after) "(Hx & Hw & HK)".
+    iExists after. iFrame "Hx Hw". by iApply Hpost.
+  Qed.
+
   Lemma operation_consequence {A} (action : Id -> W -> api_result A Id -> W -> Prop)
       x Γ Δ K L :
     operation action Γ x K ->
     entails_env Δ Γ -> (∀ after out, K after out ⊢ L after out) ->
     operation action Δ x L.
   Proof.
-    iIntros (Hcall [_ Hpre] Hpost w) "Hx Hw Henv".
-    iPoseProof (Hpre w with "Henv") as "Henv".
-    iApply (run_wand (transition_binding δ action) with "[Hx Hw Henv]").
-    { by iApply (Hcall w with "Hx Hw Henv"). }
-    iIntros (r) "H". iDestruct "H" as (after) "(Hx & Hw & HK)".
-    iExists after. iFrame "Hx Hw". by iApply Hpost.
+    intros Hcall [_ Hpre] Hpost. exact (operation_evidence _ _ _ _ _ _ Hcall Hpre Hpost).
   Qed.
 
   (* Derived by induction on the original typing derivation. In
@@ -118,7 +130,8 @@ Section Consequence.
        Γ zs i z yes no Q Hi _ IHyes _ IHno|Γ zs i z Q Hi Hpost|
        Γ D P zs i n x next Q Hi Hitem Hnames _ IH|
        Γ Δ D N P zs f i x yes no Q Hi Hnames Hsep Htry Hfailure _ IHyes _ IHno|
-       Γ zs i e Q Hi Hsep Hvalid Hpost]; intros Θ R Hpre Hout;
+       Γ zs i e Q Hi Hsep Hvalid Hpost|
+       Γ L D A B zs body Q HL HD Hcases _ IHleft _ IHright]; intros Θ R Hpre Hout;
        destruct Hpre as [Hids Henv].
     - eapply TyCopy with (x := x); first by rewrite Hids.
       apply IH; last done. apply entails_cons; last done. by iIntros.
@@ -153,6 +166,11 @@ Section Consequence.
     - eapply TyRaiseLocal with (e := e); [by rewrite Hids|done| |].
       + iIntros (w) "Hw H". iApply (Hvalid w with "Hw"). by iApply Henv.
       + iIntros (w) "H". iApply Hout. iApply Hpost. by iApply Henv.
+    - eapply TyCases with (L := L) (R := D) (A := A) (B := B);
+        [by rewrite Hids|by rewrite Hids| | |].
+      + iIntros (w) "H". iApply Hcases. by iApply Henv.
+      + intros HA. apply (IHleft HA); [apply entails_refl|done].
+      + intros HB. apply (IHright HB); [apply entails_refl|done].
   Qed.
 
   Lemma typed_pre Γ Δ zs body Q :
