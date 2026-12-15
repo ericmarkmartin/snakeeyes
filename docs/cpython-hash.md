@@ -100,3 +100,91 @@ warns about potential nondeterminism at the guard. The emitted Caesium
 expression is a short-circuit conjunction and the proof checks both
 evaluation paths. The native comparison is a regression check for this
 compiler and configuration.
+
+## Integer hashing
+
+The `longhash` generator mode extracts `long_hash` from
+`Objects/longobject.c`. It keeps the unmodified preprocessed source at
+the end of `LongHashCode.v`. The two generated functions share two
+normalizations. The pre-decrement becomes a subtraction and test at
+the top of each iteration, including the last test at `-1`. Each
+constant conversion of `-1` and `-2` to `Py_uhash_t` becomes its exact
+unsigned word. The generator checks these constants, the C signatures,
+digit width and field layout against the pinned headers and the projected
+translation unit.
+
+[LongHash.v](../implementations/cpython/LongHash.v) exposes separate
+theorems for the generated bodies.
+
+* `wp_long_hash_numeric` proves `impl_long_hash` with the original
+  variable casts, `_PyLong_CompactValue` and `_PyLong_NonCompactSign`.
+  The premise `0 <= digit_sign tag` keeps each conversion within the
+  destination range required by Caesium.
+* `wp_snakeeyes_long_hash` proves `impl_snakeeyes_long_hash` for either
+  sign. It uses the [integer conversion](cpython.md#integer-conversion)
+  specializations of the two sign helpers. The compact value enters
+  the accumulator through `snakeeyes_word`. The loop's sign is widened
+  from signed 32 bits to signed 64 bits before the same helper converts
+  it. Both returns use `snakeeyes_signed`.
+
+These two additional helpers read the same eight bytes of their stack
+argument through the corresponding unsigned or signed type.
+[LongHashBits.v](../implementations/cpython/LongHashBits.v) proves the
+byte-level WPs and the two's-complement decode for every signed 64-bit
+input. For a word with bit 63 set the signed value is the word minus
+2⁶⁴. The ordinary Caesium cast has no applicable rule there, or when
+converting a negative value to unsigned. The generator compares optimized
+native object code against the extracted body after normalization and
+again after adding the word views. The comparison is a regression check
+on the pinned compiler and target. Compiler correctness and correspondence
+between the projected C and native CPython remain assumptions.
+
+[LongHashLoop.v](../implementations/cpython/LongHashLoop.v) scans the
+same [borrowed digits](../implementations/cpython/LongFields.v) as the
+conversion. The accumulator represents the exact prefix modulo
+`M = 2^61 - 1`. [LongHashValue.v](../implementations/cpython/LongHashValue.v)
+proves that the 64-bit left shift may wrap safely. The mask keeps
+precisely the low 31 bits shifted by 30 and the right shift supplies
+the high 30 bits. This rotation implements multiplication by `2^30`
+modulo `M`. Adding a digit produces a value below `2*M`, so it fits
+in an unsigned word and at most one subtraction is needed. Multiplication
+by the sign takes place modulo 2⁶⁴. Its mathematical signed result has
+magnitude below `M`. Both paths replace the word representing `-1`
+with the word for `-2` before the return. There is no bound on the
+mathematical payload beyond the supplied encoding and memory. The tag
+stores the digit count in its upper 61 bits, so the loop counter and
+the last decrement fit signed 64 bits.
+
+[LongHashClients.v](../implementations/cpython/LongHashClients.v)
+connects the generated C client through `PyObject_Hash` to the selected
+integer slot and restores the type, slot and digits. The five-digit
+example hashes `-((2^60-1)*(2^61-1)+1)` to `-2`, exercising a wrapping
+rotation, subtraction and sentinel replacement. The profile-level
+`builtin_integer_handler` requires a known integer payload on reachable
+built-in calls and the 64-bit hash domain.
+
+## Overflow in a Python callback
+
+[LongHashRecovery.v](../implementations/cpython/LongHashRecovery.v)
+supplies the static call used by `HashFallback` from the surviving
+object's integer representation. The important access is
+`PyLong_Type.tp_hash`, even for a subclass with an unrelated hash slot.
+
+[LongHashCounts.v](../implementations/cpython/LongHashCounts.v) gives a
+counted implementation of the result checks in `slot_tp_hash`. The
+method result keeps its owned root during conversion and exception
+cleanup. Both successful and failed casts restore that root. On failure,
+`PyErr_Occurred` reads the class of the pending exception and
+`PyErr_Clear` clears the indicator before dropping the exception's
+reference. The proof looks up the surviving result again in the new heap.
+It requires preservation of its integer payload across construction
+and cleanup of the overflow exception. An immutable mapping from object
+identity to integer provides one witness. The method result and exception
+instance share the same release implementation and finalization relation.
+
+The counted theorem assumes function-table bindings, the concrete
+representation and contracts for `PyErr_SetString`, wrong-result type
+reporting and final deallocation. Lookup and invocation of the Python
+method are separate from these checks. No correctness contract for
+`long_hash`, `PyLong_AsSsize_t`, `PyErr_Occurred`, `PyErr_Clear` or the
+return-value decrement is required by `counted_hash_finish`.

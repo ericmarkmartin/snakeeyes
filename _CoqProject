@@ -1603,3 +1603,4 @@ implementations/cpython/LongHashSign.v
 implementations/cpython/LongHash.v
 implementations/cpython/LongHashClients.v
 implementations/cpython/LongHashRecovery.v
+implementations/cpython/LongHashCounts.v

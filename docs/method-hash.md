@@ -66,4 +66,6 @@ The pinned source paths are `Objects/object.c` in `PyObject_Hash` and
 and `lookup_maybe_method`, `Objects/longobject.c` in `PyLong_AsSsize_t`
 and `long_hash`, and `Include/cpython/pyhash.h` for the platform moduli.
 The arithmetic proof uses the mathematical residue formula. The
-digit-by-digit C loop in `long_hash` is outside this proof.
+[CPython integer proof](cpython-hash.md#integer-hashing) derives that
+formula from the digit loop, including signed inputs and sentinel
+replacement.

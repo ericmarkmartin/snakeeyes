@@ -304,6 +304,9 @@ type preparation, second lookup and unhashable diagnostic. Preparation
 and custom slots have explicit contracts. The Python hash case also
 follows the extracted `slot_tp_hash` through descriptor lookup, method
 invocation and integer conversion, assuming the primitive call contracts.
+[Integer hashing](docs/cpython-hash.md#integer-hashing) includes the
+multi-digit rotation and reduction loop. For negative signs the proof
+uses checked signed and unsigned views of the same machine word.
 [Structural checks](implementations/cpython/Protocol.v) cover all eight
 queries in the protocol client. The linked proofs read concrete method
 fields and flags while preserving the incoming exception indicator.
