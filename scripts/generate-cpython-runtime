@@ -10,6 +10,7 @@ case "$module" in
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
     indexed|IndexedCode.v)     module=indexed; files=(tupleobject.c listobject.c); target=IndexedCode.v ;;
     exception|ExceptionCode.v) module=exception; files=(Python/errors.c); target=ExceptionCode.v ;;
+    given|GivenCode.v)         module=given; files=(Python/errors.c); target=GivenCode.v ;;
     next|NextCode.v)           module=next; files=(abstract.c); target=NextCode.v ;;
     constant|ConstantCode.v)   module=constant; files=(object.c); target=ConstantCode.v ;;
     promote|PromoteCode.v)     module=promote; files=(object.c abstract.c); target=PromoteCode.v ;;
@@ -30,7 +31,7 @@ root=Python-$(python3 -c 'import platform; print(platform.python_version())')
 include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
 
 sources=("$root/Include" "$root/Objects")
-if [[ $module == exception ]]; then
+if [[ $module == exception || $module == given ]]; then
     sources+=("$root/Python/errors.c")
 fi
 tar -xf "$archive" -C "$work" --strip-components=1 "${sources[@]}"
@@ -278,7 +279,7 @@ _Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1,
 _Static_assert(_Generic(&PyErr_Format, PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed"):
+if module in ("type", "indexed", "given"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -291,6 +292,12 @@ LAYOUT(PyTupleObject, 32);
 _Static_assert(offsetof(PyTupleObject, ob_item) == 24, "PyTupleObject.ob_item");
 _Static_assert(_Generic(&((PyTupleObject *)0)->ob_item, PyObject *(*)[1]: 1, default: 0), "ob_item");
 _Static_assert(_Generic(&PyBaseObject_Type, PyTypeObject *: 1, default: 0), "PyBaseObject_Type");
+"""
+
+if module == "given":
+    declarations += "extern Py_ssize_t PyTuple_Size(PyObject *);\n"
+    checks += """
+_Static_assert(_Generic(&PyTuple_Size, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyTuple_Size");
 """
 
 if module in ("promote", "indexed"):
@@ -375,6 +382,9 @@ def extract(texts):
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
                                   for name in ("Size", "Length")]}
+    elif module == "given":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int PyType_Check"])
+        exports = {"Python/errors.c": [r"int\nPyErr_GivenExceptionMatches"]}
     elif module == "exception":
         inline.extend([r"static inline PyThreadState\*\n_PyThreadState_GET",
                        r"static inline PyObject\* _PyErr_Occurred"])
@@ -464,6 +474,7 @@ functions = extract(sources)
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "given": [("((void) (0)), ", 1)],
     "exception": [("        ((void) (0));\n", 3), ("    ((void) (0));\n", 4)],
     "size": [("        ((void) (0));\n", 3)],
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
@@ -555,6 +566,16 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "given":
+    types = """
+_Static_assert(_Generic(&PyType_Check, int (*)(PyObject *): 1, default: 0), "PyType_Check");
+_Static_assert(_Generic(&PyType_HasFeature, int (*)(PyTypeObject *, unsigned long): 1, default: 0), "PyType_HasFeature");
+_Static_assert(_Generic(&PyErr_GivenExceptionMatches, int (*)(PyObject *, PyObject *): 1, default: 0), "PyErr_GivenExceptionMatches");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "exception":
     # Check the private static helper type in the actual preprocessed
