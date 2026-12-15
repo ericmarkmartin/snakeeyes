@@ -290,6 +290,7 @@ theories/Runtime/Iteration.v
 theories/Runtime/IteratorCleanup.v
 theories/Runtime/IteratorDispatch.v
 theories/Runtime/IteratorObjects.v
+theories/Runtime/IteratorProgram.v
 theories/Runtime/IteratorStorage.v
 theories/Runtime/KeyedSize.v
 theories/Runtime/KeywordExample.v
@@ -424,6 +425,8 @@ theories/Runtime/SequenceConversionExample.v
 theories/Runtime/SequenceCopies.v
 theories/Runtime/SequenceDispatch.v
 theories/Runtime/SequenceIndex.v
+theories/Runtime/SequenceIterator.v
+theories/Runtime/SequenceIteratorExample.v
 theories/Runtime/SequenceProducts.v
 theories/Runtime/SequenceSnapshot.v
 theories/Runtime/SequenceStorage.v
@@ -515,6 +518,7 @@ theories/Runtime/WeakCapture.v
 theories/Runtime/WeakStorage.v
 theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
+theories/Runtime/WithIterator.v
 theories/Iris/Allocation.v
 theories/Iris/Argument.v
 theories/Iris/ArgumentList.v
@@ -722,6 +726,7 @@ theories/Iris/Iteration.v
 theories/Iris/IteratorCleanup.v
 theories/Iris/IteratorDispatch.v
 theories/Iris/IteratorNext.v
+theories/Iris/IteratorProgram.v
 theories/Iris/IteratorStorage.v
 theories/Iris/Keyed.v
 theories/Iris/KeyedSize.v
@@ -807,6 +812,7 @@ theories/Iris/ObjectCall.v
 theories/Iris/ObjectInit.v
 theories/Iris/ObjectTable.v
 theories/Iris/Observation.v
+theories/Iris/OnError.v
 theories/Iris/OperatorDispatch.v
 theories/Iris/OperatorOverride.v
 theories/Iris/OperatorPhase.v
@@ -896,6 +902,9 @@ theories/Iris/SequenceClear.v
 theories/Iris/SequenceConversion.v
 theories/Iris/SequenceConversionExample.v
 theories/Iris/SequenceDispatch.v
+theories/Iris/SequenceIterator.v
+theories/Iris/SequenceIteratorExample.v
+theories/Iris/SequenceIteratorLink.v
 theories/Iris/SequenceMaterialization.v
 theories/Iris/SequenceProducts.v
 theories/Iris/SequenceSnapshot.v
@@ -999,6 +1008,7 @@ theories/Iris/WeakStorage.v
 theories/Iris/WeakTracing.v
 theories/Iris/Weakrefs.v
 theories/Iris/WideText.v
+theories/Iris/WithIterator.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
 theories/Palladium/AbstractCalls.v
@@ -1384,6 +1394,7 @@ examples/collections/Conversion.v
 examples/collections/Dictionary.v
 examples/collections/Factory.v
 examples/collections/Iterable.v
+examples/collections/Iteration.v
 examples/collections/Merge.v
 examples/collections/Projection.v
 examples/collections/Proof.v

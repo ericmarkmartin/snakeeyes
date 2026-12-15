@@ -1006,3 +1006,92 @@ def check_hints(convert):
 
 check_hints(lib.client_sequence_list)
 check_hints(lib.client_sequence_tuple)
+
+
+
+def check_iteration_cleanup(convert, releases):
+    events = []
+
+    class Item:
+        def __del__(self):
+            events.append("item")
+
+    class Cursor:
+        done = False
+
+        def __next__(self):
+            if not self.done:
+                self.done = True
+                events.append("yield")
+                return Item()
+            # Keep the exception traceback from rooting the cursor.
+            del self
+            events.append("fail")
+            raise LookupError("iterator")
+
+        def __del__(self):
+            events.append("cursor")
+
+    class Input:
+        def __iter__(self):
+            events.append("open")
+            return Cursor()
+
+        def __length_hint__(self):
+            events.append("estimate")
+            return self.hint
+
+    # The cursor and item are held only by the conversion. Their finalizers
+    # expose which one the failing operation releases first.
+    for hint in (0, 1, 16):
+        events.clear()
+        source = Input()
+        source.hint = hint
+        try:
+            convert(source)
+        except LookupError as error:
+            assert error.args == ("iterator",)
+            assert events == ["open", "estimate", "yield", "fail", *releases], events
+        else:
+            raise AssertionError("iterator failure was ignored")
+
+    events.clear()
+    source.hint = -1
+    try:
+        convert(source)
+    except ValueError:
+        assert events == ["open", "estimate", "cursor"], events
+    else:
+        raise AssertionError("invalid hint accepted")
+
+    class Same:
+        def __iter__(self):
+            events.append("open")
+            return self
+
+        def __next__(self):
+            raise AssertionError("advanced after a failing hint")
+
+        @property
+        def __length_hint__(self):
+            events.append("lookup")
+            return self
+
+        def __call__(self):
+            events.append("call")
+            return self
+
+    events.clear()
+    source = Same()
+    before = sys.getrefcount(source)
+    try:
+        convert(source)
+    except TypeError:
+        assert events == ["open", "lookup", "call"], events
+    else:
+        raise AssertionError("accepted a non-integer hint")
+    assert sys.getrefcount(source) == before
+
+
+check_iteration_cleanup(lib.client_sequence_list, ["cursor", "item"])
+check_iteration_cleanup(lib.client_sequence_tuple, ["item", "cursor"])
