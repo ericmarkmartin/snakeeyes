@@ -137,6 +137,7 @@
 -Q examples/type_info SnakeEyes.Examples.TypeInfo
 -Q examples/type_spec SnakeEyes.Examples.TypeSpec
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
+-Q examples/unicode_format SnakeEyes.Examples.UnicodeFormat
 -Q examples/utf8_roundtrip SnakeEyes.Examples.UTF8Roundtrip
 -Q examples/variadic_calls SnakeEyes.Examples.VariadicCalls
 -Q examples/vectorcall SnakeEyes.Examples.VectorCall
@@ -1473,6 +1474,7 @@ theories/CAPI/ExtensionDef.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
 theories/CAPI/ForkHooks.v
+theories/CAPI/FormatArgs.v
 theories/CAPI/FormattedErrors.v
 theories/CAPI/FormattedObjects.v
 theories/CAPI/Forward.v
@@ -1609,6 +1611,7 @@ theories/CAPI/TypeSpec.v
 theories/CAPI/UTF8Roundtrip.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
+theories/CAPI/UnicodeFormat.v
 theories/CAPI/VaList.v
 theories/CAPI/Vararg.v
 theories/CAPI/VariadicCalls.v
@@ -2048,6 +2051,8 @@ examples/type_spec/Code.v
 examples/type_spec/Proof.v
 examples/unicode_errors/Code.v
 examples/unicode_errors/Proof.v
+examples/unicode_format/Code.v
+examples/unicode_format/Proof.v
 examples/utf8_roundtrip/Code.v
 examples/utf8_roundtrip/Proof.v
 examples/variadic_calls/Code.v
