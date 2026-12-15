@@ -449,3 +449,13 @@ remains written. A failed truth test leaves the pointer untouched.
 three exported bytes with a fourth byte reserved for termination,
 and a truth callback that inserts or removes a zero in the middle.
 A counted test also passes exactly three bytes with no terminator.
+
+[The Iris unit proof](../theories/Iris/ParseBinary.v) derives the
+`y` and `y#` contracts from separate operations. It clears the output
+before checking for a release method, then acquires a temporary view.
+[`implement_into`](../theories/Iris/ParseStrings.v) publishes the
+pointer before giving the view back. The descriptor's storage is
+available for reuse on every return. The counted path writes the
+saved length. The uncounted path obtains permission to run the scan
+from the per-unit precondition. This derivation assumes primitive
+bindings for the loads, stores, buffer operations and error creation.

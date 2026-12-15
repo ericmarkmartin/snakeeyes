@@ -699,6 +699,7 @@ theories/Iris/OptionalPublication.v
 theories/Iris/Ownership.v
 theories/Iris/PackedCall.v
 theories/Iris/ParseArgs.v
+theories/Iris/ParseBinary.v
 theories/Iris/ParseChoice.v
 theories/Iris/ParseConverters.v
 theories/Iris/ParseEncoded.v
