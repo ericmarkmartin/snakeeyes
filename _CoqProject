@@ -2660,3 +2660,7 @@ implementations/cpython/ListSliceMemory.v
 implementations/cpython/ListRepeatLoop.v
 implementations/cpython/ListRepeatResize.v
 implementations/cpython/RepeatHelpersCode.v
+implementations/cpython/RepeatMemoryStep.v
+implementations/cpython/RepeatMemory.v
+implementations/cpython/ListRepeatCopy.v
+implementations/cpython/ListRepeatPopulate.v
