@@ -71,6 +71,33 @@ for index in (1, -2):
     assert ptr == id(first) and items == [first]
     release(ptr)
 
+# Three occupied positions in a four-pointer block. Both spellings
+# select the middle cell, shifting the live suffix left by one.
+for index in (1, -2):
+    for aliases in (True, False):
+        items = []
+        target = items if aliases else []
+        if not aliases:
+            target.append(first)
+        items.append(first)
+        items.append(target)
+        items.append(last)
+        refs = sys.getrefcount(target)
+        assert measure(items, index) == (2 if aliases else 1)
+        assert items == [first, last]
+        assert sys.getrefcount(target) == refs - 1
+        if not aliases:
+            assert target == [first]
+
+    # No independent owner of the removed object. The read must
+    # retain it before the splice can drop its last container edge.
+    items = [first, Item(), last]
+    watch = weakref.ref(items[1])
+    ptr = pop(items, index)
+    assert items == [first, last] and watch() is not None and ptr == id(watch())
+    release(ptr)
+    assert watch() is None
+
 # The result is the final strong reference to this item.
 items = [Item()]
 watch = weakref.ref(items[0])
@@ -124,3 +151,68 @@ else:
     raise AssertionError("measurement error suppressed")
 # A Python traceback can still hold self until its exception is cleared.
 assert watch() is None and items == [first, last]
+
+
+# A class-selected length slot can recreate the just-removed edge.
+# The equal initial and final contents conceal a genuine intermediate
+# change, so capture what the callback sees before it mutates the list.
+seen = []
+
+
+class AppendOnLength(list):
+    def __len__(self):
+        seen.append(list.copy(self))
+        self.append(self)
+        return 7
+
+
+items = AppendOnLength()
+items.extend((first, last))
+items.append(items)
+refs = sys.getrefcount(items)
+assert measure(items, -1) == 7
+assert seen == [[first, last]]
+assert list.__len__(items) == 3 and items[2] is items
+assert sys.getrefcount(items) == refs
+items.clear()
+
+
+# An exception from the callback must preserve its prior mutation.
+class AppendThenRaise(list):
+    def __len__(self):
+        assert list.copy(self) == [first, last]
+        self.append(self)
+        raise ValueError("after append")
+
+
+items = AppendThenRaise([first, last])
+items.append(items)
+refs = sys.getrefcount(items)
+try:
+    measure(items, -1)
+except ValueError as exc:
+    assert exc.args == ("after append",)
+else:
+    raise AssertionError("mutation hid the slot error")
+assert list.__len__(items) == 3 and items[2] is items
+assert sys.getrefcount(items) == refs
+items.clear()
+
+# When the length fixture is supplied, use its actual generated C slot.
+# Repeating the call exercises the same four-slot allocation each time.
+if len(sys.argv) > 2:
+    length = ctypes.PyDLL(sys.argv[2])
+    length.make_append_box_type.argtypes = []
+    length.make_append_box_type.restype = ctypes.py_object
+    append_box = length.make_append_box_type()
+    items = append_box()
+    items.append(first)
+    items.append(last)
+    items.append(items)
+    refs = sys.getrefcount(items)
+    for _ in range(100):
+        assert measure(items, -1) == 7
+        assert list.__len__(items) == 3
+        assert items[0] is first and items[1] is last and items[2] is items
+        assert sys.getrefcount(items) == refs
+    items.clear()

@@ -1,14 +1,10 @@
-From Stdlib Require Import ZArith.
-From iris.base_logic.lib Require Import ghost_var ghost_map.
+From iris.base_logic.lib Require Import ghost_map.
 From iris.proofmode Require Import proofmode.
-From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
-From SnakeEyes.Iris Require Import Contract Ownership Size SequenceStorage.
-From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
-  ReturnObject ReturnUpdate FrameTyping Framing FramedReturn ListPop RelativeIndex RelativePop.
+From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage.
+From SnakeEyes.Iris Require Import Ownership Size SequenceStorage.
+From SnakeEyes.Palladium Require Import Resources Typing Sequences Length Framing.
 From SnakeEyes.Iris Require Import RootList.
-From SnakeEyes.Palladium Require Import Identity PairOperations PairBootstrap Initialization
-  FrameLink FrameSafety PopMeasurement ListEdits MeasuredUpdate PopTrace.
-From iris.program_logic Require Import adequacy.
+From SnakeEyes.Palladium Require Import PopMeasurement RelativeIndex PopWorld.
 
 Section Initial.
   Context `{Countable Id}.
@@ -35,14 +31,30 @@ Section Initial.
     case_decide; first by rewrite lookup_singleton_eq. by rewrite lookup_insert_eq.
   Qed.
 
+  Lemma nested_other : x ≠ y ->
+    payloads (storage nested_start) !! y = Some (row target contents).
+  Proof.
+    intros Hne. rewrite /nested_start /= decide_False; last done.
+    by rewrite lookup_insert_ne // lookup_singleton_eq.
+  Qed.
+
+  Lemma nested_consistent :
+    valid x header items -> (x ≠ y -> valid y target contents) -> consistent (storage nested_start).
+  Proof.
+    intros Hx Hy z hd phase. rewrite /nested_start /=.
+    destruct (decide (x = y)) as [Heq|Hne].
+    - rewrite lookup_singleton_Some. by intros [-> [= <- <-]].
+    - rewrite lookup_insert_Some lookup_singleton_Some.
+      by intros [[-> [= <- <-]] | [_ [-> [= <- <-]]]]; [ |apply Hy].
+  Qed.
+
   Variable fault : Id.
   Context (Σ : gFunctors) `{!objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id)}.
   Local Notation saved γ η := (other_payload γ η x y target contents).
   Local Notation source γ η := (initial γ η x header ListPayload items None).
 
-  (* Start the program with just one local root. In the distinct case
-     the pair initializer supplies the second payload permission, then
-     its auxiliary root is released before the first instruction. *)
+  (* Start with exactly one local root, even when the evidence
+     includes a separate stored target. *)
   Theorem bootstrap_nested :
     heap_closed h -> valid x header items -> (x ≠ y -> valid y target contents) ->
     live h fault ->
@@ -50,30 +62,8 @@ Section Initial.
       list_roots γ [x] ∗ graph_runtime objects γ id (sequence_extra fault γ η) nested_start None ∗
       evidence (with_resource (saved γ η) (source γ η)) nested_start.
   Proof.
-    intros Hclosed Hx Hy Hfault. rewrite /nested_start.
-    destruct (decide (x = y)) as [Heq|Hne].
-    - iMod (bootstrap_sequence fault h x header ListPayload items Σ Hclosed Hx Hfault)
-        as (γ η) "(Hroots & Hw & Henv)".
-      iEval (rewrite /evidence /initial big_sepL_singleton /= /sequence_type) in "Henv".
-      iDestruct "Henv" as "[Hpub _]".
-      iModIntro. iExists γ, η. iFrame "Hroots". iSplitL "Hw"; first done.
-      rewrite resource_evidence; last done. rewrite /evidence /initial big_sepL_singleton
-        /= /sequence_type /other_payload decide_True; last done. by iFrame.
-    - iMod (bootstrap_pair h (x,y) (header,target) (ListPayload,ListPayload) (items,contents)
-        Σ fault Hne Hclosed Hx (Hy Hne) Hfault) as (γ η) "(Hroots & Hw & Henv)".
-      iEval (rewrite /list_roots big_sepL_cons big_sepL_singleton) in "Hroots".
-      iDestruct "Hroots" as "[Hx Hy]".
-      iEval (rewrite state_store) in "Hw".
-      iDestruct "Hw" as (rs) "(Hs & Hfault & _)".
-      iMod (release_sequence_root with "Hs Hy") as "Hs".
-      iEval (rewrite (pair_evidence _ _ _ _ _ _ _ _ _ First) /row_permission /sequence_type)
-        in "Henv".
-      iDestruct "Henv" as "([Hpub _] & Hother & _)".
-      iModIntro. iExists γ, η. iSplitL "Hx"; first by rewrite /list_roots big_sepL_singleton.
-      iSplitL "Hs Hfault".
-      { rewrite state_store. iExists (rs ∖ {[+ y +]}). iFrame "Hfault". done. }
-      rewrite resource_evidence; last done. rewrite /evidence /initial big_sepL_singleton
-        /= /sequence_type /other_payload decide_False; last done.
-      by iFrame "Hpub Hother".
+    intros Hclosed Hx Hy Hfault.
+    apply (bootstrap_world (storage nested_start) methods x y header target items contents
+      fault Σ Hclosed (nested_consistent Hx Hy) outer_start nested_other Hfault).
   Qed.
 End Initial.

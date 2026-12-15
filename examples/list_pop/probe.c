@@ -19,6 +19,16 @@ static void *fail_once(void *ctx, void *ptr, size_t size)
     return previous.realloc(ctx, ptr, size);
 }
 
+static void refuse_next_resize(PyObject *xs)
+{
+    target = ((PyListObject *)xs)->ob_item;
+    refused = 0;
+    PyMem_GetAllocator(PYMEM_DOMAIN_MEM, &previous);
+    PyMemAllocatorEx hook = previous;
+    hook.realloc = fail_once;
+    PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &hook);
+}
+
 static int check_rollback(int self, int measure)
 {
     int result = 1;
@@ -33,13 +43,8 @@ static int check_rollback(int self, int measure)
 
     /* Two append operations give capacity four in this build. Removing
        the first item moves the second before list_resize tries to shrink. */
-    target = ((PyListObject *)xs)->ob_item;
-    refused = 0;
     Py_ssize_t refs = Py_REFCNT(first);
-    PyMem_GetAllocator(PYMEM_DOMAIN_MEM, &previous);
-    PyMemAllocatorEx hook = previous;
-    hook.realloc = fail_once;
-    PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &hook);
+    refuse_next_resize(xs);
     Py_ssize_t length = -1;
     if (measure)
         length = client_list_pop_length(xs, -2);
@@ -55,10 +60,20 @@ static int check_rollback(int self, int measure)
         PyList_GetItem(xs, 1) != second || Py_REFCNT(first) != refs)
         goto done;
 
-    picked = client_list_pop(xs, -2);
+    /* On retry, measuring a self reference sees the one remaining cell.
+       An independent first list stays empty. A returned pointer owns the
+       removed edge's claim, while the measuring client drops its result. */
     result = 4;
-    if (picked != first || PyList_Size(xs) != 1 || PyList_GetItem(xs, 0) != second ||
-        Py_REFCNT(first) != refs || PyErr_Occurred())
+    if (measure) {
+        if (client_list_pop_length(xs, -2) != (self ? 1 : 0))
+            goto done;
+    } else {
+        picked = client_list_pop(xs, -2);
+        if (picked != first)
+            goto done;
+    }
+    if (PyList_Size(xs) != 1 || PyList_GetItem(xs, 0) != second ||
+        Py_REFCNT(first) != refs - measure || PyErr_Occurred())
         goto done;
     result = 0;
 done:
@@ -67,6 +82,33 @@ done:
     Py_XDECREF(second);
     Py_DECREF(xs);
     return result;
+}
+
+/* Use the same receiver, argument and length slot twice. Rejecting the
+   resize leaves both cells, while retrying reaches the failing slot.
+   Both calls signal MemoryError through the same negative sentinel. */
+static int check_same_error(PyObject *xs)
+{
+    if (PyList_Append(xs, xs) || PyList_Append(xs, Py_True))
+        return 8;
+    Py_ssize_t refs = Py_REFCNT(xs);
+    refuse_next_resize(xs);
+    Py_ssize_t n = client_list_pop_length(xs, -2);
+    PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &previous);
+    if (!refused || n != -1 || !PyErr_ExceptionMatches(PyExc_MemoryError))
+        return 9;
+    PyErr_Clear();
+    if (PyList_GET_SIZE(xs) != 2 || PyList_GET_ITEM(xs, 0) != xs ||
+        PyList_GET_ITEM(xs, 1) != Py_True || Py_REFCNT(xs) != refs)
+        return 10;
+    n = client_list_pop_length(xs, -2);
+    if (n != -1 || !PyErr_ExceptionMatches(PyExc_MemoryError))
+        return 11;
+    PyErr_Clear();
+    if (PyList_GET_SIZE(xs) != 1 || PyList_GET_ITEM(xs, 0) != Py_True ||
+        Py_REFCNT(xs) != refs - 1)
+        return 12;
+    return 0;
 }
 
 /* The slot raises MemoryError after successful removal. Unlike the
@@ -94,7 +136,12 @@ static int check_committed_error(void)
     Py_DECREF(type);
     if (!xs)
         return result;
-    if (PyList_Append(xs, Py_None) || PyList_Append(xs, Py_True) ||
+    result = check_same_error(xs);
+    if (result)
+        goto done;
+    result = 5;
+    if (PyList_SetSlice(xs, 0, 1, NULL) ||
+        PyList_Append(xs, Py_None) || PyList_Append(xs, Py_True) ||
         PyList_Append(xs, xs))
         goto done;
 
@@ -119,6 +166,8 @@ int main(void)
     int result = check_rollback(0, 0);
     if (!result)
         result = check_rollback(1, 0);
+    if (!result)
+        result = check_rollback(0, 1);
     if (!result)
         result = check_rollback(1, 1);
     if (!result)

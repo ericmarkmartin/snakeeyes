@@ -29,13 +29,13 @@ Section Linked.
          ((0 < outside y)%nat -> after = before);
        tuple_is_shared := tuple_is_shared effects |}.
 
-  Lemma protect_cleanup dec :
-    pop_cleanup token γ η ptr outside resident reserve effects dec -∗
-    pop_cleanup token γ η ptr outside resident reserve protected_effects dec.
+  Lemma protect_entries xdec :
+    list_release_entries token γ η ptr outside resident reserve effects xdec -∗
+    list_release_entries token γ η ptr outside resident reserve protected_effects xdec.
   Proof.
-    iIntros "H". iDestruct "H" as (xdec) "[Hapi Hdrop]".
+    iIntros "Hdrop".
     iDestruct "Hdrop" as (step dealloc check) "(Hxdec & Hdec & Hcheck & #Hfree)".
-    iExists xdec. iFrame "Hapi". iExists step, dealloc, check.
+    iExists step, dealloc, check.
     iFrame "Hxdec Hdec Hcheck".
     iIntros "!>" (x w roots pool err d Hx Hnone Hext Hlive) "Hseq Hothers Hrows Hreserve Hzero".
     iPoseProof ("Hfree" $! x w roots pool err d
@@ -43,5 +43,13 @@ Section Linked.
     iApply (wp_wand with "H"). iIntros (v) "H". iDestruct "H" as (after Hrelease) "Hw".
     iExists after. iFrame "Hw". iPureIntro. split; first done.
     rewrite /external_count in Hext. lia.
+  Qed.
+
+  Lemma protect_cleanup dec :
+    pop_cleanup token γ η ptr outside resident reserve effects dec -∗
+    pop_cleanup token γ η ptr outside resident reserve protected_effects dec.
+  Proof.
+    iIntros "H". iDestruct "H" as (xdec) "[Hapi Hdrop]".
+    iExists xdec. iFrame "Hapi". by iApply protect_entries.
   Qed.
 End Linked.

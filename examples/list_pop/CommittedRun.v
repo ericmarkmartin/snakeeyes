@@ -49,15 +49,16 @@ Section Linked.
 
   (* Successful deletion and delivery to the caller take five steps.
      The sixth is the slot call, on either normal or exceptional exit. *)
-  Lemma committed_run invoke out :
+  Lemma committed_run_to invoke out after :
     items_live w [a;b] ->
-    invoke fn x short out short ->
-    run invoke (length_result (identify_result identify short out)) short.
+    invoke fn x short out after ->
+    on_item_release effects x after after ->
+    run invoke (length_result (identify_result identify after out)) after.
   Proof.
-    intros Hitems Hinvoke.
+    intros Hitems Hinvoke Hrelease.
     eapply (observe_release identify (max_int ssize_t) selected no_missing invoke
       (delete_selected model release) (read_selected model) exception release
-      (-1)%Z (-1)%Z x w 6 out short short).
+      (-1)%Z (-1)%Z x w 6 out after after).
     exists 4%nat, (Returned x), short. split; last first.
     { split; first done. split.
       - eapply Dispatch; first apply shortened_slot. done.
@@ -75,6 +76,12 @@ Section Linked.
       + apply shortened_items.
   Qed.
 
+  Lemma committed_run invoke out :
+    items_live w [a;b] ->
+    invoke fn x short out short ->
+    run invoke (length_result (identify_result identify short out)) short.
+  Proof. intros Hitems Hcall. by apply committed_run_to. Qed.
+
   Lemma prefix_live (pool : reserve_world -> option loc -> iProp Σ) :
     list_runtime token γ η ptr outside resident pool w None -∗ ⌜items_live w [a;b]⌝.
   Proof.
@@ -82,7 +89,8 @@ Section Linked.
       "((%Hconsistent & Hstore & _) & _)".
     iDestruct (store_closed with "Hstore") as %Hclosed.
     have Hlive := published_items_live _ _ _ _ _ Hclosed (Hconsistent _ _ _ Hrow).
-    iPureIntro. intros y Hy. apply Hlive. set_solver.
+    iPureIntro. intros y Hy. apply Hlive. change (y ∈ [a;b] ++ [x])%list.
+    by apply elem_of_app; left.
   Qed.
 
   Theorem record_committed_size pool client p iv :

@@ -67,6 +67,42 @@ Section API.
   Definition pop_post p x w i v : iProp Σ :=
     (receiver p x ∗ object_post runtime owned (pop_effect model release x i w) v)%I.
 
+  (* Both general reads and a generated hit-only read use this
+     continuation. A failed splice still owns the fetched reference
+     until the rollback release returns under the pending error. *)
+  Lemma remove_fetched splice dec p x items i w y iv v :
+    contents (arrays model) ListPayload w x = Some items ->
+    (Z.of_nat (length items) ≤ max_int ssize_t)%Z ->
+    at_index items i = Some y -> val_to_Z iv ssize_t = Some i ->
+    delete_one model runtime receiver splice -∗ decref_spec runtime owned release dec -∗
+    owned_test owned wp_if_precond -∗ receiver p x -∗ optional_ref owned (Some y) v -∗
+    runtime w None -∗ after_get splice dec p (pop_post p x w i) iv i v.
+  Proof.
+    iIntros (Hitems Hbound Hhit Hiv) "#Hsplice #Hdec #Htestable Hp Href Hw".
+    iDestruct "Href" as (q [Hq Hnz]) "Hy".
+    iDestruct ("Htestable" with "Hy") as "[Htest Hy]".
+    iExists q. iFrame "Htest". iSplit; first done. iRight. iSplit; first done.
+    iSplit.
+    { iPureIntro. have [Hpos Hnext] := hit_has_successor _ _ _ Hhit.
+      have Hmin : (min_int ssize_t ≤ 0)%Z by done. split; lia. }
+    iIntros (j Hj).
+    iPoseProof ("Hsplice" $! p iv j x items i y w
+      with "[//] [//] [//] [//] Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (z) "[Hp H]".
+    iDestruct "H" as (action mid Hdelete) "H". destruct action as [[]|e];
+      iDestruct "H" as "[%Hz Hw]".
+    + iLeft. iSplit; first done. iFrame "Hp". iExists (Returned y), mid.
+      iSplit; first by iPureIntro; eapply deleted; eassumption.
+      rewrite /new_ref_result /=. iFrame "Hw". iExists q. iFrame. iPureIntro.
+      split; [apply val_to_of_loc|done].
+    + iRight. iSplit; first done.
+      iPoseProof ("Hdec" $! (val_of_loc q) (Some y) mid (Some e) with "[Hy] Hw") as "H".
+      { iExists q. iFrame. iPureIntro. split; [apply val_to_of_loc|done]. }
+      iApply (wp_wand with "H"). iIntros (u) "H". iDestruct "H" as (final Hdrop) "Hw".
+      iFrame "Hp". iExists (Raised e), final. iSplit; first by iPureIntro; eapply rolled_back; eassumption.
+      rewrite /new_ref_result /=. iFrame. iPureIntro. apply val_to_of_loc.
+  Qed.
+
   Lemma get_and_remove_at get splice dec p x items i w :
     contents (arrays model) ListPayload w x = Some items ->
     (Z.of_nat (length items) ≤ max_int ssize_t)%Z ->
@@ -82,28 +118,8 @@ Section API.
     iDestruct "H" as (out after Hstep) "H". destruct out as [y|e].
     - inversion Hstep as [y' Hhit|]; subst after.
       iDestruct "H" as "(_ & Href & Hw)".
-      iDestruct "Href" as (q [Hq Hnz]) "Hy".
-      iDestruct ("Htestable" with "Hy") as "[Htest Hy]".
-      iExists q. iFrame "Htest". iSplit; first done. iRight. iSplit; first done.
-      iSplit.
-      { iPureIntro. have [Hpos Hnext] := hit_has_successor _ _ _ Hhit.
-        have Hmin : (min_int ssize_t ≤ 0)%Z by done. split; lia. }
-      iIntros (j Hj).
-      iPoseProof ("Hsplice" $! p iv j x items i y w
-        with "[//] [//] [//] [//] Hp Hw") as "H".
-      iApply (wp_wand with "H"). iIntros (z) "[Hp H]".
-      iDestruct "H" as (action mid Hdelete) "H". destruct action as [[]|e];
-        iDestruct "H" as "[%Hz Hw]".
-      + iLeft. iSplit; first done. iFrame "Hp". iExists (Returned y), mid.
-        iSplit; first by iPureIntro; eapply deleted; eassumption.
-        rewrite /new_ref_result /=. iFrame "Hw". iExists q. iFrame. iPureIntro.
-        split; [apply val_to_of_loc|done].
-      + iRight. iSplit; first done.
-        iPoseProof ("Hdec" $! (val_of_loc q) (Some y) mid (Some e) with "[Hy] Hw") as "H".
-        { iExists q. iFrame. iPureIntro. split; [apply val_to_of_loc|done]. }
-        iApply (wp_wand with "H"). iIntros (u) "H". iDestruct "H" as (final Hdrop) "Hw".
-        iFrame "Hp". iExists (Raised e), final. iSplit; first by iPureIntro; eapply rolled_back; eassumption.
-        rewrite /new_ref_result /=. iFrame. iPureIntro. apply val_to_of_loc.
+      by iApply (remove_fetched _ _ _ _ _ _ _ _ _ _ Hitems Hbound Hhit Hiv
+        with "Hsplice Hdec Htestable Hp Href Hw").
     - iDestruct "H" as "(_ & %Hnull & Hw)".
       iExists NULL_loc. iSplit; first done. iSplitR; first iApply wp_if_precond_null.
       iLeft. iSplit; first done. iFrame "Hp". iExists (Raised e), after.

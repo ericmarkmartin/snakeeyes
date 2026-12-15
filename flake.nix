@@ -119,6 +119,7 @@
           nativeBuildInputs = [ pkgs.stdenv.cc pkgs.binutils pkgs.python313 ];
         } ''
           ${pkgs.lib.concatMapStringsSep "\n" checkExample exampleDirs}
+          python3 ${./examples/list_pop}/check_list_pop.py ./list_pop.so ./length.so
           python3 ${./scripts/check-stable-abi.py} ${stableABI} ./*.so
           cd ${./.}
           python3 ${./scripts/coverage.py} --manifest ${stableABI} --require-complete

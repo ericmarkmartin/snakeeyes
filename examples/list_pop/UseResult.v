@@ -35,15 +35,30 @@ Section UseResult.
     (∃ out after, ⌜size_encoding v out⌝ ∗ ⌜measured_effect w out after⌝ ∗
       runtime after (Effects.pending out))%I.
 
-  Lemma wp_use_result client pop measure dec p iv n (R : iProp Σ) :
+  (* The caller releases only a successfully returned identity. An
+     implementation may prove that this path never reaches a finalizer. *)
+  Definition release_on (dec : loc) : iProp Σ :=
+    (∀ h y mid after err, ⌜first w (Returned y) mid⌝ -∗ ⌜h.2 ≠ 0⌝ -∗
+      owned h y -∗ runtime after err -∗
+      WP call_ptr dec h {{ _, ∃ last, ⌜release y err after last⌝ ∗ runtime last err }})%I.
+
+  Lemma release_any dec :
+    decref_spec runtime owned release dec -∗ release_on dec.
+  Proof.
+    iIntros "#H" (h y mid after err _ Hnz) "Hy Hw".
+    iApply ("H" $! (val_of_loc h) (Some y) after err with "[Hy] Hw").
+    iExists h. iFrame. iPureIntro. split; [apply val_to_of_loc|done].
+  Qed.
+
+  Lemma wp_use_result_on client pop measure dec p iv n (R : iProp Σ) :
     val_to_Z iv ssize_t = Some n ->
     fntbl_entry client (impl_client_list_pop_length measure dec pop) -∗
-    measure_on measure -∗ decref_spec runtime owned release dec -∗
+    measure_on measure -∗ release_on dec -∗
     owned_test owned wp_if_precond -∗
     WP call_index pop p iv {{ v, R ∗ object_post runtime owned (first w) v }} -∗
     WP call_index client p iv {{ v, R ∗ measured_post v }}.
   Proof.
-    iIntros (Hi) "Hfn Hmeasure #Hdec #Htest Hpop".
+    iIntros (Hi) "Hfn Hmeasure Hdec #Htest Hpop".
     iApply (wp_pop_measure client pop measure dec p iv n _ Hi with "Hfn").
     iApply (wp_wand with "Hpop"). iIntros (z) "[HR H]".
     iDestruct "H" as (r mid Hfirst) "H". destruct r as [y|e].
@@ -54,8 +69,7 @@ Section UseResult.
       iApply (wp_wand with "H"). iIntros (v) "H".
       iDestruct "H" as (k err observed Hv [out [Hcall Hencode]]) "[Hy Hw]".
       iSplit; first by iPureIntro; exists k.
-      iPoseProof ("Hdec" $! (val_of_loc h) (Some y) observed err with "[Hy] Hw") as "H".
-      { iExists h. iFrame. iPureIntro. split; [apply val_to_of_loc|done]. }
+      iPoseProof ("Hdec" $! h y mid observed err with "[//] [//] Hy Hw") as "H".
       iApply (wp_wand with "H"). iIntros (_) "H". iDestruct "H" as (after Hdrop) "Hw".
       have Herr : err = Effects.pending out by destruct out; inversion Hencode.
       iFrame "HR". iExists out, after. rewrite -Herr. iFrame "Hw".
@@ -65,5 +79,18 @@ Section UseResult.
       iSplitR; first iApply wp_if_precond_null. iLeft. iSplit; first done.
       iFrame "HR". iExists (Raised e), mid. iFrame "Hw". iSplit; first done.
       iPureIntro. by exists (Raised e), mid.
+  Qed.
+
+  Lemma wp_use_result client pop measure dec p iv n (R : iProp Σ) :
+    val_to_Z iv ssize_t = Some n ->
+    fntbl_entry client (impl_client_list_pop_length measure dec pop) -∗
+    measure_on measure -∗ decref_spec runtime owned release dec -∗
+    owned_test owned wp_if_precond -∗
+    WP call_index pop p iv {{ v, R ∗ object_post runtime owned (first w) v }} -∗
+    WP call_index client p iv {{ v, R ∗ measured_post v }}.
+  Proof.
+    iIntros (Hi) "Hfn Hmeasure Hdec Htest Hpop".
+    iApply (wp_use_result_on _ _ _ _ _ _ _ _ Hi
+      with "Hfn Hmeasure [Hdec] Htest Hpop"). by iApply release_any.
   Qed.
 End UseResult.

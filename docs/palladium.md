@@ -15,8 +15,8 @@ sequence storage and length contract as other SnakeEyes bindings.
 | Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
-| Use the returned object after a list mutation | [Measuring a popped object](#measuring-a-popped-object) and [a failure after deletion](#when-length-raises-after-deletion) |
-| Follow a strong reference through C and Palladium | [Returning an owned object from C](#returning-an-owned-object-from-c) |
+| Use the returned object after a list mutation | [Measuring a popped object](#measuring-a-popped-object) and [checking results with post-states](#checking-results-together-with-post-states) |
+| Follow a strong reference through C and Palladium | [Returning an owned object from C](#returning-an-owned-object-from-c) and [a checked pop from a physical list](#a-checked-pop-from-a-physical-list) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
 
 ## A first proof
@@ -410,8 +410,9 @@ also provides the shortened list and the identity that was selected.
 permission justifies the length read. An alias uses the updated source
 permission. A different list uses the framed permission. The
 [initialization proof](../theories/Palladium/PopBootstrap.v) starts with
-a single local root, releasing the auxiliary root used to initialize
-the second list. [PopObserved.v](../theories/Palladium/PopObserved.v)
+a single local root. [PopWorld.v](../theories/Palladium/PopWorld.v)
+extracts the required permissions from an arbitrary consistent sequence
+world, including worlds with unrelated rows. [PopObserved.v](../theories/Palladium/PopObserved.v)
 recovers the two rows when distinct. [PopSafety.v](../theories/Palladium/PopSafety.v)
 proves safety with the final heap, pending indicator, slot table and
 payload facts.
@@ -425,6 +426,44 @@ with [`chain`](../theories/Runtime/Effects.v).
 [PopTrace.v](../theories/Palladium/PopTrace.v) derives two Palladium
 steps for an index miss, three for rollback, and six for successful
 deletion followed by a measurement, including a measurement that raises.
+
+### Checking results together with post-states
+
+Suppose the last cell of `xs` points to `xs` itself. A caller pops
+that cell and measures the returned object. Can it conclude that
+an exception leaves `xs` unchanged? With a fallible deletion and a
+missing length method, the [computed report](../theories/Palladium/PopCaseExamples.v)
+contains both possibilities.
+
+| Outcome | Final contents of object 3 | Cause |
+| --- | --- | --- |
+| `Raised 5` | `[4, 6]` | Deletion committed, then the length call failed |
+| `Raised 5` | `[4, 6, 3]` | Deletion rolled back |
+
+[CaseAnalysis.v](../theories/Palladium/CaseAnalysis.v) pairs every
+outcome with its own abstract state. `chain_cases` runs the caller's
+analysis on each successful return and forwards each exception without
+entering the caller. A missing report (`None`) means the analysis
+cannot justify a reachable continuation. For example,
+[`pop_report`](../theories/Palladium/PopCases.v) declines a list outside
+the two tracked identities. A missed index still yields a report because
+no object reaches the caller.
+
+[`chain_typed`](../theories/Palladium/CaseTyping.v) turns successful
+composition into a two-frame Iris typing derivation. The user of this
+rule supplies the callee's typing proof, ownership for each result
+case and a caller proof for each reachable success.
+[PopCaseTyping.v](../theories/Palladium/PopCaseTyping.v) instantiates
+the rule with the source list and an optional distinct list. If both
+names denote the source, the caller uses its shortened payload exactly
+once. The effective class slot determines how that payload is measured.
+
+[`check_pop_sound`](../theories/Palladium/PopCaseSafety.v) proves
+safety from an initialized heap and validates a Boolean predicate on
+every exit. For a computed report, [`check_pop_counterexample`](../theories/Palladium/PopCaseExecution.v)
+gives a terminating run violating any rejected predicate. This converse
+uses the abstract model where an enabled rollback is genuinely possible.
+The concrete CPython capacity assumptions can rule that branch out.
 
 ## Capturing a failed call
 
@@ -1306,11 +1345,23 @@ in a [shared list runtime](../implementations/cpython/ListRuntime.v).
   on rollback. The [release rule](../implementations/cpython/ListSetRelease.v)
   leaves the exception pending even if the last reference triggers cleanup.
 
-The general path still assumes [one-item deletion](../examples/list_pop/Deletion.v)
-and the runtime's error and finalizer services. The full `PyList_SetSlice`
-contract implies this narrower premise. [An out-of-range read](../examples/list_pop/LinkedMiss.v)
-needs only the read operations and their error services. It returns
-`NULL` without calling either deletion or release.
+The [one-item deletion](../examples/list_pop/Deletion.v) premise has two
+proofs. One specializes the full `PyList_SetSlice` contract. The other
+[installs CPython’s deletion code](../examples/list_pop/CPythonSlice.v),
+including [shrinking, rollback and clearing](../implementations/cpython/ListSliceApi.v)
+and [allocation and exception handling](../implementations/cpython/ListSliceMemory.v).
+The [physical client theorems](../examples/list_pop/Physical.v) use this
+second route. They require signed allocation sizes, agreement with the
+storage model on reads, and a model allowing the actual release and
+allocation-failure effects. They also assume the allocator, interpreter
+and finalizer services behind the CPython proofs.
+
+[An out-of-range read](../examples/list_pop/LinkedMiss.v) needs only the
+read operations and their error services. It returns `NULL` without
+calling either deletion or release. For a
+[known valid index](../examples/list_pop/Fallible.v), the bounds check
+uses the original CPython guard and needs no error setter. Deletion can
+still fail.
 
 A supplied [exception interpretation](../theories/Palladium/ErrorMapping.v)
 maps the foreign handle to an object identity in the final world. The
@@ -1323,32 +1374,112 @@ The Palladium adequacy proof allocates its own logical resources, while
 the C proof uses the caller’s physical handle predicates. Executing one
 language inside the other would require a separate interoperability theorem.
 
+#### A checked pop from a physical list
+
+Consider a list with four allocated slots, three occupied by
+`[a, y, b]`. Both `1` and `-2` select the middle cell. CPython moves
+`b` to its new position and keeps the allocation. With the built-in
+length method, the following program returns 2 if `y` is the list
+itself, or 1 if `y` is a different list containing only `a`.
+
+```python
+return len(xs.pop(-2))
+```
+
+[FastShift.v](../examples/list_pop/FastShift.v) checks both signed
+indices and both identities. [`wp_position_length`](../examples/list_pop/FastAlias.v)
+covers any split `prefix ++ y :: suffix` that satisfies the
+[capacity test](../implementations/cpython/ListResizeCheck.v).
+Given the concrete list representation, function entries and the
+selected method table, it proves the returned C integer, an
+[executable report](../theories/Palladium/PopPositionCases.v), and
+[Palladium safety and a six-step run](../theories/Palladium/PopPositionSafety.v)
+from the same logical world. The two row observations are alternative
+loans. The caller can inspect either the shortened source or the
+selected list without duplicating mutable permissions when they alias.
+
+- [FastRead.v](../examples/list_pop/FastRead.v) links the successful
+  strong read to the generated bounds check. The index must be valid.
+  [PopPosition.v](../theories/Palladium/PopPosition.v) proves which
+  signed arguments select this occurrence and computes the resulting slice.
+- [Hit.v](../examples/list_pop/Hit.v) lends the fetched root to
+  [CPython's one-item deletion](../implementations/cpython/ListSliceFastApi.v).
+  This root prevents finalization while the old edge is released.
+  [`wp_position_owned`](../examples/list_pop/FastPosition.v) returns
+  it to the C caller even if the old edge was the only owner.
+- The measuring caller subsequently releases that root. Its
+  [release proof](../examples/list_pop/FastServices.v) needs an
+  outside reference to the selected object for this second decrement.
+  The abstract slot table must agree with the built-in entry for the
+  selected class. The storage shape alone gives no such guarantee.
+
+These proofs use a [fixed allocation ticket](../implementations/cpython/ListAllocation.v)
+for the represented blocks, a signed byte count and at least two initial
+items. The post-deletion size must stay in the upper half of the capacity.
+The [three tail examples](../examples/list_pop/FastCases.v) also use this
+concrete deletion path for a stored length, a raising method and a method
+that appends to the list. The C and Palladium machines have separate
+executions. The shared state and result relate those executions.
+
+#### When a resize can fail
+
+[`wp_resize_length`](../examples/list_pop/ResizeAlias.v) removes the
+fixed-capacity premise. It still requires a valid occurrence and the
+selected list’s built-in slot. If the resize fails, the list keeps the
+selected item, no method runs, and the postcondition exposes the
+original row with the exception pending. If it succeeds, the caller
+gets the same pair of alternative row observations as above.
+
+The [checked report](../theories/Palladium/PopPositionSafety.v) gives
+safety and an exact characterization of the abstract executions. The
+physical proof matches each C outcome to an execution using the
+implementation’s effects and an execution of the checked program.
+The two executions agree on the steps, logical outcome and final
+store. The exception interpretation must map the possible reserve
+errors to the checker’s live fault identity. The report allows either
+allocation outcome. A particular allocator may exclude one of them.
+
+The [native probe](../examples/list_pop/probe.c) first denies a resize
+on `[y, b]` at index `-2`. After clearing the exception it retries the
+same operation. When `y` aliases the receiver, the returned length is
+1. When `y` is a separate empty list, the result is 0. In both cases
+the probe also checks the displaced reference count and the identity
+of the remaining item.
+
 #### When length raises after deletion
 
-The same `MemoryError` can leave two different lists behind. The
-[second client](../examples/list_pop/list_pop.c) calls `client_list_pop`,
-measures the returned object with `PyObject_Size`, then releases it.
-The [embedded CPython test](../examples/list_pop/probe.c) checks both
-paths, including the reference count and the identities in the array.
+Consider the [second client](../examples/list_pop/list_pop.c) on a list
+`x = [x, b]` whose length method always raises `MemoryError`. It calls
+`client_list_pop(x, -2)`, measures the returned object with
+`PyObject_Size`, then releases it. The [embedded test](../examples/list_pop/probe.c)
+refuses one resize, checks the error, clears it and retries the same call.
 
-| Operation that fails | Result | Physical list |
-| --- | --- | --- |
-| Resizing during deletion of the first item in `[x, b]` | `-1` with `MemoryError` | Restored to `[x, b]` |
-| The selected length slot after deleting the last item in `[a, b, x]` | `-1` with `MemoryError` | Shortened to `[a, b]` |
+| Operation that fails | Result | Physical list | Change in references to x |
+| --- | --- | --- | --- |
+| Resizing during deletion | `-1` with `MemoryError` | Restored to `[x, b]` | 0 |
+| Length method after deletion | `-1` with `MemoryError` | Shortened to `[b]` | −1 |
 
-In the second case `x` is the list itself. The
-[concrete proof](../examples/list_pop/CommittedError.v) assumes a
-[successful deletion at this position](../examples/list_pop/DeleteTail.v)
-and uses the [strong read](../examples/list_pop/LastItem.v) to retain
-`x`. CPython's size dispatcher reads its sequence table and selects the
-[generated failing slot](../examples/list_pop/RejectedLength.v).
+[`wp_same_error`](../examples/list_pop/MixedError.v) proves both possible
+outcomes for one call. The [slice model](../examples/list_pop/ReserveModel.v)
+accounts for the reserved exception and the release of one reference.
+The [deletion proof](../examples/list_pop/ResizeTrace.v) and
+[method execution](../examples/list_pop/ResizeMethod.v) separate a
+three-step rollback from a six-step execution that reaches the slot.
+[The C proof](../examples/list_pop/ResizeCall.v) preserves the pending
+exception handle. Its slot-specific corollary opens the matching array
+for inspection. Equal exception classes do not imply identical exception objects.
+
+A separate [three-item case](../examples/list_pop/CommittedError.v)
+starts with `[a, b, x]` and uses a [successful tail deletion](../examples/list_pop/DeleteTail.v).
+The [strong read](../examples/list_pop/LastItem.v) retains `x`. In both
+examples CPython's size dispatcher reads the sequence table and selects
+the [generated failing slot](../examples/list_pop/RejectedLength.v).
 That slot invokes `PyErr_NoMemory`, whose
 [reserve proof](../implementations/cpython/ReserveHeap.v) supplies a
-preallocated exception or the interpreter's fallback. The proof assumes an
+preallocated exception or the interpreter's fallback. An
 [independent strong reference](../examples/list_pop/Protected.v)
-to the receiver outside the modeled heap, so dropping the temporary cannot
-trigger its finalizer.
-The postcondition [opens the physical row](../examples/list_pop/Observation.v)
+to the receiver prevents finalization when the caller releases its temporary.
+In the three-item case the postcondition [opens the physical row](../examples/list_pop/Observation.v)
 with size two, both stored pointers and the pending error. The caller
 can restore these resources to close the runtime.
 
@@ -1363,6 +1494,19 @@ the slot result. These witnesses use the same three starting identities,
 a storage model permitting the deletion and a nonfinal release of the
 removed edge. The mapping to logical exception identities is supplied
 by the binding.
+
+A third [slot](../examples/list_pop/AppendSlot.v) appends the list to
+itself and returns `7`. The [combined proof](../examples/list_pop/CommittedAppend.v)
+recovers the starting heap and also records the two-item state seen by
+the method. It links to the [C slot](../examples/length/length.c) and
+[CPython's spare-capacity append](../examples/list_pop/Reappend.v).
+The proof uses a [32-byte item allocation](../implementations/cpython/ListAllocation.v)
+that holds four pointers, so the append needs no resize. The temporary
+root survives the mutation and the new self-edge survives its release.
+The [native check](../examples/list_pop/check_list_pop.py) also exercises
+a Python callback that raises after restoring the edge. Passing
+`./length.so` as the second library argument runs the generated C slot
+and caller together for 100 iterations.
 
 For arbitrary items the [general C proof](../examples/list_pop/Proof.v)
 permits reentry during [measurement and release](../examples/list_pop/UseResult.v).

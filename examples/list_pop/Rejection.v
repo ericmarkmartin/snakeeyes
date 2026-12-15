@@ -32,6 +32,30 @@ Section Linked.
       effect (sequence_world Id) (length_value (max_int ssize_t)) loc :=
     λ before out after, ∃ pool, out = Raised (selected_error interp pool) ∧ after = before.
 
+  Lemma measure_reject_on env table fn size class first start :
+    (∀ y mid, first start (Returned y) mid ->
+      ∃ header items, payloads mid !! y = Some (header, Published ListPayload items) ∧
+        sequence_class header = class) ->
+    reject_entries o c d env size fn -∗ methods SeqMethods (ptr class) table -∗
+    method SeqMethods table (Some fn) -∗
+    measure_on runtime owned (reject_lookup class fn) no_missing reject_call first start size.
+  Proof.
+    iIntros (Hreachable) "Hentries Hmethod Hfn". iIntros (p y mid Hfirst) "Hp Hw".
+    destruct (Hreachable _ _ Hfirst) as (header & items & Hrow & <-).
+    iDestruct "Hp" as "[[%Hp Hroot] Hbounds]". subst p.
+    iDestruct (observe_row _ _ _ _ _ _ _ _ _ _ _ _ Hrow with "Hw") as (pool) "(Hlist & Hreserve & Hclose)".
+    iPoseProof (observe_method with "Hmethod Hfn Hlist") as "Haccess".
+    iPoseProof (wp_rejected_size with "Hentries Haccess Hreserve") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "(%Hv & Hlist & Hreserve)".
+    iExists (-1)%Z, (Some (selected_error interp pool)), mid.
+    iSplit; first done. iSplit.
+    { iPureIntro. exists (Raised (selected_error interp pool)). split; last done.
+      eapply Dispatch with fn; first by rewrite /reject_lookup /class_slot Hrow decide_True.
+      by exists pool. }
+    iSplitL "Hroot Hbounds"; first by iFrame.
+    by iApply ("Hclose" with "Hlist Hreserve").
+  Qed.
+
   Variable x a b : Id.
   Variable header : sequence_header Id.
   Variable w : sequence_world Id.
@@ -48,17 +72,8 @@ Section Linked.
     measure_on runtime owned (reject_lookup (sequence_class header) fn) no_missing
       reject_call (pop_self x a b header w) w size.
   Proof.
-    iIntros "Hentries Hmethod Hfn" (p y mid [_ [[= ->] ->]]) "Hp Hw".
-    iDestruct "Hp" as "[[%Hp Hroot] Hbounds]". subst p.
-    iDestruct (changed_row with "Hw") as (pool) "(Hlist & Hreserve & Hclose)".
-    iPoseProof (observe_method with "Hmethod Hfn Hlist") as "Haccess".
-    iPoseProof (wp_rejected_size with "Hentries Haccess Hreserve") as "H".
-    iApply (wp_wand with "H"). iIntros (v) "(%Hv & Hlist & Hreserve)".
-    iExists (-1)%Z, (Some (selected_error interp pool)), short.
-    iSplit; first done. iSplit.
-    { iPureIntro. exists (Raised (selected_error interp pool)). split; last done.
-      eapply Dispatch; first apply reject_selected. by exists pool. }
-    iSplitL "Hroot Hbounds"; first by iFrame.
-    by iApply ("Hclose" with "Hlist Hreserve").
+    apply measure_reject_on.
+    intros y mid (_ & [= ->] & ->). exists header, [a;b].
+    by rewrite /shortened /put_payload /= lookup_insert decide_True.
   Qed.
 End Linked.
