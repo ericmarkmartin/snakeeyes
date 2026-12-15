@@ -20,16 +20,20 @@ Qed.
    In particular, O! consumes a type and a destination while S, Y
    and U each consume one destination. The shape predicate is a
    precondition of the concrete binding, independent of format validity. *)
+Definition checked_entry {Σ : gFunctors} {H D R : Type} (shape : list D -> Prop)
+    (entry : binding Σ (H * list D) R) : binding Σ (H * list D) R.
+Proof.
+  refine {| run := λ a Φ, (⌜shape a.2⌝ -∗ run entry a Φ)%I |}.
+  iIntros (a Φ Ψ) "H Hk %Hs". by iApply (run_wand with "(H [//]) Hk").
+Defined.
+
 Section Profile.
   Context `{!refinedcG Σ} {D Y E : Type}.
   Variable spread : D -> list loc.
   Variable shape : list D -> Prop.
 
-  Definition profile_entry (api : loc) : binding Σ (loc * input * list D) (answer Y E).
-  Proof.
-    refine {| run := λ a Φ, (⌜shape a.2⌝ -∗ run (unit_entry spread api) a Φ)%I |}.
-    iIntros (a Φ Ψ) "H Hk %Hs". by iApply (run_wand with "(H [//]) Hk").
-  Defined.
+  Definition profile_entry (api : loc) : binding Σ (loc * input * list D) (answer Y E) :=
+    checked_entry shape (unit_entry spread api).
 
   Context {W O A : Type}.
   Variable m : unit_model W O A Y E.

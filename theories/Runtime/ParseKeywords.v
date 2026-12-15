@@ -199,14 +199,20 @@ Section Parse.
     exists fault, permitted w fault /\
       complete (parser_ops m) (result p names arg kw w fault) w out after.
 
-  Lemma fits_outputs p names arg kw w out after :
-    parse_keywords p names arg kw w out after -> length (writes out) <= length names.
+  Lemma result_bound p names arg kw w fault :
+    length (writes (result p names arg kw w fault)) <= length names.
   Proof.
-    intros (fault & _ & Hwrites & _). rewrite Hwrites /result.
+    rewrite /result.
     destruct (arg ≫= tuple w) as [args|]; last by simpl; lia.
     destruct (match kw with None => Some [] | Some d => dictionary m w d end) as [pairs|];
       last by simpl; lia.
     rewrite /arrange. destruct (_ <=? _)%nat; [apply scan_bound|simpl; lia].
+  Qed.
+
+  Lemma fits_outputs p names arg kw w out after :
+    parse_keywords p names arg kw w out after -> length (writes out) <= length names.
+  Proof.
+    intros (fault & _ & Hwrites & _). rewrite Hwrites. apply result_bound.
   Qed.
 
   Lemma positional_only p names t xs w out after :

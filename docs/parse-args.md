@@ -88,6 +88,32 @@ keyword-only boundaries in two- and three-output examples. It compares
 all outputs, even when the call raises, and exercises a non-ASCII
 parameter name.
 
+### Mixed keyword units
+
+[The mixed parser](../theories/Runtime/ParseSparse.v) combines the
+keyword rules with the conversion and cleanup rules below. It uses a
+[plan](../theories/Runtime/ParseSchedule.v) that records supplied
+arguments, holes and a possible diagnostic. If a conversion raises,
+its exception takes precedence over a later keyword error. Otherwise
+the diagnostic runs in the state left by the conversions. Both paths
+run registered cleanups in argument order.
+
+[The Iris implementation rule](../theories/Iris/ParseSparse.v) assumes
+stable input loans, inert lookups apart from the modeled errors and
+access to the selected arguments through cleanup. It allows the lookup
+and conversion code to run incrementally. The proof sets aside the
+destinations for omitted arguments and returns each one untouched.
+[The Caesium binding](../theories/CAPI/ParseSparse.v) checks the
+number of actual C arguments for each format unit and uses the same
+list of destinations for direct calls and typed cursors.
+
+Two equivalences connect these rules to the earlier parsers.
+[An all-`O` format](../theories/Runtime/KeywordObjects.v) agrees with
+the object-only result in both directions, including writes on failure.
+With no keyword dictionary and an admissible number of positional
+arguments, `positional` reduces a mixed call to the ordinary conversion
+relation.
+
 ## Converters and cleanup
 
 A flat `PyArg_ParseTuple` format can ask a user-supplied function to

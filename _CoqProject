@@ -262,6 +262,7 @@ theories/Runtime/IteratorDispatch.v
 theories/Runtime/IteratorObjects.v
 theories/Runtime/IteratorStorage.v
 theories/Runtime/KeyedSize.v
+theories/Runtime/KeywordObjects.v
 theories/Runtime/LegacyTLS.v
 theories/Runtime/Length.v
 theories/Runtime/LengthConversion.v
@@ -342,7 +343,9 @@ theories/Runtime/ParsePrefix.v
 theories/Runtime/ParseResize.v
 theories/Runtime/ParseScalars.v
 theories/Runtime/ParseScan.v
+theories/Runtime/ParseSchedule.v
 theories/Runtime/ParseSimple.v
+theories/Runtime/ParseSparse.v
 theories/Runtime/ParseStrings.v
 theories/Runtime/ParseUnits.v
 theories/Runtime/ParseViews.v
@@ -719,7 +722,9 @@ theories/Iris/ParseEncoded.v
 theories/Iris/ParseGuards.v
 theories/Iris/ParseKeywords.v
 theories/Iris/ParseScalars.v
+theories/Iris/ParseSchedule.v
 theories/Iris/ParseSimple.v
+theories/Iris/ParseSparse.v
 theories/Iris/ParseStore.v
 theories/Iris/ParseStrings.v
 theories/Iris/ParseUnits.v
@@ -1044,6 +1049,7 @@ theories/CAPI/ParseProfile.v
 theories/CAPI/ParseScalars.v
 theories/CAPI/ParseScan.v
 theories/CAPI/ParseSimple.v
+theories/CAPI/ParseSparse.v
 theories/CAPI/ParseStrings.v
 theories/CAPI/ParseUnits.v
 theories/CAPI/ParseViewFill.v
