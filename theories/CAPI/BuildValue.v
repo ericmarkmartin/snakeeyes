@@ -1,15 +1,12 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Text BuildValue.
 From SnakeEyes.Iris Require Import Contract BuildValue.
+Require SnakeEyes.Runtime.BuildFormat.
 From SnakeEyes.CAPI Require Import Binary Reference Binding ObjectCall CString.
 Require SnakeEyes.CAPI.VaList.
 
-Definition unit_code (mode : ownership) : Z :=
-  match mode with Retain => 79 | Transfer => 78 end.
-
-Definition pattern (how : grouping) (modes : list ownership) : text :=
-  let body := unit_code <$> modes in
-  match how with Automatic => body | ExplicitTuple => 40 :: body ++ [41] end.
+Definition unit_code := BuildFormat.unit_code.
+Definition pattern := BuildFormat.pattern.
 
 Section Build.
   Context `{!refinedcG Σ} {W O E : Type}.

@@ -25,6 +25,12 @@ x, y = object(), object()
 assert empty(b"") is None
 assert empty(b"()") == ()
 assert single(b"O", x) is x
+assert single(b" \tS,:", x) is x
+assert single(b" ( S, ) :", x) == (x,)
+assert pair(b" S : O ", x, x) == (x, x)
+assert pair(b" (S:\tS,) ", x, y) == (x, y)
+assert empty(b" ,:\t ") is None
+assert empty(b" (,\t: ) ") == ()
 assert single(b"(O)", None) == (None,)
 assert pair(b"OO", x, y) == pair(b"(OO)", x, y) == (x, y)
 assert copy(x, y) == ((x, y), (x, y))
@@ -45,7 +51,7 @@ assert sys.getrefcount(x) == before
 
 # A C null pointer differs from the Python None object.
 single.argtypes = c.c_char_p, c.c_void_p
-for mode in (b"O", b"N"):
+for mode in (b"O", b"S", b"N"):
     try:
         single(mode, None)
     except SystemError as exc:

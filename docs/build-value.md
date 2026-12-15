@@ -3,17 +3,26 @@
 ## Object arguments
 
 The [C clients](../examples/build_value/build_value.c) cover a flat sequence
-of `O` and `N` units, optionally enclosed in one pair of parentheses.
+of `O`, `S` and `N` units, optionally enclosed in one pair of parentheses.
 For instance, the following formats give different results.
 
 | Format | Success result | Client obligation |
 | --- | --- | --- |
 | Empty | Python `None` | No arguments |
 | `()` | Empty tuple | No arguments |
-| `O` | New reference to the input | Lend a live reference |
+| `O` or `S` | New reference to the input | Lend a live reference |
 | `N` | The transferred reference | Give up one strong reference |
 | `(O)` | A singleton containing the input | Lend a live reference |
 | `ON` or `(ON)` | Pair | Lend the first input and transfer the second |
+
+The [format check](../theories/Runtime/BuildFormat.v) recognizes the
+pinned implementation's `S` alias for `O` and ignores spaces, tabs,
+commas and colons in these flat formats. A uniqueness proof determines
+the grouping and ownership of every input from the accepted bytes.
+The [C contracts](../theories/CAPI/BuildFormat.v) return the original
+bytes. They imply the canonical contracts for both direct and copied
+argument lists, including a single null input. This normalization only
+applies to flat object formats. For instance, it rejects `O&`.
 
 The [runtime relation](../theories/Runtime/BuildValue.v) describes
 grouping and ownership without using C pointers or cursors. The

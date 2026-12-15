@@ -166,6 +166,7 @@ theories/Runtime/BufferExports.v
 theories/Runtime/BufferFormat.v
 theories/Runtime/BufferLayout.v
 theories/Runtime/BufferOrder.v
+theories/Runtime/BuildFormat.v
 theories/Runtime/BuildScalar.v
 theories/Runtime/BuildStrings.v
 theories/Runtime/BuildValue.v
@@ -1222,6 +1223,7 @@ theories/CAPI/BufferCopy.v
 theories/CAPI/BufferField.v
 theories/CAPI/BufferLayout.v
 theories/CAPI/BuildConverter.v
+theories/CAPI/BuildFormat.v
 theories/CAPI/BuildInput.v
 theories/CAPI/BuildScalar.v
 theories/CAPI/BuildStrings.v
