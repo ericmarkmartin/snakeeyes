@@ -493,6 +493,10 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
   and UTF-32 encoding. Other codecs, custom handlers and their effects
   come from the runtime binding.
+- [Filesystem paths](docs/path-conversion.md) cover `PyOS_FSPath`,
+  `PyUnicode_FSConverter` and `PyUnicode_FSDecoder`. The clients
+  distinguish a successful transfer from a cleanup request and a
+  conversion failure that preserves the old output slot.
 - [Wide characters and UCS4](docs/wide-text.md) use the target's checked
   32-bit signed `wchar_t` representation. The clients cover owned copies,
   caller buffers, size queries and release through `PyMem_Free`.

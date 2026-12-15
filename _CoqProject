@@ -26,6 +26,7 @@
 -Q examples/names SnakeEyes.Examples.Names
 -Q examples/number SnakeEyes.Examples.Number
 -Q examples/operators SnakeEyes.Examples.Operators
+-Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/protocol SnakeEyes.Examples.Protocol
 -Q examples/registry SnakeEyes.Examples.Registry
 -Q examples/representation SnakeEyes.Examples.Representation
@@ -77,6 +78,7 @@ theories/Runtime/Names.v
 theories/Runtime/Number.v
 theories/Runtime/Objects.v
 theories/Runtime/Operators.v
+theories/Runtime/PathConversion.v
 theories/Runtime/Protocol.v
 theories/Runtime/Representation.v
 theories/Runtime/Result.v
@@ -112,6 +114,7 @@ theories/Iris/Modules.v
 theories/Iris/Number.v
 theories/Iris/ObjectCall.v
 theories/Iris/Ownership.v
+theories/Iris/PathConversion.v
 theories/Iris/Reference.v
 theories/Iris/Send.v
 theories/Iris/Size.v
@@ -159,6 +162,7 @@ theories/CAPI/Number.v
 theories/CAPI/ObjectCall.v
 theories/CAPI/Operators.v
 theories/CAPI/Output.v
+theories/CAPI/PathConversion.v
 theories/CAPI/Protocol.v
 theories/CAPI/Reference.v
 theories/CAPI/Representation.v
@@ -236,6 +240,8 @@ examples/number/Code.v
 examples/number/Proof.v
 examples/operators/Code.v
 examples/operators/Proof.v
+examples/path_conversion/Code.v
+examples/path_conversion/Proof.v
 examples/protocol/Code.v
 examples/protocol/Proof.v
 examples/registry/Code.v
