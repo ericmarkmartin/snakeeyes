@@ -79,6 +79,11 @@ argument live. `implement_method_size` derives the shared size contract
 from descriptor binding, invocation, cleanup and conversion, including
 Python-defined `__len__` methods.
 
+[Vector arguments](docs/vector-arguments.md) keep positional and keyword
+arguments live across callbacks, even when a returned value aliases an
+argument. `nested_prefix_error` proves restoration of a temporary receiver
+slot after a nested call fails.
+
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler
 can expose its caller's exception. A cleanup proof preserves that

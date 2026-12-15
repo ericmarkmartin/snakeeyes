@@ -154,6 +154,7 @@ theories/Runtime/Truth.v
 theories/Runtime/TypeInfo.v
 theories/Runtime/TypeSpec.v
 theories/Runtime/UnicodeErrors.v
+theories/Runtime/VectorArguments.v
 theories/Runtime/WarningPolicy.v
 theories/Runtime/Warnings.v
 theories/Runtime/WeakStorage.v
@@ -201,6 +202,7 @@ theories/Iris/Raise.v
 theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/Reporting.v
+theories/Iris/RootList.v
 theories/Iris/Send.v
 theories/Iris/SequenceStorage.v
 theories/Iris/Signals.v
@@ -215,6 +217,8 @@ theories/Iris/Traceback.v
 theories/Iris/Truth.v
 theories/Iris/TypeInfo.v
 theories/Iris/TypeSpec.v
+theories/Iris/VectorArguments.v
+theories/Iris/VectorPrefix.v
 theories/Iris/Warnings.v
 theories/Iris/WeakCleanup.v
 theories/Iris/WeakStorage.v
