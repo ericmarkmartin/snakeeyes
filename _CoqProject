@@ -271,6 +271,7 @@ theories/Runtime/ThreadData.v
 theories/Runtime/ThreadIdentity.v
 theories/Runtime/ThreadLocal.v
 theories/Runtime/ThreadLocks.v
+theories/Runtime/ThreadShutdown.v
 theories/Runtime/ThreadStart.v
 theories/Runtime/ThreadSwitch.v
 theories/Runtime/Threads.v
@@ -420,6 +421,7 @@ theories/Iris/ThreadIdentity.v
 theories/Iris/ThreadLocal.v
 theories/Iris/ThreadLocks.v
 theories/Iris/ThreadRegistry.v
+theories/Iris/ThreadShutdown.v
 theories/Iris/ThreadStart.v
 theories/Iris/Threads.v
 theories/Iris/Traceback.v
