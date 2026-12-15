@@ -2538,3 +2538,6 @@ implementations/cpython/ListAllocation.v
 implementations/cpython/ListSliceReload.v
 implementations/cpython/ListSliceDrop.v
 implementations/cpython/ListSliceRollback.v
+implementations/cpython/ListSliceGate.v
+implementations/cpython/ListSliceFinish.v
+implementations/cpython/ListSliceDelete.v
