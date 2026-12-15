@@ -212,6 +212,48 @@ native assembly for the extracted and adapted bodies under `cc -O2`.
 This is a regression check. The proofs start from the generated
 Caesium terms.
 
+## Built-in payload sizes
+
+[Container.v](../implementations/cpython/Container.v) proves
+`wp_container_export` and `wp_linked_container` for all seven
+[built-in size contracts](../theories/CAPI/ContainerSize.v) and
+their [clients](../examples/length/length.c). The caller supplies a
+live, initialized member of the indicated family, a witness for its
+current payload length and a clear exception indicator. Subclasses may
+override Python's `__len__` without changing this payload measurement.
+
+| Export | Payload field | Check on entry |
+| --- | --- | --- |
+| `PyList_Size` | `PyVarObject.ob_size` | List subclass flag |
+| `PyTuple_Size` | `PyVarObject.ob_size` | Tuple subclass flag |
+| `PyBytes_Size` | `PyVarObject.ob_size` | Bytes subclass flag |
+| `PyByteArray_Size` | `PyVarObject.ob_size` | Family assumed by the API in the release build |
+| `PyUnicode_GetLength` | `PyASCIIObject.length` | Unicode subclass flag |
+| `PyDict_Size` | `PyDictObject.ma_used` | Non-NULL receiver and dictionary subclass flag |
+| `PySet_Size` | `PySetObject.used` | Set or frozen set, including subtypes |
+
+[Payload.v](../implementations/cpython/Payload.v) checks the scalar
+field accesses and helper bodies. [FeatureSizes.v](../implementations/cpython/FeatureSizes.v)
+checks the five subclass masks. [SetSize.v](../implementations/cpython/SetSize.v)
+proves the exact-type comparisons and requires a `PyType_IsSubtype`
+contract only on paths that reach each subtype query. The heap must
+lend the readable payload field and the type evidence needed by the
+selected body. The proofs return the same resources and result value.
+
+The generator preprocesses each of the seven files in `Objects/`
+separately and checks that the extracted inline definitions agree.
+It removes the exact no-ops from disabled assertions, including those
+inside cast macros, and names the diagnostic string literals. It checks
+the real variadic `PyErr_Format` declaration and the one call in the
+wrong-family branch of `PyBytes_Size`. The pinned frontend indexes the
+prototype for every argument. To translate this branch the generator
+adds a third parameter of type `const char *` before the ellipsis in
+the frontend declaration only. It checks that the same C body compiles
+to identical native assembly under `cc -O2` with both prototypes.
+The proof establishes that this call is unreachable under the family
+precondition. No variadic calling convention or wrong-family error
+behavior is verified.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the

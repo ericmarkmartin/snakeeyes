@@ -256,3 +256,7 @@ implementations/cpython/TypeChecks.v
 implementations/cpython/NumberCheck.v
 implementations/cpython/Protocol.v
 implementations/cpython/ContainerCode.v
+implementations/cpython/Payload.v
+implementations/cpython/FeatureSizes.v
+implementations/cpython/SetSize.v
+implementations/cpython/Container.v
