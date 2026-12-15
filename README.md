@@ -89,6 +89,8 @@ Python-defined `__len__` methods.
 [Built-in functions](docs/c-functions.md) use [static method definitions](docs/method-definitions.md).
 One client retrieves a code pointer and its borrowed self, then calls
 a verified C callback that returns a fresh reference to its argument.
+[Descriptors](docs/descriptors.md) connect method binding to class and
+instance lookup and retain an interned name, owner and static definition.
 
 [Vector arguments](docs/vector-arguments.md) keep positional and keyword
 arguments live across callbacks, even when a returned value aliases an

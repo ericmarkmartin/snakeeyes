@@ -21,6 +21,7 @@
 -Q examples/constants SnakeEyes.Examples.Constants
 -Q examples/construction SnakeEyes.Examples.Construction
 -Q examples/conversion SnakeEyes.Examples.Conversion
+-Q examples/descriptors SnakeEyes.Examples.Descriptors
 -Q examples/dict_merge SnakeEyes.Examples.DictMerge
 -Q examples/dict_walk SnakeEyes.Examples.DictWalk
 -Q examples/dictionary SnakeEyes.Examples.Dictionary
@@ -141,6 +142,9 @@ theories/Runtime/ContainerSize.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
 theories/Runtime/CopyData.v
+theories/Runtime/DescriptorDefs.v
+theories/Runtime/DescriptorStorage.v
+theories/Runtime/Descriptors.v
 theories/Runtime/DictMerge.v
 theories/Runtime/DictStorage.v
 theories/Runtime/DictWalk.v
@@ -285,6 +289,8 @@ theories/Iris/Collection.v
 theories/Iris/Compilation.v
 theories/Iris/ContextManager.v
 theories/Iris/Contract.v
+theories/Iris/DescriptorStorage.v
+theories/Iris/Descriptors.v
 theories/Iris/DictMerge.v
 theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
@@ -413,6 +419,8 @@ theories/CAPI/Constants.v
 theories/CAPI/Construction.v
 theories/CAPI/ContainerSize.v
 theories/CAPI/Conversion.v
+theories/CAPI/DescriptorDefs.v
+theories/CAPI/Descriptors.v
 theories/CAPI/DictMerge.v
 theories/CAPI/DictWalk.v
 theories/CAPI/Dictionary.v
@@ -566,6 +574,8 @@ examples/construction/Code.v
 examples/construction/Proof.v
 examples/conversion/Code.v
 examples/conversion/Proof.v
+examples/descriptors/Code.v
+examples/descriptors/Proof.v
 examples/dict_merge/Code.v
 examples/dict_merge/Proof.v
 examples/dict_walk/Code.v
