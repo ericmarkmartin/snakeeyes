@@ -335,6 +335,7 @@ theories/Runtime/ParseObjects.v
 theories/Runtime/ParsePair.v
 theories/Runtime/ParsePinned.v
 theories/Runtime/ParsePrefix.v
+theories/Runtime/ParseResize.v
 theories/Runtime/ParseScalars.v
 theories/Runtime/ParseScan.v
 theories/Runtime/ParseSimple.v
@@ -1300,6 +1301,7 @@ examples/parse_keywords/Code.v
 examples/parse_keywords/Proof.v
 examples/parse_mixed/Code.v
 examples/parse_mixed/Proof.v
+examples/parse_mixed/Resize.v
 examples/parse_resize/Code.v
 examples/parse_resize/Proof.v
 examples/parse_scalars/Callbacks.v

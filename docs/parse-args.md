@@ -443,6 +443,17 @@ cases check that a failed `O!` skips the callbacks and that a failed
 truth test preserves a caller-owned `et#` copy. The generated wrappers
 for these longer formats forward the mixed contract.
 
+[The callback refinement](../theories/Runtime/ParseResize.v) specializes
+this example to a known bytearray export and a callback that writes an
+in-bounds byte, then attempts to grow the same array. The write preserves
+the ticket and extent. The proof rules out successful growth using the
+export table and the resize contract. It assumes the acquisition and
+callback behavior, including the connection to that table.
+[The generated client theorem](../examples/parse_mixed/Resize.v) then
+covers both ways out. Propagation releases the view with the resize
+error pending and returns −1. A handler can clear that error and
+return a Boolean, in which case release runs with a clear indicator.
+
 ### Safety after an earlier callback
 
 [`safe_scan`](../theories/Runtime/ParseUnits.v) requires each unit's
