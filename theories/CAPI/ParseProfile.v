@@ -77,6 +77,26 @@ Section Profile.
     repeat split; try done. change (1 <= 8)%nat. lia.
   Qed.
 
+  Lemma wp_exact_for (admit : condition) api h f ds t us xs bytes w :
+    contents (arrays (arguments m)) TuplePayload w t = Some xs ->
+    length xs = length us -> admit w t (length us) us ds bytes -> shape ds ->
+    profile_for admit api -∗ receiver h t -∗ name f bytes -∗
+    fresh slot us ds -∗ runtime w None -∗
+    WP unit_call spread api (h,f,ds) {{ v,
+      receiver h t ∗ name f bytes ∗ ∃ r after,
+      ⌜val_to_Z v i32 = Some (encode_result (λ _, 1) 0 (outcome r)).1 ∧
+        convert_all m us xs w r after⌝ ∗
+      slots slot us ds (outputs r) ∗ runtime after (pending (outcome r)) }}.
+  Proof.
+    iIntros (Ht Hlen Hfmt Hshape) "#Hapi Hh Hf Hd Hw".
+    iPoseProof ("Hapi" $! h f ds t us (length us) bytes w with "[//] Hh Hf Hd Hw") as "H".
+    iApply (wp_wand with "(H [//])"). iIntros (v) "H".
+    iDestruct "H" as (r Hv) "($ & $ & H)".
+    iDestruct "H" as (after Hparse) "[Hd Hw]".
+    iExists r,after. iFrame. iPureIntro. split; first done.
+    by apply (exact_count m us t xs w r after Ht Hlen).
+  Qed.
+
   Lemma wp_two_for (admit : condition) api h f d1 d2 t a b x y bytes w :
     contents (arrays (arguments m)) TuplePayload w t = Some [x;y] ->
     admit w t 2%nat [a;b] [d1;d2] bytes -> shape [d1;d2] ->
@@ -89,14 +109,9 @@ Section Profile.
       slots slot [a;b] [d1;d2] (outputs r) ∗ runtime after (pending (outcome r)) }}.
   Proof.
     iIntros (Ht Hfmt Hshape) "#Hapi Hh Hf Hd1 Hd2 Hw".
-    iPoseProof ("Hapi" $! h f [d1;d2] t [a;b] 2%nat bytes w
-      with "[//] Hh Hf [Hd1 Hd2] Hw") as "H".
-    { rewrite /fresh /=. by iFrame. }
-    iApply (wp_wand with "(H [//])"). iIntros (v) "H".
-    iDestruct "H" as (r Hv) "($ & $ & H)".
-    iDestruct "H" as (after Hparse) "[Hd Hw]".
-    iExists r, after. iFrame. iPureIntro. split; first done.
-    by apply (exact_count m [a;b] t [x;y] w r after Ht eq_refl).
+    iApply (wp_exact_for admit api h f [d1;d2] t [a;b] [x;y] bytes w Ht eq_refl Hfmt Hshape
+      with "Hapi Hh Hf [Hd1 Hd2] Hw").
+    rewrite /fresh /=. by iFrame.
   Qed.
 
   Lemma wp_two api h f d1 d2 t a b x y bytes w :
