@@ -91,12 +91,12 @@ Section Frame.
       inversion H3 as [|d ? l4 ? Hd H4]; subst.
       inversion H4 as [|e ? l5 ? He H5]; subst.
       inversion H5 as [|f ? l6 ? Hf H6]; subst.
-      inversion H6; subst. simpl.
+      inversion H6; subst.
       iDestruct "Hargs" as "(Ha & Hb & Hc & Hd & He & Hf & _)".
       set frame := FillFrame a b c d e f. iExists (fill_post frame Φ). iSplitL.
       + iApply ("Hbody" $! frame with "[] [$Ha $Hb $Hc $Hd $He $Hf]").
         iPureIntro. by repeat split.
-      + iIntros (u) "(Ha & Hb & Hc & Hd & He & Hf & HΦ)". by iFrame.
+      + iIntros (u) "(Ha & Hb & Hc & Hd & He & Hf & HΦ)". simpl. by iFrame.
   Qed.
 
   Lemma finish_fill frame p h q len ro flags n readonly request Φ r :
