@@ -9,6 +9,11 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    listappend|ListAppendCode.v) module=listappend; files=(listobject.c); target=ListAppendCode.v ;;
+    recursion|RecursionCode.v) module=recursion; files=(Python/ceval.c); target=RecursionCode.v ;;
+    builtinvector|BuiltinVectorCode.v) module=builtinvector; files=(methodobject.c); target=BuiltinVectorCode.v ;;
+    checkcall|CheckCallCode.v) module=checkcall; files=(call.c); target=CheckCallCode.v ;;
+    vectorcall|VectorCallCode.v) module=vectorcall; files=(call.c); target=VectorCallCode.v ;;
     richslot|RichSlotCode.v) module=richslot; files=(typeobject.c); target=RichSlotCode.v ;;
     richdispatch|RichDispatchCode.v) module=richdispatch; files=(object.c); target=RichDispatchCode.v ;;
     compare|CompareCode.v) module=compare; files=(object.c); target=CompareCode.v ;;
@@ -70,6 +75,9 @@ for file in "${files[@]}"; do
         sources+=("$root/$file")
     fi
 done
+if [[ $module == recursion ]]; then
+    sources+=("$root/Python/ceval_macros.h" "$root/Python/generated_cases.c.h" "$root/Python/opcode_targets.h")
+fi
 tar -xf "$archive" -C "$work" --strip-components=1 "${sources[@]}"
 (
     cd "$work"
@@ -111,6 +119,7 @@ layouts = [
         *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
+        *([(56, "Py_ssize_t", "tp_vectorcall_offset")] if module == "vectorcall" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
         (104, "PySequenceMethods *", "tp_as_sequence"),
@@ -180,9 +189,11 @@ _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneSt
 _Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
 _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
 """
-if module in ("cfunction", "cfunctionnew"):
+if module in ("builtinvector", "cfunction", "cfunctionnew"):
     callbacks.append(("PyCFunction", "PyObject *", "PyObject *, PyObject *"))
+if module in ("builtinvector", "vectorcall", "cfunction", "cfunctionnew"):
     callbacks.append(("vectorcallfunc", "PyObject *", "PyObject *, PyObject *const *, size_t, PyObject *"))
+if module in ("cfunction", "cfunctionnew"):
     declarations += "typedef unsigned long size_t;\ntypedef struct methoddef PyMethodDef;\n"
     layouts.append(("PyCFunctionObject", "cfunction", 56, [
         (16, "PyMethodDef *", "m_ml"), (24, "PyObject *", "m_self"),
@@ -226,7 +237,7 @@ if module in ("gcnew", "gctrack", "gcalloc", "gccontrol", "gcobserve", "gcunlink
 _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
 _Static_assert(_Generic((uintptr_t)0, unsigned long: 1, default: 0) && sizeof(uintptr_t) == 8, "uintptr_t");
 """
-if module == "vectorcount":
+if module in ("vectorcount", "vectorcall", "builtinvector"):
     declarations += "typedef unsigned long size_t;\n"
 if module == "release":
     declarations += "typedef int int32_t;\n"
@@ -252,8 +263,12 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer"):
+if module in ("container", "type", "indexed", "bytesbuffer", "listappend"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
+if module == "listappend":
+    layouts.append(("PyListObject", "listobject", 40, [
+        (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
+    ]))
 if module == "indexed":
     layouts.append(("PyListObject", "listobject", 40, [(24, "PyObject **", "ob_item")]))
 if module == "container":
@@ -997,10 +1012,83 @@ if module == "given":
 _Static_assert(_Generic(&PyTuple_Size, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyTuple_Size");
 """
 
-if module in ("promote", "indexed"):
+if module in ("promote", "indexed", "listappend"):
     declarations += "extern PyObject *_Py_NewRef(PyObject *);\n"
     checks += """
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
+"""
+
+if module == "recursion":
+    declarations += """
+typedef struct _ts {
+    unsigned char pad0[52];
+    int c_recursion_remaining;
+    int recursion_headroom;
+    unsigned char pad60[52];
+    PyObject *current_exception;
+    unsigned char pad120[192];
+} PyThreadState;
+extern PyThreadState *_PyThreadState_GET(void);
+extern PyObject *PyExc_RecursionError;
+extern PyObject *_PyErr_Format(PyThreadState *, PyObject *, const char *, ...);
+extern void _Py_FatalErrorFunc(const char *, const char *);
+extern int _Py_CheckRecursiveCall(PyThreadState *, const char *);
+"""
+    checks += """
+LAYOUT(PyThreadState, 312);
+FIELD(PyThreadState, current_exception, PyObject *, 112);
+_Static_assert(sizeof(int) == 4 && _Alignof(int) == 4, "int");
+_Static_assert(offsetof(PyThreadState, c_recursion_remaining) == 52 &&
+    _Generic(((PyThreadState *)0)->c_recursion_remaining, int: 1, default: 0), "c_recursion_remaining");
+_Static_assert(offsetof(PyThreadState, recursion_headroom) == 56 &&
+    _Generic(((PyThreadState *)0)->recursion_headroom, int: 1, default: 0), "recursion_headroom");
+"""
+
+if module == "builtinvector":
+    declarations += """
+typedef void (*funcptr)(void);
+typedef struct _ts PyThreadState;
+extern PyObject *PyExc_TypeError;
+extern PyThreadState *_PyThreadState_GET(void);
+extern Py_ssize_t PyTuple_GET_SIZE(PyObject *);
+extern PyObject *_PyObject_FunctionStr(PyObject *);
+extern PyObject *_PyErr_Format(PyThreadState *, PyObject *, const char *, ...);
+extern void Py_DECREF(PyObject *);
+extern int _Py_EnterRecursiveCallTstate(PyThreadState *, const char *);
+extern void _Py_LeaveRecursiveCallTstate(PyThreadState *);
+extern Py_ssize_t _PyVectorcall_NARGS(size_t);
+extern PyCFunction PyCFunction_GET_FUNCTION(PyObject *);
+extern PyObject *PyCFunction_GET_SELF(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+"""
+
+if module == "checkcall":
+    declarations += """
+typedef struct _ts PyThreadState;
+extern PyObject *PyExc_SystemError;
+extern PyObject *_PyErr_Occurred(PyThreadState *);
+extern PyObject *_PyErr_Format(PyThreadState *, PyObject *, const char *, ...);
+extern PyObject *_PyErr_FormatFromCauseTstate(PyThreadState *, PyObject *, const char *, ...);
+extern void Py_DECREF(PyObject *);
+"""
+
+if module == "vectorcall":
+    declarations += """
+typedef struct _ts PyThreadState;
+extern void *memcpy(void *, const void *, size_t);
+extern PyThreadState *_PyThreadState_GET(void);
+extern Py_ssize_t _PyVectorcall_NARGS(size_t);
+extern PyObject *_PyObject_MakeTpCall(PyThreadState *, PyObject *, PyObject *const *,
+                                      Py_ssize_t, PyObject *);
+extern PyObject *_Py_CheckFunctionResult(PyThreadState *, PyObject *, PyObject *, const char *);
+extern int _PyObject_GetMethod(PyObject *, PyObject *, PyObject **);
+extern void Py_DECREF(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(sizeof(vectorcallfunc) == 8 && _Alignof(vectorcallfunc) == 8, "vectorcall pointer");
 """
 
 if module == "richslot":
@@ -1116,6 +1204,23 @@ _Static_assert(_Generic(&_PySequence_IterSearch,
     Py_ssize_t (*)(PyObject *, PyObject *, int): 1, default: 0), "_PySequence_IterSearch");
 """
 
+if module == "listappend":
+    declarations += """
+typedef unsigned long size_t;
+extern void _PyErr_BadInternalCall(const char *, int);
+extern PyObject *PyErr_NoMemory(void);
+extern void *PyMem_Realloc(void *, size_t);
+extern void Py_DECREF(PyObject *);
+extern int _PyList_AppendTakeRefListResize(PyListObject *, PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+_Static_assert(_Generic(&PyErr_NoMemory, PyObject *(*)(void): 1, default: 0), "PyErr_NoMemory");
+_Static_assert(_Generic(&PyMem_Realloc, void *(*)(void *, size_t): 1, default: 0), "PyMem_Realloc");
+_Static_assert(_Generic(&Py_DECREF, void (*)(PyObject *): 1, default: 0), "Py_DECREF");
+"""
+
 if module == "indexed":
     declarations += """
 typedef unsigned long size_t;
@@ -1190,6 +1295,8 @@ if module in ("indexed", "memoryerror", "hashslot"):
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
+if module == "listappend":
+    native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
 if module == "hash":
     native += "#include <internal/pycore_typeobject.h>\n"
     native += '_Static_assert(_Py_TPFLAGS_STATIC_BUILTIN == 2, "managed type flag");\n'
@@ -1214,7 +1321,9 @@ if module == "cfunctionnew":
 _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && METH_O == 8 &&
     METH_FASTCALL == 128 && METH_METHOD == 512, "method convention bits");
 """
-if module == "richslot":
+if module == "vectorcall":
+    native += '_Static_assert(Py_TPFLAGS_HAVE_VECTORCALL == (1UL << 11), "vectorcall flag");\n'
+if module in ("richslot", "vectorcall"):
     native += '_Static_assert(PY_VECTORCALL_ARGUMENTS_OFFSET == (1UL << 63), "vector offset");\n'
 if module in ("compare", "richdispatch", "richslot"):
     native += """
@@ -1387,6 +1496,29 @@ def extract(texts):
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
                                   r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
                                   r"int\nPyBuffer_IsContiguous"]}
+    elif module == "recursion":
+        inline = [r"static inline int _Py_MakeRecCheck",
+                  r"static inline int _Py_EnterRecursiveCallTstate",
+                  r"static inline void _Py_LeaveRecursiveCallTstate",
+                  r"static inline int _Py_EnterRecursiveCall",
+                  r"static inline void _Py_LeaveRecursiveCall"]
+        exports = {"Python/ceval.c": [r"int\n_Py_CheckRecursiveCall",
+                                      r"int Py_EnterRecursiveCall", r"void Py_LeaveRecursiveCall"]}
+    elif module == "builtinvector":
+        inline = []
+        exports = {"methodobject.c": [r"static inline int\ncfunction_check_kwargs",
+                                      r"static inline funcptr\ncfunction_enter_call",
+                                      r"static PyObject \*\ncfunction_vectorcall_NOARGS",
+                                      r"static PyObject \*\ncfunction_vectorcall_O"]}
+    elif module == "checkcall":
+        inline = []
+        exports = {"call.c": [r"PyObject\*\n_Py_CheckFunctionResult"]}
+    elif module == "vectorcall":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline vectorcallfunc\n_PyVectorcall_FunctionInline",
+                       r"static inline PyObject \*\n_PyObject_VectorcallTstate"])
+        exports = {"call.c": [r"vectorcallfunc\nPyVectorcall_Function", r"PyObject \*\nPyObject_Vectorcall",
+                              r"PyObject \*\nPyObject_VectorcallMethod", r"PyObject \*\nPyObject_CallNoArgs",
+                              r"PyObject \*\nPyObject_CallOneArg"]}
     elif module == "richslot":
         inline = [r"static inline PyObject\*\nvectorcall_unbound"]
         exports = {"typeobject.c": [r"static PyObject \*\nslot_tp_richcompare"]}
@@ -1460,6 +1592,12 @@ def extract(texts):
         exports = {"abstract.c": [r"int\n" + name for name in
                                   ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
                                    "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check")]}
+    elif module == "listappend":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE",
+                       r"static inline void Py_SET_SIZE", r"static inline void\nPyList_SET_ITEM",
+                       r"static inline int\n_PyList_AppendTakeRef"])
+        exports = {"listobject.c": [r"static void\nensure_shared_on_resize", r"static int\nlist_resize",
+                                     r"int\n_PyList_AppendTakeRefListResize", r"int\nPyList_Append"]}
     elif module == "indexed":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE"])
         exports = {
@@ -1513,27 +1651,35 @@ def object_code(text):
     return obj.read_bytes()
 
 
-def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObject *", expose=""):
-    # Compare the original translation unit to the version with an
-    # inline adapter. RefinedC sees an external fixed-arity function
-    # whose behavior is a separate obligation of the linking proof.
+def fixed_vararg_groups(unit, target, groups, result="PyObject *", expose=""):
+    # Each call group has one precise C type for every optional argument.
+    # Compare the original translation unit to the version with inline
+    # adapters. The proof sees external fixed-arity functions.
     original = unit.read_text()
-    calls = [call] if isinstance(call, str) else call
-    if (len(set(calls)) != len(calls) or original.count(target + "(") != len(calls) + 1
-            or any(original.count(site) != 1 or not site.startswith(target + "(") for site in calls)
-            or adapter in original):
+    sites = [site for calls, *_ in groups for site in calls]
+    names = [name for _, name, *_ in groups]
+    if (len(set(sites)) != len(sites) or original.count(target + "(") != len(sites) + 1
+            or any(original.count(site) != 1 or not site.startswith(target + "(") for site in sites)
+            or len(set(names)) != len(names) or any(name in original for name in names)):
         raise SystemExit(f"unexpected use of {target}")
-    signature = f"{result} {adapter}({params})"
-    wrapper = f"static inline {signature} {{ return {target}({args}); }}\n"
-    adapted = original
-    for site in calls:
-        adapted = adapted.replace(site, adapter + site[len(target):])
+    adapted, wrappers, externs = original, "", ""
+    for calls, adapter, params, args in groups:
+        signature = f"{result} {adapter}({params})"
+        wrappers += f"static inline {signature} {{ return {target}({args}); }}\n"
+        externs += "extern " + signature + ";\n"
+        for site in calls:
+            adapted = adapted.replace(site, adapter + site[len(target):])
     if not original.startswith(declarations):
         raise SystemExit("unexpected declaration block in adapter check")
     start = len(declarations)
-    if object_code(original + expose) != object_code(adapted[:start] + wrapper + adapted[start:] + expose):
+    if object_code(original + expose) != object_code(adapted[:start] + wrappers + adapted[start:] + expose):
         raise SystemExit(f"adapter for {target} changed native object code")
-    unit.write_text(adapted[:start] + "extern " + signature + ";\n" + adapted[start:])
+    unit.write_text(adapted[:start] + externs + adapted[start:])
+
+
+def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObject *", expose=""):
+    calls = [call] if isinstance(call, str) else call
+    fixed_vararg_groups(unit, target, [(calls, adapter, params, args)], result, expose)
 
 
 functions = extract(sources)
@@ -1542,7 +1688,7 @@ if module == "itersearch":
     # rules out the default arm by the three legal operation codes.
     if functions.count("__builtin_unreachable()") != 1:
         raise SystemExit("unexpected iterator search default branch")
-if module in ("itersearch", "richdispatch", "richslot"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -1564,6 +1710,9 @@ noops = {
     "memoryerror": [("    ((void)0);\n", 2)],
     "memory": [("    ((void)0);\n", 18)],
     "gcalloc": [("    ((void)0);\n", 1)],
+    "builtinvector": [("    ((void) (0));\n", 2)],
+    "checkcall": [("    ((void) (0));\n", 1)],
+    "vectorcall": [("    ((void) (0));\n", 9), ("    ((void)0);\n", 3)],
     "richslot": [("    ((void)0);\n", 1)],
     "compare": [("    ((void) (0));\n", 1)],
     "search": [("        ((void) (0));\n", 1)],
@@ -1586,6 +1735,7 @@ noops = {
     "size": [("        ((void) (0));\n", 3)],
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
+    "listappend": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 10), ("((void) (0)), ", 1)],
     "indexed": [("    ((void) (0));\n", 2), ("((void) (0)), ", 1)],
 }
 for noop, count in noops.get(module, []):
@@ -1644,6 +1794,22 @@ diagnostics = {
     "richdispatch": [
         ("comparison_error", '"\'%s\' not supported between instances of \'%.100s\' and \'%.100s\'"', 1),
     ],
+    "recursion": [
+        ("recursion_format", '"maximum recursion depth exceeded%s"', 1),
+        ("recursion_fatal", '"Cannot recover from stack overflow."', 1),
+    ],
+    "builtinvector": [
+        ("unexpected_keywords", '"%U takes no keyword arguments"', 1),
+        ("expected_no_args", '"%U takes no arguments (%zd given)"', 1),
+        ("expected_one_arg", '"%U takes exactly one argument (%zd given)"', 1),
+        ("call_context", '" while calling a Python object"', 1),
+    ],
+    "checkcall": [
+        ("missing_callable", '"%R returned NULL without setting an exception"', 1),
+        ("missing_where", '"%s returned NULL without setting an exception"', 1),
+        ("unexpected_callable", '"%R returned a result with an exception set"', 1),
+        ("unexpected_where", '"%s returned a result with an exception set"', 1),
+    ],
     "compare": [
         ("object_filename", '"Objects/object.c"', 1),
         ("comparison_context", '" in comparison"', 1),
@@ -1680,6 +1846,7 @@ diagnostics = {
         ("set_filename", '"Objects/setobject.c"', 1),
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
+    "listappend": [("list_filename", '"Objects/listobject.c"', 1)],
     "indexed": [
         ("tuple_filename", '"Objects/tupleobject.c"', 1),
         ("list_filename", '"Objects/listobject.c"', 1),
@@ -1690,6 +1857,8 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "listappend" and functions.count("_PyErr_BadInternalCall(" + literal + ", 546)") != 1:
+        raise SystemExit("unexpected list append diagnostic")
     if module == "typeslot" and functions.count("_PyErr_BadInternalCall(" + literal + ", 4934)") != 1:
         raise SystemExit("unexpected type slot diagnostic")
     if module == "long" and name == "long_filename" and functions.count("_PyErr_BadInternalCall(" + literal + ", 583)") != 1:
@@ -1773,6 +1942,173 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "listappend":
+    types = """
+#define CHECK_LIST(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_LIST(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_LIST(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_LIST(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_LIST(Py_SET_SIZE, void, PyVarObject *, Py_ssize_t);
+CHECK_LIST(PyList_SET_ITEM, void, PyObject *, Py_ssize_t, PyObject *);
+CHECK_LIST(ensure_shared_on_resize, void, PyListObject *);
+CHECK_LIST(list_resize, int, PyListObject *, Py_ssize_t);
+CHECK_LIST(_PyList_AppendTakeRefListResize, int, PyListObject *, PyObject *);
+CHECK_LIST(_PyList_AppendTakeRef, int, PyListObject *, PyObject *);
+CHECK_LIST(PyList_Append, int, PyObject *, PyObject *);
+"""
+    for header in [sources["listobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "recursion":
+    types = """
+#define CHECK_REC(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_REC(_PyThreadState_GET, PyThreadState *, void);
+CHECK_REC(_Py_FatalErrorFunc, void, const char *, const char *);
+CHECK_REC(_PyErr_Format, PyObject *, PyThreadState *, PyObject *, const char *, ...);
+CHECK_REC(_Py_MakeRecCheck, int, PyThreadState *);
+CHECK_REC(_Py_CheckRecursiveCall, int, PyThreadState *, const char *);
+CHECK_REC(_Py_EnterRecursiveCallTstate, int, PyThreadState *, const char *);
+CHECK_REC(_Py_LeaveRecursiveCallTstate, void, PyThreadState *);
+CHECK_REC(_Py_EnterRecursiveCall, int, const char *);
+CHECK_REC(_Py_LeaveRecursiveCall, void, void);
+CHECK_REC(Py_EnterRecursiveCall, int, const char *);
+CHECK_REC(Py_LeaveRecursiveCall, void, void);
+_Static_assert(_Generic(&PyExc_RecursionError, PyObject **: 1, default: 0), "RecursionError");
+"""
+    for header in [sources["Python/ceval.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # RefinedC disallows a nested postfix decrement. Keep its
+    # pre-decrement value in a local, then update the exact same field.
+    original = unit.read_text()
+    test = "return tstate->c_recursion_remaining-- < 0;"
+    if original.count(test) != 1 or "old_remaining" in original:
+        raise SystemExit("unexpected recursion counter test")
+    adapted = original.replace(test, """int old_remaining = tstate->c_recursion_remaining;
+    tstate->c_recursion_remaining = old_remaining - 1;
+    return old_remaining < 0;""")
+    expose = "\nint (*witness)(PyThreadState *) = _Py_MakeRecCheck;\n"
+    if object_code(original + expose) != object_code(adapted + expose):
+        raise SystemExit("explicit recursion decrement changed native code")
+    unit.write_text(adapted)
+    fixed_vararg_call(unit, "_PyErr_Format", """_PyErr_Format(tstate, PyExc_RecursionError,
+                        recursion_format,
+                        where)""", "report_overflow",
+                      "PyThreadState *t, PyObject *e, const char *fmt, const char *where",
+                      "t, e, fmt, where")
+    # RefinedC has no __func__. Give the implicit function-name
+    # string a checked address on this unreachable fatal path.
+    original = unit.read_text()
+    fatal = "_Py_FatalErrorFunc(__func__, (recursion_fatal));"
+    body = extract({"Python/ceval.c": original}).split("int\n_Py_CheckRecursiveCall(", 1)[1]
+    if (original.count("__func__") != 1 or body.split("\n}", 1)[0].count(fatal) != 1
+            or "recursion_function" in original):
+        raise SystemExit("unexpected fatal recursion diagnostic")
+    unit.write_text('const char recursion_function[] = "_Py_CheckRecursiveCall";\n' +
+                    original.replace("__func__", "recursion_function"))
+
+if module == "builtinvector":
+    types = """
+#define CHECK_CFUNC(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_CFUNC(_PyThreadState_GET, PyThreadState *, void);
+CHECK_CFUNC(PyTuple_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_CFUNC(_PyObject_FunctionStr, PyObject *, PyObject *);
+CHECK_CFUNC(_PyErr_Format, PyObject *, PyThreadState *, PyObject *, const char *, ...);
+CHECK_CFUNC(Py_DECREF, void, PyObject *);
+CHECK_CFUNC(_Py_EnterRecursiveCallTstate, int, PyThreadState *, const char *);
+CHECK_CFUNC(_Py_LeaveRecursiveCallTstate, void, PyThreadState *);
+CHECK_CFUNC(_PyVectorcall_NARGS, Py_ssize_t, size_t);
+CHECK_CFUNC(PyCFunction_GET_FUNCTION, PyCFunction, PyObject *);
+CHECK_CFUNC(PyCFunction_GET_SELF, PyObject *, PyObject *);
+_Static_assert(_Generic((funcptr)0, void (*)(void): 1, default: 0), "funcptr");
+_Static_assert(sizeof(funcptr) == 8 && sizeof(PyCFunction) == 8, "callback width");
+CHECK_CFUNC(cfunction_check_kwargs, int, PyThreadState *, PyObject *, PyObject *);
+CHECK_CFUNC(cfunction_enter_call, funcptr, PyThreadState *, PyObject *);
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "TypeError");
+_Static_assert(_Generic(&cfunction_vectorcall_NOARGS, vectorcallfunc: 1, default: 0), "METH_NOARGS");
+_Static_assert(_Generic(&cfunction_vectorcall_O, vectorcallfunc: 1, default: 0), "METH_O");
+"""
+    for header in [sources["methodobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # Keep both static callbacks reachable in the native comparison.
+    expose = "\nvectorcallfunc witness[] = { cfunction_vectorcall_NOARGS, cfunction_vectorcall_O };\n"
+    # RefinedC rejects the pointer and Py_ssize_t operands of &&.
+    # Spell out both scalar truth tests without changing their order.
+    original = unit.read_text()
+    guard = "if (kwnames && PyTuple_GET_SIZE(((PyObject*)((kwnames)))))"
+    explicit = "if (kwnames != ((void *)0) && PyTuple_GET_SIZE(((PyObject*)((kwnames)))) != 0)"
+    if original.count(guard) != 1:
+        raise SystemExit("unexpected keyword guard in cfunction_check_kwargs")
+    adapted = original.replace(guard, explicit)
+    if object_code(original + expose) != object_code(adapted + expose):
+        raise SystemExit("explicit keyword tests changed native code")
+    unit.write_text(adapted)
+    header = "_PyErr_Format(tstate, PyExc_TypeError,\n"
+    params = "PyThreadState *t, PyObject *e, const char *fmt, PyObject *name"
+    fixed_vararg_groups(unit, "_PyErr_Format", [
+        ([header + " " * 25 + "unexpected_keywords, funcstr)"],
+         "report_keywords", params, "t, e, fmt, name"),
+        ([header + " " * 16 + diagnostic + ", funcstr, nargs)"
+          for diagnostic in ("expected_no_args", "expected_one_arg")],
+         "report_arity", params + ", Py_ssize_t n", "t, e, fmt, name, n"),
+    ], expose=expose)
+
+if module == "checkcall":
+    types = """
+#define CHECK_RESULT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_RESULT(_PyErr_Occurred, PyObject *, PyThreadState *);
+CHECK_RESULT(_PyErr_Format, PyObject *, PyThreadState *, PyObject *, const char *, ...);
+CHECK_RESULT(_PyErr_FormatFromCauseTstate, PyObject *, PyThreadState *, PyObject *, const char *, ...);
+CHECK_RESULT(Py_DECREF, void, PyObject *);
+CHECK_RESULT(_Py_CheckFunctionResult, PyObject *, PyThreadState *, PyObject *, PyObject *, const char *);
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+"""
+    for header in [sources["call.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # %R consumes a PyObject pointer and %s consumes a C string. Keep
+    # their parameter types distinct in both fixed-arity adapters.
+    for target, before, indent, stem in [
+        ("_PyErr_Format", "", 30, "missing"),
+        ("_PyErr_FormatFromCauseTstate", "\n                    ", 20, "unexpected"),
+    ]:
+        groups = []
+        for arg, ty in [("callable", "PyObject *"), ("where", "const char *")]:
+            space = "\n" + " " * indent
+            site = (target + "(" + before + "tstate, PyExc_SystemError," + space +
+                    stem + "_" + arg + "," + (" " if before else space) + arg + ")")
+            groups.append(([site], f"report_{stem}_{arg}",
+                           f"PyThreadState *t, PyObject *e, const char *fmt, {ty}arg", "t, e, fmt, arg"))
+        fixed_vararg_groups(unit, target, groups)
+
+if module == "vectorcall":
+    types = """
+#define CHECK_VECTOR(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_VECTOR(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_VECTOR(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_VECTOR(memcpy, void *, void *, const void *, size_t);
+CHECK_VECTOR(_PyThreadState_GET, PyThreadState *, void);
+CHECK_VECTOR(_PyVectorcall_NARGS, Py_ssize_t, size_t);
+CHECK_VECTOR(_PyObject_MakeTpCall, PyObject *, PyThreadState *, PyObject *, PyObject *const *,
+             Py_ssize_t, PyObject *);
+CHECK_VECTOR(_Py_CheckFunctionResult, PyObject *, PyThreadState *, PyObject *, PyObject *, const char *);
+CHECK_VECTOR(_PyObject_GetMethod, int, PyObject *, PyObject *, PyObject **);
+CHECK_VECTOR(Py_DECREF, void, PyObject *);
+CHECK_VECTOR(_PyVectorcall_FunctionInline, vectorcallfunc, PyObject *);
+CHECK_VECTOR(PyVectorcall_Function, vectorcallfunc, PyObject *);
+CHECK_VECTOR(_PyObject_VectorcallTstate, PyObject *, PyThreadState *, PyObject *,
+             PyObject *const *, size_t, PyObject *);
+CHECK_VECTOR(PyObject_Vectorcall, PyObject *, PyObject *, PyObject *const *, size_t, PyObject *);
+CHECK_VECTOR(PyObject_VectorcallMethod, PyObject *, PyObject *, PyObject *const *, size_t, PyObject *);
+CHECK_VECTOR(PyObject_CallNoArgs, PyObject *, PyObject *);
+CHECK_VECTOR(PyObject_CallOneArg, PyObject *, PyObject *, PyObject *);
+"""
+    for header in [sources["call.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "richslot":
     types = """
@@ -2969,7 +3305,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then

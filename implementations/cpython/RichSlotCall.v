@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Methods.
 From SnakeEyes.CAPI Require Import Unary Stack PointerArray Reference.
-From SnakeEyes.CPython Require Import ReferenceWrappers ReferenceTemps MethodDispatch
+From SnakeEyes.CPython Require Import ReferenceWrappers ReferenceTemps MethodDispatch MethodCleanup
   RichSlotCode RichSlotFrame RichSlotStack RichSlotModel VectorUnboundFrame VectorUnbound.
 
 Local Open Scope string_scope.
@@ -79,27 +79,7 @@ Section Call.
     WPs (Val (rs_res f) <-{PtrOp} Val v;
       expr: release_local (rs_drop env) (rs_fun f);
       Return (use{PtrOp} (Val (rs_res f)))) {{ rs_blocks env f, Φ }}.
-  Proof.
-    iIntros (Hf) "#Hdrop Hf Hr Htarget Hpost Hnext".
-    iDestruct "Hpost" as (out mid Hrun) "Hnew".
-    iAssert (∃ r, ⌜val_to_loc v = Some r⌝ ∗ runtime mid (pending out) ∗
-       (∀ after, runtime after (pending out) -∗ new_ref_result runtime owned out after v))%I
-      with "[Hnew]" as (r Hv) "[Hw Hrestore]".
-    { destruct out as [z|e].
-      - iDestruct "Hnew" as "[Href Hw]". iDestruct "Href" as (r [Hv Hnz]) "Hz".
-        iExists r. iSplit; first done. iFrame. iIntros (after) "$". iExists r. by iFrame.
-      - iDestruct "Hnew" as "[%Hv Hw]". iExists NULL_loc. iSplit; first done.
-        iFrame. by iIntros (after) "$". }
-    iApply (wps_store _ _ _ PtrOp with "Hr"); first exact (val_to_loc_length _ (ex_intro _ _ Hv)).
-    iIntros (Hr) "Hr".
-    iApply (wps_release_local _ _ _ _ _ _ _ Hf with "Hf (Hdrop Htarget Hw)").
-    iIntros "Hf Hafter". iDestruct "Hafter" as (after Hdrop) "Hw". wps_bind.
-    iApply (wp_reference_load _ _ _ _ Hr Hv with "Hr"). iIntros "Hr".
-    iPoseProof (forget_reference _ _ _ Hr Hv with "Hr") as "Hr".
-    iApply wps_return. iApply ("Hnext" with "Hf Hr").
-    iExists out, after. iSplit; first by iPureIntro; exists mid.
-    by iApply "Hrestore".
-  Qed.
+  Proof. apply wps_method_cleanup. Qed.
 
   Lemma wps_rs_ready f vector t fn target p q x y w Φ :
     rs_layout f -> recorded_target x target ->

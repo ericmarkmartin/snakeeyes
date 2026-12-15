@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Calls.
 From SnakeEyes.CAPI Require Import Unary Binary Stack CString.
 From SnakeEyes.CPython Require Import Fields Thread TruthDispatch GivenFields Probe
-  BufferRequest CompareFrame CompareIdentity.
+  RecursiveCall BufferRequest CompareFrame CompareIdentity.
 
 Local Open Scope string_scope.
 
@@ -29,22 +29,11 @@ Section Enter.
     iFrame "Hbp". iDestruct ("Hvq" with "[$Hp $Hq $Hw]") as "[$ _]".
   Qed.
 
-  (* The inner runtime can track the decremented recursion budget.
-     A successful entry produces a token to balance on both exits. *)
-  Definition cmp_depth w v : iProp Σ :=
-    (∃ n, ⌜val_to_Z v i32 = Some n⌝ ∗
-      if bool_decide (n ≠ 0)
-      then ∃ e after, ⌜enter_comparison model w (Raised e) after⌝ ∗ runtime after (Some e)
-      else ∃ mid, ⌜enter_comparison model w (Returned tt) mid⌝ ∗ entered ∗ nested mid None)%I.
-
-  Definition cmp_enter_spec : iProp Σ :=
-    (□ ∀ w, runtime w None -∗ ∃ q,
-      let message := cstring_fraction (cmp_context env) q (abstract_bytes " in comparison") in
-      message ∗ (message -∗ WP call_pair (cmp_enter env) t (cmp_context env) {{ cmp_depth w }}))%I.
-
-  Definition cmp_leave_spec : iProp Σ :=
-    (□ ∀ w err, entered -∗ nested w err -∗
-      WP call_ptr (cmp_leave env) t {{ _, runtime w err }})%I.
+  Definition cmp_depth := recursion_depth (enter_comparison model) runtime nested entered.
+  Definition cmp_enter_spec :=
+    recursion_enter (enter_comparison model) runtime nested entered
+      (cmp_enter env) t (cmp_context env) (abstract_bytes " in comparison").
+  Definition cmp_leave_spec := recursion_leave runtime nested entered (cmp_leave env) t.
 
   Lemma wps_cmp_enter f p q i op w (Φ : val -> iProp Σ) :
     cf_layout void* f -> val_to_Z i i32 = Some (comparison_code op) ->

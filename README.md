@@ -349,6 +349,19 @@ count and index calls through the iterator loop. One generated client
 first asks a membership slot, then counts by iteration. A separate
 index proof uses an explicit adaptation of the wrapping increment.
 
+[Vectorcall](docs/cpython-vectorcall.md) follows the public entry points
+through method lookup, argument adjustment and the selected call path.
+[One client](docs/cpython-vectorcall.md#repeated-calls-and-allocation)
+constructs a C function and calls it repeatedly. The proof follows the
+constructor's vector entry to a generated echo callback and accounts for
+a fresh logical root on each successful call. It includes the
+[recursion guard](docs/cpython-recursion.md) and a
+[model of the external byte copy](docs/cpython-vectorcall.md#a-library-model-for-the-copy).
+For Python-defined comparisons, the
+[method slot](docs/cpython-comparison.md#comparison-methods-on-python-classes)
+clears a lookup error and returns `NotImplemented`. A method body that
+raises keeps its exception pending.
+
 [Truth dispatch](implementations/cpython/Truth.v) covers `PyObject_IsTrue`
 and `PyObject_Not`. After the singleton checks and `nb_bool`, it tries
 mapping length before sequence length, the reverse of size dispatch.

@@ -51,13 +51,20 @@ Section Representation.
       by rewrite (val_to_Z_length _ _ _ Hv).
   Qed.
 
-  Lemma open_ordinary_function e env (w : W) p x b :
+  (* The exact class and its saturated count stay available while
+     the caller dispatches through the vectorcall word repeatedly. *)
+  Definition callable_function e c p x b (w : W) : iProp Σ :=
+    (⌜convention_of (flags b) = Some c ∧ c ≠ DefiningClass⌝ ∗
+      function_remainder e p x b ∗ object_type p (allocation_type e c) ∗
+      low_count (allocation_type e c) (max_int u32) ∗
+      builtin_fields N address code resident resolve p w b)%I.
+
+  Lemma open_callable_function e (w : W) p x b :
     rows w !! x = Some b -> convention_of (flags b) ≠ Some DefiningClass ->
-    ordinary_type e = getter_base env ->
     owned e p x -∗ runtime w None -∗
-    function_remainder e p x b ∗ view env p w (Some b) ∗ runtime w None.
+    (∃ c, callable_function e c p x b w) ∗ runtime w None.
   Proof.
-    iIntros (Hrow Hordinary Hbase) "(Hedge & Hheader & Hobj) Hw".
+    iIntros (Hrow Hordinary) "(Hedge & Hheader & Hobj) Hw".
     iDestruct "Hobj" as (a b' c) "(Hfact & %Hdata & Hshare & #Hentry & Hobj)".
     destruct Hdata as (Hcheck & Htype & Hptr).
     iDestruct "Hw" as (roots) "(Htable & Hcounts & Hrest)".
@@ -69,7 +76,6 @@ Section Representation.
     { iDestruct "Htable" as "(_ & [$ _] & _)". }
     iAssert (runtime w None) with "[Htable Hcounts Hrest]" as "$"; first by iExists roots; iFrame.
     iDestruct "Hobj" as "(_ & Htype & (#Hb & [%Hml Hml] & Hself & Hmodule & Hweak & Hvec) & Hclass)".
-    iPoseProof (ordinary_type_view _ _ _ _ Hc Hbase with "Htype Hshare") as "Hview".
     iAssert (method_pointer p (arg_def a)) with "[Hml]" as "Hml".
     { iFrame "Hb". iSplit; first done. by iExists 1%Qp. }
     have Hlive : ∀ s, exposed_self b = Some s -> live (table_heap w) s ∧ (ptr s).2 ≠ 0.
@@ -86,9 +92,31 @@ Section Representation.
       { destruct Hptr as [Hptr _]. rewrite /stored_location.
         destruct (stored_self b) as [y|]; [by destruct Hptr as [-> _]|by rewrite Hptr]. }
       rewrite Hloc. iFrame "Hb". iSplit; first done. by iExists 1%Qp. }
+    iExists c. iSplit; first by iPureIntro; split; [apply (class_required _ _ _ Hcheck)|].
     iSplitL "Hedge Hheader Hfact Hmodule Hweak Hvec Hclass Hhidden".
     - by iFrame.
-    - iFrame "Hview". iExists (arg_def a). by iFrame "Hentry Hml Hvisible".
+    - iFrame "Htype Hshare". iExists (arg_def a). by iFrame "Hentry Hml Hvisible".
+  Qed.
+
+  Lemma callable_getter_view e env c p x b w :
+    ordinary_type e = getter_base env ->
+    callable_function e c p x b w -∗ function_remainder e p x b ∗ view env p w (Some b).
+  Proof.
+    iIntros (Hbase) "(%Hkind & $ & Htype & Hshare & Hfields)".
+    iFrame "Hfields". by iApply (ordinary_type_view _ _ _ _ (proj2 Hkind) Hbase
+      with "Htype Hshare").
+  Qed.
+
+  Lemma open_ordinary_function e env (w : W) p x b :
+    rows w !! x = Some b -> convention_of (flags b) ≠ Some DefiningClass ->
+    ordinary_type e = getter_base env ->
+    owned e p x -∗ runtime w None -∗
+    function_remainder e p x b ∗ view env p w (Some b) ∗ runtime w None.
+  Proof.
+    iIntros (Hrow Hordinary Hbase) "Howned Hw".
+    iDestruct (open_callable_function _ _ _ _ _ Hrow Hordinary with "Howned Hw")
+      as "[(%c & Hcall) $]".
+    by iDestruct (callable_getter_view _ _ _ _ _ _ _ Hbase with "Hcall") as "[$ $]".
   Qed.
 
   Lemma wp_ordinary_getter e env k api helper (w : W) p x b :

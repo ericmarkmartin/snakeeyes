@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Calls Comparison.
 From SnakeEyes.CAPI Require Import Unary Branch Stack Reference Calls.
 From SnakeEyes.CPython Require Import ReferenceWrappers Thread
-  CompareFrame CompareIdentity CompareEnter.
+  RecursiveCall CompareFrame CompareIdentity CompareEnter.
 
 Local Open Scope string_scope.
 
@@ -41,27 +41,7 @@ Section Compare.
     WPs (Val (cf_result f) <-{PtrOp} Val v;
          expr: (Call (Val (cmp_leave env)) [@{expr} use{PtrOp} (Val (cf_extra f)) ]);
          Return (use{PtrOp} (Val (cf_result f)))) {{ cmp_blocks env f, Φ }}.
-  Proof.
-    iIntros (Ht) "#Hleave Hentered Hnew Hr Ht Hnext".
-    iAssert (∃ r, ⌜val_to_loc v = Some r⌝ ∗
-      nested after (pending out) ∗
-      (runtime after (pending out) -∗ new_ref_result runtime owned out after v))%I
-      with "[Hnew]" as (r Hv) "[Hw Hrestore]".
-    { destruct out as [z|e].
-      - iDestruct "Hnew" as "[Href Hw]". iDestruct "Href" as (r [Hv Hnz]) "Hz".
-        iExists r. iSplit; first done. iFrame. iIntros "$". iExists r. by iFrame.
-      - iDestruct "Hnew" as "[%Hv Hw]". iExists NULL_loc. iSplit; first done.
-        iFrame. by iIntros "$". }
-    iApply (wps_store _ _ _ PtrOp with "Hr"); first exact (val_to_loc_length _ (ex_intro _ _ Hv)).
-    iIntros (Hr) "Hr". wps_bind.
-    iApply (wp_call_pointer _ _ _ _ Ht with "Ht"). iIntros "Ht".
-    iApply (wp_wand with "(Hleave Hentered Hw)"). iIntros (u) "Hw".
-    iApply wps_exprs. iApply step_fupd_intro; first done. iModIntro.
-    wps_bind. iApply (wp_reference_load _ _ _ _ Hr Hv with "Hr"). iIntros "Hr".
-    iPoseProof (forget_reference _ _ _ Hr Hv with "Hr") as "Hr".
-    iPoseProof (forget_pointer _ _ Ht with "Ht") as "Ht".
-    iApply wps_return. by iApply ("Hnext" with "Hr Ht (Hrestore Hw)").
-  Qed.
+  Proof. apply wps_recursive_return. Qed.
 
   Theorem wp_PyObject_RichCompare api :
     cmp_inputs runtime receiver -∗ cmp_helpers -∗ fntbl_entry api (compare_body env) -∗
