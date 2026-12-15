@@ -2358,3 +2358,12 @@ implementations/cpython/IndexReadApi.v
 implementations/cpython/ListReadLoans.v
 implementations/cpython/ListReadApi.v
 implementations/cpython/ListReadClients.v
+implementations/cpython/ListFreelist.v
+implementations/cpython/ListNewFrame.v
+implementations/cpython/ListNewStart.v
+implementations/cpython/ListNewPop.v
+implementations/cpython/ListNewObject.v
+implementations/cpython/ListNewSpace.v
+implementations/cpython/ListNewFinish.v
+implementations/cpython/ListNewCalloc.v
+implementations/cpython/ListNew.v
