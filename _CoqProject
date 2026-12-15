@@ -957,6 +957,7 @@ theories/CAPI/ParseScalars.v
 theories/CAPI/ParseSimple.v
 theories/CAPI/ParseStrings.v
 theories/CAPI/ParseUnits.v
+theories/CAPI/ParseViewFill.v
 theories/CAPI/ParseViews.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v

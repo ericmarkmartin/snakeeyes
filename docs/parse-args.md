@@ -291,7 +291,10 @@ a cleanup. The resources left in each descriptor depend on the path.
 For other non-null inputs, `z*` follows `s*`. [The Iris proof](../theories/Iris/ParseViews.v)
 uses the existing export and release contracts. A redirected export
 owns a ticket for the returned provider. The two `PyBuffer_FillInfo`
-paths use separate initialization contracts. A failed conversion leaves
+paths use separate initialization contracts.
+[The Caesium proof](../theories/CAPI/ParseViewFill.v) derives both from
+one fill API given a null base, a canonical receiver address and a UTF-8
+size that fits in `Py_ssize_t`. A failed conversion leaves
 storage available to the caller, with no permission to release that
 failed descriptor. An earlier registered export has already been released
 and its owner field is null. The caller must release each view retained
