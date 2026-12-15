@@ -21,6 +21,9 @@ which can differ from the result of a custom length method.
 [The C pop client](docs/palladium.md#returning-an-owned-object-from-c)
 has the same result and final world as the named method, including
 when removing a reference to the list itself or rolling back on error.
+The [linked proof](examples/list_pop/LinkedMethod.v) uses the extracted
+size, strong item read and release paths. Successful deletion still
+requires a slice implementation.
 [The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
 uses that reference in a verified second frame and covers exception propagation.
 [The verified checker](docs/palladium.md#computing-a-refinement) infers
@@ -848,7 +851,9 @@ provenance evidence needed to recover a usable C pointer.
   `PyFrozenSet_New`. A dictionary projection reads storage. A mapping
   [projection on a subclass](docs/mapping-methods.md) can invoke an override.
   The [fast sequence proof](docs/fast-sequence.md) reuses the same rules
-  for acquiring an iterator and handling errors. The model permits
+  for acquiring an iterator and handling errors. The
+  [conversion programs](docs/conversion-programs.md) instantiate those
+  operations with a finite input and track reentrant releases. The model permits
   re-entry during allocation before the storage snapshot.
   [Sequence construction](docs/array-drain.md) follows the actual yields
   through changes in capacity, publication and failure cleanup. A

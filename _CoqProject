@@ -226,6 +226,9 @@ theories/Runtime/ContainerSize.v
 theories/Runtime/ContainsOverride.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
+theories/Runtime/ConversionDispatch.v
+theories/Runtime/ConversionExample.v
+theories/Runtime/ConversionProgram.v
 theories/Runtime/CopyData.v
 theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DescriptorDefs.v
@@ -659,6 +662,9 @@ theories/Iris/ContextRealization.v
 theories/Iris/ContextScope.v
 theories/Iris/Contract.v
 theories/Iris/Conversion.v
+theories/Iris/ConversionCases.v
+theories/Iris/ConversionExample.v
+theories/Iris/ConversionProgram.v
 theories/Iris/CountedGraph.v
 theories/Iris/CurrentProjection.v
 theories/Iris/CursorClient.v
@@ -716,6 +722,7 @@ theories/Iris/ExceptionFields.v
 theories/Iris/ExceptionFilter.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
+theories/Iris/ExchangeOperation.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
 theories/Iris/FactoryCount.v
@@ -724,6 +731,7 @@ theories/Iris/FactoryFamily.v
 theories/Iris/FactoryMeasure.v
 theories/Iris/FactoryRun.v
 theories/Iris/FastInput.v
+theories/Iris/FastProgram.v
 theories/Iris/FileObjects.v
 theories/Iris/FilteredLookup.v
 theories/Iris/FinalizerCalls.v
@@ -833,6 +841,7 @@ theories/Iris/ManagerSnapshot.v
 theories/Iris/ManagerSweep.v
 theories/Iris/ManagerTrace.v
 theories/Iris/MappingOutput.v
+theories/Iris/MappingProgram.v
 theories/Iris/MappingProjection.v
 theories/Iris/MemberStorage.v
 theories/Iris/Members.v
@@ -1504,6 +1513,7 @@ examples/collections/Code.v
 examples/collections/Collision.v
 examples/collections/Computed.v
 examples/collections/Conversion.v
+examples/collections/Converted.v
 examples/collections/Dictionary.v
 examples/collections/Drain.v
 examples/collections/Factory.v
@@ -1756,6 +1766,7 @@ examples/search/Proof.v
 examples/send/Code.v
 examples/send/Proof.v
 examples/sequence/Code.v
+examples/sequence/Conversion.v
 examples/sequence/Fast.v
 examples/sequence/Products.v
 examples/sequence/Proof.v
