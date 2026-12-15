@@ -56,6 +56,11 @@ and result encoding. A runtime written in another language could supply
 its own binding. Linking that runtime to C would also require a proof of
 interoperability.
 
+[Synchronous context managers](docs/context-managers.md) use these
+resources to retain a bound `__exit__` before calling `__enter__`. The
+proof tracks exceptions raised by the body, by exit and by truth testing,
+and distinguishes normal control flow from exception suppression.
+
 ## Runtime and C API
 
 [Runtime/Result.v](theories/Runtime/Result.v) defines a completed call as
