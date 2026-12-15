@@ -377,3 +377,53 @@ assert sys.getrefcount(marker) == initial + 2
 assert tuples(source, 2, 1) is tuples(copy, 1, 1)
 del copy
 assert sys.getrefcount(marker) == initial
+
+
+def check_fast_aliasing():
+    # The input and its acquired iterator are identical. Only the two
+    # result occurrences should keep it alive after both calls.
+    issue = TypeError("raised by next")
+
+    class Stream:
+        def __init__(self, fail):
+            self.steps = 2
+            self.opens = 0
+            self.fail = fail
+
+        def __iter__(self):
+            self.opens += 1
+            return self
+
+        def __length_hint__(self):
+            return 1
+
+        def __next__(self):
+            if self.steps:
+                self.steps -= 1
+                return self
+            if self.fail:
+                raise issue
+            raise StopIteration
+
+    for call in (fast, fast_twice):
+        source = Stream(False)
+        before = sys.getrefcount(source)
+        result = call(source, b"A")
+        assert source.opens == 2 and result[0] is source and result[1] is source
+        assert sys.getrefcount(source) == before + 2
+        del result
+        assert sys.getrefcount(source) == before
+
+        source = Stream(True)
+        before = sys.getrefcount(source)
+        try:
+            call(source, b"A")
+        except TypeError as error:
+            assert error is issue
+            error.__traceback__ = None
+        else:
+            raise AssertionError("lost the failure after two yields")
+        assert source.opens == 2 and sys.getrefcount(source) == before
+
+
+check_fast_aliasing()

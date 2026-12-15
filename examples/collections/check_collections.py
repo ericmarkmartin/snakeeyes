@@ -1286,3 +1286,42 @@ def check_snapshot_at():
 
 
 check_snapshot_at()
+
+
+def check_shared_iterator():
+    # Built-in copies leave the iterator still exhausted. A zero hint
+    # allows a cached empty tuple on the following conversion.
+    class Queue:
+        def __init__(self):
+            self.step = 0
+            self.opens = 0
+
+        def __iter__(self):
+            self.opens += 1
+            return self
+
+        def __length_hint__(self):
+            return 0
+
+        def __next__(self):
+            if self.step == 2:
+                raise StopIteration
+            self.step += 1
+            return self
+
+    for build in (lib.client_sequence_list, lib.client_sequence_tuple):
+        source = Queue()
+        before = sys.getrefcount(source)
+        result = build(source)
+        assert result[0] is source and result[1] is source
+        assert sys.getrefcount(source) == before + 2
+        another = lib.client_sequence_list(result)
+        assert another is not result and another[0] is source
+        assert sys.getrefcount(source) == before + 4 and source.opens == 1
+        assert lib.client_sequence_tuple(source) is lib.client_list_tuple([])
+        assert source.opens == 2
+        del result, another
+        assert sys.getrefcount(source) == before
+
+
+check_shared_iterator()

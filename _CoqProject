@@ -240,6 +240,7 @@ theories/Runtime/Conversion.v
 theories/Runtime/ConversionDispatch.v
 theories/Runtime/ConversionExample.v
 theories/Runtime/ConversionProgram.v
+theories/Runtime/ConvertIterator.v
 theories/Runtime/CopyData.v
 theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DescriptorDefs.v
@@ -303,9 +304,11 @@ theories/Runtime/GILState.v
 theories/Runtime/GraphCollection.v
 theories/Runtime/GraphCollectionAPI.v
 theories/Runtime/GraphCollectionExample.v
+theories/Runtime/GraphConvert.v
 theories/Runtime/GraphCopy.v
 theories/Runtime/GraphCursor.v
 theories/Runtime/GraphExtension.v
+theories/Runtime/GraphFast.v
 theories/Runtime/GraphIndex.v
 theories/Runtime/GraphKeywords.v
 theories/Runtime/GraphList.v
@@ -719,6 +722,7 @@ theories/Iris/Conversion.v
 theories/Iris/ConversionCases.v
 theories/Iris/ConversionExample.v
 theories/Iris/ConversionProgram.v
+theories/Iris/ConvertIterator.v
 theories/Iris/CountedGraph.v
 theories/Iris/CurrentProjection.v
 theories/Iris/CursorClient.v
@@ -807,10 +811,14 @@ theories/Iris/GraphCollection.v
 theories/Iris/GraphCollectionAPI.v
 theories/Iris/GraphCollectionDrop.v
 theories/Iris/GraphCollectionExample.v
+theories/Iris/GraphConvert.v
+theories/Iris/GraphConvertExample.v
 theories/Iris/GraphCopy.v
 theories/Iris/GraphCursor.v
 theories/Iris/GraphDrain.v
 theories/Iris/GraphExtension.v
+theories/Iris/GraphFast.v
+theories/Iris/GraphFastTwice.v
 theories/Iris/GraphHandles.v
 theories/Iris/GraphIndex.v
 theories/Iris/GraphIndexExample.v
@@ -1037,6 +1045,7 @@ theories/Iris/RealizeMap.v
 theories/Iris/RealizeOwned.v
 theories/Iris/RealizePublication.v
 theories/Iris/RealizeSet.v
+theories/Iris/RealizeTemporary.v
 theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
@@ -1663,6 +1672,7 @@ examples/collections/Code.v
 examples/collections/Collision.v
 examples/collections/Computed.v
 examples/collections/Conversion.v
+examples/collections/Convert.v
 examples/collections/Converted.v
 examples/collections/Dictionary.v
 examples/collections/Drain.v
@@ -1964,6 +1974,7 @@ examples/send/Proof.v
 examples/sequence/Code.v
 examples/sequence/Conversion.v
 examples/sequence/Fast.v
+examples/sequence/FastGraph.v
 examples/sequence/Products.v
 examples/sequence/Proof.v
 examples/sequence/Repeated.v
