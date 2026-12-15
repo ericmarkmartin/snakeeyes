@@ -67,33 +67,47 @@ Section Instructions.
   Context `{!invGS Σ}.
   Local Notation eval := (program_wp m δ).
 
-  Lemma wp_call xs f i x next Φ :
+  Lemma wp_call {zs} xs f i x next Φ :
     xs !! i = Some x ->
-    run (callback_entry f) x (λ r, eval (continuation xs next r) Φ) -∗
-    eval (Running xs (Call f i next)) Φ.
+    run (callback_entry f) x (λ r, eval (resume xs zs next r) Φ) -∗
+    eval (InFrame xs zs (Call f i next)) Φ.
   Proof.
     iIntros (Hi) "H". iDestruct "H" as (w) "(Hw & %Hen & Hstep)".
-    iApply (program_step m δ (Running xs (Call f i next)) (w,None) Φ with "Hw").
+    iApply (program_step m δ (InFrame xs zs (Call f i next)) (w,None) Φ with "Hw").
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply CallStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [|ys g j y body w0 r after Hy Hact| |]; subst.
+    inversion Hstep as [|zs0 ys g j y body w0 r after Hy Hact| | | | |]; subst.
     replace y with x in Hact by congruence.
     iApply ("Hstep" $! r after with "[] Hw"). done.
   Qed.
 
-  Lemma wp_length xs i x Φ :
+  Lemma wp_length {zs} xs i x Φ :
     xs !! i = Some x ->
-    run length_entry x (λ r, |==> Φ (length_result r))%I -∗ eval (Running xs (ReturnLength i)) Φ.
+    run length_entry x (λ r, |==> Φ (length_result r))%I -∗ eval (InFrame xs zs (ReturnLength i)) Φ.
   Proof.
     iIntros (Hi) "H". iDestruct "H" as (w) "(Hw & %Hen & Hstep)".
-    iApply (program_step m δ (Running xs (ReturnLength i)) (w,None) Φ with "Hw").
+    iApply (program_step m δ (InFrame xs zs (ReturnLength i)) (w,None) Φ with "Hw").
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply LengthStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| |ys j y w0 r after Hy Hact|]; subst.
+    inversion Hstep as [| |zs0 ys j y w0 r after Hy Hact| | | |]; subst.
     replace y with x in Hact by congruence.
     iMod ("Hstep" $! r after with "[] Hw") as ">H"; first done.
     iModIntro. by iApply program_finished.
+  Qed.
+  Lemma wp_bind_length xs zs i x next Φ :
+    xs !! i = Some x ->
+    run length_entry x (λ r, eval (bind_result xs zs next r) Φ) -∗
+    eval (InFrame xs zs (BindLength i next)) Φ.
+  Proof.
+    iIntros (Hi) "H". iDestruct "H" as (w) "(Hw & %Hen & Hstep)".
+    iApply (program_step m δ (InFrame xs zs (BindLength i next)) (w,None) Φ with "Hw").
+    { destruct Hen as (r & after & Hcall).
+      do 2 eexists. eapply BindLengthStep; [exact Hi|exact Hcall]. }
+    iIntros (q τ Hstep) "Hw".
+    inversion Hstep as [| | | |zs0 ys j y body w0 r after Hy Hact| |]; subst.
+    replace y with x in Hact by congruence.
+    iApply ("Hstep" $! r after with "[] Hw"). done.
   Qed.
 End Instructions.

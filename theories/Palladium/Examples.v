@@ -23,23 +23,32 @@ Definition example_model := sequence_model 100%Z 5.
 Definition exampleΣ : gFunctors :=
   #[invΣ; sequencesΣ nat; ghost_varΣ (machine_state (sequence_state nat) nat)].
 
-Definition example_safe family f (φ : outcome nat -> Prop) :=
+Definition safe_code family body (φ : outcome nat -> Prop) :=
   adequate (Λ := palladium example_model) NotStuck
-    (Running [3] (alias_then_length f)) (initial_state family,None) (λ out _, φ out).
+    (Running [3] body) (initial_state family,None) (λ out _, φ out).
+
+Definition example_safe family f := safe_code family (alias_then_length f).
+
+Lemma derive_code_safety family body φ :
+  (∀ γ η δ, typed (Σ := exampleΣ) example_model γ δ objects (sequence_extra 5 γ η)
+    (initial γ η 3 receiver_header family receiver_items (Some StoredLength))
+    body (observed φ)) ->
+  safe_code family body φ.
+Proof.
+  intros Htyped.
+  apply (sequence_adequacy 100%Z 5 (starting_heap family) 3 receiver_header family
+    receiver_items exampleΣ body φ); last done.
+  - apply check_closed_exact. destruct family; vm_compute; reflexivity.
+  - by destruct family.
+  - apply check_live_exact. by destruct family.
+Qed.
 
 Lemma derive_safety family f φ :
   (∀ γ η δ, typed (Σ := exampleΣ) example_model γ δ objects (sequence_extra 5 γ η)
     (initial γ η 3 receiver_header family receiver_items (Some StoredLength))
     (alias_then_length f) (observed φ)) ->
   example_safe family f φ.
-Proof.
-  intros Htyped.
-  apply (sequence_adequacy 100%Z 5 (starting_heap family) 3 receiver_header family
-    receiver_items exampleΣ (alias_then_length f) φ); last done.
-  - apply check_closed_exact. destruct family; vm_compute; reflexivity.
-  - by destruct family.
-  - apply check_live_exact. by destruct family.
-Qed.
+Proof. apply derive_code_safety. Qed.
 
 Example immutable_payload :
   example_safe TuplePayload Keep (λ r, r = Returned 2%Z).

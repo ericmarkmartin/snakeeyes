@@ -27,36 +27,62 @@ Section Rules.
   Definition length_post Q w (r : api_result (length_value (maximum m)) Id) :=
     Q w (length_result r).
 
+  Definition bind_post (D : Z -> env) (P : Z -> Prop) Q w
+      (r : api_result (length_value (maximum m)) Id) :=
+    match r with
+    | Returned n => (⌜P (length_Z n)⌝ ∗ evidence (D (length_Z n)) w)%I
+    | Raised e => Q w (Raised e)
+    end.
+
   (* No WP occurs in the typing judgment. At a call boundary the
      successor can change the refinements of all aliases, but cannot
      silently change any local's identity. *)
-  Inductive typed : env -> code F -> post -> Prop :=
-    | TyCopy Γ i x next Q :
+  Inductive typed_regs : env -> list Z -> code F -> post -> Prop :=
+    | TyCopy Γ zs i x next Q :
         names Γ !! i = Some x ->
-        typed ((x,unknown)::Γ) next Q ->
-        typed Γ (Copy i next) Q
-    | TyCall Γ Δ f i x next Q :
+        typed_regs ((x,unknown)::Γ) zs next Q ->
+        typed_regs Γ zs (Copy i next) Q
+    | TyCall Γ Δ zs f i x next Q :
         names Γ !! i = Some x -> names Δ = names Γ ->
         operation_typed γ δ heap extra (invoke_callback m f) Γ x (call_post Δ Q) ->
-        typed Δ next Q ->
-        typed Γ (Call f i next) Q
-    | TyLength Γ i x Q :
+        typed_regs Δ zs next Q ->
+        typed_regs Γ zs (Call f i next) Q
+    | TyLength Γ zs i x Q :
         names Γ !! i = Some x ->
         operation_typed γ δ heap extra (size_action m) Γ x (length_post Q) ->
-        typed Γ (ReturnLength i) Q
-    | TyConstant Γ z Q :
+        typed_regs Γ zs (ReturnLength i) Q
+    | TyConstant Γ zs z Q :
         (∀ w, evidence Γ w -∗ Q w (Returned z)) ->
-        typed Γ (ReturnConstant z) Q.
+        typed_regs Γ zs (ReturnConstant z) Q
+    | TyBindLength Γ (D : Z -> env) (P : Z -> Prop) zs i x next Q :
+        names Γ !! i = Some x ->
+        operation_typed γ δ heap extra (size_action m) Γ x (bind_post D P Q) ->
+        (∀ z, P z -> names (D z) = names Γ) ->
+        (∀ z, P z -> typed_regs (D z) (z::zs) next Q) ->
+        typed_regs Γ zs (BindLength i next) Q
+    | TyIfZero Γ zs i z yes no Q :
+        zs !! i = Some z ->
+        (z = 0%Z -> typed_regs Γ zs yes Q) ->
+        (z ≠ 0%Z -> typed_regs Γ zs no Q) ->
+        typed_regs Γ zs (IfZero i yes no) Q
+    | TyReturnScalar Γ zs i z Q :
+        zs !! i = Some z ->
+        (∀ w, evidence Γ w -∗ Q w (Returned z)) ->
+        typed_regs Γ zs (ReturnScalar i) Q.
+
+  Definition typed Γ body Q := typed_regs Γ [] body Q.
 
   Context `{!invGS Σ}.
 
-  Theorem typed_sound Γ body Q :
-    typed Γ body Q -> ∀ w, owned Γ w -∗
-      program_wp m δ (Running (names Γ) body) (final Q).
+  Theorem typed_regs_sound Γ zs body Q :
+    typed_regs Γ zs body Q -> ∀ w, owned Γ w -∗
+      program_wp m δ (InFrame (names Γ) zs body) (final Q).
   Proof.
     intros Htyped. induction Htyped as
-      [Γ i x next Q Hi _ IH|Γ Δ f i x next Q Hi Hnames Hcall _ IH|
-       Γ i x Q Hi Hlength|Γ z Q Hpost]; iIntros (w) "Hframe".
+      [Γ zs i x next Q Hi _ IH|Γ Δ zs f i x next Q Hi Hnames Hcall _ IH|
+       Γ zs i x Q Hi Hlength|Γ zs z Q Hpost|
+       Γ D P zs i x next Q Hi Hbind Hnames _ IH|
+       Γ zs i z yes no Q Hi _ IHyes _ IHno|Γ zs i z Q Hi Hpost]; iIntros (w) "Hframe".
     - iDestruct "Hframe" as "(Hlocals & Htypes & Htoken & Hw)".
       iApply (wp_copy m δ _ i x next w _ Hi with "Htoken"). iIntros "Htoken".
       iMod (copy_frame γ δ heap extra Γ w x with "[$Hlocals $Htypes $Htoken $Hw]") as "H".
@@ -68,7 +94,7 @@ Section Rules.
       iApply (run_wand (callback_entry m δ f) with "H").
       iIntros ([[]|e]) "H"; iDestruct "H" as (after) "(Hlocals & Hw & HK)".
       + iEval (rewrite -Hnames) in "Hlocals".
-        rewrite /continuation -Hnames. iApply (IH after). by iFrame.
+        rewrite /resume -Hnames. iApply (IH after). by iFrame.
       + iApply (program_update m δ).
         iMod (release_frame with "Hlocals Hw") as "Hw". iModIntro.
         iApply (program_finished m δ). iExists after. by iFrame.
@@ -82,5 +108,30 @@ Section Rules.
       iApply (wp_constant m δ _ z w _ with "Htoken"). iIntros "Htoken".
       iMod (release_frame γ δ heap extra (names Γ) w None with "Hlocals [$Htoken $Hw]") as "Hw".
       iModIntro. iExists w. iFrame "Hw". by iApply Hpost.
+    - have Hin : x ∈ names Γ by eapply list_elem_of_lookup_2.
+      iPoseProof (run_typed γ δ heap extra _ _ _ _ w Hbind Hin with "Hframe") as "H".
+      iApply (wp_bind_length m δ _ zs i x next _ Hi).
+      iApply (run_wand (length_entry m δ) with "H").
+      iIntros ([n|e]) "H"; iDestruct "H" as (after) "(Hlocals & Hw & HK)".
+      + iDestruct "HK" as "[%HP Htypes]".
+        rewrite /bind_result -(Hnames (length_Z n) HP).
+        iApply (IH _ HP after). by iFrame.
+      + iApply (program_update m δ).
+        iMod (release_frame with "Hlocals Hw") as "Hw". iModIntro.
+        iApply (program_finished m δ). iExists after. by iFrame.
+    - iDestruct "Hframe" as "(Hlocals & Htypes & Htoken & Hw)".
+      iApply (wp_branch m δ _ zs i z yes no w _ Hi with "Htoken").
+      iIntros "Ht". iModIntro. rewrite /branch. destruct (decide (z = 0%Z)) as [Hz|Hz].
+      + iApply (IHyes Hz w). by iFrame.
+      + iApply (IHno Hz w). by iFrame.
+    - iDestruct "Hframe" as "(Hlocals & Htypes & Htoken & Hw)".
+      iApply (wp_scalar m δ _ zs i z w _ Hi with "Htoken"). iIntros "Htoken".
+      iMod (release_frame γ δ heap extra (names Γ) w None with "Hlocals [$Htoken $Hw]") as "Hw".
+      iModIntro. iExists w. iFrame "Hw". by iApply Hpost.
   Qed.
+
+  Theorem typed_sound Γ body Q :
+    typed Γ body Q -> ∀ w, owned Γ w -∗
+      program_wp m δ (Running (names Γ) body) (final Q).
+  Proof. apply typed_regs_sound. Qed.
 End Rules.

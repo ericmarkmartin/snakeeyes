@@ -43,6 +43,45 @@ theorem, `reject_stale_typing` rules out an initialization-independent
 typing derivation that predicts 2 after either the arbitrary slot change
 or the list mutation.
 
+## Saving and using a length
+
+Object locals and scalar registers have separate stacks. Both use
+zero-based indices from the top. `BindLength i next` reads the length
+of local `i` and pushes its integer result. A raised exception exits
+before `next`. `IfZero i yes no` tests register `i`, and
+`ReturnScalar i` returns the saved integer. An unbound register is stuck.
+The instructions form a finite syntax tree with explicit branches.
+
+[Measurements.v](../theories/Palladium/Measurements.v) checks this
+sequence with an arbitrary continuation.
+
+```text
+Copy 0 (BindLength 1 (Call f 0 (BindLength 1 tail)))
+```
+
+Both measurements use `x`. The callback receives the alias `y`.
+[RegisterExamples.v](../theories/Palladium/RegisterExamples.v) proves
+the following results from the initial graph.
+
+| Callback | Register 1, saved before the call | Register 0, read after the call |
+| --- | --- | --- |
+| Append the list to itself | 2 | 3 |
+| Install an override on the tuple subclass | 2 | 7 |
+
+For a callback that arbitrarily changes the slot table,
+`classify_length` returns −1 for a zero length, returns a positive
+length unchanged, and propagates a failed length lookup. Here −1 is a
+normal scalar result. [BranchExamples.v](../theories/Palladium/BranchExamples.v)
+exhibits executions for all three cases.
+
+[Scalars.v](../theories/Palladium/Scalars.v) gives typed continuation
+rules for exact and bounded values. The general `TyBindLength` rule
+also allows the post-call local refinements to depend on the new value.
+`TyIfZero` checks the two continuations under the corresponding equality
+and inequality. [Tactics.v](../theories/Palladium/Tactics.v) provides
+`palladium_step` for structural instructions and `palladium_call` for
+applying a supplied callback rule.
+
 ## Machine and proofs
 
 1. [Language.v](../theories/Palladium/Language.v) defines the instructions
@@ -71,7 +110,7 @@ or the list mutation.
 5. [Typing.v](../theories/Palladium/Typing.v) gives syntax-directed
    rules. The call rule checks the same sequence of local identities
    before and after the call. Their refinements may change. The
-   `typed_sound` proof derives a WP and releases all local roots on
+   `typed_regs_sound` proof derives a WP and releases all local roots on
    both normal and exceptional returns. [Safety.v](../theories/Palladium/Safety.v)
    and [Initialization.v](../theories/Palladium/Initialization.v)
    convert this into operational safety from an initial graph.
@@ -84,12 +123,18 @@ stored tuple length only with the appropriate current slot.
 post-call evidence. The self-append case uses the existing Iris
 `append_list` update and returns the permission for the longer list.
 
+[Bounds.v](../theories/Palladium/Bounds.v) counts instructions along
+the longest branch. Every execution prefix consumes at most this
+budget. For a program proved adequate with `NotStuck`, every prefix
+can reach a permitted result within the remaining budget. The examples
+that save and return a measurement each have a budget of five steps.
+
 ## Scope
 
 This fragment models one synchronous frame. A callback step summarizes
 a completed invocation through its relation. The machine has no Python
 source parser, callback body interpreter, thread interleaving within
 an operation or ABI-specific value layout. The examples use deferred
-collection and a single reserved error object. The adequacy theorem
-establishes safety and a postcondition on completed executions. It
-makes no general termination claim.
+collection and a single reserved error object. The instruction
+bound counts each callback or length action as a single completed step.
+It gives no bound on an implementation's work within that operation.

@@ -55,25 +55,50 @@ Section Lifting.
     iMod "Hclose" as "_". iModIntro. iFrame. done.
   Qed.
 
-  Lemma wp_copy xs i x next w Φ :
+  Lemma wp_copy {zs} xs i x next w Φ :
     xs !! i = Some x -> token (w,None) -∗
-    (token (w,None) ==∗ program_wp (Running (x::xs) next) Φ) -∗
-    program_wp (Running xs (Copy i next)) Φ.
+    (token (w,None) ==∗ program_wp (InFrame (x::xs) zs next) Φ) -∗
+    program_wp (InFrame xs zs (Copy i next)) Φ.
   Proof.
-    iIntros (Hi) "Hw Hnext". iApply (program_step (Running xs (Copy i next)) (w,None) Φ with "Hw").
-    { do 2 eexists. exact (CopyStep m _ _ _ _ _ Hi). }
-    iIntros (q τ Hstep) "Hw". inversion Hstep as [ys j y body w0 Hy| | |]; subst.
+    iIntros (Hi) "Hw Hnext". iApply (program_step (InFrame xs zs (Copy i next)) (w,None) Φ with "Hw").
+    { do 2 eexists. eapply CopyStep; exact Hi. }
+    iIntros (q τ Hstep) "Hw". inversion Hstep as [zs0 ys j y body w0 Hy| | | | | |]; subst.
     replace y with x by congruence.
     by iApply "Hnext".
   Qed.
 
-  Lemma wp_constant xs z w Φ :
+  Lemma wp_constant {zs} xs z w Φ :
     token (w,None) -∗ (token (w,None) ==∗ Φ (Returned z)) -∗
-    program_wp (Running xs (ReturnConstant z)) Φ.
+    program_wp (InFrame xs zs (ReturnConstant z)) Φ.
   Proof.
-    iIntros "Hw Hpost". iApply (program_step (Running xs (ReturnConstant z)) (w,None) Φ with "Hw").
+    iIntros "Hw Hpost". iApply (program_step (InFrame xs zs (ReturnConstant z)) (w,None) Φ with "Hw").
     { do 2 eexists. apply ConstantStep. }
     iIntros (q τ Hstep) "Hw". inversion Hstep; subst.
+    iMod ("Hpost" with "Hw") as "Hpost". iModIntro. by iApply program_finished.
+  Qed.
+  Lemma wp_branch xs zs i z yes no w Φ :
+    zs !! i = Some z -> token (w,None) -∗
+    (token (w,None) ==∗ program_wp (InFrame xs zs (branch z yes no)) Φ) -∗
+    program_wp (InFrame xs zs (IfZero i yes no)) Φ.
+  Proof.
+    iIntros (Hi) "Hw Hnext".
+    iApply (program_step (InFrame xs zs (IfZero i yes no)) (w,None) Φ with "Hw").
+    { do 2 eexists. eapply IfZeroStep; exact Hi. }
+    iIntros (q τ Hstep) "Hw".
+    inversion Hstep as [| | | | |zs0 ys j y yes0 no0 w0 Hy|]; subst.
+    replace y with z by congruence. by iApply "Hnext".
+  Qed.
+
+  Lemma wp_scalar xs zs i z w Φ :
+    zs !! i = Some z -> token (w,None) -∗
+    (token (w,None) ==∗ Φ (Returned z)) -∗ program_wp (InFrame xs zs (ReturnScalar i)) Φ.
+  Proof.
+    iIntros (Hi) "Hw Hpost".
+    iApply (program_step (InFrame xs zs (ReturnScalar i)) (w,None) Φ with "Hw").
+    { do 2 eexists. eapply ScalarStep; exact Hi. }
+    iIntros (q τ Hstep) "Hw".
+    inversion Hstep as [| | | | | |zs0 ys j y w0 Hy]; subst.
+    replace y with z by congruence.
     iMod ("Hpost" with "Hw") as "Hpost". iModIntro. by iApply program_finished.
   Qed.
 End Lifting.

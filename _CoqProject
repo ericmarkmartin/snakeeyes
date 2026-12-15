@@ -759,6 +759,8 @@ theories/Iris/WideText.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
 theories/Palladium/Binding.v
+theories/Palladium/Bounds.v
+theories/Palladium/BranchExamples.v
 theories/Palladium/Callbacks.v
 theories/Palladium/Counterexamples.v
 theories/Palladium/Examples.v
@@ -766,9 +768,13 @@ theories/Palladium/Execution.v
 theories/Palladium/Initialization.v
 theories/Palladium/Language.v
 theories/Palladium/Length.v
+theories/Palladium/Measurements.v
+theories/Palladium/RegisterExamples.v
 theories/Palladium/Resources.v
 theories/Palladium/Safety.v
+theories/Palladium/Scalars.v
 theories/Palladium/Sequences.v
+theories/Palladium/Tactics.v
 theories/Palladium/Typing.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v

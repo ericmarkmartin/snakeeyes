@@ -28,21 +28,37 @@ Section Callbacks.
   (* A callback can update the slot table while leaving all payloads
      alone. Preserve the payload permission, and establish only the
      slot evidence justified by the result of that callback. *)
-  Lemma slot_callback x header family items before after f (Q : outcome_spec) :
-    (∀ w, consistent (storage w) ->
+  Definition slot_update x header family items before after f :=
+    ∀ w, consistent (storage w) ->
       payloads (storage w) !! x = Some (header,Published family items) ->
       slot_evidence w (sequence_class header) before ->
       enabled (hook_action fault f) x w ∧
       ∀ r next, hook_action fault f x w r next ->
         r = Returned tt ∧ storage next = storage w ∧
-        slot_evidence next (sequence_class header) after) ->
-    check (both x header family items after) (ReturnLength 1) Q ->
-    check (local x header family items before) (alias_then_length f) Q.
+        slot_evidence next (sequence_class header) after.
+
+  Lemma reconfigure_slots x header family items before :
+    slot_update x header family items before None Reconfigure.
   Proof.
-    intros Hslot Hnext. eapply TyCopy with (x := x); first done.
-    eapply TyCall with (x := x) (Δ := both x header family items after);
-      [done|done| |exact Hnext].
-    apply typed_by_update. iIntros (w) "Hx Hw Henv".
+    intros w _ _ _. split; first by exists (Returned tt), w.
+    by intros r next [-> Heq].
+  Qed.
+
+  Lemma install_effective x header family items before k :
+    slot_update x header family items before (Some k) (Install k).
+  Proof.
+    intros w Hvalid Hrow _. split.
+    - by exists (Returned tt), (install_slot w x k).
+    - intros r next [-> ->]. split; first done.
+      exact (install_effect w x header family items _ Hvalid Hrow).
+  Qed.
+
+  Lemma slot_operation x header family items before after f (Q : outcome_spec) :
+    slot_update x header family items before after f ->
+    operation_typed γ δ objects aux (hook_action fault f)
+      (both x header family items before) x (call_post (both x header family items after) Q).
+  Proof.
+    intros Hslot. apply typed_by_update. iIntros (w) "Hx Hw Henv".
     iEval (rewrite (alias_evidence γ η x header family items before w)) in "Henv".
     iDestruct "Henv" as "[Hpub %Hbefore]".
     iDestruct (observe_sequence with "Hw Hpub") as %[Hvalid Hrow].
@@ -50,6 +66,17 @@ Section Callbacks.
     iIntros (r next Hr). destruct (Hafter r next Hr) as [-> [Hstorage Hknown]].
     iModIntro. iFrame "Hx". iSplitL "Hw"; first by iApply (state_unchanged _ _ _ _ _ Hstorage).
     rewrite /call_post alias_evidence. by iFrame.
+  Qed.
+
+  Lemma slot_callback x header family items before after f (Q : outcome_spec) :
+    slot_update x header family items before after f ->
+    check (both x header family items after) (ReturnLength 1) Q ->
+    check (local x header family items before) (alias_then_length f) Q.
+  Proof.
+    intros Hslot Hnext. eapply TyCopy with (x := x); first done.
+    eapply TyCall with (x := x) (Δ := both x header family items after);
+      [done|done| |exact Hnext].
+    by apply slot_operation.
   Qed.
 
   Lemma preserved_slot x header family items :
@@ -69,10 +96,7 @@ Section Callbacks.
       (observed (λ r, r = Returned (Z.of_nat n))).
   Proof.
     intros Hbound. eapply slot_callback with (after := Some (Override n)).
-    - intros w Hvalid Hrow _. split.
-      + by exists (Returned tt), (install_slot w x (Override n)).
-      + intros r next [-> ->]. split; first done.
-        exact (install_effect w x header TuplePayload items _ Hvalid Hrow).
+    - apply install_effective.
     - by apply exact_length.
   Qed.
 
@@ -81,21 +105,17 @@ Section Callbacks.
       (observed (bounded limit)).
   Proof.
     eapply slot_callback with (after := None).
-    - intros w _ _ _. split; first by exists (Returned tt), w.
-      by intros r next [-> Heq].
+    - apply reconfigure_slots.
     - by apply unknown_length with (x := x).
   Qed.
 
   (* y is an alias of x, so y.append(y) creates a self-reference and
      changes the very payload inspected later through x. *)
-  Lemma append_alias x header items :
-    (Z.of_nat (length (items ++ [x])) <= limit)%Z ->
-    check (local x header ListPayload items direct) (alias_then_length AppendSelf)
-      (observed (λ r, r = Returned (Z.of_nat (length (items ++ [x]))))).
+  Lemma append_operation x header items (Q : outcome_spec) :
+    operation_typed γ δ objects aux (hook_action fault AppendSelf)
+      (both x header ListPayload items direct) x
+      (call_post (both x header ListPayload (items ++ [x]) direct) Q).
   Proof.
-    intros Hbound. eapply TyCopy with (x := x); first done.
-    eapply TyCall with (x := x) (Δ := both x header ListPayload (items ++ [x]) direct);
-      [done|done| |by apply exact_length].
     apply typed_by_update. iIntros (w) "Hx Hw Henv".
     iEval (rewrite (alias_evidence γ η x header ListPayload items direct w)) in "Henv".
     iDestruct "Henv" as "[Hpub %Hslot]".
@@ -111,6 +131,18 @@ Section Callbacks.
     - rewrite state_store. iExists rs. by iFrame.
     - rewrite /call_post alias_evidence. by iFrame.
   Qed.
+
+  Lemma append_alias x header items :
+    (Z.of_nat (length (items ++ [x])) <= limit)%Z ->
+    check (local x header ListPayload items direct) (alias_then_length AppendSelf)
+      (observed (λ r, r = Returned (Z.of_nat (length (items ++ [x]))))).
+  Proof.
+    intros Hbound. eapply TyCopy with (x := x); first done.
+    eapply TyCall with (x := x) (Δ := both x header ListPayload (items ++ [x]) direct);
+      [done|done| |by apply exact_length].
+    apply append_operation.
+  Qed.
+
   (* No normal continuation can be reached after this hook. The
      exceptional edge carries the newly installed pending root. *)
   Lemma abort_alias x header family items :

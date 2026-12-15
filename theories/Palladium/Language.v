@@ -29,25 +29,44 @@ Inductive code (F : Type) :=
   | Copy (source : nat) (next : code F)
   | Call (callback : F) (source : nat) (next : code F)
   | ReturnLength (source : nat)
-  | ReturnConstant (value : Z).
+  | ReturnConstant (value : Z)
+  | BindLength (source : nat) (next : code F)
+  | IfZero (register : nat) (zero nonzero : code F)
+  | ReturnScalar (register : nat).
 Arguments Copy {F} _ _.
 Arguments Call {F} _ _ _.
 Arguments ReturnLength {F} _.
 Arguments ReturnConstant {F} _.
+Arguments BindLength {F} _ _.
+Arguments IfZero {F} _ _ _.
+Arguments ReturnScalar {F} _.
 
 Definition outcome (Id : Type) := api_result Z Id.
 Definition machine_state (W Id : Type) := (W * option Id)%type.
 
 Inductive process (Id F : Type) :=
-  | Running (locals : list Id) (body : code F)
+  | InFrame (locals : list Id) (scalars : list Z) (body : code F)
   | Finished (result : outcome Id).
-Arguments Running {Id F} _ _.
+Arguments InFrame {Id F} _ _ _.
 Arguments Finished {Id F} _.
 
+(* Registers hold raw scalar results. Copy extends only the object
+   locals. A successful BindLength extends only the register stack. *)
+Definition Running {Id F} (xs : list Id) (body : code F) := InFrame xs [] body.
+
 Definition finished {Id F} (p : process Id F) :=
-  match p with Running _ _ => None | Finished r => Some r end.
+  match p with InFrame _ _ _ => None | Finished r => Some r end.
+Definition resume {Id F} locals scalars (next : code F) (r : api_result unit Id) :=
+  match r with Returned _ => InFrame locals scalars next | Raised e => Finished (Raised e) end.
 Definition continuation {Id F} locals (next : code F) (r : api_result unit Id) :=
-  match r with Returned _ => Running locals next | Raised e => Finished (Raised e) end.
+  resume locals [] next r.
+Definition bind_result {Id F m} locals scalars (next : code F)
+    (r : api_result (length_value m) Id) :=
+  match r with
+  | Returned n => InFrame locals (length_Z n :: scalars) next
+  | Raised e => Finished (Raised e)
+  end.
+Definition branch {F} (z : Z) (yes no : code F) := if decide (z = 0%Z) then yes else no.
 Definition length_result {Id m} (r : api_result (length_value m) Id) : outcome Id :=
   match r with Returned n => Returned (length_Z n) | Raised e => Raised e end.
 
@@ -60,20 +79,31 @@ Section Operational.
   (* Every running instruction needs a clear indicator. An unknown
      local or an operation with no possible result is stuck. *)
   Inductive transition : term -> state -> term -> state -> Prop :=
-    | CopyStep xs i x next w :
+    | CopyStep {zs} xs i x next w :
         xs !! i = Some x ->
-        transition (Running xs (Copy i next)) (w,None)
-          (Running (x :: xs) next) (w,None)
-    | CallStep xs f i x next w r after :
+        transition (InFrame xs zs (Copy i next)) (w,None)
+          (InFrame (x :: xs) zs next) (w,None)
+    | CallStep {zs} xs f i x next w r after :
         xs !! i = Some x -> invoke_callback m f x w r after ->
-        transition (Running xs (Call f i next)) (w,None)
-          (continuation xs next r) (after,Effects.pending r)
-    | LengthStep xs i x w r after :
+        transition (InFrame xs zs (Call f i next)) (w,None)
+          (resume xs zs next r) (after,Effects.pending r)
+    | LengthStep {zs} xs i x w r after :
         xs !! i = Some x -> size_action m x w r after ->
-        transition (Running xs (ReturnLength i)) (w,None)
+        transition (InFrame xs zs (ReturnLength i)) (w,None)
           (Finished (length_result r)) (after,Effects.pending r)
-    | ConstantStep xs z w :
-        transition (Running xs (ReturnConstant z)) (w,None) (Finished (Returned z)) (w,None).
+    | ConstantStep {zs} xs z w :
+        transition (InFrame xs zs (ReturnConstant z)) (w,None) (Finished (Returned z)) (w,None)
+    | BindLengthStep {zs} xs i x next w r after :
+        xs !! i = Some x -> size_action m x w r after ->
+        transition (InFrame xs zs (BindLength i next)) (w,None)
+          (bind_result xs zs next r) (after,Effects.pending r)
+    | IfZeroStep {zs} xs i z yes no w :
+        zs !! i = Some z ->
+        transition (InFrame xs zs (IfZero i yes no)) (w,None)
+          (InFrame xs zs (branch z yes no)) (w,None)
+    | ScalarStep {zs} xs i z w :
+        zs !! i = Some z ->
+        transition (InFrame xs zs (ReturnScalar i)) (w,None) (Finished (Returned z)) (w,None).
 
   Definition primitive p σ (observations : list unit) q τ forks :=
     observations = [] ∧ forks = ([] : list term) ∧ transition p σ q τ.
@@ -82,7 +112,7 @@ Section Operational.
   Proof.
     constructor.
     - done.
-    - intros [xs body|out] v; by simpl; intros [= <-].
+    - intros [xs zs body|out] v; by simpl; intros [= <-].
     - intros p σ obs q τ forks (_ & _ & Hstep). by destruct Hstep.
   Qed.
 
@@ -99,6 +129,13 @@ Section Operational.
   Lemma unbound_stuck xs w i next :
     xs !! i = None ->
     stuck (Λ := palladium) (Running xs (Copy i next)) (w,None).
+  Proof.
+    intros Hunbound. split; first done.
+    intros obs q τ forks (_ & _ & Hstep). inversion Hstep; subst; congruence.
+  Qed.
+  Lemma unbound_scalar_stuck xs zs w i :
+    zs !! i = None ->
+    stuck (Λ := palladium) (InFrame xs zs (ReturnScalar i)) (w,None).
   Proof.
     intros Hunbound. split; first done.
     intros obs q τ forks (_ & _ & Hstep). inversion Hstep; subst; congruence.
