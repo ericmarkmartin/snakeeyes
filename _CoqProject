@@ -830,3 +830,5 @@ implementations/cpython/BufferFillSpace.v
 implementations/cpython/BufferFillFrame.v
 implementations/cpython/BufferFillArrays.v
 implementations/cpython/BufferFillOwner.v
+implementations/cpython/BufferFillHeader.v
+implementations/cpython/BufferFill.v
