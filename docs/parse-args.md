@@ -434,3 +434,18 @@ unit with no cleanup, such as a truth test, from the rest of the
 proof. The suffix runs in the updated world, with the same outcomes
 and cleanup behavior as a parser for that suffix alone. The first
 write survives a later error.
+
+For `py`, [the admission theorem](../theories/Runtime/ParseScan.v)
+reduces the requirement to a readable terminator after every successful
+truth test and subsequent successful borrow. The corresponding `py#`
+has no scan requirement. [The C proof](../examples/parse_scan/Proof.v)
+derives the final pointer and integer from the state after those
+callbacks, with no hypothesis about the initial bytes. If the first
+zero is at the reported length, the result is the truth value. If it
+is earlier, the client returns −1 with an error and the pointer
+remains written. A failed truth test leaves the pointer untouched.
+
+[The native test](../examples/parse_scan/check_parse_scan.py) uses
+three exported bytes with a fourth byte reserved for termination,
+and a truth callback that inserts or removes a zero in the middle.
+A counted test also passes exactly three bytes with no terminator.
