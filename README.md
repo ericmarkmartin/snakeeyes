@@ -300,6 +300,9 @@ for a restricted class of arguments while other cases remain open.
 - [Reporting errno](docs/errno-errors.md) covers the four
   `PyErr_SetFromErrno` variants. A client overflows `PyOS_strtol`, uses
   the resulting `ERANGE` and captures the exception as a strong reference.
+- [Warnings](docs/warnings.md) track filtering, registry updates,
+  suppression and escalation to an exception. A zero status can mean
+  the warning was displayed or suppressed.
 - [Signal delivery](docs/signals.md) distinguishes a simulated interrupt
   from invoking a handler. The clients consume a pending SIGINT or check
   signals and propagate a callback error.
