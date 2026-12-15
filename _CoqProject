@@ -1170,6 +1170,8 @@ examples/legacy_tls/Proof.v
 examples/length/Code.v
 examples/length/Method.v
 examples/length/Paired.v
+examples/length/PairedDispatch.v
+examples/length/PairedStorage.v
 examples/length/Proof.v
 examples/length/Registration.v
 examples/length/SetCount.v

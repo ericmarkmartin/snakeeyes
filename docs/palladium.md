@@ -268,13 +268,31 @@ It also covers removal of the slot and an override returning 7.
 the generated `box_length` callback for a receiver known to select
 that override.
 
-These are conditional comparisons. The C caller provides the pointer
-permissions, the runtime's graph interpretation and the entry-point
-contracts. The append example needs two handle permissions for the
-same pointer and one payload permission. The fixed forwarding witness
-covers one selected slot. Verifying CPython's general dispatcher or
-running a callback across the two machines would need separate
-implementation or interoperability proofs.
+### Following CPython's actual length dispatch
+
+[PairedDispatch.v](../examples/length/PairedDispatch.v) proves
+`routed_size_spec` from the [extracted dispatcher](../implementations/cpython/SizeDispatch.v).
+A reversible loan exposes the receiver's type and the method table
+entries that justify its effective slot. The proof restores those
+resources before calling the slot. `wp_pair_cpython_box` proves the
+result 7 through both possible paths. With a present sequence slot
+`PyObject_Size` calls it directly. With no sequence length slot it
+calls `PyMapping_Size`, which reads the mapping slot.
+
+[PairedStorage.v](../examples/length/PairedStorage.v) connects
+the graph to the concrete `ob_size` field. `wp_pair_cpython_stored`
+verifies the generated client, dispatcher, [built-in slot](../implementations/cpython/BuiltinLength.v)
+and size helpers for a list or tuple. `wp_pair_cpython_append` uses
+that implementation for the final length read. It assumes the append
+contract, including restoration of the current field and graph. On
+resize failure it proves the size field still holds 2.
+
+These comparisons require supplied C function entries, a connection
+between the pointer and the logical receiver, and permission to read the
+relevant fields. The append example needs two handle permissions for
+the same pointer and one payload permission. The examples assume the
+corresponding method tables have been set up. Executing a callback
+across the two machines would need a separate interoperability proof.
 
 ## Machine and proofs
 

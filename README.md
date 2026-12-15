@@ -17,7 +17,9 @@ re-raise an exception through aliased locals.
 compares a generated C client and a named Palladium program that append
 a list to itself and then measure it. Each completed C call has a matching
 Palladium execution with the same final state and exception indicator.
-The model allows both success and a resize failure.
+The model allows both success and a resize failure. The C proof
+[tracks CPython's dispatcher and built-in length slot](docs/palladium.md#following-cpythons-actual-length-dispatch)
+under the specified pointer, heap and append contracts.
 
 ## Check the proofs
 
