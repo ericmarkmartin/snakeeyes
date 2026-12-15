@@ -112,6 +112,9 @@ queries using distinct resources for saved and running states.
 dictionaries from a frame returned with its own strong reference.
 [Asynchronous exceptions](docs/async-exceptions.md) track replacement,
 reentrant cancellation and the distinction between queuing and delivery.
+[State lifetimes](docs/state-lifecycle.md) cover creating, clearing and
+deleting spare thread states and distinguish a raw interpreter from one
+that has initialized the dictionaries required for cleanup.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
