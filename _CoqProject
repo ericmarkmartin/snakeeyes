@@ -1616,3 +1616,8 @@ implementations/cpython/LongHashClients.v
 implementations/cpython/LongHashRecovery.v
 implementations/cpython/LongHashCounts.v
 implementations/cpython/HashLink.v
+implementations/cpython/SearchCode.v
+implementations/cpython/SearchFrame.v
+implementations/cpython/SearchDispatch.v
+implementations/cpython/SearchApi.v
+implementations/cpython/SearchClients.v

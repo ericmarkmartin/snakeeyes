@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    search|SearchCode.v) module=search; files=(abstract.c); target=SearchCode.v ;;
     hashslot|HashSlotCode.v) module=hashslot; files=(typeobject.c abstract.c object.c); target=HashSlotCode.v ;;
     hash|HashCode.v) module=hash; files=(object.c typeobject.c); target=HashCode.v ;;
     modules|ModuleCode.v) module=modules; files=(moduleobject.c); target=ModuleCode.v ;;
@@ -130,6 +131,7 @@ layouts = [
     ("PySequenceMethods", "sequence", 80, [
         (0, "lenfunc", "sq_length"),
         (24, "ssizeargfunc", "sq_item"),
+        *([(56, "objobjproc", "sq_contains")] if module == "search" else []),
     ]),
     ("PyMappingMethods", "mapping", 24, [
         (0, "lenfunc", "mp_length"),
@@ -185,6 +187,8 @@ typedef Py_ssize_t Py_hash_t;
 typedef struct _is PyInterpreterState;
 """
     callbacks.append(("hashfunc", "Py_hash_t", "PyObject *"))
+if module == "search":
+    callbacks.append(("objobjproc", "int", "PyObject *, PyObject *"))
 if module == "hashslot":
     callbacks.append(("descrgetfunc", "PyObject *", "PyObject *, PyObject *, PyObject *"))
 if module == "hash":
@@ -987,6 +991,13 @@ if module in ("promote", "indexed"):
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
 """
 
+if module == "search":
+    declarations += "extern Py_ssize_t _PySequence_IterSearch(PyObject *, PyObject *, int);\n"
+    checks += """
+_Static_assert(_Generic(&_PySequence_IterSearch,
+    Py_ssize_t (*)(PyObject *, PyObject *, int): 1, default: 0), "_PySequence_IterSearch");
+"""
+
 if module == "indexed":
     declarations += """
 typedef unsigned long size_t;
@@ -1084,6 +1095,12 @@ if module == "cfunctionnew":
     native += """
 _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && METH_O == 8 &&
     METH_FASTCALL == 128 && METH_METHOD == 512, "method convention bits");
+"""
+if module == "search":
+    native += "#include <internal/pycore_abstract.h>\n"
+    native += """
+_Static_assert(PY_ITERSEARCH_COUNT == 1 && PY_ITERSEARCH_INDEX == 2 &&
+    PY_ITERSEARCH_CONTAINS == 3, "sequence search operations");
 """
 if module in ("long", "longhash"):
     native += "#include <internal/pycore_long.h>\n"
@@ -1240,6 +1257,9 @@ def extract(texts):
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
                                   r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
                                   r"int\nPyBuffer_IsContiguous"]}
+    elif module == "search":
+        exports = {"abstract.c": [r"Py_ssize_t\nPySequence_Count", r"int\nPySequence_Contains",
+                                  r"int\nPySequence_In", r"Py_ssize_t\nPySequence_Index"]}
     elif module == "size":
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
@@ -1387,6 +1407,7 @@ noops = {
     "memoryerror": [("    ((void)0);\n", 2)],
     "memory": [("    ((void)0);\n", 18)],
     "gcalloc": [("    ((void)0);\n", 1)],
+    "search": [("        ((void) (0));\n", 1)],
     "hash": [("        ((void) (0));\n", 1)],
     "modules": [("    ((void) (0));\n", 2)],
     "typemodule": [("    ((void) (0));\n", 8), ("((void) (0)), ", 1)],
@@ -1571,6 +1592,18 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "search":
+    types = """
+#define CHECK_SEARCH(fn, ret) _Static_assert(_Generic(&(fn), ret (*)(PyObject *, PyObject *): 1, default: 0), #fn)
+CHECK_SEARCH(PySequence_Index, Py_ssize_t);
+CHECK_SEARCH(PySequence_Count, Py_ssize_t);
+CHECK_SEARCH(PySequence_Contains, int);
+CHECK_SEARCH(PySequence_In, int);
+"""
+    for header in [sources["abstract.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module in ("gcalloc", "gctrack", "gccontrol", "gcdelete"):
     if sources["Python/gc.c"].count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:
