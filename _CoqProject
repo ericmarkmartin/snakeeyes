@@ -305,6 +305,10 @@ theories/Runtime/GraphCursor.v
 theories/Runtime/GraphExtension.v
 theories/Runtime/GraphIndex.v
 theories/Runtime/GraphKeywords.v
+theories/Runtime/GraphList.v
+theories/Runtime/GraphListEdit.v
+theories/Runtime/GraphListExchange.v
+theories/Runtime/GraphListRelease.v
 theories/Runtime/GraphProxy.v
 theories/Runtime/GraphTransfer.v
 theories/Runtime/GraphTuple.v
@@ -348,6 +352,7 @@ theories/Runtime/KeyedSize.v
 theories/Runtime/KeyedTemporary.v
 theories/Runtime/KeywordExample.v
 theories/Runtime/KeywordObjects.v
+theories/Runtime/LastRoot.v
 theories/Runtime/LegacyTLS.v
 theories/Runtime/Length.v
 theories/Runtime/LengthConversion.v
@@ -358,6 +363,8 @@ theories/Runtime/LinearRemoval.v
 theories/Runtime/LinearSearch.v
 theories/Runtime/LinearSet.v
 theories/Runtime/ListConversion.v
+theories/Runtime/ListExchange.v
+theories/Runtime/ListFinalizer.v
 theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
@@ -787,9 +794,19 @@ theories/Iris/GraphIndex.v
 theories/Iris/GraphIndexExample.v
 theories/Iris/GraphIndicator.v
 theories/Iris/GraphKeywords.v
+theories/Iris/GraphList.v
+theories/Iris/GraphListAPI.v
+theories/Iris/GraphListAccess.v
+theories/Iris/GraphListClient.v
+theories/Iris/GraphListEdit.v
+theories/Iris/GraphListExample.v
+theories/Iris/GraphListExchange.v
+theories/Iris/GraphListRelease.v
+theories/Iris/GraphPlainRetirement.v
 theories/Iris/GraphProxy.v
 theories/Iris/GraphRead.v
 theories/Iris/GraphReclaim.v
+theories/Iris/GraphReentry.v
 theories/Iris/GraphRemainder.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
@@ -848,6 +865,9 @@ theories/Iris/LengthHint.v
 theories/Iris/LinearAdd.v
 theories/Iris/LinearRemoval.v
 theories/Iris/ListConversion.v
+theories/Iris/ListExchange.v
+theories/Iris/ListFinalizer.v
+theories/Iris/ListFinalizerExample.v
 theories/Iris/Loan.v
 theories/Iris/LoanList.v
 theories/Iris/LocalStorage.v
@@ -1403,6 +1423,7 @@ theories/CAPI/Keyed.v
 theories/CAPI/KeyedSize.v
 theories/CAPI/KeyedTemporary.v
 theories/CAPI/LegacyTLS.v
+theories/CAPI/ListExchange.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
 theories/CAPI/Lookup.v
@@ -1667,6 +1688,8 @@ examples/import_level/Proof.v
 examples/import_metadata/Code.v
 examples/import_metadata/Proof.v
 examples/indexed/Code.v
+examples/indexed/Exchange.v
+examples/indexed/Finalizer.v
 examples/indexed/Installed.v
 examples/indexed/Proof.v
 examples/indexed/Tuple.v

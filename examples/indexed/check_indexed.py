@@ -12,6 +12,9 @@ for name in ("list_get", "list_ref", "tuple_get", "tuple_ref", "sequence_get",
     fn.argtypes = args
     fn.restype = ctypes.c_void_p if name.endswith(("_get", "_ref")) else ctypes.c_int
 
+lib.client_list_exchange.argtypes = [ctypes.py_object, ctypes.c_ssize_t, ctypes.py_object]
+lib.client_list_exchange.restype = ctypes.py_object
+
 decref = ctypes.pythonapi.Py_DecRef
 decref.argtypes = [ctypes.c_void_p]
 decref.restype = None
@@ -226,3 +229,94 @@ ptr = lib.client_sequence_get(special, -1)
 assert ptr == id(value)
 decref(ptr)
 assert events == ["tuple length", ("tuple get", 6)]
+
+
+def check_list_exchange():
+    exchange = lib.client_list_exchange
+
+    old, new = object(), object()
+    items = [old, old]
+    held_old = sys.getrefcount(old)
+    held_new = sys.getrefcount(new)
+    result = exchange(items, 0, new)
+    assert result is old and items == [new, old]
+    assert sys.getrefcount(old) == held_old
+    assert sys.getrefcount(new) == held_new + 1
+    del result
+    assert sys.getrefcount(old) == held_old - 1
+
+    # The caller gets an additional reference when the two values coincide.
+    same = exchange(items, 0, new)
+    assert same is new and sys.getrefcount(new) == held_new + 2
+    del same
+    assert sys.getrefcount(new) == held_new + 1
+    for index in (-1, 2, -sys.maxsize - 1, sys.maxsize):
+        bad_index(exchange, items, index, new)
+        assert items == [new, old] and sys.getrefcount(new) == held_new + 1
+
+    original = exchange(items, 0, items)
+    assert original is new and items[0] is items
+    alias = exchange(items, 0, items)
+    assert alias is items and items[0] is items
+    items.clear()
+    assert alias == []
+
+    class Direct(list):
+        def __getitem__(self, key):
+            raise AssertionError("unexpected subscription")
+
+        def __setitem__(self, key, value):
+            raise AssertionError("unexpected assignment")
+
+    events = []
+
+    class Displaced:
+        def __del__(self):
+            events.append(list(target))
+
+    target = Direct([Displaced()])
+    kept = exchange(target, 0, new)
+    assert target == [new] and not events
+    del kept
+    assert events == [[new]]
+
+
+check_list_exchange()
+
+
+def check_reentrant_assignment():
+    """The displaced object's finalizer reads the already committed row."""
+    target = []
+    trace = []
+    first, rest = object(), object()
+
+    class Watch:
+        def __del__(self):
+            # Reenter through the generated C reader on the same list.
+            item = lib.client_list_ref(target, 0)
+            trace.append(item)
+            target.append(ctypes.cast(item, ctypes.py_object).value)
+            decref(item)
+
+    target[:] = [Watch(), rest]
+    assert lib.client_list_set(target, 0, first) == 0
+    assert trace == [id(first)] and target == [first, rest, first]
+
+    # The returned root defers exactly the same effect until its drop.
+    trace.clear()
+    target[:] = [Watch(), rest]
+    held = lib.client_list_exchange(target, 0, first)
+    assert not trace and target == [first, rest]
+    del held
+    assert trace == [id(first)] and target == [first, rest, first]
+
+    # Another list slot also blocks finalization.
+    trace.clear()
+    target[:] = [Watch()] * 2
+    assert lib.client_list_set(target, 0, first) == 0
+    assert not trace
+    assert lib.client_list_set(target, 1, rest) == 0
+    assert trace == [id(first)] and target == [first, rest, first]
+
+
+check_reentrant_assignment()

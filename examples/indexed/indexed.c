@@ -47,3 +47,18 @@ PyObject *client_tuple_ref(PyObject *receiver, Py_ssize_t index)
 {
     return (Py_XNewRef)(PyTuple_GetItem(receiver, index));
 }
+
+/* Return a new reference to the displaced item. Keep the original
+   reference to value, including when it aliases the item or list. */
+PyObject *client_list_exchange(PyObject *receiver, Py_ssize_t key, PyObject *value)
+{
+    PyObject *previous = PyList_GetItemRef(receiver, key);
+    if (previous) {
+        Py_IncRef(value);
+        if (PyList_SetItem(receiver, key, value)) {
+            Py_DecRef(previous);
+            return NULL;
+        }
+    }
+    return previous;
+}

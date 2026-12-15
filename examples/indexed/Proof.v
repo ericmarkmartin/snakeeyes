@@ -190,3 +190,75 @@ Section Clients.
       w Hi Hslot with "Hapi Hp Hw"). by apply direct.
   Qed.
 End Clients.
+
+From SnakeEyes.Runtime Require Import ListExchange.
+From SnakeEyes.Iris Require Import ReuseInput.
+From SnakeEyes.CAPI Require Import ListExchange.
+
+Section Exchange.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable model : array_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Variable live : W -> O -> Prop.
+  Variable address : W -> O -> loc.
+  Local Notation get_spec := (array_read_spec model runtime receiver owned live address ListStrong).
+  Local Notation inc_spec := (incref_spec runtime receiver owned).
+  Local Notation set_spec := (list_set_spec model runtime receiver owned).
+
+  Lemma wp_list_exchange_client client get inc set drop p i q x xs n y w :
+    val_to_Z i ssize_t = Some n -> contents model ListPayload w x = Some xs ->
+    fntbl_entry client (impl_client_list_exchange get set drop inc) -∗
+    get_spec get -∗ inc_spec inc -∗ set_spec set -∗ owned_test owned wp_if_precond -∗
+    receiver p x -∗ live_argument receiver q (Some y) -∗ runtime w None -∗
+    WP call_three client p i q {{ v, live_argument receiver q (Some y) ∗ receiver p x ∗
+      object_post runtime owned (exchange model x xs n y w) v }}.
+  Proof.
+    have Hbody : impl_client_list_exchange get set drop inc = exchange_body get inc set drop
+      by reflexivity.
+    rewrite Hbody.
+    exact (wp_exchange model runtime receiver owned live address client get inc set drop
+      p i q x xs n y w).
+  Qed.
+
+  Lemma wp_list_exchange_hit client get inc set drop p i q x xs n old y w :
+    val_to_Z i ssize_t = Some n -> contents model ListPayload w x = Some xs ->
+    at_index xs n = Some old ->
+    fntbl_entry client (impl_client_list_exchange get set drop inc) -∗
+    get_spec get -∗ inc_spec inc -∗ set_spec set -∗ owned_test owned wp_if_precond -∗
+    receiver p x -∗ live_argument receiver q (Some y) -∗ runtime w None -∗
+    WP call_three client p i q {{ v, live_argument receiver q (Some y) ∗ receiver p x ∗
+      optional_ref owned (Some old) v ∗ ∃ mid after,
+        ⌜committed model x w (replace_at xs n y) mid ∧ release_item model old mid after⌝ ∗
+        runtime after None }}.
+  Proof.
+    iIntros (Hi Hxs Hhit) "Hfn Hget Hinc Hset Htest Hp Hq Hw".
+    iPoseProof (wp_list_exchange_client client get inc set drop p i q x xs n y w
+      Hi Hxs with "Hfn Hget Hinc Hset Htest Hp Hq Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "($ & $ & H)".
+    iDestruct "H" as ([z|e] after Hout) "H".
+    - destruct Hout as [Hz (mid & Hcommit & Hrelease)].
+      rewrite Hhit in Hz. injection Hz as <-. iDestruct "H" as "[$ Hw]".
+      iExists mid,after. by iFrame.
+    - destruct Hout as [Hz _]. congruence.
+  Qed.
+
+  Lemma wp_list_exchange_miss client get inc set drop p i q x xs n y w :
+    val_to_Z i ssize_t = Some n -> contents model ListPayload w x = Some xs ->
+    at_index xs n = None ->
+    fntbl_entry client (impl_client_list_exchange get set drop inc) -∗
+    get_spec get -∗ inc_spec inc -∗ set_spec set -∗ owned_test owned wp_if_precond -∗
+    receiver p x -∗ live_argument receiver q (Some y) -∗ runtime w None -∗
+    WP call_three client p i q {{ v, live_argument receiver q (Some y) ∗ receiver p x ∗
+      ⌜val_to_loc v = Some NULL_loc⌝ ∗ ∃ e after,
+        ⌜index_failure model OutOfBounds w e after⌝ ∗ runtime after (Some e) }}.
+  Proof.
+    iIntros (Hi Hxs Hmiss) "Hfn Hget Hinc Hset Htest Hp Hq Hw".
+    iPoseProof (wp_list_exchange_client client get inc set drop p i q x xs n y w
+      Hi Hxs with "Hfn Hget Hinc Hset Htest Hp Hq Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "($ & $ & H)".
+    iDestruct "H" as ([z|e] after Hout) "H".
+    - destruct Hout as [Hz _]. congruence.
+    - destruct Hout as [_ Hfail]. iDestruct "H" as "[$ Hw]". iExists e,after. by iFrame.
+  Qed.
+End Exchange.
