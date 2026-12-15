@@ -1218,3 +1218,71 @@ def check_remaining_list():
 
 
 check_remaining_list()
+
+
+def check_snapshot_at():
+    snapshot = lib.client_snapshot_at
+    snapshot.argtypes = [c.py_object, c.c_ssize_t]
+    snapshot.restype = c.py_object
+
+    token = object()
+    items = [token, token]
+    before = sys.getrefcount(token)
+    result = snapshot(iter(items), 1)
+    assert result is token and sys.getrefcount(token) == before + 1
+    del result
+    assert sys.getrefcount(token) == before
+
+    class Aliasing:
+        def __iter__(self):
+            yield self
+
+    source = Aliasing()
+    assert snapshot(source, 0) is source
+    assert snapshot(CustomList([3]), 0) == 9
+
+    events = []
+
+    class Watched:
+        def __init__(self, name):
+            self.name = name
+
+        def __del__(self):
+            events.append(self.name)
+
+    def values():
+        yield Watched("first")
+        yield Watched("second")
+
+    item = snapshot(values(), 0)
+    assert item.name == "first" and events == ["second"]
+    del item
+    assert events == ["second", "first"]
+
+    for index in (-1, 2, sys.maxsize):
+        events.clear()
+        try:
+            snapshot(values(), index)
+        except IndexError:
+            assert sorted(events) == ["first", "second"]
+        else:
+            raise AssertionError("out-of-range list access succeeded")
+
+    problem = LookupError("conversion aborted")
+
+    def unfinished():
+        yield token
+        raise problem
+
+    # A yielded prefix does not permit a lookup before iteration finishes.
+    try:
+        snapshot(unfinished(), 0)
+    except LookupError as error:
+        assert error is problem
+        error.__traceback__ = None
+    else:
+        raise AssertionError("conversion failure lost")
+    assert sys.getrefcount(token) == before
+
+
+check_snapshot_at()

@@ -133,3 +133,14 @@ PyObject *client_remaining_list(PyObject *receiver)
     }
     return NULL;
 }
+
+PyObject *client_snapshot_at(PyObject *receiver, Py_ssize_t index)
+{
+    PyObject *temporary = PySequence_List(receiver);
+    if (temporary) {
+        PyObject *result = PyList_GetItemRef(temporary, index);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

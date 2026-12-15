@@ -200,3 +200,37 @@ Section Remainder.
       client make use drop p x w with "Hfn Htuple Hlist Hdrop Htest Hp Hw").
   Qed.
 End Remainder.
+
+From SnakeEyes.Runtime Require Import SnapshotIndex.
+From SnakeEyes.CAPI Require Import Indexed Array TemporaryIndex.
+
+Section Snapshot.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable m : collection_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable input receiver owned : loc -> O -> iProp Σ.
+  Variable live : W -> O -> Prop.
+  Variable address : W -> O -> loc.
+  Variable release : O -> option E -> W -> W -> Prop.
+
+  Lemma wp_snapshot_at_client client make get drop p x i n w :
+    val_to_Z i ssize_t = Some n -> readable m x n w ->
+    fntbl_entry client (impl_client_snapshot_at get make drop) -∗
+    collect_spec m runtime input owned SequenceList make -∗
+    array_read_spec (arrays m) runtime receiver owned live address ListStrong get -∗
+    decref_spec runtime owned release drop -∗ object_loan receiver owned wp_if_precond -∗
+    input p x -∗ runtime w None -∗
+    WP call_index client p i {{ v, input p x ∗ object_post runtime owned
+      (snapshot_at m release x n w) v }}.
+  Proof.
+    intros Hi Hready. rewrite collect_spec_equiv.
+    iIntros "Hfn Hmake Hget Hdrop Hloan Hp Hw".
+    iPoseProof (sequence_unary m runtime input ListPayload _ with "Hmake") as "Hmake".
+    have Hbody : impl_client_snapshot_at get make drop = index_temporary make get drop
+      by reflexivity.
+    iEval (rewrite Hbody) in "Hfn".
+    by iApply (wp_temporary_index (arrays m) runtime input receiver owned live address
+      (collect_call m SequenceList) release client make get drop p x i n w Hi Hready
+      with "Hfn Hmake Hget Hdrop Hloan Hp Hw").
+  Qed.
+End Snapshot.

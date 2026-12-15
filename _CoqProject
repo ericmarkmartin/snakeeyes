@@ -303,6 +303,7 @@ theories/Runtime/GraphCollectionAPI.v
 theories/Runtime/GraphCollectionExample.v
 theories/Runtime/GraphCursor.v
 theories/Runtime/GraphExtension.v
+theories/Runtime/GraphIndex.v
 theories/Runtime/GraphKeywords.v
 theories/Runtime/GraphProxy.v
 theories/Runtime/GraphTransfer.v
@@ -513,6 +514,8 @@ theories/Runtime/SetterOverride.v
 theories/Runtime/Signals.v
 theories/Runtime/SliceIndices.v
 theories/Runtime/Slices.v
+theories/Runtime/SnapshotIndex.v
+theories/Runtime/SnapshotRetirement.v
 theories/Runtime/SourceLine.v
 theories/Runtime/SparsePinned.v
 theories/Runtime/Ssize.v
@@ -780,13 +783,17 @@ theories/Iris/GraphCollectionExample.v
 theories/Iris/GraphCursor.v
 theories/Iris/GraphExtension.v
 theories/Iris/GraphHandles.v
+theories/Iris/GraphIndex.v
+theories/Iris/GraphIndexExample.v
 theories/Iris/GraphIndicator.v
 theories/Iris/GraphKeywords.v
 theories/Iris/GraphProxy.v
 theories/Iris/GraphRead.v
+theories/Iris/GraphReclaim.v
 theories/Iris/GraphRemainder.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
+theories/Iris/GraphSnapshot.v
 theories/Iris/GraphTransfer.v
 theories/Iris/GraphTransition.v
 theories/Iris/GraphTuple.v
@@ -1047,6 +1054,9 @@ theories/Iris/Signals.v
 theories/Iris/Size.v
 theories/Iris/SliceIndices.v
 theories/Iris/Slices.v
+theories/Iris/SnapshotIndex.v
+theories/Iris/SnapshotRetirement.v
+theories/Iris/SnapshotRetirementExample.v
 theories/Iris/StackApply.v
 theories/Iris/StackCall.v
 theories/Iris/StackMethod.v
@@ -1483,6 +1493,7 @@ theories/CAPI/SyntaxLocation.v
 theories/CAPI/SysArgv.v
 theories/CAPI/SysObjects.v
 theories/CAPI/SysOutput.v
+theories/CAPI/TemporaryIndex.v
 theories/CAPI/TemporaryInt.v
 theories/CAPI/TemporaryKey.v
 theories/CAPI/TemporarySize.v
@@ -1587,6 +1598,7 @@ examples/collections/Proof.v
 examples/collections/Remainder.v
 examples/collections/SetFactory.v
 examples/collections/SetMembership.v
+examples/collections/Snapshot.v
 examples/collections/TupleSet.v
 examples/compilation/Code.v
 examples/compilation/Proof.v
