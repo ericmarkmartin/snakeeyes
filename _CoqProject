@@ -25,6 +25,7 @@
 -Q examples/dict_merge SnakeEyes.Examples.DictMerge
 -Q examples/dict_walk SnakeEyes.Examples.DictWalk
 -Q examples/dictionary SnakeEyes.Examples.Dictionary
+-Q examples/double_conversion SnakeEyes.Examples.DoubleConversion
 -Q examples/errno_errors SnakeEyes.Examples.ErrnoErrors
 -Q examples/errors SnakeEyes.Examples.Errors
 -Q examples/evaluation SnakeEyes.Examples.Evaluation
@@ -155,6 +156,8 @@ theories/Runtime/DictStorage.v
 theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
 theories/Runtime/Dispatch.v
+theories/Runtime/DoubleConversion.v
+theories/Runtime/DoubleText.v
 theories/Runtime/Effects.v
 theories/Runtime/Errno.v
 theories/Runtime/Errors.v
@@ -307,6 +310,7 @@ theories/Iris/Descriptors.v
 theories/Iris/DictMerge.v
 theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
+theories/Iris/DoubleConversion.v
 theories/Iris/Effects.v
 theories/Iris/Errno.v
 theories/Iris/Evaluation.v
@@ -445,6 +449,7 @@ theories/CAPI/DictMerge.v
 theories/CAPI/DictWalk.v
 theories/CAPI/Dictionary.v
 theories/CAPI/Discard.v
+theories/CAPI/DoubleConversion.v
 theories/CAPI/Errno.v
 theories/CAPI/Errors.v
 theories/CAPI/Evaluation.v
@@ -608,6 +613,8 @@ examples/dict_walk/Code.v
 examples/dict_walk/Proof.v
 examples/dictionary/Code.v
 examples/dictionary/Proof.v
+examples/double_conversion/Code.v
+examples/double_conversion/Proof.v
 examples/errno_errors/Code.v
 examples/errno_errors/Proof.v
 examples/errors/Code.v

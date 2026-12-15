@@ -607,6 +607,9 @@ provenance evidence needed to recover a usable C pointer.
   With the pinned RefinedC frontend, these proofs avoid double parameters,
   local storage, comparisons and arithmetic. A [native test adapter](examples/floating/inspect.c)
   checks the actual error sentinel alongside the exception indicator.
+- [Double conversion](docs/double-conversion.md) covers decimal prefixes,
+  the end pointer, special values, rendering and ownership of the output.
+  Rounding and digit generation operate on the same opaque values.
 
 ### Containers and ownership
 
