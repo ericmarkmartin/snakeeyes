@@ -6,6 +6,7 @@ archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or ru
 module=${4:-size}
 case "$module" in
     vectorcount|VectorCountCode.v) module=vectorcount; files=(call.c); target=VectorCountCode.v ;;
+    cfunctionnew|CFunctionNewCode.v) module=cfunctionnew; files=(methodobject.c); target=CFunctionNewCode.v ;;
     cfunction|CFunctionCode.v) module=cfunction; files=(methodobject.c); target=CFunctionCode.v ;;
     bytesbuffer|BytesBufferCode.v) module=bytesbuffer; files=(bytesobject.c); target=BytesBufferCode.v ;;
     buffer|BufferCode.v)       module=buffer; files=(abstract.c); target=BufferCode.v ;;
@@ -135,11 +136,14 @@ _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneSt
 _Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
 _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
 """
-if module == "cfunction":
+if module in ("cfunction", "cfunctionnew"):
     callbacks.append(("PyCFunction", "PyObject *", "PyObject *, PyObject *"))
-    declarations += "typedef struct methoddef PyMethodDef;\n"
+    callbacks.append(("vectorcallfunc", "PyObject *", "PyObject *, PyObject *const *, size_t, PyObject *"))
+    declarations += "typedef unsigned long size_t;\ntypedef struct methoddef PyMethodDef;\n"
     layouts.append(("PyCFunctionObject", "cfunction", 56, [
         (16, "PyMethodDef *", "m_ml"), (24, "PyObject *", "m_self"),
+        (32, "PyObject *", "m_module"), (40, "PyObject *", "m_weakreflist"),
+        (48, "vectorcallfunc", "vectorcall"),
     ]))
 if module == "buffer":
     callbacks.append(("releasebufferproc", "void", "PyObject *, Py_buffer *"))
@@ -216,10 +220,10 @@ extern int PyType_IsSubtype(PyTypeObject *, PyTypeObject *);
 
 """
 
-if module == "cfunction":
+if module in ("cfunction", "cfunctionnew"):
     declarations += """
 struct methoddef {
-    unsigned char pad0[8];
+    const char *ml_name;
     PyCFunction ml_meth;
     int ml_flags;
     unsigned char pad20[12];
@@ -229,6 +233,8 @@ extern void _PyErr_BadInternalCall(const char *, int);
 """
     checks += """
 LAYOUT(PyMethodDef, 32);
+FIELD(PyMethodDef, ml_name, const char *, 0);
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
 FIELD(PyMethodDef, ml_meth, PyCFunction, 8);
 _Static_assert(offsetof(PyMethodDef, ml_flags) == 16 && sizeof(int) == 4 && _Alignof(int) == 4 &&
     _Generic(((PyMethodDef *)0)->ml_flags, int: 1, default: 0), "PyMethodDef.ml_flags");
@@ -236,6 +242,45 @@ _Static_assert(_Generic(&PyCFunction_Type, PyTypeObject *: 1, default: 0), "PyCF
 _Static_assert(_Generic(&_PyErr_BadInternalCall,
     void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
 """
+
+if module == "cfunctionnew":
+    declarations += """
+typedef struct cmethod {
+    PyCFunctionObject func;
+    PyTypeObject *mm_class;
+} PyCMethodObject;
+extern PyTypeObject PyCMethod_Type;
+extern PyObject *PyExc_SystemError;
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern void PyErr_SetString(PyObject *, const char *);
+extern PyObject *_PyObject_GC_New(PyTypeObject *);
+extern void _PyObject_GC_TRACK(PyObject *);
+extern PyObject *_Py_NewRef(PyObject *);
+extern PyObject *_Py_XNewRef(PyObject *);
+extern PyObject *PyCFunction_NewEx(PyMethodDef *, PyObject *, PyObject *);
+extern PyObject *PyCMethod_New(PyMethodDef *, PyObject *, PyObject *, PyTypeObject *);
+"""
+    checks += """
+LAYOUT(PyCMethodObject, 64);
+_Static_assert(offsetof(PyCMethodObject, func) == 0 &&
+    _Generic(&((PyCMethodObject *)0)->func, PyCFunctionObject *: 1, default: 0), "PyCMethodObject.func");
+FIELD(PyCMethodObject, mm_class, PyTypeObject *, 56);
+_Static_assert(_Generic(&PyCMethod_Type, PyTypeObject *: 1, default: 0), "PyCMethod_Type");
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+_Static_assert(_Generic(&PyErr_Format,
+    PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
+_Static_assert(_Generic(&PyErr_SetString,
+    void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
+_Static_assert(_Generic(&_PyObject_GC_New,
+    PyObject *(*)(PyTypeObject *): 1, default: 0), "_PyObject_GC_New");
+_Static_assert(_Generic(&_PyObject_GC_TRACK,
+    void (*)(PyObject *): 1, default: 0), "_PyObject_GC_TRACK");
+_Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
+_Static_assert(_Generic(&_Py_XNewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_XNewRef");
+"""
+    vector_names = ["FASTCALL", "FASTCALL_KEYWORDS", "FASTCALL_KEYWORDS_METHOD", "NOARGS", "O"]
+    for suffix in vector_names:
+        declarations += f"extern PyObject *cfunction_vectorcall_{suffix}(PyObject *, PyObject *const *, size_t, PyObject *);\n"
 
 if module == "bytesbuffer":
     declarations += """
@@ -501,6 +546,12 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
+if module == "cfunctionnew":
+    native += "#include <internal/pycore_object.h>\n"
+    native += """
+_Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && METH_O == 8 &&
+    METH_FASTCALL == 128 && METH_METHOD == 512, "method convention bits");
+"""
 if module == "long":
     native += "#include <internal/pycore_long.h>\n"
     native += '_Static_assert(PyLong_SHIFT == 30, "PyLong_SHIFT");\n'
@@ -523,6 +574,11 @@ def extract(texts):
     if module == "vectorcount":
         inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
         exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
+    elif module == "cfunctionnew":
+        inline = []
+        exports = {"methodobject.c": [r"PyObject \*\nPyCFunction_New",
+                                       r"PyObject \*\nPyCFunction_NewEx",
+                                       r"PyObject \*\nPyCMethod_New"]}
     elif module == "cfunction":
         inline.extend([r"static inline int Py_IS_TYPE", r"static inline int PyObject_TypeCheck",
                        r"static inline PyCFunction PyCFunction_GET_FUNCTION",
@@ -689,6 +745,13 @@ for noop, count in noops.get(module, []):
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "cfunctionnew": [
+        ("bad_method_flags", '"%s() method: bad call flags"', 1),
+        ("missing_class", '"attempting to create PyCMethod with a METH_METHOD "\n'
+                          '                            "flag but no class"', 1),
+        ("unexpected_class", '"attempting to create PyCFunction with class "\n'
+                             '                            "but no METH_METHOD flag"', 1),
+    ],
     "cfunction": [("method_filename", '"Objects/methodobject.c"', 3)],
     "buffer": [
         ("abstract_filename", '"Objects/abstract.c"', 2),
@@ -785,6 +848,26 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "cfunctionnew":
+    types = """
+_Static_assert(_Generic(&PyCFunction_New,
+    PyObject *(*)(PyMethodDef *, PyObject *): 1, default: 0), "PyCFunction_New");
+_Static_assert(_Generic(&PyCFunction_NewEx,
+    PyObject *(*)(PyMethodDef *, PyObject *, PyObject *): 1, default: 0), "PyCFunction_NewEx");
+_Static_assert(_Generic(&PyCMethod_New,
+    PyObject *(*)(PyMethodDef *, PyObject *, PyObject *, PyTypeObject *): 1, default: 0), "PyCMethod_New");
+"""
+    for suffix in vector_names:
+        types += f'_Static_assert(_Generic(&cfunction_vectorcall_{suffix}, vectorcallfunc: 1, default: 0), "{suffix}");\n'
+    for header in [sources["methodobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "PyErr_Format",
+        """PyErr_Format(PyExc_SystemError,
+                         bad_method_flags, ml->ml_name)""",
+        "snakeeyes_bad_method_flags", "PyObject *exc, const char *fmt, const char *name",
+        "exc, fmt, name")
 
 if module == "cfunction":
     types = """
