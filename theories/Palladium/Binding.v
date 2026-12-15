@@ -78,7 +78,7 @@ Section Instructions.
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply CallStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [|zs0 ys g j y body w0 r after Hy Hact| | | | | |]; subst.
+    inversion Hstep as [|zs0 ys g j y body w0 r after Hy Hact| | | | | | | | |]; subst.
     replace y with x in Hact by congruence.
     iApply ("Hstep" $! r after with "[] Hw"). done.
   Qed.
@@ -92,7 +92,7 @@ Section Instructions.
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply LengthStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| |zs0 ys j y w0 r after Hy Hact| | | | |]; subst.
+    inversion Hstep as [| |zs0 ys j y w0 r after Hy Hact| | | | | | | |]; subst.
     replace y with x in Hact by congruence.
     iMod ("Hstep" $! r after with "[] Hw") as ">H"; first done.
     iModIntro. by iApply program_finished.
@@ -107,7 +107,7 @@ Section Instructions.
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply BindLengthStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| | | |zs0 ys j y body w0 r after Hy Hact| | |]; subst.
+    inversion Hstep as [| | | |zs0 ys j y body w0 r after Hy Hact| | | | | |]; subst.
     replace y with x in Hact by congruence.
     iApply ("Hstep" $! r after with "[] Hw"). done.
   Qed.
@@ -122,7 +122,22 @@ Section Instructions.
     { destruct Hen as (r & after & Hcall).
       do 2 eexists. eapply BindItemStep; [exact Hi|exact Hcall]. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| | | | | | |zs0 ys j k y body w0 r after Hy Hact]; subst.
+    inversion Hstep as [| | | | | | |zs0 ys j k y body w0 r after Hy Hact | | |]; subst.
+    replace y with x in Hact by congruence.
+    iApply ("Hstep" $! r after with "[] Hw"). done.
+  Qed.
+
+  Lemma wp_try_call xs zs f i x success failure Φ :
+    xs !! i = Some x ->
+    run (callback_entry f) x (λ r, eval (try_resume xs zs success failure r) Φ) -∗
+    eval (InFrame xs zs (TryCall f i success failure)) Φ.
+  Proof.
+    iIntros (Hi) "H". iDestruct "H" as (w) "(Hw & %Hen & Hstep)".
+    iApply (program_step m δ (InFrame xs zs (TryCall f i success failure)) (w,None) Φ with "Hw").
+    { destruct Hen as (r & after & Hcall).
+      do 2 eexists. eapply TryCallStep; [exact Hi|exact Hcall]. }
+    iIntros (q τ Hstep) "Hw".
+    inversion Hstep as [| | | | | | | |zs0 ys g j y yes no w0 r after Hy Hact| |]; subst.
     replace y with x in Hact by congruence.
     iApply ("Hstep" $! r after with "[] Hw"). done.
   Qed.

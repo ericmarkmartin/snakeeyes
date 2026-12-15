@@ -9,11 +9,16 @@ Fixpoint depth {F} (c : code F) : nat :=
   match c with
   | Copy _ k | Call _ _ k | BindLength _ k | BindItem _ _ k => S (depth k)
   | IfZero _ yes no => S (Nat.max (depth yes) (depth no))
-  | ReturnLength _ | ReturnConstant _ | ReturnScalar _ => 1
+  | TryCall _ _ yes no => S (Nat.max (depth yes) (S (depth no)))
+  | ReturnLength _ | ReturnConstant _ | ReturnScalar _ | RaiseLocal _ => 1
   end.
 
 Definition remaining {Id F} (p : process Id F) : nat :=
-  match p with InFrame _ _ c => depth c | Finished _ => 0 end.
+  match p with
+  | InFrame _ _ c => depth c
+  | Finished _ => 0
+  | Catching _ _ _ no => S (depth no)
+  end.
 
 Section Bounds.
   Context {W Id Slot F : Type}.
@@ -29,6 +34,7 @@ Section Bounds.
     - destruct r; simpl; lia.
     - destruct r; simpl; lia.
     - unfold branch. destruct (decide _); simpl; lia.
+    - destruct r; simpl; lia.
     - destruct r; simpl; lia.
   Qed.
 
@@ -60,19 +66,21 @@ Section Bounds.
     ∀ budget q τ, remaining q <= budget -> run ([p],σ) ([q],τ) ->
     ∃ k v υ, k <= remaining q ∧ steps k ([q],τ) [] ([Finished v],υ) ∧ φ v υ.
   Proof.
-    intros Hsafe. induction budget as [|budget IH]; intros q τ Hbudget Hrun;
-      destruct q as [xs zs body|out].
-    2,4: exists 0, out, τ; split; first done; split; first constructor;
-      exact (adequate_result _ _ _ _ Hsafe [] _ out Hrun).
-    - destruct body; simpl in Hbudget; lia.
-    - have Hnext := adequate_not_stuck _ _ _ _ Hsafe _ _ (InFrame xs zs body)
-        eq_refl Hrun (ltac:(by left)).
-      destruct Hnext as [[v Hval]|Hnext]; first discriminate.
-      apply reducible_iff in Hnext as (q & υ & Hstep).
+    intros Hsafe. induction budget as [|budget IH]; intros q τ Hbudget Hrun.
+    - destruct q as [xs zs body|out|xs zs e no]; last by simpl in Hbudget; lia.
+      + destruct body; simpl in Hbudget; lia.
+      + exists 0, out, τ. split; first done. split; first constructor.
+        exact (adequate_result _ _ _ _ Hsafe [] _ out Hrun).
+    - have Hnext := adequate_not_stuck _ _ _ _ Hsafe _ _ q eq_refl Hrun (ltac:(by left)).
+      destruct Hnext as [[v Hval]|Hnext].
+      { destruct q as [xs zs body|out|xs zs e no]; try discriminate.
+        exists 0, out, τ. split; first done. split; first constructor.
+        exact (adequate_result _ _ _ _ Hsafe [] _ out Hrun). }
+      apply reducible_iff in Hnext as (r & υ & Hstep).
       have Hsmaller := transition_decreases _ _ _ _ Hstep.
-      have Hone : step (Λ := L) ([InFrame xs zs body],τ) [] ([q],υ).
+      have Hone : step (Λ := L) ([q],τ) [] ([r],υ).
       { eapply (step_atomic (Λ := L) _ _ _ _ [] [] []); done. }
-      destruct (IH q υ (ltac:(lia)) (rtc_r _ _ _ Hrun (ex_intro _ [] Hone)))
+      destruct (IH r υ (ltac:(lia)) (rtc_r _ _ _ Hrun (ex_intro _ [] Hone)))
         as (k & v & final & Hbound & Hsteps & Hφ).
       exists (S k), v, final. split; first lia. split; last done.
       exact (nsteps_l _ _ _ _ [] [] Hone Hsteps).

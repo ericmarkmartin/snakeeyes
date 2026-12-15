@@ -62,7 +62,7 @@ Section Lifting.
   Proof.
     iIntros (Hi) "Hw Hnext". iApply (program_step (InFrame xs zs (Copy i next)) (w,None) Φ with "Hw").
     { do 2 eexists. eapply CopyStep; exact Hi. }
-    iIntros (q τ Hstep) "Hw". inversion Hstep as [zs0 ys j y body w0 Hy| | | | | | |]; subst.
+    iIntros (q τ Hstep) "Hw". inversion Hstep as [zs0 ys j y body w0 Hy| | | | | | | | | |]; subst.
     replace y with x by congruence.
     by iApply "Hnext".
   Qed.
@@ -85,7 +85,7 @@ Section Lifting.
     iApply (program_step (InFrame xs zs (IfZero i yes no)) (w,None) Φ with "Hw").
     { do 2 eexists. eapply IfZeroStep; exact Hi. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| | | | |zs0 ys j y yes0 no0 w0 Hy| |]; subst.
+    inversion Hstep as [| | | | |zs0 ys j y yes0 no0 w0 Hy| | | | |]; subst.
     replace y with z by congruence. by iApply "Hnext".
   Qed.
 
@@ -97,8 +97,32 @@ Section Lifting.
     iApply (program_step (InFrame xs zs (ReturnScalar i)) (w,None) Φ with "Hw").
     { do 2 eexists. eapply ScalarStep; exact Hi. }
     iIntros (q τ Hstep) "Hw".
-    inversion Hstep as [| | | | | |zs0 ys j y w0 Hy|]; subst.
+    inversion Hstep as [| | | | | |zs0 ys j y w0 Hy| | | |]; subst.
     replace y with z by congruence.
+    iMod ("Hpost" with "Hw") as "Hpost". iModIntro. by iApply program_finished.
+  Qed.
+
+  Lemma wp_capture xs zs e failure w Φ :
+    token (w,Some e) -∗ (token (w,None) ==∗ program_wp (InFrame (e :: xs) zs failure) Φ) -∗
+    program_wp (Catching xs zs e failure) Φ.
+  Proof.
+    iIntros "Hw Hnext".
+    iApply (program_step (Catching xs zs e failure) (w,Some e) Φ with "Hw").
+    { do 2 eexists. apply CaptureStep. }
+    iIntros (q τ Hstep) "Hw". inversion Hstep; subst. by iApply "Hnext".
+  Qed.
+
+  Lemma wp_raise_local xs zs i e w Φ :
+    xs !! i = Some e -> exception_instance m w e ->
+    token (w,None) -∗ (token (w,Some e) ==∗ Φ (Raised e)) -∗
+    program_wp (InFrame xs zs (RaiseLocal i)) Φ.
+  Proof.
+    iIntros (Hi Hvalid) "Hw Hpost".
+    iApply (program_step (InFrame xs zs (RaiseLocal i)) (w,None) Φ with "Hw").
+    { do 2 eexists. eapply RaiseStep; [exact Hi|exact Hvalid]. }
+    iIntros (q τ Hstep) "Hw".
+    inversion Hstep as [| | | | | | | | | |zs0 ys j y w0 Hy _]; subst.
+    replace y with e by congruence.
     iMod ("Hpost" with "Hw") as "Hpost". iModIntro. by iApply program_finished.
   Qed.
 End Lifting.

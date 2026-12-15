@@ -142,15 +142,55 @@ exception 5 retires only the unrelated object 6. Omitting local 4 from
 the root set retires 4 as well and makes `InspectRecord` stuck. The
 machine does not insert collection steps implicitly.
 
+## Capturing a failed call
+
+`TryCall f i yes no` runs the callback using local `i`. A successful
+call continues at `yes`. A failure first enters a `Catching` state
+with the pending exception set. An explicit capture step transfers the
+pending root to object local 0, clears the indicator, and starts `no`.
+The two branches therefore see different object stacks.
+
+`RaiseLocal i` checks that the object is a valid exception in the
+current world. It moves that occurrence of the local to the pending
+slot and releases the other locals. [Pending.v](../theories/Palladium/Pending.v)
+proves the transfer using the shared reference and handler-stack rules.
+It requires the other runtime resources to be independent of the
+pending indicator. The existing handled-exception stack is preserved.
+Entering a Python `except` block would also need a handler-stack edit.
+
+[Handling.v](../theories/Palladium/Handling.v) gives rules for callbacks
+that preserve the world. [HandlingExamples.v](../theories/Palladium/HandlingExamples.v)
+checks a call that may succeed or fail. Its failure branch dereferences
+the captured object in a new callback, which requires a clear indicator.
+A second example captures the same reserved instance twice and raises
+the older local. It retains exactly one pending reference on exit.
+
+## Checking indices
+
+[Scope.v](../theories/Palladium/Scope.v) checks object and scalar
+indices using the size of each stack. It traverses both branches and
+accounts for the extra object in a failed `TryCall` continuation.
+`scope_sound` proves that every reached instruction in accepted code
+has its operands. `checked_safety` characterizes what remains to prove
+for safety. Every reached instruction needs the right indicator state,
+any runtime action needs a possible result, and `RaiseLocal` requires
+a valid exception instance.
+
+[ScopeExamples.v](../theories/Palladium/ScopeExamples.v) shows both
+limits of the checker. A call to clear a tuple passes the index checks
+and gets stuck because the callback requires a list. A payload miss
+with an invalid success continuation fails the structural check even
+though the Iris proof establishes that this continuation is unreachable.
+
 ## Machine and proofs
 
 1. [Language.v](../theories/Palladium/Language.v) defines the instructions
    and their transitions independently of the types. A runtime model
    supplies a callback relation and length dispatch through
    [Runtime.Length](../theories/Runtime/Length.v). Every running instruction
-   requires a clear exception indicator. A raised result terminates the
-   frame with the corresponding pending exception. Missing locals and
-   calls without any possible successor are stuck.
+   in an ordinary frame requires a clear exception indicator. An uncaught
+   error terminates the frame with the corresponding pending exception.
+   Missing locals and calls without any possible successor are stuck.
 2. [Execution.v](../theories/Palladium/Execution.v) gives the machine an
    Iris state interpretation. One half of a ghost variable belongs to
    the state interpretation and the active interpreter holds the other.

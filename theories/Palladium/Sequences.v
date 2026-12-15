@@ -8,7 +8,7 @@ From SnakeEyes.Palladium Require Import Language.
    selects a slot. *)
 Inductive length_slot := StoredLength | Override (answer : nat).
 Inductive hook := Keep | Install (slot : length_slot) | Reconfigure | AppendSelf | AbortCall
-  | ClearList | InspectRecord.
+  | ClearList | InspectRecord | MayFail.
 
 Record sequence_state (Id : Type) `{Countable Id} := SequenceState {
   storage : sequence_world Id;
@@ -86,6 +86,7 @@ Section Model.
         ∃ header items, payloads (storage w) !! x = Some (header,Published ListPayload items) ∧
           out = Returned tt ∧ after = append_self w x header items
     | AbortCall => out = Raised fault ∧ after = w
+    | MayFail => (out = Returned tt ∨ out = Raised fault) ∧ after = w
     | InspectRecord => live (objects w) x ∧ out = Returned tt ∧ after = w
     | ClearList =>
         ∃ header items, payloads (storage w) !! x = Some (header,Published ListPayload items) ∧
@@ -94,7 +95,7 @@ Section Model.
 
   Definition sequence_model : runtime_model world Id length_slot hook :=
     RuntimeModel limit effective_slot (λ _ w e after, e = fault ∧ after = w)
-      (λ k x w out after, out = slot_result k x w ∧ after = w) hook_action item_action.
+      (λ k x w out after, out = slot_result k x w ∧ after = w) hook_action item_action (λ _ e, e = fault).
 
   Lemma size_exact x w out after :
     size_action sequence_model x w out after <-> out = inspect_length w x ∧ after = w.

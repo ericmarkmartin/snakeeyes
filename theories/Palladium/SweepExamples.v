@@ -90,7 +90,7 @@ Example omitting_local_is_stuck :
   stuck (Λ := palladium example_model) before_inspect (omitted,None).
 Proof.
   split; first done. intros obs q τ forks (_ & _ & Hstep).
-  inversion Hstep as [|zs xs f i x body w r after Hx Hinspect| | | | | |]; subst.
+  inversion Hstep as [|zs xs f i x body w r after Hx Hinspect| | | | | | | | |]; subst.
   simpl in Hx. injection Hx as <-. destruct Hinspect as [[d Hd] _].
   rewrite /object_at (proj2 (proj2 sweep_preserves_loaded_item)) in Hd. discriminate.
 Qed.

@@ -13,15 +13,17 @@ Record runtime_model (W Id Slot F : Type) := RuntimeModel {
   invoke_length : Slot -> Id -> W -> api_result (length_value maximum) Id -> W -> Prop;
   invoke_callback : F -> Id -> W -> api_result unit Id -> W -> Prop;
   (* A direct payload read. Dynamic __getitem__ dispatch is a different action. *)
-  read_payload : Z -> Id -> W -> api_result Id Id -> W -> Prop
+  read_payload : Z -> Id -> W -> api_result Id Id -> W -> Prop;
+  exception_instance : W -> Id -> Prop
 }.
-Arguments RuntimeModel {W Id Slot F} _ _ _ _ _ _.
+Arguments RuntimeModel {W Id Slot F} _ _ _ _ _ _ _.
 Arguments maximum {W Id Slot F} _.
 Arguments lookup_length {W Id Slot F} _.
 Arguments missing_length {W Id Slot F} _.
 Arguments invoke_length {W Id Slot F} _.
 Arguments invoke_callback {W Id Slot F} _.
 Arguments read_payload {W Id Slot F} _.
+Arguments exception_instance {W Id Slot F} _.
 
 Definition size_action {W Id Slot F} (m : runtime_model W Id Slot F) :=
   length_call (maximum m) (lookup_length m) (missing_length m) (invoke_length m).
@@ -36,7 +38,9 @@ Inductive code (F : Type) :=
   | BindLength (source : nat) (next : code F)
   | IfZero (register : nat) (zero nonzero : code F)
   | ReturnScalar (register : nat)
-  | BindItem (source : nat) (index : Z) (next : code F).
+  | BindItem (source : nat) (index : Z) (next : code F)
+  | TryCall (callback : F) (source : nat) (success failure : code F)
+  | RaiseLocal (source : nat).
 Arguments Copy {F} _ _.
 Arguments Call {F} _ _ _.
 Arguments ReturnLength {F} _.
@@ -45,24 +49,33 @@ Arguments BindLength {F} _ _.
 Arguments IfZero {F} _ _ _.
 Arguments ReturnScalar {F} _.
 Arguments BindItem {F} _ _ _.
+Arguments TryCall {F} _ _ _ _.
+Arguments RaiseLocal {F} _.
 
 Definition outcome (Id : Type) := api_result Z Id.
 Definition machine_state (W Id : Type) := (W * option Id)%type.
 
 Inductive process (Id F : Type) :=
   | InFrame (locals : list Id) (scalars : list Z) (body : code F)
-  | Finished (result : outcome Id).
+  | Finished (result : outcome Id)
+  | Catching (locals : list Id) (scalars : list Z) (error : Id) (failure : code F).
 Arguments InFrame {Id F} _ _ _.
 Arguments Finished {Id F} _.
+Arguments Catching {Id F} _ _ _ _.
 
 (* Registers hold raw scalar results. Copy extends only the object
    locals. A successful BindLength extends only the register stack. *)
 Definition Running {Id F} (xs : list Id) (body : code F) := InFrame xs [] body.
 
 Definition finished {Id F} (p : process Id F) :=
-  match p with InFrame _ _ _ => None | Finished r => Some r end.
+  match p with Finished r => Some r | _ => None end.
 Definition resume {Id F} locals scalars (next : code F) (r : api_result unit Id) :=
   match r with Returned _ => InFrame locals scalars next | Raised e => Finished (Raised e) end.
+Definition try_resume {Id F} locals scalars (success failure : code F) (r : api_result unit Id) :=
+  match r with
+  | Returned _ => InFrame locals scalars success
+  | Raised e => Catching locals scalars e failure
+  end.
 Definition continuation {Id F} locals (next : code F) (r : api_result unit Id) :=
   resume locals [] next r.
 Definition bind_result {Id F m} locals scalars (next : code F)
@@ -86,7 +99,8 @@ Section Operational.
   Local Notation state := (machine_state W Id).
   Local Notation term := (process Id F).
 
-  (* Every running instruction needs a clear indicator. An unknown
+  (* Each InFrame instruction needs a clear indicator. Catching
+     transfers the pending exception to a fresh local. An unknown
      local or an operation with no possible result is stuck. *)
   Inductive transition : term -> state -> term -> state -> Prop :=
     | CopyStep {zs} xs i x next w :
@@ -117,7 +131,18 @@ Section Operational.
     | BindItemStep {zs} xs i n x next w r after :
         xs !! i = Some x -> read_payload m n x w r after ->
         transition (InFrame xs zs (BindItem i n next)) (w,None)
-          (bind_object xs zs next r) (after,Effects.pending r).
+          (bind_object xs zs next r) (after,Effects.pending r)
+    | TryCallStep {zs} xs f i x success failure w r after :
+        xs !! i = Some x -> invoke_callback m f x w r after ->
+        transition (InFrame xs zs (TryCall f i success failure)) (w,None)
+          (try_resume xs zs success failure r) (after,Effects.pending r)
+    | CaptureStep {zs} xs e failure w :
+        transition (Catching xs zs e failure) (w,Some e)
+          (InFrame (e::xs) zs failure) (w,None)
+    | RaiseStep {zs} xs i e w :
+        xs !! i = Some e -> exception_instance m w e ->
+        transition (InFrame xs zs (RaiseLocal i)) (w,None)
+          (Finished (Raised e)) (w,Some e).
 
   Definition primitive p σ (observations : list unit) q τ forks :=
     observations = [] ∧ forks = ([] : list term) ∧ transition p σ q τ.
@@ -126,7 +151,7 @@ Section Operational.
   Proof.
     constructor.
     - done.
-    - intros [xs zs body|out] v; by simpl; intros [= <-].
+    - intros [xs zs body|out|xs zs e failure] v; by simpl; intros [= <-].
     - intros p σ obs q τ forks (_ & _ & Hstep). by destruct Hstep.
   Qed.
 
@@ -153,5 +178,14 @@ Section Operational.
   Proof.
     intros Hunbound. split; first done.
     intros obs q τ forks (_ & _ & Hstep). inversion Hstep; subst; congruence.
+  Qed.
+
+  Lemma invalid_raise_stuck xs zs w i x :
+    xs !! i = Some x -> ¬ exception_instance m w x ->
+    stuck (Λ := palladium) (InFrame xs zs (RaiseLocal i)) (w,None).
+  Proof.
+    intros Hi Hbad. split; first done.
+    intros obs q τ forks (_ & _ & Hstep).
+    inversion Hstep; subst; congruence.
   Qed.
 End Operational.

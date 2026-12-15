@@ -3,7 +3,7 @@ From iris.program_logic Require Import weakestpre.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Length Objects.
 From SnakeEyes.Iris Require Import Contract Ownership Reference RootList Size.
-From SnakeEyes.Palladium Require Import Language Execution Binding Resources.
+From SnakeEyes.Palladium Require Import Language Execution Binding Resources Pending.
 
 Section Rules.
   Context {W Slot F : Type} `{Countable Id, !objectsG Σ Id,
@@ -40,6 +40,12 @@ Section Rules.
     match r with
     | Returned y => (⌜P y⌝ ∗ root γ y ∗ evidence (D y) w)%I
     | Raised e => Q w (Raised e)
+    end.
+
+  Definition try_post Δ (D : Id -> env) (N : Prop) (P : Id -> Prop) w (out : api_result unit Id) :=
+    match out with
+    | Returned _ => (⌜N⌝ ∗ evidence Δ w)%I
+    | Raised e => (⌜P e⌝ ∗ evidence (D e) w)%I
     end.
 
   (* No WP occurs in the typing judgment. At a call boundary the
@@ -82,7 +88,22 @@ Section Rules.
         operation_typed γ δ heap extra (read_payload m n) Γ x (object_post D P Q) ->
         (∀ y, P y -> names (D y) = y :: names Γ) ->
         (∀ y, P y -> typed_regs (D y) zs next Q) ->
-        typed_regs Γ zs (BindItem i n next) Q.
+        typed_regs Γ zs (BindItem i n next) Q
+    | TyTryCall Γ Δ (D : Id -> env) (N : Prop) (P : Id -> Prop) zs f i x yes no Q :
+        names Γ !! i = Some x -> names Δ = names Γ ->
+        separate_indicator extra ->
+        operation_typed γ δ heap extra (invoke_callback m f) Γ x (try_post Δ D N P) ->
+        (∀ e, P e -> names (D e) = e :: names Γ) ->
+        (N -> typed_regs Δ zs yes Q) ->
+        (∀ e, P e -> typed_regs (D e) zs no Q) ->
+        typed_regs Γ zs (TryCall f i yes no) Q
+    | TyRaiseLocal Γ zs i e Q :
+        names Γ !! i = Some e ->
+        separate_indicator extra ->
+        (∀ w, graph_runtime heap γ id extra w None -∗ evidence Γ w -∗
+          ⌜exception_instance m w e⌝) ->
+        (∀ w, evidence Γ w -∗ Q w (Raised e)) ->
+        typed_regs Γ zs (RaiseLocal i) Q.
 
   Definition typed Γ body Q := typed_regs Γ [] body Q.
 
@@ -97,7 +118,9 @@ Section Rules.
        Γ zs i x Q Hi Hlength|Γ zs z Q Hpost|
        Γ D P zs i x next Q Hi Hbind Hnames _ IH|
        Γ zs i z yes no Q Hi _ IHyes _ IHno|Γ zs i z Q Hi Hpost|
-       Γ D P zs i n x next Q Hi Hitem Hnames _ IH]; iIntros (w) "Hframe".
+       Γ D P zs i n x next Q Hi Hitem Hnames _ IH|
+       Γ Δ D N P zs f i x yes no Q Hi Hnames Hsep Htry Hfailure _ IHyes _ IHno|
+       Γ zs i e Q Hi Hsep Hvalid Hpost]; iIntros (w) "Hframe".
     - iDestruct "Hframe" as "(Hlocals & Htypes & Htoken & Hw)".
       iApply (wp_copy m δ _ i x next w _ Hi with "Htoken"). iIntros "Htoken".
       iMod (copy_frame γ δ heap extra Γ w x with "[$Hlocals $Htypes $Htoken $Hw]") as "H".
@@ -154,6 +177,25 @@ Section Rules.
       + iApply (program_update m δ).
         iMod (release_frame with "Hlocals Hw") as "Hw". iModIntro.
         iApply (program_finished m δ). iExists after. by iFrame.
+    - have Hin : x ∈ names Γ by eapply list_elem_of_lookup_2.
+      iPoseProof (run_typed γ δ heap extra _ _ _ _ w Htry Hin with "Hframe") as "H".
+      iApply (wp_try_call m δ _ zs f i x yes no _ Hi).
+      iApply (run_wand (callback_entry m δ f) with "H").
+      iIntros ([[]|e]) "H"; iDestruct "H" as (after) "(Hlocals & Hw & HK)".
+      + iEval (rewrite -Hnames) in "Hlocals".
+        iDestruct "HK" as "[%HN Htypes]".
+        rewrite /try_resume -Hnames. iApply (IHyes HN after). by iFrame.
+      + iDestruct "HK" as "[%HP Htypes]". iDestruct "Hw" as "[Ht Hr]".
+        iApply (wp_capture m δ _ zs e no after _ with "Ht"). iIntros "Ht".
+        iDestruct (move_pending heap γ extra after e Hsep with "Hr") as "[He Hr]".
+        iModIntro. rewrite -(Hfailure e HP). iApply (IHno e HP after).
+        rewrite /frame (Hfailure e HP) list_roots_cons. by iFrame.
+    - iDestruct "Hframe" as "(Hlocals & Htypes & Ht & Hr)".
+      iAssert ⌜exception_instance m w e⌝%I as %Hok.
+      { by iApply (Hvalid w with "Hr Htypes"). }
+      iApply (wp_raise_local m δ _ zs i e w _ Hi Hok with "Ht"). iIntros "Ht".
+      iMod (raise_from_locals heap γ extra w _ i e Hsep Hi with "Hlocals Hr") as "Hr".
+      iModIntro. iExists w. iFrame "Ht Hr". by iApply Hpost.
   Qed.
 
   Theorem typed_sound Γ body Q :
