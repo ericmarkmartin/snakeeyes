@@ -1,4 +1,4 @@
-# CPython list append and indexed reads
+# CPython list append, reversal and indexed reads
 
 [wp_PyList_Append_reserved](../implementations/cpython/ListServices.v)
 follows an append from the public function through the list stores, growth
@@ -91,6 +91,36 @@ The [spare](../examples/length/PairedSpare.v) and
 inside a dynamically dispatched length slot. A full two-item list asks
 for eight slots, or 64 bytes, before the slot can publish length three.
 
+## Reversal
+
+[wp_PyList_Reverse](../implementations/cpython/ListReverseApi.v) proves
+the reversal case of `CAPI.Mutation.order_spec` with the same representation
+as append. A permutation leaves each incoming edge multiplicity unchanged.
+[wp_linked_list_append_reverse](../implementations/cpython/ListReverseClients.v)
+links the generated client to both CPython bodies. Appending `y` to
+`items` and reversing gives `y :: rev items`. On a failed resize the
+client skips reversal and propagates the exception.
+
+[The public function](../implementations/cpython/ListReverse.v) checks
+the list feature and length. Empty and one-element lists bypass the slice
+helper, so a null base is safe for an empty list. The
+[loop proof](../implementations/cpython/ListReverseLoop.v) starts with
+a nonempty slice and its one-past pointer. Each iteration swaps two
+pointer cells, then advances both endpoints inward. An already swapped
+cell supplies the liveness evidence for the final comparison when even
+length leaves no unprocessed cells. The proof preserves pointer provenance,
+the allocation ticket and all spare bytes through
+[list_slots_modify](../implementations/cpython/ListSlotUpdate.v).
+
+The `listreverse` extraction uses one checked adaptation. RefinedC tries
+to apply integer arithmetic conversions to the pointer in the discarded
+expression `--hi;`. The generator matches the entire loop, verifies the
+two occurrences and expands each to `hi = hi - 1;`. It compares optimized
+object bytes before and after this change, including a probe that calls
+the static helper directly. The proof targets the adapted translation.
+The comparison checks this build and does not establish general compiler
+correctness.
+
 ## Scope
 
 The `listappend` mode of the [generator](../scripts/generate-cpython-runtime)
@@ -105,5 +135,5 @@ The remaining allocation obligation is the callback installed in the
 fixed Mem-domain table, including pointer alignment, prefix preservation
 and preservation of the original block on failure. The recovery theorem
 starts with a clear indicator and the initialized
-[exception reserve](cpython-recovery.md). Other list mutations, shrinking,
+[exception reserve](cpython-recovery.md). Insertion, replacement, shrinking,
 bulk extension and concurrent list access need separate proofs.
