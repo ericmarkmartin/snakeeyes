@@ -1021,3 +1021,5 @@ implementations/cpython/CFunctionOpen.v
 implementations/cpython/CFunctionEcho.v
 implementations/cpython/CFunctionOrdinary.v
 implementations/cpython/CFunctionRoundtrip.v
+implementations/cpython/GCNewCode.v
+implementations/cpython/GCTrackCode.v
