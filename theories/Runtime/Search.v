@@ -1,5 +1,5 @@
 From Stdlib Require Import ZArith Lia.
-From SnakeEyes.Runtime Require Import Result.
+From SnakeEyes.Runtime Require Import Result Effects.
 Local Open Scope Z_scope.
 
 Inductive search_op := Contains | Count | FirstIndex.
@@ -25,7 +25,10 @@ Definition search_bound m op (n : Z) :=
   match op with Contains => n = 0 \/ n = 1 | _ => 0 <= n <= m end.
 
 (* Bundle the runtime hooks so a client uses the same iterator and error
-   behavior across all three operations. *)
+   behavior across all three operations. Acquisition includes replacement
+   of a TypeError with the sequence-search diagnostic. A comparison also
+   releases the item. Direct membership slots follow the documented
+   0, 1 and -1 convention. *)
 Record search_model (World Object Cursor Exception : Type) := {
   start_search : Object -> World -> api_result Cursor Exception -> World -> Prop;
   next_comparison : Cursor -> Object -> World -> api_result (option bool) Exception -> World -> Prop;
@@ -113,6 +116,33 @@ Section Search.
     intros Hm Hcall. destruct Hcall; try exact I.
     - destruct op; simpl in *; try discriminate. destruct b; auto.
     - eapply scan_bound; [eassumption | unfold counter_valid; auto; lia].
+  Qed.
+
+  (* The membership check can consume part of a one-shot iterator. It
+     may instead run a custom slot and mutate the receiver. Count sees
+     the world left by that first operation. *)
+  Definition count_if_present seq needle : effect World Z Exception :=
+    chain (search_call Contains seq needle)
+      (fun present => if present =? 1 then search_call Count seq needle else succeed 0).
+
+  Lemma count_if_present_cases seq needle w out after :
+    0 <= m ->
+    count_if_present seq needle w out after <->
+    (out = Returned 0 /\ search_call Contains seq needle w (Returned 0) after) \/
+    (exists e, out = Raised e /\ search_call Contains seq needle w (Raised e) after) \/
+    (exists mid, search_call Contains seq needle w (Returned 1) mid /\
+                 search_call Count seq needle mid out after).
+  Proof.
+    intros Hm. split.
+    - intros [[n|e] [mid [Hcall Hnext]]].
+      + destruct (search_result _ _ _ _ _ _ Hm Hcall) as [-> | ->].
+        * destruct Hnext as [-> ->]. left. auto.
+        * right. right. eauto.
+      + destruct Hnext as [-> ->]. right. left. eauto.
+    - intros [[-> Hmiss]|[[e [-> Herror]]|[mid [Hhit Hcount]]]].
+      + exists (Returned 0), after. split; auto. split; reflexivity.
+      + exists (Raised e), after. auto.
+      + exists (Returned 1), mid. auto.
   Qed.
 End Search.
 

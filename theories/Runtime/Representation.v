@@ -1,5 +1,5 @@
 From Stdlib Require Import List ZArith Bool Lia.
-From SnakeEyes.Runtime Require Import Result Text Codecs.
+From SnakeEyes.Runtime Require Import Result Effects Text Codecs.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -215,5 +215,53 @@ Section Render.
       apply Z.ltb_lt in Hall. apply Forall_forall with (x:=n) in Hvalid; [|exact Hin].
       unfold codepoint, ascii_range in *. lia.
     - exists (escape_ascii s). split; [apply Hescape|apply escape_ascii_range; assumption].
+  Qed.
+
+  Definition encode_ascii obj : effect W O E :=
+    fun w out after => exists s, string_view tm w obj s /\ encode cm ASCII None obj s w out after.
+
+  Variable release : O -> option E -> W -> W -> Prop.
+
+  Definition ascii_bytes arg :=
+    chain (render Ascii arg) (fun obj => cleanup release obj (encode_ascii obj)).
+
+  (* The client holds a new reference to the encoding when it releases
+     the temporary. A finalizer may change other parts of the world. *)
+  Definition release_keeps_bytes :=
+    forall obj s before encoded mid contents after,
+      encode cm ASCII None obj s before (Returned encoded) mid ->
+      buffer cm Bytes mid encoded = Some contents ->
+      release obj None mid after ->
+      buffer cm Bytes after encoded = Some contents.
+
+  Lemma ascii_bytes_return arg w encoded after :
+    release_keeps_bytes -> ascii_bytes arg w (Returned encoded) after ->
+    exists obj mid contents,
+      render Ascii arg w (Returned obj) mid /\ string_view tm mid obj contents /\
+      Forall ascii_range contents /\ buffer cm Bytes after encoded = Some contents.
+  Proof.
+    intros Hstable H. apply chain_returned in H.
+    destruct H as (obj & mid & Hrender & before & (s & Hs & Henc) & Hdrop).
+    destruct (ascii_success _ _ _ _ Hrender) as (contents & Hview & Hrange).
+    assert (s = contents) by (destruct Hs, Hview; congruence). subst s.
+    destruct (proj2 Henc) as (bytes & Hbytes & Hmatches).
+    assert (bytes = contents).
+    { apply Hmatches. right. right. auto. }
+    subst bytes. exists obj, mid, contents. split; [assumption|].
+    split; [assumption|]. split; [assumption|]. eapply Hstable; eassumption.
+  Qed.
+
+  Lemma ascii_bytes_raised arg w e after :
+    ascii_bytes arg w (Raised e) after <->
+    render Ascii arg w (Raised e) after \/
+    exists obj mid before,
+      render Ascii arg w (Returned obj) mid /\
+      encode_ascii obj mid (Raised e) before /\ release obj (Some e) before after.
+  Proof.
+    unfold ascii_bytes. rewrite chain_raised. split.
+    - intros [H|[obj [mid [Hrender [before [Henc Hdrop]]]]]]; [left; exact H|].
+      right. exists obj, mid, before. auto.
+    - intros [H|[obj [mid [before [Hrender [Henc Hdrop]]]]]]; [left; exact H|].
+      right. exists obj, mid. split; [assumption|]. exists before. auto.
   Qed.
 End Render.
