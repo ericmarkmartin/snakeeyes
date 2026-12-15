@@ -1,0 +1,67 @@
+From Stdlib Require Import ZArith.
+From iris.base_logic.lib Require Import ghost_var ghost_map.
+From iris.proofmode Require Import proofmode.
+From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
+From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage.
+From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length Safety.
+From iris.program_logic Require Import adequacy.
+From SnakeEyes.Runtime Require Import Tracing.
+From SnakeEyes.Iris Require Import RootList Collection Tracing GraphBootstrap.
+
+Definition sequence_start `{Countable Id} (h : object_heap Id) x header family items :=
+  SequenceState (SequenceWorld h {[x := (header,Published family items)]})
+    {[sequence_class header := StoredLength]}.
+
+Section Initial.
+  Context `{Countable Id}.
+  Variable limit : Z.
+  Variable fault : Id.
+  Variable h : object_heap Id.
+  Variable x : Id.
+  Variable header : sequence_header Id.
+  Variable family : array_kind.
+  Variable items : list Id.
+  Local Notation model := (sequence_model limit fault).
+  Local Notation start := (sequence_start h x header family items).
+  Local Notation phase := (Published family items).
+
+  Lemma initial_consistent :
+    object_at h x (sequence_record header phase) -> consistent (storage start).
+  Proof.
+    intros Hx y hdr p Hy. simpl in Hy. apply lookup_singleton_Some in Hy.
+    destruct Hy as [-> [= <- <-]]. exact Hx.
+  Qed.
+
+  Context (Σ : gFunctors) `{!invGpreS Σ, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
+    !ghost_varG Σ (machine_state (sequence_state Id) Id)}.
+
+  Theorem sequence_adequacy body (φ : outcome Id -> Prop) :
+    heap_closed h -> object_at h x (sequence_record header phase) -> live h fault ->
+    (∀ γ η δ, typed model γ δ objects (sequence_extra fault γ η)
+      (initial γ η x header family items (Some StoredLength)) body (observed φ)) ->
+    adequate (Λ := palladium model) NotStuck (Running [x] body) (start,None) (λ out _, φ out).
+  Proof.
+    intros Hclosed Hx Hfault Htyped. apply (typed_adequacy model objects Σ).
+    iIntros (δ). iMod (bootstrap_graph h ∅ Hclosed) as (γ) "([Hs Hfacts] & _ & _)".
+    { intros y Hy. multiset_solver. }
+    iMod (root_acquire γ h ∅ x (ex_intro _ _ Hx) with "Hs") as "[Hs Hx]".
+    iMod (root_acquire γ h _ fault Hfault with "Hs") as "[Hs Hfault]".
+    have Hlookup : records h !! x = Some (sequence_record header phase)
+      by rewrite /records lookup_omap Hx.
+    iDestruct (big_sepM_lookup _ _ _ _ Hlookup with "Hfacts") as "Hd".
+    iMod (ghost_map_alloc ({[x := (header,phase)]} : gmap Id (sequence_entry Id)))
+      as (η) "[Ha Hrow]".
+    iEval (rewrite big_sepM_singleton) in "Hrow".
+    iModIntro. iExists γ, (sequence_extra fault γ η),
+      (initial γ η x header family items (Some StoredLength)), (observed φ).
+    iSplit; first done. iSplit; first by iPureIntro; apply Htyped.
+    iSplitL "Hx"; first by rewrite /list_roots big_sepL_singleton.
+    iSplitL "Hs Hfault Ha".
+    { rewrite state_store. iExists _. iFrame "Hfault".
+      rewrite /sequence_store. iFrame "Hs Ha".
+      iPureIntro. by apply initial_consistent. }
+    iSplitL "Hd Hrow"; last by iIntros (after out) "$".
+    rewrite /evidence /initial big_sepL_singleton /= /sequence_type /published /payload_fact.
+    iFrame "Hd Hrow". iPureIntro. by rewrite /slot_evidence /= lookup_singleton_eq.
+  Qed.
+End Initial.

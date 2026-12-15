@@ -6,6 +6,12 @@ Most operations assume an initialized interpreter, one attached thread
 and a clear exception indicator on entry. Reference and exception operations can also handle
 pending errors.
 
+[Palladium](docs/palladium.md) is an experimental runtime language that
+shares SnakeEyes' Iris ownership rules and size contract. Its typing
+theorem proves safety of a small instruction set with callbacks. For
+example, after `y = x` and a callback on `y`, the proof of `len(x)` must
+account for changes to both the payload and the class's length method.
+
 ## Check the proofs
 
 ```sh
