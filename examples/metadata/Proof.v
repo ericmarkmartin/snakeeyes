@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Text AsciiConversion Metadata.
 From SnakeEyes.Iris Require Import Contract Metadata.
-From SnakeEyes.CAPI Require Import Unary Nullary Stack AsciiConversion Metadata.
+From SnakeEyes.CAPI Require Import Unary Nullary Branch Stack AsciiConversion Metadata.
 From SnakeEyes.Examples.Metadata Require Import Code.
 
 Definition info_client key :=
@@ -45,15 +45,6 @@ Section Clients.
     iIntros "#Hfn #Hapi !>" (settings) "Hconfig".
     have Hbody : path_client key api = impl_client_path api by destruct key; done.
     rewrite Hbody. iApply (wp_forward_nullary with "Hfn"). iApply ("Hapi" with "Hconfig").
-  Qed.
-
-  Local Lemma wp_operand op ot (inner : expr) (Φ : val -> iProp Σ) :
-    WP inner {{ v, WP UnOp op ot (Val v) {{ Φ }} }} -∗ WP UnOp op ot inner {{ Φ }}.
-  Proof.
-    iIntros "H". rewrite /wp/wp_expr_wp.
-    have -> : coerce_rtexpr (UnOp op ot inner) =
-      fill [ExprCtx (UnOpCtx op ot)] (coerce_rtexpr inner) by done.
-    iApply wp_bind. by iApply "H".
   Qed.
 
   Lemma wp_version_initial client api c tail :
