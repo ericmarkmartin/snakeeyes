@@ -3,7 +3,7 @@ From SnakeEyes.Runtime Require Import Result Indexed Slices Ssize Length Contain
 From SnakeEyes.Iris Require Import ReuseInput.
 From SnakeEyes.CAPI Require Import Indexed Unary Array Slices Reference Status ContainerSize.
 From SnakeEyes.Palladium Require Import ListPop.
-From SnakeEyes.Examples.ListPop Require Import Operation.
+From SnakeEyes.Examples.ListPop Require Import Operation Deletion.
 
 Section Continuations.
   Context `{!refinedcG Σ}.
@@ -71,7 +71,7 @@ Section API.
     contents (arrays model) ListPayload w x = Some items ->
     (Z.of_nat (length items) ≤ max_int ssize_t)%Z ->
     read_position (arrays model) runtime receiver owned live address get i -∗
-    slice_set_spec model runtime receiver true splice -∗ decref_spec runtime owned release dec -∗
+    delete_one model runtime receiver splice -∗ decref_spec runtime owned release dec -∗
     owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
     get_step splice dec p (pop_post p x w i) get i.
   Proof.
@@ -89,9 +89,9 @@ Section API.
       { iPureIntro. have [Hpos Hnext] := hit_has_successor _ _ _ Hhit.
         have Hmin : (min_int ssize_t ≤ 0)%Z by done. split; lia. }
       iIntros (j Hj).
-      iPoseProof ("Hsplice" $! p iv j NULL_loc x i (i+1)%Z None w
-        with "[//] [//] [] Hp [] Hw") as "H"; [by iPureIntro; intros _; exists items|done|].
-      iApply (wp_wand with "H"). iIntros (z) "(_ & Hp & H)".
+      iPoseProof ("Hsplice" $! p iv j x items i y w
+        with "[//] [//] [//] [//] Hp Hw") as "H".
+      iApply (wp_wand with "H"). iIntros (z) "[Hp H]".
       iDestruct "H" as (action mid Hdelete) "H". destruct action as [[]|e];
         iDestruct "H" as "[%Hz Hw]".
       + iLeft. iSplit; first done. iFrame "Hp". iExists (Returned y), mid.
@@ -119,9 +119,10 @@ Section API.
     owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
     get_step splice dec p (pop_post p x w i) get i.
   Proof.
-    iIntros (Hitems Hbound) "Hget".
-    iApply (get_and_remove_at get splice dec p x items i w Hitems Hbound with "[Hget]").
-    by iApply specialize_read.
+    iIntros (Hitems Hbound) "Hget Hsplice".
+    iApply (get_and_remove_at get splice dec p x items i w Hitems Hbound with "[Hget] [Hsplice]").
+    - by iApply specialize_read.
+    - by iApply delete_from_slice.
   Qed.
 
   Variable view : container_view W O (max_int ssize_t).
@@ -146,7 +147,7 @@ Section API.
     view ListItems w x = Some len -> length_Z len = Z.of_nat (length items) ->
     container_size_spec view runtime receiver ListItems size -∗
     read_position (arrays model) runtime receiver owned live address get (pop_index (length items) n) -∗
-    slice_set_spec model runtime receiver true splice -∗ decref_spec runtime owned release dec -∗
+    delete_one model runtime receiver splice -∗ decref_spec runtime owned release dec -∗
     owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
     pop_steps splice dec p (pop_post p x w (pop_index (length items) n)) get size (length items) n.
   Proof.
@@ -168,9 +169,10 @@ Section API.
     owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
     pop_steps splice dec p (pop_post p x w (pop_index (length items) n)) get size (length items) n.
   Proof.
-    iIntros (Hitems Hview Hlen) "Hsize Hget".
+    iIntros (Hitems Hview Hlen) "Hsize Hget Hsplice".
     iApply (collect_calls_at get splice size dec p x items n w len Hitems Hview Hlen
-      with "Hsize [Hget]").
-    by iApply specialize_read.
+      with "Hsize [Hget] [Hsplice]").
+    - by iApply specialize_read.
+    - by iApply delete_from_slice.
   Qed.
 End API.

@@ -1262,8 +1262,9 @@ in a [shared list runtime](../implementations/cpython/ListRuntime.v).
   on rollback. The [release rule](../implementations/cpython/ListSetRelease.v)
   leaves the exception pending even if the last reference triggers cleanup.
 
-The general path still assumes `PyList_SetSlice` and the runtime's error
-and finalizer services. [An out-of-range read](../examples/list_pop/LinkedMiss.v)
+The general path still assumes [one-item deletion](../examples/list_pop/Deletion.v)
+and the runtime's error and finalizer services. The full `PyList_SetSlice`
+contract implies this narrower premise. [An out-of-range read](../examples/list_pop/LinkedMiss.v)
 needs only the read operations and their error services. It returns
 `NULL` without calling either deletion or release.
 

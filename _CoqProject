@@ -1629,6 +1629,7 @@ examples/length/SetCount.v
 examples/list_pop/Calls.v
 examples/list_pop/Code.v
 examples/list_pop/Control.v
+examples/list_pop/Deletion.v
 examples/list_pop/Examples.v
 examples/list_pop/Fetch.v
 examples/list_pop/Graph.v

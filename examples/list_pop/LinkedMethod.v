@@ -7,7 +7,7 @@ From SnakeEyes.Runtime Require Import Slices.
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.CAPI Require Import Indexed Reference Slices.
 From SnakeEyes.Palladium Require Import Language ReturnObject ListPop NamedTrace ErrorMapping.
-From SnakeEyes.Examples.ListPop Require Import Code Calls Operation ReadBounds Linked MappedMethod.
+From SnakeEyes.Examples.ListPop Require Import Code Calls Deletion Operation ReadBounds Linked MappedMethod.
 
 Section Linked.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id)}.
@@ -60,7 +60,7 @@ Section Linked.
     fntbl_entry client (impl_client_list_pop get splice size dec) -∗
     pop_reads token γ η ptr outside resident reserve effects get size (pop_index (length items) n) -∗
     pop_cleanup token γ η ptr outside resident reserve effects dec -∗
-    slice_set_spec model runtime receiver true splice -∗ receiver p x -∗ runtime w None -∗
+    delete_one model runtime receiver splice -∗ receiver p x -∗ runtime w None -∗
     WP call_index client p iv {{ linked_exit p x w items n }}.
   Proof.
     iIntros (Hmodel Hsame Hi Hitems) "Hclient Hread Hcleanup Hslice Hp Hw".

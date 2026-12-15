@@ -8,7 +8,7 @@ From SnakeEyes.CAPI Require Import Indexed Array Reference Slices ContainerSize.
 From SnakeEyes.CPython Require Import IndexedCode IndexError IndexReadApi ListReadApi
   ReleaseCode Release ListSetRelease Container ListSizeApi.
 From SnakeEyes.Palladium Require Import ListPop.
-From SnakeEyes.Examples.ListPop Require Import Code Calls Normalize ReadBounds.
+From SnakeEyes.Examples.ListPop Require Import Code Calls Deletion Normalize ReadBounds.
 
 Section Linked.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id)}.
@@ -82,7 +82,7 @@ Section Linked.
     val_to_Z iv ssize_t = Some n -> storage_contents ListPayload w x = Some items ->
     fntbl_entry client (impl_client_list_pop get splice size dec) -∗
     pop_reads get size (pop_index (length items) n) -∗ pop_cleanup dec -∗
-    slice_set_spec model runtime receiver true splice -∗
+    delete_one model runtime receiver splice -∗
     receiver p x -∗ runtime w None -∗
     WP call_index client p iv {{
       pop_post model release runtime receiver owned p x w (pop_index (length items) n) }}.
