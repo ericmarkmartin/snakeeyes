@@ -40,6 +40,18 @@ def inventory(project):
     return paths, proofs
 
 
+def proof_tuple(names):
+    # Rocq elaborates a comma-separated tuple as nested pairs. Keep
+    # the depth logarithmic even when checking thousands of proofs.
+    terms = ["@" + name for name in names]
+    while len(terms) > 1:
+        terms = [
+            f"({terms[i]},\n{terms[i + 1]})" if i + 1 < len(terms) else terms[i]
+            for i in range(0, len(terms), 2)
+        ]
+    return terms[0]
+
+
 def main():
     paths, proofs = inventory(Path("_CoqProject"))
     options = [arg for path, logical in paths.items() for arg in ("-Q", str(path), logical)]
@@ -54,9 +66,9 @@ def main():
         # including opaque proofs closed with Qed.
         query.write_text(
             "".join(f"Require {module}.\n" for module in proofs)
-            + "Definition named_proofs := (\n"
-            + ",\n".join("@" + name for name in names)
-            + ").\nPrint Assumptions named_proofs.\n"
+            + "Definition named_proofs :=\n"
+            + proof_tuple(names)
+            + ".\nPrint Assumptions named_proofs.\n"
         )
         result = subprocess.run(
             ["rocq", "compile", "-q", *options, str(query)],
