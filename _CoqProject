@@ -49,6 +49,7 @@
 -Q examples/object_init SnakeEyes.Examples.ObjectInit
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
+-Q examples/path_hooks SnakeEyes.Examples.PathHooks
 -Q examples/protocol SnakeEyes.Examples.Protocol
 -Q examples/recursion SnakeEyes.Examples.Recursion
 -Q examples/registry SnakeEyes.Examples.Registry
@@ -148,6 +149,7 @@ theories/Runtime/Objects.v
 theories/Runtime/OnError.v
 theories/Runtime/Operators.v
 theories/Runtime/PathConversion.v
+theories/Runtime/PathHooks.v
 theories/Runtime/Protocol.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
@@ -237,6 +239,7 @@ theories/Iris/Observation.v
 theories/Iris/OptionalObject.v
 theories/Iris/Ownership.v
 theories/Iris/PathConversion.v
+theories/Iris/PathHooks.v
 theories/Iris/Raise.v
 theories/Iris/Recursion.v
 theories/Iris/Reference.v
@@ -331,6 +334,7 @@ theories/CAPI/Operators.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
 theories/CAPI/PathConversion.v
+theories/CAPI/PathHooks.v
 theories/CAPI/PointerArray.v
 theories/CAPI/Protocol.v
 theories/CAPI/Raise.v
@@ -467,6 +471,8 @@ examples/operators/Code.v
 examples/operators/Proof.v
 examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
+examples/path_hooks/Code.v
+examples/path_hooks/Proof.v
 examples/protocol/Code.v
 examples/protocol/Proof.v
 examples/recursion/Code.v
