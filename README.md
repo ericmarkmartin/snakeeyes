@@ -330,6 +330,8 @@ for a restricted class of arguments while other cases remain open.
 - [Signal delivery](docs/signals.md) distinguishes a simulated interrupt
   from invoking a handler. The clients consume a pending SIGINT or check
   signals and propagate a callback error.
+- [Compilation](docs/compilation.md) proves a client can compile and run an
+  expression, releasing the temporary code object on both evaluation paths.
 - [Evaluation](docs/evaluation.md) covers code objects, argument vectors,
   closure cells, frame dispatch and error capture. A CPython-only test
   reproduces a null return with no exception on keyword allocation failure.

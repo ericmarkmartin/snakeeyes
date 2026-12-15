@@ -10,6 +10,7 @@
 -Q examples/codec_errors SnakeEyes.Examples.CodecErrors
 -Q examples/codecs SnakeEyes.Examples.Codecs
 -Q examples/collections SnakeEyes.Examples.Collections
+-Q examples/compilation SnakeEyes.Examples.Compilation
 -Q examples/constants SnakeEyes.Examples.Constants
 -Q examples/construction SnakeEyes.Examples.Construction
 -Q examples/conversion SnakeEyes.Examples.Conversion
@@ -88,6 +89,7 @@ theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
 theories/Runtime/Collection.v
 theories/Runtime/Collections.v
+theories/Runtime/Compilation.v
 theories/Runtime/Constants.v
 theories/Runtime/Construction.v
 theories/Runtime/ContainerSize.v
@@ -185,6 +187,7 @@ theories/Iris/CharMap.v
 theories/Iris/CodecErrors.v
 theories/Iris/CodecRegistry.v
 theories/Iris/Collection.v
+theories/Iris/Compilation.v
 theories/Iris/ContextManager.v
 theories/Iris/Contract.v
 theories/Iris/DictMerge.v
@@ -254,6 +257,7 @@ theories/CAPI/CodecErrors.v
 theories/CAPI/CodecRegistry.v
 theories/CAPI/Codecs.v
 theories/CAPI/Collections.v
+theories/CAPI/Compilation.v
 theories/CAPI/Constants.v
 theories/CAPI/Construction.v
 theories/CAPI/ContainerSize.v
@@ -349,6 +353,8 @@ examples/codecs/Code.v
 examples/codecs/Proof.v
 examples/collections/Code.v
 examples/collections/Proof.v
+examples/compilation/Code.v
+examples/compilation/Proof.v
 examples/constants/Code.v
 examples/constants/Proof.v
 examples/construction/Code.v
