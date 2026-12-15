@@ -493,6 +493,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
   and UTF-32 encoding. Other codecs, custom handlers and their effects
   come from the runtime binding.
+- [Wide characters and UCS4](docs/wide-text.md) use the target's checked
+  32-bit signed `wchar_t` representation. The clients cover owned copies,
+  caller buffers, size queries and release through `PyMem_Free`.
 - [String buffer loans](docs/string-buffers.md) cover bytes, bytearrays
   and cached UTF-8. The C proofs include a byte load, a store through
   an exclusive loan and an output length read on both API outcomes.

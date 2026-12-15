@@ -42,6 +42,7 @@
 -Q examples/truth SnakeEyes.Examples.Truth
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
+-Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Attributes.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
@@ -94,6 +95,7 @@ theories/Runtime/TextTransform.v
 theories/Runtime/Truth.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/Weakrefs.v
+theories/Runtime/WideText.v
 theories/Iris/Allocation.v
 theories/Iris/Attributes.v
 theories/Iris/Calls.v
@@ -118,6 +120,7 @@ theories/Iris/StatefulDecode.v
 theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
 theories/Iris/Truth.v
+theories/Iris/WideText.v
 theories/CAPI/Array.v
 theories/CAPI/Attributes.v
 theories/CAPI/Binary.v
@@ -179,6 +182,7 @@ theories/CAPI/Truth.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
 theories/CAPI/Weakrefs.v
+theories/CAPI/WideText.v
 examples/attributes/Code.v
 examples/attributes/Proof.v
 examples/calls/Code.v
@@ -264,6 +268,8 @@ examples/unicode_errors/Code.v
 examples/unicode_errors/Proof.v
 examples/weakrefs/Code.v
 examples/weakrefs/Proof.v
+examples/wide_text/Code.v
+examples/wide_text/Proof.v
 implementations/cpython/IdentityCode.v
 implementations/cpython/Identity.v
 implementations/cpython/SizeCode.v
