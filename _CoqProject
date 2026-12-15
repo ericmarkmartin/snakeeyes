@@ -181,3 +181,9 @@ examples/weakrefs/Proof.v
 implementations/cpython/IdentityCode.v
 implementations/cpython/Identity.v
 implementations/cpython/SizeCode.v
+implementations/cpython/Fields.v
+implementations/cpython/SizeDispatch.v
+implementations/cpython/Size.v
+implementations/cpython/TruthCode.v
+implementations/cpython/TruthOps.v
+implementations/cpython/Callable.v

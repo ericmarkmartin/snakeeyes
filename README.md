@@ -97,6 +97,14 @@ preserves their bodies. Both the flake and `scripts/generate-examples`
 generate the Rocq input. The dev shell exposes the pinned archive as
 `SNAKEEYES_CPYTHON_SOURCE`.
 
+[Size dispatch](implementations/cpython/Size.v) covers the six object,
+sequence and mapping size and length functions. It reads the actual
+method tables, checks for missing slots and invokes the selected callback.
+The [generator](scripts/generate-cpython-size) checks the C layouts it
+uses against the pinned CPython headers. [The proof notes](docs/cpython.md)
+explain the source adaptations and the remaining assumptions about
+callbacks, diagnostics and linking.
+
 ## Length client example
 
 [examples/length](examples/length) contains the C program, native tests,
@@ -110,13 +118,16 @@ those generated function bodies.
   slot returns seven and preserves the original world. The lookup premise
   concerns the handler selected at this call. The Python heap type is mutable.
 
-The general theorem assumes the runtime satisfies `size_spec`, including
-safety during callbacks. The concrete example starts after slot selection.
+The general client theorem assumes the runtime satisfies `size_spec`,
+including safety during callbacks. The CPython proofs `wp_linked_box` and
+`wp_linked_mapping_box` start at the client and follow the generated
+`PyObject_Size` and `Py_TYPE` code through the sequence and mapping paths,
+respectively. Both invoke the generated `box_length` body and return seven.
 The source-to-Caesium translation trusts the pinned RefinedC frontend and
 Cerberus's C model. The generation script selects Cerberus's POSIX headers
 and the x86-64 Linux definitions of `UCHAR_MAX`, `intmax_t`, and `uintmax_t`.
-CPython type registration, lookup, and refinement by a production runtime
-remain open.
+CPython type registration, construction of the method tables and full
+runtime refinement remain open.
 
 ## Stable ABI coverage
 

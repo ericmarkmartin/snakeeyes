@@ -1,5 +1,13 @@
 # CPython implementation proofs
 
+SnakeEyes checks the exported identity and size functions from the
+pinned CPython source and links them to the generated C clients. These
+proofs concern calls in an initialized interpreter. The trusted boundary
+includes preprocessing, source extraction, the C frontend and the target
+ABI. Rocq checks the resulting Caesium programs in Iris.
+
+## Identity
+
 The [identity proofs](../implementations/cpython/Identity.v) connect four
 exported CPython functions to their [Iris contracts](../theories/CAPI/Constants.v).
 They also connect each function to its [C client](../examples/constants/constants.c).
@@ -15,7 +23,7 @@ exception, are preserved.
 | `Py_IsTrue` | `wp_Py_IsSingleton IsTrue` | `wp_linked_singleton IsTrue` |
 | `Py_IsFalse` | `wp_Py_IsSingleton IsFalse` | `wp_linked_singleton IsFalse` |
 
-## Memory and linking
+### Memory and linking
 
 `wp_Py_Is` proves pointer equality implements abstract identity. Two facts
 about the current heap suffice.
@@ -41,7 +49,7 @@ check the boolean pointer casts and the internal call to `Py_Is`.
 Linking the native binary and initializing these globals remain outside
 the proof.
 
-## From CPython source to Caesium
+### From Objects/object.c to Caesium
 
 The [generator](../scripts/generate-cpython) preprocesses `Objects/object.c`
 from the flake's pinned CPython archive with `Py_BUILD_CORE`, `NDEBUG`,
@@ -57,10 +65,81 @@ compares the definitions after a second preprocessing pass. The same
 [RefinedC pipeline](../scripts/generate-length) used for clients then
 produces `implementations/cpython/IdentityCode.v`.
 
-Rocq checks the generated Caesium terms. Extraction, preprocessing,
-the C frontend and the target ABI are trusted. Other functions emitted
-from headers are outside the scope of these theorems.
+## Size and length
+
+The [size proofs](../implementations/cpython/Size.v) cover the following
+entry points and all six [C clients](../examples/length/length.c).
+
+| Size function | Alias | Selection rule |
+| --- | --- | --- |
+| `PyObject_Size` | `PyObject_Length` | Try `sq_length`, then call `PyMapping_Size` |
+| `PySequence_Size` | `PySequence_Length` | Use only `sq_length` |
+| `PyMapping_Size` | `PyMapping_Length` | Use only `mp_length` |
+
+`wp_protocol_body` and `wp_PyObject_Size` prove the
+[language-independent contract](../theories/Iris/Size.v) for the
+Caesium binding. `wp_size_export` uses `size_spec_equiv` to recover
+the [C API contract](../theories/CAPI/Size.v). `wp_linked_length`
+applies that contract to each client. All start with a live receiver
+and a clear exception indicator. A successful length is a nonnegative
+`Py_ssize_t`. A failure returns `-1` and sets an exception.
+
+The [dispatcher proof](../implementations/cpython/SizeDispatch.v)
+checks the inline `Py_TYPE` body, the pointer reads, short-circuit
+tests, indirect calls and return paths. The protocol-specific routines
+inspect the other method table on failure to choose the diagnostic.
+That second lookup never calls a length slot.
+
+### What remains a premise
+
+- The runtime exposes the receiver's `ob_type`, the relevant
+  `tp_as_sequence` or `tp_as_mapping` field and the corresponding
+  length slot. [Pointer-field reads](../implementations/cpython/Fields.v)
+  use fractional ownership. A method can be absent because the table
+  pointer or the slot pointer is NULL.
+- Each installed callback satisfies its invocation relation on the
+  objects for which it is selected. The dispatcher hands the full
+  runtime resource to the callback. Nested calls may change the world.
+- The function table links the generated bodies, and named message
+  arrays contain the original NUL-terminated format strings. The
+  `type_error` helper must return NULL and establish the exception
+  described by the selected diagnostic. The invalid-receiver path
+  through `null_error` is unreachable under the client precondition.
+
+For a concrete example, `wp_linked_box` proves that a call starting in
+`client_length` returns 7 by traversing the generated `PyObject_Size`
+and `Py_TYPE` bodies and invoking the generated `box_length` callback.
+`wp_linked_mapping_box` proves the same result when the sequence
+slot is missing and the callback lives in the mapping table. These
+two proofs need only function table entries and memory for the fields
+on the selected path. They preserve that memory.
+
+### From Objects/abstract.c to Caesium
+
+The [size generator](../scripts/generate-cpython-size) preprocesses
+`Objects/abstract.c` under the same core configuration as the identity
+generator. Its reduced declarations keep the five accessed fields and
+use byte arrays for the other members. The C compiler checks sizes,
+alignment, field types and offsets against both the internal headers
+and the reduced declarations. The Rocq lemma `size_layouts` checks sizes
+and offsets in the generated terms.
+
+Two source adaptations are needed for the pinned frontend. The
+generator drops the three exact no-op statements that replace disabled
+assertions under `NDEBUG`. It also names the diagnostic string arrays
+and retains their C initializers. The proof checks the chosen array
+address. Initializing its bytes is a linking obligation.
+
+## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
-generated code locally, run `nix develop -c scripts/generate-cpython`.
+generated code locally, run the following commands.
+
+```sh
+nix develop -c scripts/generate-cpython
+nix develop -c scripts/generate-cpython-size
+```
+
 The dev shell sets `SNAKEEYES_CPYTHON_SOURCE` to the pinned archive.
+Other functions emitted from headers are outside the scope of these
+theorems.
