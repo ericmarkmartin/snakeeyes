@@ -190,8 +190,9 @@ operations to graph edges and client roots. Four clients use the
 checked increment to acquire ownership, including tuple promotion
 and strong list reads. The [iteration clients](implementations/cpython/NextClients.v)
 link `PyIter_Next`, `Py_DecRef` and `PyErr_Occurred` to the same physical
-header and thread model. The callback, class test and last-reference
-deallocator remain explicit premises.
+header and thread model. [Exception matching](implementations/cpython/GivenStop.v)
+reduces the class test to type flags and subtype data. The slot callback
+and last-reference deallocator remain explicit premises.
 
 The [exception indicator](implementations/cpython/Indicator.v) proof
 links `PyErr_Occurred` to the current thread's pending exception and its

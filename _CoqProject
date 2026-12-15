@@ -524,3 +524,7 @@ implementations/cpython/ThreadCounts.v
 implementations/cpython/NextCounts.v
 implementations/cpython/NextClients.v
 implementations/cpython/GivenCode.v
+implementations/cpython/GivenFields.v
+implementations/cpython/GivenDispatch.v
+implementations/cpython/GivenClass.v
+implementations/cpython/GivenStop.v
