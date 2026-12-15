@@ -4,15 +4,15 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Length.
 From SnakeEyes.Palladium Require Import Language Sequences Length Initialization
   Named Analysis Infer InferAdequacy ReturnObject FrameSafety NamedFrames FrameAnalysis
-  FrameFacts FrameAnalysisSafety MethodEffect ObjectMethods DynamicMethods DynamicSound.
+  FrameFacts FrameAnalysisSafety MethodEffect DynamicMethods DynamicSound DynamicObjects.
 
 (* Both frames dispatch through the same method table. An arbitrary
    live result may be inspected, but its class and mutable payload
    are unknown. This profile enables method calls on published rows. *)
 Definition inspect_method_frames {Name} `{EqDecision Name}
     mode limit family (table : method_table) :=
-  analyze_linked (Name := Name) mode family
-    (method_object_read mode limit family (table_lookup table)) None
+  analyze_linked_paths (Name := Name) mode family
+    (dynamic_object_read mode limit family (table_lookup table) table.*1) None
     (λ kind, dynamic_read mode limit kind (table_lookup table) table.*1).
 
 Section Safety.
@@ -44,11 +44,11 @@ Section Safety.
     adequate (Λ := machine) NotStuck (go body next) (inl ((start,None),None))
       (caller_exit objects (λ out _, φ out)).
   Proof.
-    apply (linked_report_sound mode limit fault h x header family items name arg
+    apply (linked_paths_sound mode limit fault h x header family items name arg
       closed receiver reserved (invoke_length active)
-      (method_object_read mode limit family (table_lookup table)) None
-      (λ kind, dynamic_read mode limit kind (table_lookup table) table.*1)).
-    - intros γ η. apply method_object_correct.
+      None (λ kind, dynamic_read mode limit kind (table_lookup table) table.*1)
+      (dynamic_object_read mode limit family (table_lookup table) table.*1)).
+    - intros γ η δ. apply dynamic_object_correct, table_complete.
     - intros γ η ε Γ i summary Hi Hread. discriminate.
     - intros γ η ε y hdr kind. apply dynamic_read_correct, table_complete.
   Qed.

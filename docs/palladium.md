@@ -802,6 +802,34 @@ checks the table above and a program that measures the same list
 before and after clearing it through an alias. The first measurement
 still selects the nonzero branch after the clear.
 
+### What a successful read can tell us about dispatch
+
+Suppose a class change leaves the method unknown. One override
+appends the receiver, a second clears it, and both return 7.
+Primitive dispatch leaves the initial two-item list unchanged.
+The same item read now identifies which method ran on every
+successful exit.
+
+[DynamicObjects.v](../theories/Palladium/DynamicObjects.v) follows the
+continuation separately for each registered method and the fallback.
+Only the append branch can read position 2. The other branches can
+raise and cannot deliver a value. Consequently
+[DynamicObjectChecks.v](../theories/Palladium/DynamicObjectChecks.v)
+proves that returning normally identifies the receiver, its
+three-element payload and the append override. A caller invoking
+that override and then reading stored size can establish 4 on
+success. Shadowing the append override with a preserving one
+makes a normal return impossible.
+
+The general [method split](../theories/Palladium/DispatchPaths.v)
+covers both scalar and object reports.
+[ObjectPaths.v](../theories/Palladium/ObjectPaths.v) proves that the
+branch condition can move through the object-return channel.
+Use `inspect_object_table` for a finite method table or
+`inspect_method_frames` when a caller consumes the object. The
+simpler `inspect_object_methods` accepts an arbitrary method selector
+when each effective method is already known.
+
 ### Checking method effects
 
 The single-receiver checker accepts an implementation-specific

@@ -62,6 +62,28 @@ Section Frames.
     Variable paths : array_kind -> read_step.
     Local Notation active := (runtime_layer model (hook_action fault) methods).
 
+    Theorem analyze_frame_paths_sound (steps : object_step) x header family items info rows body next r :
+      object_paths_correct limit fault γ η δ x header family methods steps ->
+      root_measurement limit fault γ η ε methods unknown_read ->
+      caller_paths_correct limit fault γ η ε methods paths ->
+      item_marks x items rows -> predicts_count items (stored_count info) ->
+      analyze_frame_paths mode family steps unknown_read paths info rows body next = Some r ->
+      linked_typed active γ δ ε objects aux
+        (initial γ η x header family items (known_slot info)) body next (post r).
+    Proof.
+      intros Hread Hlive Hpaths Hmarks Hcount. rewrite /analyze_frame_paths.
+      destruct (analyze_object_paths _ _ _ _ _ _) as [a|] eqn:Hobj; last discriminate.
+      intros Hcaller. split; first done. exists (tracked_result fault x γ η a). split.
+      - exact (analyze_object_paths_sound mode limit fault γ η δ x header family methods
+          steps items info rows body a Hread Hmarks Hcount Hobj).
+      - split.
+        + iIntros (w y) "Hw [_ Hrow]".
+          by iApply (caller_sound_with mode limit fault γ η ε methods unknown_read paths
+            a next r Hlive Hpaths Hcaller with "Hw Hrow").
+        + iIntros (w e) "%Herror". destruct Herror as [He ->].
+          iPureIntro. split; last done. by eapply caller_error_with.
+    Qed.
+
     Theorem analyze_frames_with_sound x header family items info rows body next r :
       object_read_correct limit fault γ η x header family methods read ->
       root_measurement limit fault γ η ε methods unknown_read ->
@@ -71,17 +93,8 @@ Section Frames.
       linked_typed active γ δ ε objects aux
         (initial γ η x header family items (known_slot info)) body next (post r).
     Proof.
-      intros Hread Hlive Hpaths Hmarks Hcount. rewrite /analyze_frames_with.
-      destruct (analyze_object_with _ _ _ _ _ _) as [a|] eqn:Hobj; last discriminate.
-      intros Hcaller. split; first done. exists (tracked_result fault x γ η a). split.
-      - exact (analyze_object_with_sound mode limit fault γ η δ x header family methods
-          read items info rows body a Hread Hmarks Hcount Hobj).
-      - split.
-        + iIntros (w y) "Hw [_ Hrow]".
-          by iApply (caller_sound_with mode limit fault γ η ε methods unknown_read paths
-            a next r Hlive Hpaths Hcaller with "Hw Hrow").
-        + iIntros (w e) "%Herror". destruct Herror as [He ->].
-          iPureIntro. split; last done. by eapply caller_error_with.
+      intros Hread. apply (analyze_frame_paths_sound (one_object_read read)).
+      by apply one_object_path.
     Qed.
   End Shared.
 

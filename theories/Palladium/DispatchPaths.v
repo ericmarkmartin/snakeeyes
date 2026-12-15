@@ -73,6 +73,41 @@ Section Coverage.
       apply Hpossible; first done. rewrite not_elem_of_cons. split; congruence.
   Qed.
 
+  (* The split is independent of the return convention. A client
+     supplies a report merge and proves that it covers both exits. *)
+  Theorem dispatch_with_sound {A} (merge : A -> A -> A) (P : A -> postcondition Σ W Id)
+      (test : length_slot -> option A) (fallback : option A) keys r :
+    (∀ a b w out, (P a w out ⊢ P (merge a b) w out) ∧
+                   (P b w out ⊢ P (merge a b) w out)) ->
+    covers_table keys implementations ->
+    (∀ k a, test k = Some a -> typed_regs model γ δ heap extra (branch k) zs body (P a)) ->
+    (∀ a, fallback = Some a -> typed_regs model γ δ heap extra (remaining []) zs body (P a)) ->
+    dispatch_with merge keys test fallback = Some r ->
+    typed_regs model γ δ heap extra Γ zs body (P r).
+  Proof.
+    intros Hmerge Hcover Hhit Hmiss Hread.
+    eapply typed_pre with (Δ := remaining keys).
+    { split; first by rewrite guarded_names.
+      intros w. rewrite guarded_evidence //. iIntros "$".
+      iPureIntro. intros key _ Hout. by apply Hcover. }
+    clear Hcover. induction keys as [|k rest IH] in r, Hread |- *; first by apply Hmiss.
+    change (merge_dispatch merge (test k) (dispatch_with merge rest test fallback) = Some r) in Hread.
+    unfold merge_dispatch in Hread.
+    destruct (test k) as [a|] eqn:Ha; last discriminate.
+    destruct (dispatch_with merge rest test fallback) as [b|] eqn:Hb; last discriminate.
+    injection Hread as <-.
+    eapply TyCases with (A := True) (B := True) (L := branch k) (R := remaining rest).
+    - rewrite guarded_names. apply unchanged.
+    - by rewrite !guarded_names.
+    - iIntros (w) "Henv". iDestruct (split_slot k rest w with "Henv") as "[H|H]".
+      + iLeft. by iFrame.
+      + iRight. by iFrame.
+    - intros _. eapply typed_post; first exact (Hhit k a Ha).
+      intros w out. exact (proj1 (Hmerge a b w out)).
+    - intros _. eapply typed_post; first exact (IH b eq_refl).
+      intros w out. exact (proj2 (Hmerge a b w out)).
+  Qed.
+
   Theorem dispatch_sound keys r :
     covers_table keys implementations ->
     (∀ k a, hit k = Some a -> check (branch k) a) ->
@@ -80,24 +115,10 @@ Section Coverage.
     dispatch_options keys hit miss = Some r ->
     check Γ r.
   Proof.
-    intros Hcover Hhit Hmiss Hread.
-    eapply typed_pre with (Δ := remaining keys).
-    { split; first by rewrite guarded_names.
-      intros w. rewrite guarded_evidence //. iIntros "$".
-      iPureIntro. intros key _ Hout. by apply Hcover. }
-    clear Hcover. induction keys as [|k rest IH] in r, Hread |- *; first by apply Hmiss.
-    change (join_dispatch (hit k) (dispatch_options rest hit miss) = Some r) in Hread.
-    unfold join_dispatch in Hread.
-    destruct (hit k) as [a|] eqn:Ha; last discriminate.
-    destruct (dispatch_options rest hit miss) as [b|] eqn:Hb; last discriminate.
-    injection Hread as <-. destruct (covered_by_join a b) as [Hleft Hright].
-    eapply TyCases with (A := True) (B := True) (L := branch k) (R := remaining rest).
-    - rewrite guarded_names. apply unchanged.
-    - by rewrite !guarded_names.
-    - iIntros (w) "Henv". iDestruct (split_slot k rest w with "Henv") as "[H|H]".
-      + iLeft. by iFrame.
-      + iRight. by iFrame.
-    - intros _. eapply weaken_inferred; first exact Hleft. by apply Hhit.
-    - intros _. eapply weaken_inferred; first exact Hright. by apply IH.
+    apply (dispatch_with_sound join_report (λ s, observed (admits fault s)) hit miss).
+    intros a b w out. destruct (covered_by_join a b) as [Hleft Hright].
+    split; iIntros "%Hout"; iPureIntro.
+    - exact (included_result fault _ _ out Hleft Hout).
+    - exact (included_result fault _ _ out Hright Hout).
   Qed.
 End Coverage.

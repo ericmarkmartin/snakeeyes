@@ -57,6 +57,17 @@ Definition object_reader :=
 Definition primitive_object_read limit : object_reader :=
   λ info rows, Some (info,rows,measure limit info).
 
+Definition object_step :=
+  facts -> option (list bool) ->
+    (facts -> option (list bool) -> report -> option object_report) -> option object_report.
+
+Definition one_object_read (read : object_reader) : object_step :=
+  λ info rows visit,
+    match read info rows with
+    | Some (changed,updated,r) => visit changed updated r
+    | None => None
+    end.
+
 Definition no_reader : object_reader := λ _ _, None.
 
 Definition after_measurement measured (visit : interval -> option object_report) :=
@@ -102,54 +113,57 @@ Section Check.
   Variable limit : Z.
   Variable family : array_kind.
 
-  Fixpoint infer_object_with (read : object_reader) info rows
+  Fixpoint infer_object_paths (read : object_step) info rows
       (flags : list bool) (rs : list interval) (body : code (result_call hook)) : option object_report :=
     match body with
     | Copy i next =>
         match flags !! i with
-        | Some b => infer_object_with read info rows (b::flags) rs next
+        | Some b => infer_object_paths read info rows (b::flags) rs next
         | None => None
         end
     | Call PublishResult i (ReturnConstant 0%Z) =>
         (λ b, returns_local b family info) <$> flags !! i
     | Call (Invoke f) i next =>
         if always_aborts f then Some returns_error
-        else if passive f then infer_object_with read info rows flags rs next
+        else if passive f then infer_object_paths read info rows flags rs next
         else if allowed family f then
           match flags !! i with
           | Some true => add_failure (may_raise f) <$>
-              infer_object_with read (update_facts mode f info) (rows_after mode f rows) flags rs next
+              infer_object_paths read (update_facts mode f info) (rows_after mode f rows) flags rs next
           | _ => None
           end
         else None
     | BindLength i next =>
-        match flags !! i, read info rows with
-        | Some true, Some (changed,updated,r) =>
+        match flags !! i with
+        | Some true => read info rows (λ changed updated r,
             after_measurement r (λ range,
-              infer_object_with read changed updated flags (range::rs) next)
-        | _, _ => None
+              infer_object_paths read changed updated flags (range::rs) next))
+        | _ => None
         end
     | IfZero i yes no =>
         match rs !! i with
         | Some range => choose_object range
-            (infer_object_with read info rows flags rs yes)
-            (infer_object_with read info rows flags rs no)
+            (infer_object_paths read info rows flags rs yes)
+            (infer_object_paths read info rows flags rs no)
         | None => None
         end
     | BindItem i n next =>
         match flags !! i with
-        | Some true => read_summary rows n (λ b, infer_object_with read info rows (b::flags) rs next)
+        | Some true => read_summary rows n (λ b, infer_object_paths read info rows (b::flags) rs next)
         | _ => None
         end
     | _ => None
     end.
 
+  Definition infer_object_with read := infer_object_paths (one_object_read read).
+
   Definition infer_objects info rows flags :=
     infer_object_with no_reader info rows flags [].
 
-  Definition analyze_object_with read info rows body :=
-    if check_scope 1 0 body then infer_object_with read info rows [true] [] body else None.
+  Definition analyze_object_paths read info rows body :=
+    if check_scope 1 0 body then infer_object_paths read info rows [true] [] body else None.
 
+  Definition analyze_object_with read := analyze_object_paths (one_object_read read).
   Definition analyze_objects := analyze_object_with no_reader.
 
   (* A root-only caller may measure its result when the runtime
@@ -173,18 +187,23 @@ Section Check.
       end
     else None.
 
-  Definition analyze_frames_with read unknown_read paths info rows body next :=
-    match analyze_object_with read info rows body with
+  Definition analyze_frame_paths read unknown_read paths info rows body next :=
+    match analyze_object_paths read info rows body with
     | Some r => analyze_caller_with unknown_read paths r next
     | None => None
     end.
 
-  Definition analyze_linked {Name} `{EqDecision Name}
+  Definition analyze_frames_with read := analyze_frame_paths (one_object_read read).
+
+  Definition analyze_linked_paths {Name} `{EqDecision Name}
       read unknown_read paths (name arg : Name) info rows body next :=
     match lower [name] [] body, lower [arg] [] next with
-    | Some c, Some k => analyze_frames_with read unknown_read paths info rows c k
+    | Some c, Some k => analyze_frame_paths read unknown_read paths info rows c k
     | _, _ => None
     end.
+
+  Definition analyze_linked {Name} `{EqDecision Name} read :=
+    analyze_linked_paths (Name := Name) (one_object_read read).
 
   Definition unknown_length := Some (Report (Some (Interval 0 limit)) true).
   Definition primitive_paths := λ _ : array_kind, one_read (primitive_read limit).

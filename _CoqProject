@@ -1038,6 +1038,8 @@ theories/Palladium/Counterexamples.v
 theories/Palladium/DispatchPaths.v
 theories/Palladium/DynamicChecks.v
 theories/Palladium/DynamicMethods.v
+theories/Palladium/DynamicObjectChecks.v
+theories/Palladium/DynamicObjects.v
 theories/Palladium/DynamicSound.v
 theories/Palladium/DynamicTrace.v
 theories/Palladium/EditBatch.v
@@ -1103,6 +1105,7 @@ theories/Palladium/ObjectBranch.v
 theories/Palladium/ObjectMethodChecks.v
 theories/Palladium/ObjectMethodSafety.v
 theories/Palladium/ObjectMethods.v
+theories/Palladium/ObjectPaths.v
 theories/Palladium/ObjectSound.v
 theories/Palladium/ObservedLength.v
 theories/Palladium/PairAnalysis.v

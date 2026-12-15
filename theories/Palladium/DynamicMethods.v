@@ -9,18 +9,21 @@ Definition covers_table (keys : list length_slot)
     (implementations : length_slot -> option (hook * Z)) :=
   ∀ key, key ∉ keys -> implementations key = None.
 
-Definition join_dispatch (a b : option report) :=
+Definition merge_dispatch {A} (merge : A -> A -> A) (a b : option A) :=
   match a, b with
-  | Some left_exit, Some right_exit => Some (join_report left_exit right_exit)
+  | Some left_exit, Some right_exit => Some (merge left_exit right_exit)
   | _, _ => None
   end.
 
-Fixpoint dispatch_options (keys : list length_slot)
-    (hit : length_slot -> option report) (miss : option report) : option report :=
+Fixpoint dispatch_with {A} (merge : A -> A -> A) (keys : list length_slot)
+    (hit : length_slot -> option A) (miss : option A) : option A :=
   match keys with
   | [] => miss
-  | k :: rest => join_dispatch (hit k) (dispatch_options rest hit miss)
+  | k :: rest => merge_dispatch merge (hit k) (dispatch_with merge rest hit miss)
   end.
+
+Definition join_dispatch := merge_dispatch join_report.
+Definition dispatch_options := dispatch_with join_report.
 
 Section Dispatch.
   Variable mode : precision.

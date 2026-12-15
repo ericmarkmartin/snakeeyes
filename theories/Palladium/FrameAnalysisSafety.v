@@ -41,6 +41,29 @@ Section Adequacy.
     Local Notation active := (runtime_layer model (hook_action fault) methods).
     Local Notation linked := (named_linked_machine (Name := Name) active).
 
+    Theorem linked_paths_sound (steps : object_step) body next rows r (φ : outcome Id -> Prop) :
+      (∀ γ η δ, object_paths_correct (Σ := resources) limit fault γ η δ x header family methods steps) ->
+      (∀ γ η ε, root_measurement (Σ := resources) limit fault γ η ε methods unknown_read) ->
+      (∀ γ η ε, caller_paths_correct (Σ := resources) limit fault γ η ε methods paths) ->
+      item_marks x items rows ->
+      analyze_linked_paths mode family steps unknown_read paths name arg info rows body next = Some r ->
+      (∀ out, admits fault r out -> φ out) ->
+      adequate (Λ := linked) NotStuck (go body next) (inl ((start,None),None))
+        (caller_exit objects (λ out _, φ out)).
+    Proof.
+      intros Hread Hroot Hpaths Hmarks. unfold analyze_linked_paths.
+      destruct (lower [name] [] body) as [c|] eqn:Hlower; last discriminate.
+      destruct (lower [arg] [] next) as [k|] eqn:Hnext; last discriminate.
+      intros Hinfer Hpost. eapply lift_frames; [exact Hlower|exact Hnext|].
+      eapply (linked_sequence_returns fault h x header family items resources active c k
+        (λ _ _, observed (admits fault r))); [exact closed|exact receiver|exact reserved| |].
+      - intros γ η δ ε.
+        exact (analyze_frame_paths_sound mode limit fault γ η δ ε methods unknown_read paths steps
+          x header family items info rows c k r (Hread γ η δ) (Hroot γ η ε) (Hpaths γ η ε)
+          Hmarks eq_refl Hinfer).
+      - iIntros (γ η after out) "_ %Hout". by iPureIntro; apply Hpost.
+    Qed.
+
     Theorem linked_report_sound body next rows r (φ : outcome Id -> Prop) :
       (∀ γ η, object_read_correct (Σ := resources) limit fault γ η x header family methods read) ->
       (∀ γ η ε, root_measurement (Σ := resources) limit fault γ η ε methods unknown_read) ->
@@ -51,17 +74,8 @@ Section Adequacy.
       adequate (Λ := linked) NotStuck (go body next) (inl ((start,None),None))
         (caller_exit objects (λ out _, φ out)).
     Proof.
-      intros Hread Hroot Hpaths Hmarks. unfold analyze_linked.
-      destruct (lower [name] [] body) as [c|] eqn:Hlower; last discriminate.
-      destruct (lower [arg] [] next) as [k|] eqn:Hnext; last discriminate.
-      intros Hinfer Hpost. eapply lift_frames; [exact Hlower|exact Hnext|].
-      eapply (linked_sequence_returns fault h x header family items resources active c k
-        (λ _ _, observed (admits fault r))); [exact closed|exact receiver|exact reserved| |].
-      - intros γ η δ ε.
-        exact (analyze_frames_with_sound mode limit fault γ η δ ε methods read unknown_read paths
-          x header family items info rows c k r (Hread γ η) (Hroot γ η ε) (Hpaths γ η ε)
-          Hmarks eq_refl Hinfer).
-      - iIntros (γ η after out) "_ %Hout". by iPureIntro; apply Hpost.
+      intros Hread. apply (linked_paths_sound (one_object_read read)).
+      intros γ η δ. by apply one_object_path.
     Qed.
   End Shared.
 

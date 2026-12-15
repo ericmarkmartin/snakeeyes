@@ -45,14 +45,39 @@ Section Soundness.
           (bind_post model (λ _, row after changed) (covers measured)
             (observed (admits fault measured))).
 
+  Definition object_paths_correct (paths : object_step) :=
+    ∀ ys items info rows zs (body : code (result_call hook)) visit r,
+      predicts_count items (stored_count info) -> item_marks x items rows ->
+      paths info rows visit = Some r ->
+      (∀ Γ after changed updated measured a,
+        names Γ = names (context ys items info) ->
+        predicts_count after (stored_count changed) -> item_marks x after updated ->
+        (∀ token, operation_typed γ token objects aux (size_action model) Γ x
+          (bind_post model (λ _, row after changed) (covers measured)
+            (observed (admits fault measured)))) ->
+        visit changed updated measured = Some a ->
+        check Γ zs body a) ->
+      check (context ys items info) zs body r.
+
+  Lemma one_object_path : object_read_correct -> object_paths_correct (one_object_read read).
+  Proof.
+    intros Hread ys items info rows zs body visit r Hcount Hrows Hresult Hvisit.
+    rewrite /one_object_read in Hresult.
+    destruct (read info rows) as [[[changed updated] measured]|] eqn:Hm; last discriminate.
+    destruct (Hread _ _ _ _ _ _ Hcount Hrows Hm) as (after & Hshape & Hupdated & Hop).
+    eapply Hvisit; [done|exact Hshape|exact Hupdated| |exact Hresult].
+    intros token. eapply operation_evidence; [apply Hop| |done].
+    intros w. by rewrite receiver_evidence.
+  Qed.
+
   (* The unknown locals include detached items. A known mark is the
      only way to reuse the receiver's permission through one of them. *)
-  Theorem infer_object_with_sound (Hread : object_read_correct)
+  Theorem infer_object_paths_sound (paths : object_step) (Hread : object_paths_correct paths)
       body ys items info rows flags rs zs r :
     marks x (ys ++ [x]) flags -> item_marks x items rows ->
     predicts_count items (stored_count info) -> registers rs zs ->
     check_scope (length flags) (length rs) body = true ->
-    infer_object_with mode family read info rows flags rs body = Some r ->
+    infer_object_paths mode family paths info rows flags rs body = Some r ->
     check (context ys items info) zs body r.
   Proof.
     induction body as [i next IH|f i next IH|i|z|i next IH|i yes IHyes no IHno|
@@ -77,7 +102,7 @@ Section Soundness.
           intros token. by apply passive_operation. }
         destruct (allowed family f) eqn:Hallow; last discriminate.
         rewrite Hb in Hresult. destruct b; last discriminate.
-        destruct (infer_object_with _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
+        destruct (infer_object_paths _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
         injection Hresult as <-. apply (abstract_invoke mode); [ |done|].
         * rewrite receiver_names. by rewrite (Heq eq_refl) in Hy.
         * eapply IH; [exact Hmarks|by apply marks_after|by apply update_count|done|done|exact Hrec].
@@ -87,16 +112,16 @@ Section Soundness.
     - destruct Hscope as [_ Hnext].
       destruct (flags !! i) as [[|]|] eqn:Hb; try discriminate.
       have Hi := marked_receiver _ _ _ _ Hmarks Hb.
-      destruct (read info rows) as [[[changed updated] measured]|] eqn:Hm; last discriminate.
-      destruct (Hread _ _ _ _ _ _ Hcount Hrows Hm) as (after & Hshape & Hupdated & Hop).
-      eapply object_binding with (Δ := context ys after changed); [ | | |exact Hresult|].
-      + by rewrite receiver_names.
-      + by rewrite !receiver_names.
+      eapply (Hread ys items info rows zs _ _ r Hcount Hrows Hresult).
+      intros Γ after changed updated measured a Hnames Hshape Hupdated Hop Hstep.
+      eapply object_binding with (Δ := context ys after changed); [ | | |exact Hstep|].
+      + by rewrite Hnames receiver_names.
+      + by rewrite Hnames !receiver_names.
       + intros token. eapply operation_evidence; first apply Hop.
-        * intros w. by rewrite receiver_evidence.
+        * done.
         * intros w [n|e]; last done. by rewrite /bind_post receiver_evidence.
-      + intros range a Ha z Hz.
-        apply (IH ys after changed updated flags (range::rs) (z::zs) a);
+      + intros range b Hb' z Hz.
+        apply (IH ys after changed updated flags (range::rs) (z::zs) b);
           [done|done|done|by constructor|done|done].
     - destruct (rs !! i) as [range|] eqn:Hrange; last discriminate.
       destruct (register_value rs zs i range Hregs Hrange) as (z & Hz & Hin).
@@ -116,23 +141,38 @@ Section Soundness.
             [by constructor|done|done|done|done|done].
         * injection Hresult as <-.
           eapply abstract_read; [by rewrite receiver_names|done|congruence].
-      + destruct (infer_object_with _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
+      + destruct (infer_object_paths _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
         injection Hresult as <-. eapply abstract_read; [by rewrite receiver_names|done|].
         intros y _. apply add_object_error.
         apply (IH (y::ys) items info None (false::flags) rs zs a);
           [by constructor|done|done|done|done|done].
   Qed.
 
+  Corollary analyze_object_paths_sound paths items info rows body r :
+    object_paths_correct paths -> item_marks x items rows -> predicts_count items (stored_count info) ->
+    analyze_object_paths mode family paths info rows body = Some r ->
+    check (row items info) [] body r.
+  Proof.
+    intros Hread Hrows Hcount. rewrite /analyze_object_paths.
+    destruct (check_scope _ _ _) eqn:Hscope; last discriminate. intros Hresult.
+    apply (infer_object_paths_sound paths Hread body [] items info rows [true] [] [] r);
+      [by constructor; last constructor|done|done|constructor|done|done].
+  Qed.
+
+  Theorem infer_object_with_sound (Hread : object_read_correct)
+      body ys items info rows flags rs zs r :
+    marks x (ys ++ [x]) flags -> item_marks x items rows ->
+    predicts_count items (stored_count info) -> registers rs zs ->
+    check_scope (length flags) (length rs) body = true ->
+    infer_object_with mode family read info rows flags rs body = Some r ->
+    check (context ys items info) zs body r.
+  Proof. by apply (infer_object_paths_sound _ (one_object_path Hread)). Qed.
+
   Corollary analyze_object_with_sound items info rows body r :
     object_read_correct -> item_marks x items rows -> predicts_count items (stored_count info) ->
     analyze_object_with mode family read info rows body = Some r ->
     check (row items info) [] body r.
-  Proof.
-    intros Hread Hrows Hcount. rewrite /analyze_object_with.
-    destruct (check_scope _ _ _) eqn:Hscope; last discriminate. intros Hresult.
-    apply (infer_object_with_sound Hread body [] items info rows [true] [] [] r);
-      [by constructor; last constructor|done|done|constructor|done|done].
-  Qed.
+  Proof. intros Hread. by apply (analyze_object_paths_sound _ _ _ _ _ _ (one_object_path Hread)). Qed.
 End Soundness.
 
 (* The original checker is the no-measurement case. Its public
@@ -158,7 +198,8 @@ Section Primitive.
   Implicit Types (Γ : environment Σ (sequence_state Id) Id) (y : Id)
     (info : facts) (r : object_report) (ys items : list Id).
 
-  Lemma primitive_object_correct : object_read_correct limit fault γ η x header family (invoke_length model) (primitive_object_read limit).
+  Lemma primitive_object_correct :
+    object_read_correct limit fault γ η x header family (invoke_length model) (primitive_object_read limit).
   Proof.
     intros items info rows changed updated measured Hcount Hrows [= <- <- <-].
     exists items. split; first done. split; first done.
@@ -187,7 +228,7 @@ Section Primitive.
     analyze_objects mode family info rows body = Some r ->
     check (row items info) body r.
   Proof.
-    intros Hrows Hcount. rewrite /analyze_objects /analyze_object_with.
+    intros Hrows Hcount. rewrite /analyze_objects /analyze_object_with /analyze_object_paths.
     destruct (check_scope _ _ _) eqn:Hscope; last discriminate. intros Hresult.
     apply (infer_objects_sound body [] items info rows [true] r);
       [by constructor; last constructor|done|done|done|done].
