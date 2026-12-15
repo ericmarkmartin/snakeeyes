@@ -19,6 +19,7 @@
 -Q examples/fields SnakeEyes.Examples.Fields
 -Q examples/file_objects SnakeEyes.Examples.FileObjects
 -Q examples/floating SnakeEyes.Examples.Floating
+-Q examples/gc SnakeEyes.Examples.GC
 -Q examples/indexed SnakeEyes.Examples.Indexed
 -Q examples/integer SnakeEyes.Examples.Integer
 -Q examples/integral SnakeEyes.Examples.Integral
@@ -76,6 +77,7 @@ theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
 theories/Runtime/FileObjects.v
 theories/Runtime/Floating.v
+theories/Runtime/GC.v
 theories/Runtime/Indexed.v
 theories/Runtime/Integer.v
 theories/Runtime/Integral.v
@@ -127,6 +129,7 @@ theories/Iris/DictMerge.v
 theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
 theories/Iris/FileObjects.v
+theories/Iris/GC.v
 theories/Iris/Iteration.v
 theories/Iris/Memory.v
 theories/Iris/Modules.v
@@ -173,6 +176,7 @@ theories/CAPI/ExceptionFields.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
 theories/CAPI/Forward.v
+theories/CAPI/GC.v
 theories/CAPI/Indexed.v
 theories/CAPI/Integer.v
 theories/CAPI/Integral.v
@@ -250,6 +254,8 @@ examples/file_objects/Code.v
 examples/file_objects/Proof.v
 examples/floating/Code.v
 examples/floating/Proof.v
+examples/gc/Code.v
+examples/gc/Proof.v
 examples/indexed/Code.v
 examples/indexed/Proof.v
 examples/integer/Code.v

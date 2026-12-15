@@ -440,6 +440,13 @@ contract, including the null return and pending exception for an invalid ID.
   A null result preserves any pending exception. A successful promotion
   supplies a strong reference that can survive removal from the container.
 
+### Garbage collection
+
+[Collection controls and GC storage](docs/gc.md) distinguish a disabled
+collector from a recursive request. They account for callback effects,
+saved exception roots, finalization and the permissions required to
+relink or delete a container.
+
 ### Weak references
 
 The [weak reference clients](examples/weakrefs/Proof.v) construct references
