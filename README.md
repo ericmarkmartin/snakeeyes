@@ -18,6 +18,9 @@ reference to the caller even if clearing a list removes its self-reference.
 [Removing one item](docs/palladium.md#removing-and-returning-one-item)
 uses this rule for a list pop. Negative indices use the stored count,
 which can differ from the result of a custom length method.
+[The C pop client](docs/palladium.md#returning-an-owned-object-from-c)
+has the same result and final world as the named method, including
+when removing a reference to the list itself or rolling back on error.
 [The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
 uses that reference in a verified second frame and covers exception propagation.
 [The verified checker](docs/palladium.md#computing-a-refinement) infers
@@ -816,6 +819,8 @@ provenance evidence needed to recover a usable C pointer.
   A [round trip](examples/build_scalar/Proof.v) distinguishes a successful
   result of −1 from an error. An allocation failure probe
   checks both orders in which CPython can release transferred references.
+  [Group construction](docs/build-groups.md) accounts for the callbacks
+  still executed during cleanup, even after a conversion raised.
 - [Indexed access](examples/indexed/Proof.v) covers list and tuple getters,
   `PyList_GetItemRef`, `PyList_SetItem`, `PyList_Insert` and sequence item
   reads, assignments and deletions. The concrete getters require initialized
@@ -841,7 +846,9 @@ provenance evidence needed to recover a usable C pointer.
   copying and clearing, keys, values and items for dictionaries and mappings,
   sequence conversion to lists and tuples, `PyList_AsTuple`, `PySet_New` and
   `PyFrozenSet_New`. A dictionary projection reads storage. A mapping
-  projection on a subclass can invoke an override. The model permits
+  [projection on a subclass](docs/mapping-methods.md) can invoke an override.
+  The [fast sequence proof](docs/fast-sequence.md) reuses the same rules
+  for acquiring an iterator and handling errors. The model permits
   re-entry during allocation before the storage snapshot.
   [Sequence construction](docs/array-drain.md) follows the actual yields
   through changes in capacity, publication and failure cleanup. A

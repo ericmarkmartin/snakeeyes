@@ -1,0 +1,78 @@
+"""Strong item transfer and storage-relative indexing in a live interpreter."""
+import ctypes
+import sys
+import weakref
+
+
+pop = ctypes.PyDLL(sys.argv[1]).client_list_pop
+pop.argtypes = [ctypes.py_object, ctypes.c_ssize_t]
+pop.restype = ctypes.c_void_p
+release = ctypes.pythonapi.Py_DecRef
+release.argtypes = [ctypes.c_void_p]
+release.restype = None
+
+
+def check_miss(seq, index):
+    before = list.copy(seq)
+    try:
+        pop(seq, index)
+    except IndexError:
+        assert seq == before
+    else:
+        raise AssertionError("invalid index succeeded")
+
+
+class CustomList(list):
+    def __len__(self):
+        return 7
+
+    def __getitem__(self, key):
+        raise AssertionError("raw read called __getitem__")
+
+    def __delitem__(self, key):
+        raise AssertionError("raw deletion called __delitem__")
+
+
+class Item:
+    pass
+
+
+first = Item()
+last = Item()
+items = CustomList([first, last])
+assert len(items) == 7
+check_miss(items, len(items) - 1)
+check_miss(items, -3)
+check_miss(items, -sys.maxsize - 1)
+check_miss(items, sys.maxsize)
+before = sys.getrefcount(last)
+ptr = pop(items, -1)
+assert ptr == id(last) and items == [first]
+assert sys.getrefcount(last) == before
+release(ptr)
+assert sys.getrefcount(last) == before - 1
+
+# Remove exactly one occurrence, including when the selected value is
+# the receiver itself.
+for index in (1, -2):
+    items = [first, first]
+    items.insert(1, items)
+    before = sys.getrefcount(items)
+    ptr = pop(items, index)
+    assert ptr == id(items) and items == [first, first]
+    assert sys.getrefcount(items) == before
+    release(ptr)
+    assert sys.getrefcount(items) == before - 1
+    ptr = pop(items, -2)
+    assert ptr == id(first) and items == [first]
+    release(ptr)
+
+# The result is the final strong reference to this item.
+items = [Item()]
+watch = weakref.ref(items[0])
+ptr = pop(items, 0)
+assert items == [] and watch() is not None and ptr == id(watch())
+release(ptr)
+assert watch() is None
+check_miss(items, -1)
+check_miss(items, 0)

@@ -15,6 +15,7 @@ sequence storage and length contract as other SnakeEyes bindings.
 | Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
+| Follow a strong reference through C and Palladium | [Returning an owned object from C](#returning-an-owned-object-from-c) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
 
 ## A first proof
@@ -1196,6 +1197,56 @@ relevant fields. The append example needs two handle permissions for
 the same pointer and one payload permission. The examples assume the
 corresponding method tables have been set up. Executing a callback
 across the two machines would need a separate interoperability proof.
+
+### Returning an owned object from C
+
+The [Limited API client](../examples/list_pop/list_pop.c) implements
+the [relative-index pop method](#resolving-a-negative-index-at-runtime).
+It calls `PyList_Size` only for a negative index. It then takes a strong
+reference with `PyList_GetItemRef` before requesting a one-item deletion
+with `PyList_SetSlice`. A successful deletion transfers that reference
+to the caller. On failure the client calls `Py_DecRef` and returns
+`NULL` with the exception pending. Both bindings access list storage
+directly, including on subclasses.
+
+[Proof.v](../examples/list_pop/Proof.v) verifies the generated client
+against these four API contracts. The caller supplies a published list,
+consistent payload and size views, a clear indicator, and a way to test
+an owned handle for null. The proof handles the entire signed index
+range. A successful read establishes that adding 1 to the index is
+safe. [Operation.v](../examples/list_pop/Operation.v) retains the
+possibility of reentrant cleanup on an error.
+
+There are two ways to use the result.
+
+- [Shared.v](../examples/list_pop/Shared.v) proves an equivalence of
+  Iris postconditions. The C caller retains its receiver and gets an
+  owned result or a pending error. Alongside these resources it gets a
+  matching named execution using the [same API relations](../examples/list_pop/Method.v),
+  with the same result identity and final world.
+- [Paired.v](../examples/list_pop/Paired.v) applies the
+  [graph safety theorem](../examples/list_pop/GraphExit.v) to that
+  execution under [explicit storage assumptions](../examples/list_pop/Graph.v).
+  It recovers exact contents, the original slot, heap closure and the
+  liveness of the result or error. [Storage.v](../examples/list_pop/Storage.v)
+  supplies an instance with deferred collection. The caller’s temporary
+  reference protects the item during deletion. On rollback the original
+  edge protects it when the client drops the temporary.
+
+In [`wp_self_pop`](../examples/list_pop/Examples.v), object 3 contains
+`[4, 6, 3]` and its class reports length 7. On success, index `-1`
+returns an owned reference to object 3, now containing `[4, 6]`.
+On a resize failure the list still holds all three entries.
+The [native checks](../examples/list_pop/check_list_pop.py) exercise
+ownership transfer and indexing bounds. A separate
+[CPython probe](../examples/list_pop/probe.c) refuses one resize and
+checks the restored contents, exception and reference count before
+retrying. Only the client uses the Limited API.
+
+This comparison assumes the four primitive contracts. The Palladium
+adequacy proof allocates its own logical resources, while the C proof
+uses the caller’s physical handle predicates. Executing one language
+inside the other would require a separate interoperability theorem.
 
 ## Machine and proofs
 

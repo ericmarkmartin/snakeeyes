@@ -1,0 +1,113 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Result Indexed Slices Ssize Length ContainerSize.
+From SnakeEyes.Iris Require Import ReuseInput.
+From SnakeEyes.CAPI Require Import Indexed Unary Array Slices Reference Status ContainerSize.
+From SnakeEyes.Palladium Require Import ListPop.
+From SnakeEyes.Examples.ListPop Require Import Operation.
+
+Section Continuations.
+  Context `{!refinedcG Σ}.
+  Variable splice dec : loc.
+  Variable p : loc.
+  Variable Φ : val -> iProp Σ.
+
+  Definition after_splice (q : loc) (v : val) : iProp Σ :=
+    ((⌜val_to_Z v i32 = Some 0⌝ ∗ Φ (val_of_loc q)) ∨
+     (⌜val_to_Z v i32 = Some (-1)⌝ ∗ WP call_ptr dec q {{ _, Φ (val_of_loc NULL_loc) }}))%I.
+
+  Definition after_get (iv : val) (i : Z) (v : val) : iProp Σ :=
+    (∃ q, ⌜val_to_loc v = Some q⌝ ∗ wp_if_precond q ∗
+      ((⌜q = NULL_loc⌝ ∗ Φ (val_of_loc NULL_loc)) ∨
+       (⌜q.2 ≠ 0⌝ ∗ ⌜(i+1)%Z ∈ ssize_t⌝ ∗
+        ∀ j, ⌜val_to_Z j ssize_t = Some (i+1)%Z⌝ -∗
+          WP Call (Val splice) (Val <$> slice_set_args p iv j NULL_loc) {{ after_splice q }})))%I.
+
+  Definition get_step (get : loc) (i : Z) : iProp Σ :=
+    (∀ iv, ⌜val_to_Z iv ssize_t = Some i⌝ -∗
+      WP call_index get p iv {{ after_get iv i }})%I.
+
+  Definition pop_steps (get size : loc) (count : nat) (n : Z) : iProp Σ :=
+    let read := get_step get (pop_index count n) in
+    if decide (n < 0)%Z then
+      (WP call_ptr size p {{ v, ⌜val_to_Z v ssize_t = Some (Z.of_nat count)⌝ ∗ read }})%I
+    else read.
+End Continuations.
+
+Section API.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable model : slice_model W O E.
+  Variable release : O -> option E -> W -> W -> Prop.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Variable live : W -> O -> Prop.
+  Variable address : W -> O -> loc.
+
+  Definition pop_post p x w i v : iProp Σ :=
+    (receiver p x ∗ object_post runtime owned (pop_effect model release x i w) v)%I.
+
+  Lemma get_and_remove get splice dec p x items i w :
+    contents (arrays model) ListPayload w x = Some items ->
+    (Z.of_nat (length items) ≤ max_int ssize_t)%Z ->
+    array_read_spec (arrays model) runtime receiver owned live address ListStrong get -∗
+    slice_set_spec model runtime receiver true splice -∗ decref_spec runtime owned release dec -∗
+    owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
+    get_step splice dec p (pop_post p x w i) get i.
+  Proof.
+    iIntros (Hitems Hbound) "#Hget #Hsplice #Hdec #Htestable Hp Hw".
+    iIntros (iv Hiv).
+    iPoseProof ("Hget" $! p iv items x w i with "[//] [//] Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "(Hp & H)".
+    iDestruct "H" as (out after Hstep) "H". destruct out as [y|e].
+    - inversion Hstep as [y' Hhit|]; subst after.
+      iDestruct "H" as "(_ & Href & Hw)".
+      iDestruct "Href" as (q [Hq Hnz]) "Hy".
+      iDestruct ("Htestable" with "Hy") as "[Htest Hy]".
+      iExists q. iFrame "Htest". iSplit; first done. iRight. iSplit; first done.
+      iSplit.
+      { iPureIntro. have [Hpos Hnext] := hit_has_successor _ _ _ Hhit.
+        have Hmin : (min_int ssize_t ≤ 0)%Z by done. split; lia. }
+      iIntros (j Hj).
+      iPoseProof ("Hsplice" $! p iv j NULL_loc x i (i+1)%Z None w
+        with "[//] [//] [] Hp [] Hw") as "H"; [by iPureIntro; intros _; exists items|done|].
+      iApply (wp_wand with "H"). iIntros (z) "(_ & Hp & H)".
+      iDestruct "H" as (action mid Hdelete) "H". destruct action as [[]|e];
+        iDestruct "H" as "[%Hz Hw]".
+      + iLeft. iSplit; first done. iFrame "Hp". iExists (Returned y), mid.
+        iSplit; first by iPureIntro; eapply deleted; eassumption.
+        rewrite /new_ref_result /=. iFrame "Hw". iExists q. iFrame. iPureIntro.
+        split; [apply val_to_of_loc|done].
+      + iRight. iSplit; first done.
+        iPoseProof ("Hdec" $! (val_of_loc q) (Some y) mid (Some e) with "[Hy] Hw") as "H".
+        { iExists q. iFrame. iPureIntro. split; [apply val_to_of_loc|done]. }
+        iApply (wp_wand with "H"). iIntros (u) "H". iDestruct "H" as (final Hdrop) "Hw".
+        iFrame "Hp". iExists (Raised e), final. iSplit; first by iPureIntro; eapply rolled_back; eassumption.
+        rewrite /new_ref_result /=. iFrame. iPureIntro. apply val_to_of_loc.
+    - iDestruct "H" as "(_ & %Hnull & Hw)".
+      iExists NULL_loc. iSplit; first done. iSplitR; first iApply wp_if_precond_null.
+      iLeft. iSplit; first done. iFrame "Hp". iExists (Raised e), after.
+      iSplit; first by iPureIntro; eapply invalid_position; eassumption.
+      rewrite /new_ref_result /=. iFrame. iPureIntro. apply val_to_of_loc.
+  Qed.
+
+  Variable view : container_view W O (max_int ssize_t).
+
+  Lemma collect_calls get splice size dec p x items n w len :
+    contents (arrays model) ListPayload w x = Some items ->
+    view ListItems w x = Some len -> length_Z len = Z.of_nat (length items) ->
+    container_size_spec view runtime receiver ListItems size -∗
+    array_read_spec (arrays model) runtime receiver owned live address ListStrong get -∗
+    slice_set_spec model runtime receiver true splice -∗ decref_spec runtime owned release dec -∗
+    owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
+    pop_steps splice dec p (pop_post p x w (pop_index (length items) n)) get size (length items) n.
+  Proof.
+    iIntros (Hitems Hview Hlen) "#Hsize Hget Hsplice Hdec Htestable Hp Hw".
+    have Hmax : (Z.of_nat (length items) ≤ max_int ssize_t)%Z.
+    { rewrite -Hlen. exact (proj2 (ssize_range (length_ssize len))). }
+    iPoseProof (get_and_remove get splice dec p x items (pop_index (length items) n) w
+      Hitems Hmax with "Hget Hsplice Hdec Htestable") as "Hrun".
+    rewrite /pop_steps. case_decide; last by iApply ("Hrun" with "Hp Hw").
+    iPoseProof ("Hsize" $! p x w len with "[//] Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "(%Hv & Hp & Hw)".
+    iSplit; first by rewrite -Hlen. by iApply ("Hrun" with "Hp Hw").
+  Qed.
+End API.

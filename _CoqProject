@@ -57,6 +57,7 @@
 -Q examples/iteration SnakeEyes.Examples.Iteration
 -Q examples/legacy_tls SnakeEyes.Examples.LegacyTLS
 -Q examples/length SnakeEyes.Examples.Length
+-Q examples/list_pop SnakeEyes.Examples.ListPop
 -Q examples/locale_strings SnakeEyes.Examples.LocaleStrings
 -Q examples/long_conversion SnakeEyes.Examples.LongConversion
 -Q examples/lookup SnakeEyes.Examples.Lookup
@@ -1595,6 +1596,21 @@ examples/length/PairedStorage.v
 examples/length/Proof.v
 examples/length/Registration.v
 examples/length/SetCount.v
+examples/list_pop/Calls.v
+examples/list_pop/Code.v
+examples/list_pop/Control.v
+examples/list_pop/Examples.v
+examples/list_pop/Fetch.v
+examples/list_pop/Graph.v
+examples/list_pop/GraphExit.v
+examples/list_pop/Method.v
+examples/list_pop/Normalize.v
+examples/list_pop/Operation.v
+examples/list_pop/Paired.v
+examples/list_pop/Proof.v
+examples/list_pop/Remove.v
+examples/list_pop/Shared.v
+examples/list_pop/Storage.v
 examples/locale_strings/Code.v
 examples/locale_strings/Proof.v
 examples/long_conversion/Code.v
