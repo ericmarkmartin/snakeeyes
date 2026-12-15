@@ -162,6 +162,7 @@ theories/Runtime/ArraySchedule.v
 theories/Runtime/ArrayShape.v
 theories/Runtime/ArraySource.v
 theories/Runtime/ArrayTrace.v
+theories/Runtime/ArrayTransfer.v
 theories/Runtime/ArrayWorker.v
 theories/Runtime/AsciiConversion.v
 theories/Runtime/AsyncExc.v
@@ -457,6 +458,7 @@ theories/Runtime/ProxyCallback.v
 theories/Runtime/ProxyExample.v
 theories/Runtime/ProxyIndex.v
 theories/Runtime/ProxyLookup.v
+theories/Runtime/QueueSchedule.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
 theories/Runtime/ReflectedComparison.v
@@ -588,6 +590,7 @@ theories/Iris/ArrayFailure.v
 theories/Iris/ArrayProgram.v
 theories/Iris/ArrayReuse.v
 theories/Iris/ArraySource.v
+theories/Iris/ArrayTransfer.v
 theories/Iris/ArrayWorker.v
 theories/Iris/AsciiConversion.v
 theories/Iris/AsyncExc.v
@@ -954,6 +957,7 @@ theories/Iris/ProxyObservation.v
 theories/Iris/ProxyRun.v
 theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
+theories/Iris/QueueSchedule.v
 theories/Iris/Raise.v
 theories/Iris/Realization.v
 theories/Iris/RealizeBind.v
