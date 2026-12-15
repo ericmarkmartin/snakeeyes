@@ -58,9 +58,12 @@ Section ResizeFrame.
         WP call_index (resize_realloc e) base v {{ malloc_result (resize_effect e R K) }})%I
     else resize_report e R.
 
-  Definition list_resize_result p base n R K v : iProp Σ :=
-    ((⌜v = i2v (-1) i32⌝ ∗ list_header p base n n ∗ R) ∨
-     (⌜v = i2v 0 i32⌝ ∗ ∃ fresh, list_header p fresh (n+1) (grown_slots (n+1)) ∗ K fresh))%I.
+  Definition resize_change p base n cap after R K v : iProp Σ :=
+    ((⌜v = i2v (-1) i32⌝ ∗ list_header p base n cap ∗ R) ∨
+     (⌜v = i2v 0 i32⌝ ∗ ∃ fresh, list_header p fresh (n+1) after ∗ K fresh))%I.
+
+  Definition list_resize_result p base n :=
+    resize_change p base n n (grown_slots (n+1)).
 
   Definition resize_post f (Φ : val -> iProp Σ) v :=
     (rf_self f ↦|void*| ∗ rf_new f ↦|it_layout i64| ∗ rf_bytes f ↦|it_layout u64| ∗

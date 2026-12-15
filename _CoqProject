@@ -2181,6 +2181,7 @@ implementations/cpython/ListRollback.v
 implementations/cpython/ListGrowthChecks.v
 implementations/cpython/ListResizeFinish.v
 implementations/cpython/ListReallocate.v
+implementations/cpython/ListResizeCheck.v
 implementations/cpython/ListResize.v
 implementations/cpython/ListGrow.v
 implementations/cpython/ListAppendFull.v
@@ -2208,3 +2209,4 @@ implementations/cpython/ListReverse.v
 implementations/cpython/ListReverseApi.v
 implementations/cpython/ListReverseClients.v
 implementations/cpython/ListInsertCode.v
+implementations/cpython/ListInsertSlots.v

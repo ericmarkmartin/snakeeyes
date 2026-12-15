@@ -12,12 +12,12 @@ Section Finish.
 
   (* NULL from the allocator and the synthetic NULL on an oversized
      request use the same error block. No field has been changed. *)
-  Lemma wps_resize_failure env e f p base n R K v :
+  Lemma wps_resize_failure env e f p base n cap R K v :
     has_layout_loc (rf_items f) void* -> val_to_loc v = Some NULL_loc ->
     rf_self f ↦|void*| -∗ rf_new f ↦|it_layout i64| -∗ rf_bytes f ↦|it_layout u64| -∗
     rf_cap f ↦|it_layout i64| -∗ rf_items f ↦ v -∗ rf_growth f ↦|it_layout u64| -∗
-    list_header p base n n -∗ resize_report e R -∗
-    WPs Goto "#4" {{ resize_blocks env e f, resize_post f (list_resize_result p base n R K) }}.
+    list_header p base n cap -∗ resize_report e R -∗
+    WPs Goto "#4" {{ resize_blocks env e f, resize_post f (resize_change p base n cap (grown_slots (n+1)) R K) }}.
   Proof.
     iIntros (Hi Hv) "Ha Hb Hz Hm Hi Hc Hheader Hreport".
     resize_jump. wps_bind. iApply wp_left_operand.
@@ -30,7 +30,7 @@ Section Finish.
     rewrite /resize_post. iFrame "Ha Hb Hz Hm Hi Hc". iLeft. by iFrame.
   Qed.
 
-  Lemma wps_resize_success env e f p base n R K v u fresh :
+  Lemma wps_resize_success env e f p base n cap R K v u fresh :
     has_layout_loc (rf_self f) void* -> has_layout_loc (rf_new f) (it_layout i64) ->
     has_layout_loc (rf_items f) void* -> has_layout_loc (rf_growth f) (it_layout u64) ->
     val_to_Z v i64 = Some (n+1) -> val_to_Z u u64 = Some (grown_slots (n+1)) ->
@@ -38,8 +38,8 @@ Section Finish.
     fntbl_entry (append_set_size env) impl_Py_SET_SIZE -∗
     rf_self f ↦ val_of_loc p -∗ rf_new f ↦ v -∗ rf_bytes f ↦|it_layout u64| -∗
     rf_cap f ↦|it_layout i64| -∗ rf_items f ↦ val_of_loc fresh -∗ rf_growth f ↦ u -∗
-    list_header p base n n -∗ loc_in_bounds fresh 0 -∗ K fresh -∗
-    WPs Goto "#4" {{ resize_blocks env e f, resize_post f (list_resize_result p base n R K) }}.
+    list_header p base n cap -∗ loc_in_bounds fresh 0 -∗ K fresh -∗
+    WPs Goto "#4" {{ resize_blocks env e f, resize_post f (resize_change p base n cap (grown_slots (n+1)) R K) }}.
   Proof.
     iIntros (Ha Hb Hi Hc Hv Hu Hfit) "#Hset Ha Hb Hz Hm Hi Hc (Hn & Hcap & Hitems) #Hfresh HK".
     iPoseProof (read_local _ _ Ha) as "#Hself".
@@ -58,7 +58,7 @@ Section Finish.
     wps_bind. iApply wp_operand.
     iApply (wp_int_local _ _ _ _ _ Hc Hu with "Hc"). iIntros "Hc".
     iApply (wp_integer_cast _ _ _ _ _ Hu Hfit). iIntros (r Hr).
-    iApply (wps_list_number _ _ _ struct_listobject "allocated" n r (grown_slots (n+1))
+    iApply (wps_list_number _ _ _ struct_listobject "allocated" cap r (grown_slots (n+1))
       with "Hself Ha Hcap"); [by eexists|done|].
     iIntros "Ha Hcap". iApply wps_return.
     iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
