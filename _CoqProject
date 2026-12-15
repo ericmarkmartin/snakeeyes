@@ -2444,3 +2444,4 @@ implementations/cpython/ListBuilderRegister.v
 implementations/cpython/ListBuilderSource.v
 implementations/cpython/ListBuilderTrack.v
 implementations/cpython/ListBuilderClients.v
+implementations/cpython/ListSliceCode.v

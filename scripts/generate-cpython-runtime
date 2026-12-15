@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    listslice|ListSliceCode.v) module=listslice; files=(listobject.c); target=ListSliceCode.v ;;
     listnew|ListNewCode.v)    module=listnew; files=(listobject.c); target=ListNewCode.v ;;
     listset|ListSetCode.v)    module=listset; files=(listobject.c); target=ListSetCode.v ;;
     listinsert|ListInsertCode.v) module=listinsert; files=(listobject.c); target=ListInsertCode.v ;;
@@ -267,9 +268,9 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew"):
+if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
-if module in ("listappend", "listreverse", "listinsert", "listset", "listnew"):
+if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice"):
     layouts.append(("PyListObject", "listobject", 40, [
         (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
     ]))
@@ -940,7 +941,7 @@ _Static_assert(_Generic(&PyErr_Format,
     PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed", "given", "typemodule"):
+if module in ("type", "indexed", "given", "typemodule", "listslice"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -1267,6 +1268,30 @@ _Static_assert(offsetof(struct _Py_list_freelist, items) == 0 &&
 _Static_assert(offsetof(struct _Py_list_freelist, numfree) == 640 &&
     _Generic(&((struct _Py_list_freelist *)0)->numfree, int *: 1, default: 0), "freelist count");
 """
+if module == "listslice":
+    declarations += """
+typedef unsigned long size_t;
+extern PyTypeObject PyList_Type;
+extern int Py_IS_TYPE(PyObject *, PyTypeObject *);
+extern Py_ssize_t PyList_GET_SIZE(PyObject *);
+extern Py_ssize_t PyTuple_GET_SIZE(PyObject *);
+extern PyObject *PySequence_Fast(PyObject *, const char *);
+extern void Py_XDECREF(PyObject *);
+extern void Py_DECREF(PyObject *);
+extern PyObject *_Py_XNewRef(PyObject *);
+extern void list_clear(PyListObject *);
+extern int list_resize(PyListObject *, Py_ssize_t);
+extern PyObject *list_slice_lock_held(PyListObject *, Py_ssize_t, Py_ssize_t);
+extern void *PyMem_Malloc(size_t);
+extern void PyMem_Free(void *);
+extern PyObject *PyErr_NoMemory(void);
+extern void *memcpy(void *, const void *, size_t);
+extern void *memmove(void *, const void *, size_t);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(_Generic(&PyList_Type, PyTypeObject *: 1, default: 0), "PyList_Type");
+"""
 if module == "listset":
     declarations += """
 extern int valid_index(Py_ssize_t, Py_ssize_t);
@@ -1276,7 +1301,7 @@ extern void Py_XDECREF(PyObject *);
 """
 if module == "listinsert":
     declarations += "extern int list_resize(PyListObject *, Py_ssize_t);\n"
-if module in ("listreverse", "listinsert", "listset", "listnew"):
+if module in ("listreverse", "listinsert", "listset", "listnew", "listslice"):
     declarations += "extern void _PyErr_BadInternalCall(const char *, int);\n"
 
 if module == "listappend":
@@ -1370,7 +1395,7 @@ if module in ("indexed", "memoryerror", "hashslot"):
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
-if module in ("listappend", "listreverse", "listinsert", "listset", "listnew"):
+if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice"):
     native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
 if module == "hash":
     native += "#include <internal/pycore_typeobject.h>\n"
@@ -1669,6 +1694,10 @@ def extract(texts):
         exports = {"abstract.c": [r"int\n" + name for name in
                                   ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
                                    "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check")]}
+    elif module == "listslice":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE"])
+        exports = {"listobject.c": [r"static int\nlist_ass_slice_lock_held",
+                                     r"static int\nlist_ass_slice", r"int\nPyList_SetSlice"]}
     elif module == "listnew":
         inline = [r"static inline void Py_SET_SIZE", r"static inline PyThreadState\*\n_PyThreadState_GET",
                   r"static inline struct _Py_object_freelists\* _Py_object_freelists_GET"]
@@ -1826,6 +1855,7 @@ noops = {
     "size": [("        ((void) (0));\n", 3)],
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
+    "listslice": [("    ((void) (0));\n", 3)],
     "listnew": [("    ((void) (0));\n", 3), ("        ((void)0);\n", 1)],
     "listset": [("    ((void) (0));\n", 2)],
     "listinsert": [("    ((void) (0));\n", 3)],
@@ -1941,6 +1971,10 @@ diagnostics = {
         ("set_filename", '"Objects/setobject.c"', 1),
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
+    "listslice": [
+        ("list_filename", '"Objects/listobject.c"', 1),
+        ("list_iterable_error", '"can only assign an iterable"', 1),
+    ],
     "listnew": [("list_filename", '"Objects/listobject.c"', 1)],
     "listset": [
         ("list_filename", '"Objects/listobject.c"', 1),
@@ -1959,6 +1993,9 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "listslice" and name == "list_filename" and functions.count(
+            "_PyErr_BadInternalCall(" + literal + ", 1032)") != 1:
+        raise SystemExit("unexpected list slice diagnostic")
     if module == "listnew" and functions.count("_PyErr_BadInternalCall(" + literal + ", 265)") != 1:
         raise SystemExit("unexpected list allocation diagnostic")
     if module == "listset" and name == "list_filename" and functions.count(
@@ -2078,6 +2115,59 @@ CHECK_NEW(PyList_New, PyObject *, Py_ssize_t);
     for header in [sources["listobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
                        text=True, check=True)
+
+if module == "listslice":
+    types = """
+#define CHECK_SLICE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_SLICE(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_SLICE(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_SLICE(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_SLICE(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_SLICE(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_SLICE(PyList_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_SLICE(PyTuple_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_SLICE(PySequence_Fast, PyObject *, PyObject *, const char *);
+CHECK_SLICE(Py_XDECREF, void, PyObject *);
+CHECK_SLICE(Py_DECREF, void, PyObject *);
+CHECK_SLICE(_Py_XNewRef, PyObject *, PyObject *);
+CHECK_SLICE(list_clear, void, PyListObject *);
+CHECK_SLICE(list_resize, int, PyListObject *, Py_ssize_t);
+CHECK_SLICE(list_slice_lock_held, PyObject *, PyListObject *, Py_ssize_t, Py_ssize_t);
+CHECK_SLICE(PyMem_Malloc, void *, size_t);
+CHECK_SLICE(PyMem_Free, void, void *);
+CHECK_SLICE(PyErr_NoMemory, PyObject *, void);
+CHECK_SLICE(memcpy, void *, void *, const void *, size_t);
+CHECK_SLICE(memmove, void *, void *, const void *, size_t);
+CHECK_SLICE(list_ass_slice_lock_held, int, PyListObject *, Py_ssize_t, Py_ssize_t, PyObject *);
+CHECK_SLICE(list_ass_slice, int, PyListObject *, Py_ssize_t, Py_ssize_t, PyObject *);
+CHECK_SLICE(PyList_SetSlice, int, PyObject *, Py_ssize_t, Py_ssize_t, PyObject *);
+"""
+    for header in [sources["listobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+    # RefinedC disallows postfix increments nested in a comma
+    # expression. Preserve their order at the end of this loop, which
+    # has no continue or early exit. Deletion never enters its body.
+    original = unit.read_text()
+    before = """for (k = 0; k < n; k++, ilow++) {
+        PyObject *w = vitem[k];
+        item[ilow] = _Py_XNewRef(((PyObject*)((w))));
+    }"""
+    if original.count(before) != 1:
+        raise SystemExit("unexpected replacement loop in list slice")
+    after = before.replace("k++, ilow++", "").replace(
+        "\n    }", "\n        k++;\n        ilow++;\n    }")
+    adapted = original.replace(before, after)
+    probe = """
+int expose_list_assign(PyListObject *a, Py_ssize_t i, Py_ssize_t j, PyObject *v)
+{
+    return list_ass_slice_lock_held(a, i, j, v);
+}
+"""
+    if object_code(original + probe) != object_code(adapted + probe):
+        raise SystemExit("list replacement loop expansion changed native object code")
+    unit.write_text(adapted)
 
 if module == "listset":
     types = """
