@@ -69,13 +69,13 @@ a particular length, `wp_size_known_length` yields that exact result.
 
 ## CPython implementation proofs
 
-[Identity.v](implementations/cpython/Identity.v) verifies the exported
-`Py_Is` body in the pinned CPython source. The proof requires distinct
-numeric addresses for distinct live objects and evidence of valid
-allocations. `wp_linked_identity` composes the implementation with the
-generated C wrapper, so the API contract is a theorem for this client.
-The proof still relies on the runtime's heap invariant, the function table,
-and the trusted C translation.
+[Identity.v](implementations/cpython/Identity.v) verifies `Py_Is`,
+`Py_IsNone`, `Py_IsTrue` and `Py_IsFalse` from the pinned CPython source.
+The [linked proofs](docs/cpython.md) compose those bodies with the
+generated C wrappers. One sufficient heap representation owns a byte at
+the start of each live object. This establishes pointer liveness and
+separation without reading the byte. Function-table entries, the mapping
+of singleton globals and the trusted C translation remain assumptions.
 
 The [generator](scripts/generate-cpython) preprocesses CPython's
 `Objects/object.c` with its internal headers, extracts the identity
