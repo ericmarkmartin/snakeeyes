@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    listset|ListSetCode.v)    module=listset; files=(listobject.c); target=ListSetCode.v ;;
     listinsert|ListInsertCode.v) module=listinsert; files=(listobject.c); target=ListInsertCode.v ;;
     listreverse|ListReverseCode.v) module=listreverse; files=(listobject.c); target=ListReverseCode.v ;;
     listappend|ListAppendCode.v) module=listappend; files=(listobject.c); target=ListAppendCode.v ;;
@@ -265,9 +266,9 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert"):
+if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
-if module in ("listappend", "listreverse", "listinsert"):
+if module in ("listappend", "listreverse", "listinsert", "listset"):
     layouts.append(("PyListObject", "listobject", 40, [
         (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
     ]))
@@ -1206,9 +1207,16 @@ _Static_assert(_Generic(&_PySequence_IterSearch,
     Py_ssize_t (*)(PyObject *, PyObject *, int): 1, default: 0), "_PySequence_IterSearch");
 """
 
+if module == "listset":
+    declarations += """
+extern int valid_index(Py_ssize_t, Py_ssize_t);
+extern PyObject *PyExc_IndexError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern void Py_XDECREF(PyObject *);
+"""
 if module == "listinsert":
     declarations += "extern int list_resize(PyListObject *, Py_ssize_t);\n"
-if module in ("listreverse", "listinsert"):
+if module in ("listreverse", "listinsert", "listset"):
     declarations += "extern void _PyErr_BadInternalCall(const char *, int);\n"
 
 if module == "listappend":
@@ -1302,7 +1310,7 @@ if module in ("indexed", "memoryerror", "hashslot"):
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
-if module in ("listappend", "listreverse", "listinsert"):
+if module in ("listappend", "listreverse", "listinsert", "listset"):
     native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
 if module == "hash":
     native += "#include <internal/pycore_typeobject.h>\n"
@@ -1599,6 +1607,9 @@ def extract(texts):
         exports = {"abstract.c": [r"int\n" + name for name in
                                   ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
                                    "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check")]}
+    elif module == "listset":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE"])
+        exports = {"listobject.c": [r"int\nPyList_SetItem"]}
     elif module == "listinsert":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE"])
         exports = {"listobject.c": [r"static int\nins1", r"int\nPyList_Insert"]}
@@ -1748,6 +1759,7 @@ noops = {
     "size": [("        ((void) (0));\n", 3)],
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
+    "listset": [("    ((void) (0));\n", 2)],
     "listinsert": [("    ((void) (0));\n", 3)],
     "listreverse": [("    ((void) (0));\n", 3)],
     "listappend": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 10), ("((void) (0)), ", 1)],
@@ -1861,6 +1873,10 @@ diagnostics = {
         ("set_filename", '"Objects/setobject.c"', 1),
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
+    "listset": [
+        ("list_filename", '"Objects/listobject.c"', 1),
+        ("list_assignment_message", '"list assignment index out of range"', 1),
+    ],
     "listinsert": [("list_filename", '"Objects/listobject.c"', 2)],
     "listreverse": [("list_filename", '"Objects/listobject.c"', 1)],
     "listappend": [("list_filename", '"Objects/listobject.c"', 1)],
@@ -1874,6 +1890,9 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "listset" and name == "list_filename" and functions.count(
+            "_PyErr_BadInternalCall(" + literal + ", 457)") != 1:
+        raise SystemExit("unexpected list assignment diagnostic")
     if module == "listinsert" and any(
             functions.count("_PyErr_BadInternalCall(" + literal + ", " + str(line) + ")") != 1
             for line in (485, 511)):
@@ -1965,6 +1984,23 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "listset":
+    types = """
+#define CHECK_SET(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_IndexError, PyObject **: 1, default: 0), "PyExc_IndexError");
+CHECK_SET(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_SET(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_SET(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_SET(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_SET(valid_index, int, Py_ssize_t, Py_ssize_t);
+CHECK_SET(Py_XDECREF, void, PyObject *);
+CHECK_SET(PyErr_SetString, void, PyObject *, const char *);
+CHECK_SET(PyList_SetItem, int, PyObject *, Py_ssize_t, PyObject *);
+"""
+    for header in [sources["listobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "listinsert":
     types = """
