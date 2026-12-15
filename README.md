@@ -138,6 +138,15 @@ for a restricted class of arguments while other cases remain open.
   Composing the two restores the same exception instance, including the
   empty-indicator case. The [Iris contracts](theories/CAPI/Exception.v)
   distinguish ownership of the instance from borrowing its type.
+- [Error setters and matching](examples/errors/Proof.v) cover
+  `PyErr_SetNone`, `PyErr_SetObject`, `PyErr_SetString`, `PyErr_BadArgument`,
+  `PyErr_NoMemory`, and the exported release-build `PyErr_BadInternalCall`.
+  The latter's macro inserts a filename literal unsupported by the frontend.
+  The [runtime rules](theories/Runtime/Errors.v) allow exception construction
+  to fail and include implicit chaining to the handled exception.
+  `PyErr_GivenExceptionMatches` and `PyErr_ExceptionMatches` search nested
+  tuples using the actual type hierarchy. `wp_set_matches` checks the
+  pending error after construction, which may differ from the requested type.
 
 ### Structural checks, iteration and references
 
@@ -332,7 +341,8 @@ The clients also cover `PyUnicode_RichCompare`, actual type lookup, flags,
 names, subtype tests and callback-capable instance and subclass checks.
 
 [Forward.v](theories/CAPI/Forward.v) proves a forwarding rule for arbitrary
-fixed lists of integer and pointer parameters. It checks the generated
+fixed lists of integer and pointer parameters, including wrappers that
+return `void`. It checks the generated
 argument substitutions, stack layout and loads. Its `call_arity` lemma
 shows that every reducible Caesium call to a particular function table
 entry has the argument count declared by that entry. The pinned frontend

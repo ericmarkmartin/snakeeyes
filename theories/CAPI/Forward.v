@@ -10,10 +10,16 @@ Definition load_arg (a : parameter) (l : loc) : expr := (use{a.2} (Val l))%E.
 Definition well_typed (v : val) (a : parameter) :=
   has_layout_val v (ot_layout a.2) /\ mem_cast_id v a.2.
 
-Definition forwarder (params : list parameter) (api : loc) : function :=
+Definition finish_call (discard : bool) (e : expr) : stmt :=
+  if discard then (expr: e ; Return (Val VOID))%E else Return e.
+
+Definition direct_client discard (params : list parameter) (api : loc) : function :=
   {| f_args := stack_arg <$> params; f_local_vars := []; f_init := "#0";
-     f_code := {["#0" := Return (Call (Val api)
+     f_code := {["#0" := finish_call discard (Call (Val api)
        ((fun a => (use{a.2} (Var a.1))%E) <$> params))]} |}.
+
+Definition forwarder := direct_client false.
+Definition void_forwarder := direct_client true.
 
 Definition forwards (params : list parameter) (api : loc) :=
   forall (ls : list loc), length ls = length params ->
@@ -55,17 +61,28 @@ Section Forward.
       done.
   Qed.
 
-  Local Lemma return_expr (e : expr) blocks Φ :
-    WP e {{ Φ }} -∗ WPs Return e {{ blocks, Φ }}.
+  Local Lemma finish_subst discard env e :
+    subst_stmt env (finish_call discard e) = finish_call discard (subst_l env e).
   Proof.
-    iIntros "H". wps_bind. iApply (wp_wand with "H"). iIntros (v) "Hv".
-    iApply wps_return. done.
+    have Hv : subst_l env (Val VOID) = Val VOID by induction env as [|[x v] xs IH]; done.
+    destruct discard; rewrite /finish_call /subst_stmt /=; by rewrite ?Hv.
   Qed.
 
-  Lemma wp_forward params client api vs Φ :
+  Local Lemma wps_finish (discard : bool) (e : expr) blocks Φ :
+    WP e {{ v, Φ (if discard then VOID else v) }} -∗
+    WPs finish_call discard e {{ blocks, Φ }}.
+  Proof.
+    iIntros "H". destruct discard; simpl; wps_bind;
+      iApply (wp_wand with "H"); iIntros (v) "Hv".
+    - iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return. done.
+    - iApply wps_return. done.
+  Qed.
+
+  Local Lemma wp_direct discard params client api vs Φ :
     forwards params api -> Forall2 well_typed vs params ->
-    fntbl_entry client (forwarder params api) -∗
-    WP Call (Val api) (Val <$> vs) {{ Φ }} -∗ WP Call (Val client) (Val <$> vs) {{ Φ }}.
+    fntbl_entry client (direct_client discard params api) -∗
+    WP Call (Val api) (Val <$> vs) {{ v, Φ (if discard then VOID else v) }} -∗
+    WP Call (Val client) (Val <$> vs) {{ Φ }}.
   Proof.
     iIntros (Hsubst Hvs) "Hfn Hapi".
     iApply (wp_call (val_of_loc client) vs with "Hfn").
@@ -78,13 +95,24 @@ Section Forward.
       iExists (λ v, (([∗ list] l; a ∈ ls; (stack_arg <$> params), l ↦|a.2|) ∗ Φ v)%I).
       iSplitL "Hargs Hapi".
       + iApply wps_goto. { rewrite lookup_fmap lookup_singleton. done. }
-        iNext. simpl. rewrite !app_nil_r. rewrite /subst_stmt (Hsubst ls Hlen).
-        iApply return_expr. iApply wp_call_bind. iApply @wp_value.
+        iNext. simpl. rewrite !app_nil_r finish_subst (Hsubst ls Hlen).
+        iApply wps_finish. iApply wp_call_bind. iApply @wp_value.
         iApply (wp_load_args api params ls vs [] _ Hls Hvs with "Hargs").
         iIntros "Hslots". iApply (wp_wand with "Hapi"). iIntros (v) "Hv".
         by iFrame.
       + iIntros (v) "[Hslots Hv]". simpl. by iFrame.
   Qed.
+  Lemma wp_forward params client api vs Φ :
+    forwards params api -> Forall2 well_typed vs params ->
+    fntbl_entry client (forwarder params api) -∗
+    WP Call (Val api) (Val <$> vs) {{ Φ }} -∗ WP Call (Val client) (Val <$> vs) {{ Φ }}.
+  Proof. apply (wp_direct false). Qed.
+
+  Lemma wp_forward_void params client api vs (P : iProp Σ) :
+    forwards params api -> Forall2 well_typed vs params ->
+    fntbl_entry client (void_forwarder params api) -∗
+    WP Call (Val api) (Val <$> vs) {{ _, P }} -∗ WP Call (Val client) (Val <$> vs) {{ _, P }}.
+  Proof. apply (wp_direct true params client api vs (λ _, P)). Qed.
 End Forward.
 
 (* Unroll just the argument list. Rocq checks the name substitutions,

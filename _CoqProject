@@ -6,6 +6,7 @@
 -Q examples/construction SnakeEyes.Examples.Construction
 -Q examples/conversion SnakeEyes.Examples.Conversion
 -Q examples/dictionary SnakeEyes.Examples.Dictionary
+-Q examples/errors SnakeEyes.Examples.Errors
 -Q examples/floating SnakeEyes.Examples.Floating
 -Q examples/indexed SnakeEyes.Examples.Indexed
 -Q examples/integer SnakeEyes.Examples.Integer
@@ -31,6 +32,7 @@ theories/Runtime/ContainerSize.v
 theories/Runtime/Conversion.v
 theories/Runtime/Dictionary.v
 theories/Runtime/Dispatch.v
+theories/Runtime/Errors.v
 theories/Runtime/Exception.v
 theories/Runtime/Floating.v
 theories/Runtime/Indexed.v
@@ -63,6 +65,7 @@ theories/CAPI/ContainerSize.v
 theories/CAPI/Conversion.v
 theories/CAPI/Dictionary.v
 theories/CAPI/Discard.v
+theories/CAPI/Errors.v
 theories/CAPI/Exception.v
 theories/CAPI/Floating.v
 theories/CAPI/Forward.v
@@ -101,6 +104,8 @@ examples/conversion/Code.v
 examples/conversion/Proof.v
 examples/dictionary/Code.v
 examples/dictionary/Proof.v
+examples/errors/Code.v
+examples/errors/Proof.v
 examples/floating/Code.v
 examples/floating/Proof.v
 examples/indexed/Code.v
