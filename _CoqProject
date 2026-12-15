@@ -26,6 +26,7 @@
 -Q examples/iteration SnakeEyes.Examples.Iteration
 -Q examples/length SnakeEyes.Examples.Length
 -Q examples/locale_strings SnakeEyes.Examples.LocaleStrings
+-Q examples/long_conversion SnakeEyes.Examples.LongConversion
 -Q examples/lookup SnakeEyes.Examples.Lookup
 -Q examples/memory SnakeEyes.Examples.Memory
 -Q examples/metadata SnakeEyes.Examples.Metadata
@@ -90,6 +91,8 @@ theories/Runtime/Iteration.v
 theories/Runtime/IteratorObjects.v
 theories/Runtime/Length.v
 theories/Runtime/LocaleStrings.v
+theories/Runtime/LongConversion.v
+theories/Runtime/LongLiteral.v
 theories/Runtime/Lookup.v
 theories/Runtime/Memory.v
 theories/Runtime/Metadata.v
@@ -143,6 +146,7 @@ theories/Iris/FileObjects.v
 theories/Iris/GC.v
 theories/Iris/Iteration.v
 theories/Iris/LocaleStrings.v
+theories/Iris/LongConversion.v
 theories/Iris/Memory.v
 theories/Iris/Metadata.v
 theories/Iris/Modules.v
@@ -198,6 +202,7 @@ theories/CAPI/Integer.v
 theories/CAPI/Integral.v
 theories/CAPI/Iteration.v
 theories/CAPI/LocaleStrings.v
+theories/CAPI/LongConversion.v
 theories/CAPI/Lookup.v
 theories/CAPI/Memory.v
 theories/CAPI/Metadata.v
@@ -290,6 +295,8 @@ examples/length/Method.v
 examples/length/Proof.v
 examples/locale_strings/Code.v
 examples/locale_strings/Proof.v
+examples/long_conversion/Code.v
+examples/long_conversion/Proof.v
 examples/lookup/Code.v
 examples/lookup/Proof.v
 examples/memory/Code.v

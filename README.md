@@ -376,6 +376,10 @@ contract, including the null return and pending exception for an invalid ID.
 
 ### Numeric dispatch and conversions
 
+[Integer literals and pointers](docs/long-conversion.md) cover radix
+selection, syntax errors, digit limits, address ranges and the extra
+provenance evidence needed to recover a usable C pointer.
+
 - The [operator clients](examples/operators/Proof.v) cover the ordinary and
   in-place binary number operations, `PyNumber_Divmod`, `PyNumber_Power` and
   `PyNumber_InPlacePower`. [Dispatch](theories/Runtime/Operators.v) tries
