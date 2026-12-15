@@ -1044,3 +1044,8 @@ implementations/cpython/GCNewCode.v
 implementations/cpython/GCTrackCode.v
 implementations/cpython/GCReference.v
 implementations/cpython/GCHeader.v
+implementations/cpython/GCType.v
+implementations/cpython/GCPreHeader.v
+implementations/cpython/GCNewFrame.v
+implementations/cpython/GCNew.v
+implementations/cpython/GCFunction.v
