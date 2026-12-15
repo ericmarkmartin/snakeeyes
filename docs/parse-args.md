@@ -114,6 +114,35 @@ With no keyword dictionary and an admissible number of positional
 arguments, `positional` reduces a mixed call to the ordinary conversion
 relation.
 
+The [generated clients](../examples/parse_sparse/Proof.v) pass
+`s*|O$p` or `s*|O!$p` with a positional buffer provider and a
+keyword-only predicate. The optional middle argument is absent.
+For `O!`, skipping the unit consumes two variadic arguments, the
+type pointer and the output pointer. The [cursor proof](../theories/CAPI/SparsePinned.v)
+checks their types and order and returns the original output word.
+The [pointer classification](../theories/CAPI/ParseTail.v) describes
+the supplied arguments on this ABI. It does not give a portable C
+semantics to every `va_arg` in CPython's skip code.
+
+[The transaction proof](../theories/Runtime/SparsePinned.v) covers both
+an ordinary call and one that also supplies a duplicate of the first
+argument. The following cases assume the first buffer acquisition
+succeeds. The view remains active during truth conversion.
+
+| Last operation | Predicate output | Buffer at return | Error |
+| --- | --- | --- | --- |
+| A lookup fails before truth conversion | Original word | Released | Lookup error |
+| Truth conversion raises | Original word | Released | Callback exception |
+| Duplicate check lookup fails | Boolean written | Released | Lookup error |
+| Duplicate found | Boolean written | Released | Duplicate diagnostic |
+| No duplicate | Boolean written | Active | None |
+
+The [native checks](../examples/parse_sparse/check_parse_sparse.py)
+exercise both direct and cursor calls, including a callback that writes
+through an alias and tries to resize the exported bytearray. They check
+the identity of a raised callback exception and the release order.
+Lookup allocation failures are covered by the proof.
+
 ## Converters and cleanup
 
 A flat `PyArg_ParseTuple` format can ask a user-supplied function to

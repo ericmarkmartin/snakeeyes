@@ -200,6 +200,9 @@ on a later error. A caller-supplied copy survives.
 [Mixed formats](docs/parse-args.md#mixed-formats) share one cleanup
 queue. An `s*p` client keeps a view live across a Python truth test
 and accounts for release on both normal and exceptional exits.
+[Mixed keyword calls](docs/parse-args.md#mixed-keyword-units) can skip
+a two-pointer type check, write the later predicate result and still
+release the first view when a duplicate argument is detected.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

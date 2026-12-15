@@ -3,33 +3,17 @@ From SnakeEyes.Runtime Require Import Result Effects Text Indexed ParseArgs Pars
   ParseUnits ParseSchedule ParseSparse.
 From SnakeEyes.Iris Require Import Contract ParseUnits ParseSparse.
 From SnakeEyes.CAPI Require Import Forward Reference AsciiConversion ParseArgs ParseKeywords
-  ParseUnits ParseProfile ParseChoice.
+  ParseUnits ParseProfile ParseChoice ParseTail.
 Require SnakeEyes.CAPI.VaList.
 Local Open Scope string_scope.
 Local Open Scope list_scope.
 
 Definition formals tail := pointer_params ("args"::"kwargs"::"fmt"::"names"::tail).
 
-(* The same signature directs both the flat variadic call and the
-   interpretation of a cursor. Count every pointer before zipping. *)
-Record tail_types {D K} (abi : projection D K) := TailTypes {
-  types : K -> list VaList.pointer_kind;
-  size : forall k, length (types k) = width abi k
-}.
-Arguments TailTypes {D K abi} _ _.
-Arguments types {D K abi} _.
-Arguments size {D K abi} _.
-
 Section Projection.
   Context {D K : Type}.
   Variable abi : projection D K.
   Variable signature : tail_types abi.
-
-  Definition cursor_args d :=
-    zip_with VaList.Ptr (types signature (classify abi d)) (spread abi d).
-
-  Lemma cursor_length d : length (cursor_args d) = length (spread abi d).
-  Proof. by rewrite /cursor_args length_zip_with size checked Nat.min_id. Qed.
 
   Context `{!refinedcG Σ} {W O A Y E : Type}.
   Variable kw : keyword_model W O E.
@@ -54,7 +38,7 @@ Section Projection.
 
   Definition list_api (project : VaList.projection Σ) :=
     keyword_api (λ p : loc, λ _, [p])
-      (λ p ds, VaList.active project p (flat_map cursor_args ds)).
+      (λ p ds, VaList.active project p (flat_map (cursor_args signature) ds)).
 
   Lemma wp_forward_keywords {C} (pass : C -> list D -> list loc) cursor kinds
       (names : list var_name) client api :

@@ -5,7 +5,8 @@ From caesium Require Import proofmode.
    conversion selects the next argument, even for equal layouts. *)
 Inductive pointer_kind :=
   | CString | MutableString | Object | TypeObject | VoidPtr
-  | ObjectOut | CStringOut | StringOut | Buffer | IntOut (it : int_type).
+  | ObjectOut | CStringOut | StringOut | VoidOut | Buffer | Converter
+  | IntOut (it : int_type) | LongLongOut (signed : bool).
 
 Inductive argument :=
   | Ptr (kind : pointer_kind) (address : loc)
