@@ -10,6 +10,7 @@ case "$module" in
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
+    listconcat|ListConcatCode.v) module=listconcat; files=(abstract.c listobject.c); target=ListConcatCode.v ;;
     listrepeat|ListRepeatCode.v) module=listrepeat; files=(abstract.c listobject.c); target=ListRepeatCode.v ;;
     listclear|ListClearCode.v) module=listclear; files=(listobject.c); target=ListClearCode.v ;;
     listslice|ListSliceCode.v) module=listslice; files=(listobject.c); target=ListSliceCode.v ;;
@@ -147,18 +148,22 @@ layouts = [
         *([(344, "PyObject *", "tp_mro")] if module in ("type", "typemodule") else []),
     ]),
     ("PyNumberMethods", "number", 288, [
+        *([(0, "binaryfunc", "nb_add")] if module == "listconcat" else []),
         *([(16, "binaryfunc", "nb_multiply")] if module == "listrepeat" else []),
         (72, "inquiry", "nb_bool"),
         (128, "unaryfunc", "nb_int"),
         (144, "unaryfunc", "nb_float"),
+        *([(152, "binaryfunc", "nb_inplace_add")] if module == "listconcat" else []),
         *([(168, "binaryfunc", "nb_inplace_multiply")] if module == "listrepeat" else []),
         (264, "unaryfunc", "nb_index"),
     ]),
     ("PySequenceMethods", "sequence", 80, [
         (0, "lenfunc", "sq_length"),
+        *([(8, "binaryfunc", "sq_concat")] if module == "listconcat" else []),
         *([(16, "ssizeargfunc", "sq_repeat")] if module == "listrepeat" else []),
         (24, "ssizeargfunc", "sq_item"),
         *([(56, "objobjproc", "sq_contains")] if module == "search" else []),
+        *([(64, "binaryfunc", "sq_inplace_concat")] if module == "listconcat" else []),
         *([(72, "ssizeargfunc", "sq_inplace_repeat")] if module == "listrepeat" else []),
     ]),
     ("PyMappingMethods", "mapping", 24, [
@@ -275,12 +280,15 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat"):
+if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
-if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat"):
+if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat"):
     layouts.append(("PyListObject", "listobject", 40, [
         (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
     ]))
+if module == "listconcat":
+    declarations += "typedef struct opaque_dict PyDictObject;\ntypedef struct opaque_set PySetObject;\n"
+    layouts.append(("_PyDictViewObject", "dictview", 24, [(16, "PyDictObject *", "dv_dict")]))
 if module == "indexed":
     layouts.append(("PyListObject", "listobject", 40, [(24, "PyObject **", "ob_item")]))
 if module == "container":
@@ -1024,7 +1032,7 @@ if module == "given":
 _Static_assert(_Generic(&PyTuple_Size, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyTuple_Size");
 """
 
-if module in ("promote", "indexed", "listappend", "listinsert", "listrepeat"):
+if module in ("promote", "indexed", "listappend", "listinsert", "listrepeat", "listconcat"):
     declarations += "extern PyObject *_Py_NewRef(PyObject *);\n"
     checks += """
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
@@ -1284,23 +1292,39 @@ extern int _Py_IsImmortal(PyObject *);
     checks += """
 _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
 """
-if module == "listrepeat":
+if module in ("listrepeat", "listconcat"):
     declarations += """
 extern PyObject _Py_NotImplementedStruct;
 extern int PySequence_Check(PyObject *);
-extern PyObject *PyLong_FromSsize_t(Py_ssize_t);
 extern PyObject *binary_op1(PyObject *, PyObject *, int);
 extern PyObject *binary_iop1(PyObject *, PyObject *, int, int);
 extern void Py_DECREF(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&_Py_NotImplementedStruct, PyObject *: 1, default: 0), "NotImplemented");
+"""
+if module == "listconcat":
+    declarations += """
+extern int list_inplace_repeat_lock_held(PyListObject *, Py_ssize_t);
+extern int list_extend_lock_held(PyListObject *, PyObject *);
+extern int list_extend_set(PyListObject *, PySetObject *);
+extern int list_extend_dict(PyListObject *, PyDictObject *, int);
+extern int list_extend_dictitems(PyListObject *, PyDictObject *);
+extern int list_extend_iter_lock_held(PyListObject *, PyObject *);
+extern void _PyErr_BadInternalCall(const char *, int);
+"""
+    for ty in ("List", "Tuple", "Set", "FrozenSet", "Dict", "DictKeys", "DictValues", "DictItems"):
+        declarations += f"extern PyTypeObject Py{ty}_Type;\n"
+        checks += f'_Static_assert(_Generic(&Py{ty}_Type, PyTypeObject *: 1, default: 0), "Py{ty}_Type");\n'
+if module == "listrepeat":
+    declarations += """
+extern PyObject *PyLong_FromSsize_t(Py_ssize_t);
 extern Py_ssize_t PyList_GET_SIZE(PyObject *);
 extern PyObject *PyErr_NoMemory(void);
 extern void list_clear(PyListObject *);
 extern int list_resize(PyListObject *, Py_ssize_t);
 extern void _Py_RefcntAdd(PyObject *, Py_ssize_t);
 extern void _Py_memory_repeat(char *, Py_ssize_t, Py_ssize_t);
-"""
-    checks += """
-_Static_assert(_Generic(&_Py_NotImplementedStruct, PyObject *: 1, default: 0), "NotImplemented");
 """
 if module == "listclear":
     declarations += """
@@ -1434,7 +1458,7 @@ if module in ("indexed", "memoryerror", "hashslot"):
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
-if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat"):
+if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat"):
     native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
 if module == "hash":
     native += "#include <internal/pycore_typeobject.h>\n"
@@ -1495,6 +1519,8 @@ if module == "hashslot":
 _Static_assert(Py_TPFLAGS_METHOD_DESCRIPTOR == (1UL << 17) &&
     Py_TPFLAGS_LONG_SUBCLASS == (1UL << 24), "method and integer flags");
 """
+if module == "listconcat":
+    native += "#include <internal/pycore_dict.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
 if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew"):
@@ -1736,6 +1762,12 @@ def extract(texts):
     elif module == "repeathelpers":
         inline = [r"static inline void _Py_RefcntAdd", r"static inline void\n_Py_memory_repeat"]
         exports = {}
+    elif module == "listconcat":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE"])
+        exports = {"abstract.c": [r"PyObject \*\nPySequence_Concat",
+                                  r"PyObject \*\nPySequence_InPlaceConcat"],
+                   "listobject.c": [r"static int\n_list_extend", r"int\nPyList_Extend",
+                                    r"static PyObject \*\nlist_inplace_concat"]}
     elif module == "listrepeat":
         exports = {"abstract.c": [r"PyObject \*\nPySequence_Repeat",
                                   r"PyObject \*\nPySequence_InPlaceRepeat"],
@@ -1908,6 +1940,7 @@ noops = {
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
     "repeathelpers": [("    ((void) (0));\n", 1), ("    ((void)0);\n", 1)],
+    "listconcat": [("        ((void) (0));\n", 3)],
     "listrepeat": [("        ((void) (0));\n", 3)],
     "listclear": [("    ((void) (0));\n", 4)],
     "listslice": [("    ((void) (0));\n", 3)],
@@ -2026,6 +2059,10 @@ diagnostics = {
         ("set_filename", '"Objects/setobject.c"', 1),
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
+    "listconcat": [
+        ("list_filename", '"Objects/listobject.c"', 1),
+        ("concat_message", "\"'%.200s' object can't be concatenated\"", 2),
+    ],
     "listrepeat": [("repeat_message", "\"'%.200s' object can't be repeated\"", 2)],
     "listclear": [("list_filename", '"Objects/listobject.c"', 1)],
     "listslice": [
@@ -2050,6 +2087,9 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "listconcat" and name == "list_filename" and functions.count(
+            "_PyErr_BadInternalCall(" + literal + ", 1475)") != 1:
+        raise SystemExit("unexpected list extend diagnostic")
     if module == "listclear" and functions.count("_PyErr_BadInternalCall(" + literal + ", 1486)") != 1:
         raise SystemExit("unexpected list clear diagnostic")
     if module == "listslice" and name == "list_filename" and functions.count(
@@ -2076,7 +2116,8 @@ for name, literal, count in diagnostics.get(module, []):
         raise SystemExit("unexpected invalid comparison diagnostic")
     if module == "constant" and functions.count("_PyErr_BadInternalCall(" + literal + ", 3077)") != 1:
         raise SystemExit("unexpected constant diagnostic")
-    if module in ("size", "listrepeat") and functions.count("type_error(" + literal + ",") != count:
+    if (module in ("size", "listrepeat") or name == "concat_message") and functions.count(
+            "type_error(" + literal + ",") != count:
         raise SystemExit(f"unexpected type_error argument for {name}")
     if module == "buffer" and name == "abstract_filename":
         if any(functions.count(f"_PyErr_BadInternalCall({literal}, {line})") != 1 for line in (430, 772)):
@@ -2187,33 +2228,61 @@ CHECK_BULK(memcpy, void *, void *, const void *, size_t);
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
                        text=True, check=True)
 
-if module == "listrepeat":
+if module in ("listrepeat", "listconcat"):
     common = """
-#define CHECK_REPEAT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
-CHECK_REPEAT(Py_TYPE, PyTypeObject *, PyObject *);
-CHECK_REPEAT(Py_DECREF, void, PyObject *);
-CHECK_REPEAT(_Py_NewRef, PyObject *, PyObject *);
-CHECK_REPEAT(PyLong_FromSsize_t, PyObject *, Py_ssize_t);
-CHECK_REPEAT(PySequence_Check, int, PyObject *);
-CHECK_REPEAT(PySequence_Repeat, PyObject *, PyObject *, Py_ssize_t);
-CHECK_REPEAT(PySequence_InPlaceRepeat, PyObject *, PyObject *, Py_ssize_t);
+#define CHECK_PRODUCT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_PRODUCT(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_PRODUCT(Py_DECREF, void, PyObject *);
+CHECK_PRODUCT(_Py_NewRef, PyObject *, PyObject *);
+CHECK_PRODUCT(PySequence_Check, int, PyObject *);
 """
     abstract = """
-CHECK_REPEAT(null_error, PyObject *, void);
-CHECK_REPEAT(type_error, PyObject *, const char *, PyObject *);
-CHECK_REPEAT(binary_op1, PyObject *, PyObject *, PyObject *, int);
-CHECK_REPEAT(binary_iop1, PyObject *, PyObject *, PyObject *, int, int);
+CHECK_PRODUCT(null_error, PyObject *, void);
+CHECK_PRODUCT(type_error, PyObject *, const char *, PyObject *);
+CHECK_PRODUCT(binary_op1, PyObject *, PyObject *, PyObject *, int);
+CHECK_PRODUCT(binary_iop1, PyObject *, PyObject *, PyObject *, int, int);
 """
-    lists = """
-CHECK_REPEAT(PyList_GET_SIZE, Py_ssize_t, PyObject *);
-CHECK_REPEAT(PyErr_NoMemory, PyObject *, void);
-CHECK_REPEAT(list_clear, void, PyListObject *);
-CHECK_REPEAT(list_resize, int, PyListObject *, Py_ssize_t);
-CHECK_REPEAT(_Py_RefcntAdd, void, PyObject *, Py_ssize_t);
-CHECK_REPEAT(_Py_memory_repeat, void, char *, Py_ssize_t, Py_ssize_t);
-CHECK_REPEAT(list_inplace_repeat_lock_held, int, PyListObject *, Py_ssize_t);
-CHECK_REPEAT(list_inplace_repeat, PyObject *, PyObject *, Py_ssize_t);
+    if module == "listconcat":
+        common += """
+CHECK_PRODUCT(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_PRODUCT(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_PRODUCT(PySequence_Concat, PyObject *, PyObject *, PyObject *);
+CHECK_PRODUCT(PySequence_InPlaceConcat, PyObject *, PyObject *, PyObject *);
+CHECK_PRODUCT(PyList_Extend, int, PyObject *, PyObject *);
+CHECK_PRODUCT(_PyErr_BadInternalCall, void, const char *, int);
 """
+        lists = """
+CHECK_PRODUCT(list_inplace_repeat_lock_held, int, PyListObject *, Py_ssize_t);
+CHECK_PRODUCT(list_extend_lock_held, int, PyListObject *, PyObject *);
+CHECK_PRODUCT(list_extend_set, int, PyListObject *, PySetObject *);
+CHECK_PRODUCT(list_extend_dict, int, PyListObject *, PyDictObject *, int);
+CHECK_PRODUCT(list_extend_dictitems, int, PyListObject *, PyDictObject *);
+CHECK_PRODUCT(list_extend_iter_lock_held, int, PyListObject *, PyObject *);
+CHECK_PRODUCT(_list_extend, int, PyListObject *, PyObject *);
+CHECK_PRODUCT(list_inplace_concat, PyObject *, PyObject *, PyObject *);
+"""
+        offsets = [("nb_add", 0, 2), ("nb_inplace_add", 152, 1)]
+        inplace = """        PyObject *res = m->sq_inplace_concat(s, o);
+        return res;"""
+    else:
+        common += """
+CHECK_PRODUCT(PyLong_FromSsize_t, PyObject *, Py_ssize_t);
+CHECK_PRODUCT(PySequence_Repeat, PyObject *, PyObject *, Py_ssize_t);
+CHECK_PRODUCT(PySequence_InPlaceRepeat, PyObject *, PyObject *, Py_ssize_t);
+"""
+        lists = """
+CHECK_PRODUCT(PyList_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_PRODUCT(PyErr_NoMemory, PyObject *, void);
+CHECK_PRODUCT(list_clear, void, PyListObject *);
+CHECK_PRODUCT(list_resize, int, PyListObject *, Py_ssize_t);
+CHECK_PRODUCT(_Py_RefcntAdd, void, PyObject *, Py_ssize_t);
+CHECK_PRODUCT(_Py_memory_repeat, void, char *, Py_ssize_t, Py_ssize_t);
+CHECK_PRODUCT(list_inplace_repeat_lock_held, int, PyListObject *, Py_ssize_t);
+CHECK_PRODUCT(list_inplace_repeat, PyObject *, PyObject *, Py_ssize_t);
+"""
+        offsets = [("nb_multiply", 16, 2), ("nb_inplace_multiply", 168, 1)]
+        inplace = """        PyObject *res = m->sq_inplace_repeat(o, count);
+        return res;"""
     for header, extra in [(sources["listobject.c"], lists), (sources["abstract.c"], abstract),
                           (unit.read_text(), abstract + lists)]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + common + extra,
@@ -2222,20 +2291,29 @@ CHECK_REPEAT(list_inplace_repeat, PyObject *, PyObject *, Py_ssize_t);
     # above, including the numeric slots in the fallback arguments.
     original = unit.read_text()
     adapted = original
-    for field, offset, count in [("nb_multiply", 16, 2), ("nb_inplace_multiply", 168, 1)]:
+    for field, offset, count in offsets:
         expression = f"__builtin_offsetof (PyNumberMethods, {field})"
         if original.count(expression) != count:
             raise SystemExit(f"unexpected offset use for {field}")
         adapted = adapted.replace(expression, f"{offset}UL")
-    # The two branches of PySequence_InPlaceRepeat have distinct res
+    # The two branches of the in-place dispatcher have distinct res
     # locals in C. The frontend requires names unique across scopes.
-    inplace = """        PyObject *res = m->sq_inplace_repeat(o, count);
-        return res;"""
     if adapted.count(inplace) != 1 or "inplace_res" in adapted:
         raise SystemExit("unexpected in-place result local")
     adapted = adapted.replace(inplace, re.sub(r"\bres\b", "inplace_res", inplace))
+    if module == "listconcat":
+        # The three dictionary-view branches also have shadowed locals.
+        for suffix, call in [("values", "list_extend_dict(self, dict, 1 )"),
+                             ("items", "list_extend_dictitems(self, dict)")]:
+            branch = """        PyDictObject *dict = ((_PyDictViewObject *)iterable)->dv_dict;
+        {;
+        res = """ + call + ";"
+            name = "dict_" + suffix
+            if adapted.count(branch) != 1 or name in adapted:
+                raise SystemExit(f"unexpected {suffix} view local")
+            adapted = adapted.replace(branch, re.sub(r"\bdict\b", name, branch))
     if object_code(original) != object_code(adapted):
-        raise SystemExit("sequence repeat adjustments changed native object code")
+        raise SystemExit("sequence dispatcher adjustments changed native object code")
     unit.write_text(adapted)
 if module == "listclear":
     types = """
