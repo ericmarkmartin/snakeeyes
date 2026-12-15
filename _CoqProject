@@ -138,7 +138,14 @@
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Alias.v
 theories/Runtime/ArithmeticSlots.v
+theories/Runtime/ArrayCapacity.v
+theories/Runtime/ArrayClient.v
 theories/Runtime/ArrayDrain.v
+theories/Runtime/ArrayDrainExample.v
+theories/Runtime/ArrayEnd.v
+theories/Runtime/ArrayProgram.v
+theories/Runtime/ArrayResize.v
+theories/Runtime/ArrayShape.v
 theories/Runtime/ArrayTrace.v
 theories/Runtime/ArrayWorker.v
 theories/Runtime/AsciiConversion.v
@@ -533,7 +540,12 @@ theories/Iris/ArithmeticRetry.v
 theories/Iris/ArithmeticSlots.v
 theories/Iris/Array.v
 theories/Iris/ArrayAcquire.v
+theories/Iris/ArrayBound.v
+theories/Iris/ArrayClient.v
 theories/Iris/ArrayDrain.v
+theories/Iris/ArrayDrainExample.v
+theories/Iris/ArrayEnd.v
+theories/Iris/ArrayProgram.v
 theories/Iris/ArrayWorker.v
 theories/Iris/AsciiConversion.v
 theories/Iris/AsyncExc.v
@@ -897,6 +909,7 @@ theories/Iris/RequiredItem.v
 theories/Iris/Resurrection.v
 theories/Iris/ResurrectionCycle.v
 theories/Iris/ReuseInput.v
+theories/Iris/RootExchange.v
 theories/Iris/RootList.v
 theories/Iris/RootedOperation.v
 theories/Iris/RootedSlot.v
@@ -1412,6 +1425,7 @@ examples/codecs/Code.v
 examples/codecs/Proof.v
 examples/collections/Cached.v
 examples/collections/Callbacks.v
+examples/collections/Capacity.v
 examples/collections/Clear.v
 examples/collections/Code.v
 examples/collections/Collision.v

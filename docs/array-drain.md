@@ -54,3 +54,8 @@ release preserves the contents. These storage laws are explicit because
 a callback during the last release could mutate exposed storage. On
 failure the client gets the pending exception and the full transition
 of the worker and its surrounding cleanup.
+
+The [executable worker](array-program.md) instantiates these laws with
+explicit growth, shrinkage and reference transfers. The proof of
+[finite execution](array-execution.md) derives a sufficient bound from
+the remaining input even if the length hint underestimates the result.
