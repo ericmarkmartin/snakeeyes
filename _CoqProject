@@ -1722,3 +1722,7 @@ implementations/cpython/IterSearchHeap.v
 implementations/cpython/GetIterCode.v
 implementations/cpython/TypeError.v
 implementations/cpython/TypeErrorLinks.v
+implementations/cpython/GetIterFrame.v
+implementations/cpython/GetIterBranches.v
+implementations/cpython/GetIterValidate.v
+implementations/cpython/GetIterReject.v
