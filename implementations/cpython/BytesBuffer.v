@@ -15,15 +15,21 @@ Section Bytes.
 
   Lemma read_bytes_start a h :
     has_layout_loc a void* ->
-    loc_in_bounds h 40 -∗
+    loc_in_bounds h 33 -∗
     reads_ptr (a ↦ val_of_loc h)
       (UnOp (CastOp PtrOp) PtrOp (&((!{PtrOp} (Val a)) at{struct_bytesobject} "ob_sval")))%E
       (h +ₗ 32).
   Proof.
     iIntros (Ha) "#Hbounds". iApply read_cast. iIntros "!>" (Φ) "Ha HΦ".
     rewrite /AddrOf. wp_bind. iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
-    iApply (wp_get_member _ _ h struct_bytesobject with "Hbounds");
-      [apply val_to_of_loc|by eexists|]. iNext. by iApply "HΦ".
+    (* CPython allocates 33+n, which may be less than the 40-byte
+       padded declaration. Address formation needs just the prefix. *)
+    rewrite /GetMember.
+    iApply (wp_ptr_offset _ _ h _ _ 32); [apply val_to_of_loc|done| |].
+    - rewrite offset_loc_sz1; last done.
+      iApply (loc_in_bounds_offset with "Hbounds"); first done.
+      all: destruct h; simpl; lia.
+    - iNext. rewrite offset_loc_sz1; last done. by iApply "HΦ".
   Qed.
 
   (* The only access to the character array is its address. No byte
@@ -32,7 +38,7 @@ Section Bytes.
     int_value v flags ->
     fntbl_entry api (impl_bytes_buffer_getbuffer fill size) -∗
     fntbl_entry size impl_Py_SIZE -∗
-    loc_in_bounds h 40 -∗ var_size h n -∗
+    loc_in_bounds h 33 -∗ var_size h n -∗
     (∀ len, ⌜val_to_Z len ssize_t = Some n⌝ -∗ var_size h n -∗
        WP fill_info_call fill (p,h,h +ₗ 32,len,i2v 1 i32,v) {{ Φ }}) -∗
     WP get_call api (h,p,v) {{ Φ }}.

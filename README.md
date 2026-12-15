@@ -203,7 +203,10 @@ view keeps the backing storage on loan after the parent releases it.
 [Buffer ownership](docs/cpython-buffer.md) links the stack-based size
 client to CPython's `PyObject_GetBuffer` and `PyBuffer_Release`. Release
 clears the descriptor's owner pointer before decrementing the reference.
-The exporter callbacks and final deallocator have explicit contracts.
+The general proof uses contracts for exporter callbacks and the final
+deallocator. For [known bytes](implementations/cpython/BytesClients.v),
+the proof follows the actual exporter and uses the caller's reference to
+show that release cannot trigger deallocation.
 [Buffer geometry](docs/cpython.md#buffer-geometry) links the stride,
 pointer and contiguity clients to the CPython implementations. One
 example follows a reversed row and reads the selected byte using a

@@ -69,7 +69,7 @@ Section Heap.
     (⌜is_bytes d (provider i) = true⌝ ∗ installed_fields shareable_string p i)%I.
 
   Definition bytes_object x : iProp Σ :=
-    (⌜(ptr x).2 ≠ 0 ∧ (0 <= bytes_count d x)%Z⌝ ∗ loc_in_bounds (ptr x) 40 ∗
+    (⌜(ptr x).2 ≠ 0 ∧ (0 <= bytes_count d x)%Z⌝ ∗ loc_in_bounds (ptr x) 33 ∗
       object_type (ptr x) (bytes_type d) ∗ var_size (ptr x) (bytes_count d x))%I.
 
   Definition bytes_cell x (entry : option (object_record Id)) : iProp Σ :=

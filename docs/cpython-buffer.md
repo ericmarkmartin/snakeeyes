@@ -3,7 +3,7 @@
 The [buffer contracts](buffer-access.md) separate storage, ownership
 of an exporter reference and permission to touch the data. The CPython
 proofs connect these contracts to code extracted from `Objects/abstract.c`
-in CPython 3.13.15.
+and `Objects/bytesobject.c` in CPython 3.13.15.
 
 ## Acquiring a view
 
@@ -95,6 +95,60 @@ dispatchers. The stack client allocates its own descriptor and recovers
 the entire frame on every exit. The known-size theorem uses evidence
 about the acquisition result to determine the saved byte count, even
 if a release hook mutates the object.
+
+## A verified bytes exporter
+
+[BytesClients.v](../implementations/cpython/BytesClients.v) proves
+`wp_bytes_stack_size`. For a known immutable bytes object, the C client
+allocates a view on the stack, acquires it with `PyBUF_SIMPLE`, saves
+`view.len`, releases the view and returns the exact byte count. It
+recovers its original root, the receiver fact and the same logical
+object heap with a clear exception indicator.
+
+[BytesHeap.v](../implementations/cpython/BytesHeap.v) describes a fixed
+subset of live objects with known immutable lengths. It supplies
+`ob_type` and `ob_size` for those objects and the type's shared
+`tp_as_buffer` table. The get slot points to
+`bytes_buffer_getbuffer` and the release slot is null. The rest of the
+heap can contain other kinds of objects. The proof assumes this initial
+representation, including counts, the registration table and the
+shared format literal. It covers neither allocation nor initialization
+of the interpreter's type tables.
+
+[BytesBuffer.v](../implementations/cpython/BytesBuffer.v) verifies the
+slot from `Objects/bytesobject.c`. It takes the address of `ob_sval`
+at offset 32 and uses the extracted `Py_SIZE` to read the length.
+CPython can allocate just 33 + *n* bytes for a string of length *n*,
+even though the structure's padded size is 40. The proof uses pointer
+arithmetic on the checked field offset and requires only the initial
+33 bytes in bounds. This includes empty and short inputs. It never
+reads character data or supplies permission to do so.
+
+[BytesAccess.v](../implementations/cpython/BytesAccess.v) connects the
+slot to acquisition and release for arbitrary flags. This version uses
+a `PyBuffer_FillInfo` contract, the bad-argument helper and a possible
+final deallocator. The size client uses a more specific proof.
+
+* [BytesSimple.v](../implementations/cpython/BytesSimple.v) links the
+  get dispatcher, type and size helpers, slot, descriptor fill and all
+  three retain helpers. The actual request has zero flags, so
+  [BufferValidFill.v](../implementations/cpython/BufferValidFill.v)
+  rules out the error branches before they require diagnostic code.
+* [BytesOwner.v](../implementations/cpython/BytesOwner.v) keeps the
+  caller's existing root separate from the temporary ticket. That root
+  rules out a last-reference drop in `counted_release_one`. The proof
+  follows the physical decrement and the verified unsigned immortal-bit
+  test. It allows a count that crossed the saturation threshold to stay
+  immortal, so the logical result does not require identical count bytes.
+
+The stack theorem needs only the generated function entries and the
+specified heap resources. It assumes no behavior for external calls.
+The `bytesbuffer` generator checks the preprocessed slot-table
+initializer, field layouts and function signatures. CPython casts the
+bytes-specific function to `getbufferproc`. The link uses the same
+pointer representation for `PyBytesObject *` and `PyObject *` in
+Caesium. The proof does not justify that function-pointer cast in the
+ISO C source language.
 
 ## Extraction and linking
 
