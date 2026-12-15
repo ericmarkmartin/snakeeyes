@@ -114,6 +114,9 @@ those generated function bodies.
 
 - `wp_client_result` shows that the forwarding client returns the size
   result and preserves the caller's receiver resource, including on error.
+- [`wp_client_class_length`](examples/length/Method.v) derives the selected
+  Python method from the object and class records. An instance attribute
+  named `__len__` does not change that selection.
 - `wp_client_selected_box` shows that dispatch to the example's C length
   slot returns seven and preserves the original world. The lookup premise
   concerns the handler selected at this call. The Python heap type is mutable.
@@ -269,6 +272,11 @@ protocols. The optional clients read a local output pointer initialized by
 the API on every path. A Python `None` result still carries a strong reference.
 The checked presence calls propagate other errors. The older calls report
 them through the unraisable hook and return zero.
+
+[Generic access](docs/attributes.md) models class lookup, descriptor
+precedence and instance storage. The [write and read client](examples/attributes/Proof.v)
+distinguishes a fresh store from replacement that may invoke a finalizer.
+Direct dictionary replacement needs evidence that the layout supports it.
 
 ### Constants and identity
 

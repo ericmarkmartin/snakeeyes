@@ -1,5 +1,6 @@
 -Q theories SnakeEyes
 -Q implementations/cpython SnakeEyes.CPython
+-Q examples/attributes SnakeEyes.Examples.Attributes
 -Q examples/calls SnakeEyes.Examples.Calls
 -Q examples/codec_errors SnakeEyes.Examples.CodecErrors
 -Q examples/codecs SnakeEyes.Examples.Codecs
@@ -31,6 +32,7 @@
 -Q examples/truth SnakeEyes.Examples.Truth
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
+theories/Runtime/Attributes.v
 theories/Runtime/Calls.v
 theories/Runtime/CodecErrors.v
 theories/Runtime/Codecs.v
@@ -70,6 +72,7 @@ theories/Runtime/Truth.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/Weakrefs.v
 theories/Iris/Allocation.v
+theories/Iris/Attributes.v
 theories/Iris/Calls.v
 theories/Iris/CodecErrors.v
 theories/Iris/Contract.v
@@ -81,6 +84,7 @@ theories/Iris/Reference.v
 theories/Iris/Size.v
 theories/Iris/Truth.v
 theories/CAPI/Array.v
+theories/CAPI/Attributes.v
 theories/CAPI/Binary.v
 theories/CAPI/Binding.v
 theories/CAPI/Branch.v
@@ -127,6 +131,8 @@ theories/CAPI/Truth.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
 theories/CAPI/Weakrefs.v
+examples/attributes/Code.v
+examples/attributes/Proof.v
 examples/calls/Code.v
 examples/calls/Proof.v
 examples/codec_errors/Code.v
@@ -158,6 +164,7 @@ examples/integral/Proof.v
 examples/iteration/Code.v
 examples/iteration/Proof.v
 examples/length/Code.v
+examples/length/Method.v
 examples/length/Proof.v
 examples/lookup/Code.v
 examples/lookup/Proof.v

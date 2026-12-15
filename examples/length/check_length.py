@@ -21,6 +21,12 @@ class Reentrant:
 
 assert lib.client_length(Reentrant()) == 8
 
+# Special-method lookup bypasses the instance field. Ordinary lookup sees it.
+shadow = Reentrant()
+shadow.__len__ = lambda: 99
+assert shadow.__len__() == 99
+assert lib.client_length(shadow) == 8
+
 failure = ValueError("length failed")
 
 

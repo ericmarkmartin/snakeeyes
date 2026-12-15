@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result.
-From SnakeEyes.CAPI Require Import Unary Reference Exception.
+From SnakeEyes.CAPI Require Import Unary Reference Exception Status.
 From SnakeEyes.Iris Require Import Contract.
 Require SnakeEyes.Iris.Reference.
 
@@ -29,6 +29,23 @@ Section Binding.
     iIntros (v) "Hv". iApply ("Hk" with "Hv").
   Defined.
 End Binding.
+
+(* The indicator ties the exception in a logical result to the runtime
+   resource. A C integer by itself only determines the encoded value. *)
+Section IntegerResult.
+  Context `{!refinedcG Σ}.
+  Context {Arg R W E : Type}.
+  Variable encode : R -> Z.
+
+  Definition int_binding (call : Arg -> expr) : binding Σ Arg (api_result R E) :=
+    caesium_binding call (λ v out, val_to_Z v i32 = Some (encode_result encode (-1) out).1).
+
+  Lemma int_result_equiv (runtime : W -> option E -> iProp Σ) out after v :
+    int_result runtime encode out after v ⊣⊢
+      ⌜val_to_Z v i32 = Some (encode_result encode (-1) out).1⌝ ∗
+      runtime after (pending_error out).
+  Proof. by destruct out. Qed.
+End IntegerResult.
 
 Definition pointer_value v (h : option loc) :=
   match h with

@@ -11,3 +11,8 @@ Definition int_result {Σ World Value Exception}
 
 Definition status_code (_ : unit) : Z := 0.
 Definition bool_code (b : bool) : Z := if b then 1 else 0.
+
+Definition status_post {Σ World Exception}
+    (runtime : World -> option Exception -> iProp Σ)
+    (action : api_result unit Exception -> World -> Prop) v : iProp Σ :=
+  (∃ out after, ⌜action out after⌝ ∗ int_result runtime status_code out after v)%I.
