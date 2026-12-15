@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Text Codecs StringBuffers.
 From SnakeEyes.Iris Require Import Contract StringBuffers.
 From SnakeEyes.CAPI Require Import Unary Binary Ternary CString Binding Status.
-Require SnakeEyes.CAPI.SliceIndices.
+Require SnakeEyes.CAPI.Ssize.
 
 Definition missing v := val_to_loc v = Some NULL_loc.
 Definition terminated (bytes : list byte) : val :=
@@ -14,7 +14,7 @@ Section Loans.
   Definition size_out p saved written : iProp Σ :=
     match saved with
     | None => ⌜p = NULL_loc ∧ written = None⌝%I
-    | Some old => SliceIndices.output p old written
+    | Some old => Ssize.output p old written
     end.
 
   Definition pointer_out (p : loc) (saved written : option val) : iProp Σ :=

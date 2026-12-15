@@ -1,5 +1,7 @@
 From caesium Require Import proofmode.
 
+From SnakeEyes.CAPI Require Export Stack.
+
 Section Fields.
   Context `{!refinedcG Σ}.
 
@@ -110,17 +112,4 @@ Section Fields.
         rewrite bool_decide_false; last by intros H; apply H. iApply @wp_value.
         iApply ("HΦ" with "HP"). by iRight.
   Qed.
-
-  Lemma wps_store Q Φ l ot v s :
-    has_layout_val v (ot_layout ot) ->
-    l ↦|ot_layout ot| -∗
-    (⌜has_layout_loc l (ot_layout ot)⌝ -∗ l ↦ v -∗ WPs s {{ Q, Φ }}) -∗
-    WPs (Val l <-{ot} Val v; s) {{ Q, Φ }}.
-  Proof.
-    iIntros (Hv) "Hl Hs". iDestruct (heap_mapsto_layout_has_layout with "Hl") as %Hl.
-    iApply wps_assign; [by right|apply val_to_of_loc|].
-    iModIntro. iSplit; first done. iFrame "Hl".
-    iNext. iIntros "Hl !>". by iApply ("Hs" with "[] Hl").
-  Qed.
-
 End Fields.

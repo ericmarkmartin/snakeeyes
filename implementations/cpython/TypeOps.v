@@ -66,23 +66,6 @@ Section TypeOps.
     iNext. iApply ("HΦ" with "[] [$HP $HQ $HR]"). by rewrite i2v_bool_Some.
   Qed.
 
-  Lemma wp_int_local a it v n (Φ : val -> iProp Σ) :
-    has_layout_loc a (it_layout it) -> val_to_Z v it = Some n ->
-    a ↦ v -∗ (a ↦ v -∗ Φ v) -∗ WP (use{IntOp it} (Val a))%E {{ Φ }}.
-  Proof.
-    iIntros (Ha Hv) "Ha HΦ".
-    iApply (wp_deref with "Ha");
-      [by right|apply val_to_of_loc|done|exact (val_to_Z_length _ _ _ Hv)|].
-    iNext. iIntros (st) "Ha". rewrite (mem_cast_id_int _ _ _ Hv). by iApply "HΦ".
-  Qed.
-
-  Lemma forget_int a it v n :
-    has_layout_loc a (it_layout it) -> val_to_Z v it = Some n ->
-    a ↦ v -∗ a ↦|it_layout it|.
-  Proof.
-    iIntros (Ha Hv) "Ha". have Hlength := val_to_Z_length _ _ _ Hv. iExists v. by iFrame.
-  Qed.
-
   Definition tuple_item_expr (a index : loc) : expr :=
     (use{PtrOp} (((UnOp (CastOp PtrOp) PtrOp (use{PtrOp} (Val a))) at{struct_tupleobject} "ob_item")
       at_offset{void*, PtrOp, IntOp ssize_t} (use{IntOp ssize_t} (Val index))))%E.

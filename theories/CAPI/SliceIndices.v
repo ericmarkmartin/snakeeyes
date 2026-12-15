@@ -3,32 +3,10 @@ From SnakeEyes.Runtime Require Import Result SliceIndices.
 From SnakeEyes.Iris Require Import Contract SliceIndices.
 From SnakeEyes.CAPI Require Import Binding Status.
 
-Definition index_value v n := val_to_Z v ssize_t = Some n.
+From SnakeEyes.CAPI Require Export Ssize.
 
 Section Slots.
   Context `{!refinedcG Σ}.
-
-  Definition number (p : loc) n : iProp Σ :=
-    (∃ v, ⌜has_layout_loc p (it_layout ssize_t) ∧ index_value v n⌝ ∗ p ↦ v)%I.
-
-  Definition output (p : loc) (old : val) (written : option Z) : iProp Σ :=
-    match written with
-    | None => (⌜has_layout_val old (it_layout ssize_t) ∧ has_layout_loc p (it_layout ssize_t)⌝ ∗
-               p ↦ old)%I
-    | Some n => number p n
-    end.
-
-  Lemma number_layout p n : number p n -∗ p ↦|it_layout ssize_t|.
-  Proof.
-    iDestruct 1 as (v [Hp Hv]) "Hv". iExists v. iFrame. iPureIntro.
-    split; [exact (val_to_Z_length _ _ _ Hv)|done].
-  Qed.
-
-  Lemma output_layout p old written : output p old written -∗ p ↦|it_layout ssize_t|.
-  Proof.
-    destruct written; first by iApply number_layout.
-    iIntros "[%H Hp]". iExists old. by iFrame.
-  Qed.
 
   Definition adjust_api (api : loc) :=
     adjust_spec (max_int ssize_t) index_value number

@@ -161,6 +161,8 @@ theories/CAPI/Sequence.v
 theories/CAPI/Size.v
 theories/CAPI/SliceIndices.v
 theories/CAPI/Slices.v
+theories/CAPI/Ssize.v
+theories/CAPI/Stack.v
 theories/CAPI/State.v
 theories/CAPI/StatefulDecode.v
 theories/CAPI/Status.v
@@ -284,3 +286,4 @@ implementations/cpython/BuiltinLength.v
 implementations/cpython/TypeCode.v
 implementations/cpython/TypeOps.v
 implementations/cpython/BaseChain.v
+implementations/cpython/MroLoop.v

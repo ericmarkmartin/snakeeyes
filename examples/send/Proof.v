@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Protocol IteratorObjects Send.
 From SnakeEyes.Iris Require Import Contract Send.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Branch Reference ObjectCall Send.
+From SnakeEyes.CAPI Require Import Unary Binary Ternary Stack Branch Reference ObjectCall Send.
 From SnakeEyes.Examples.Send Require Import Code.
 
 Section Clients.
@@ -56,9 +56,6 @@ Section Clients.
     (receiver p it ∗ receiver q x ∗ ∃ out mid,
       ⌜send_call m it x w out mid⌝ ∗ take_result out mid v)%I.
 
-  Local Lemma stack_cell a p : has_layout_loc a void* -> a ↦ val_of_loc p -∗ a ↦|void*|.
-  Proof. iIntros (Ha) "Hp". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. Qed.
-
   Lemma wp_take_return client send dec p q it x w :
     fntbl_entry client (impl_client_take_return send dec) -∗
     send_spec runtime receiver owned_ref m send -∗ decref_spec runtime owned_ref release dec -∗
@@ -95,14 +92,14 @@ Section Clients.
       iDestruct "Hpost" as (out mid ptr Hcall Hz) "(Hslot & Hitem & Hw)".
       iApply (wp_int_eq _ _ _ (send_status out) 0); [done | apply (i2v_bool_Some false) |].
       iNext. iApply wps_if; first apply i2v_bool_Some.
-      iDestruct (stack_cell _ _ Ha with "Ha") as "Ha". iDestruct (stack_cell _ _ Hb with "Hb") as "Hb".
+      iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha". iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
       destruct (bool_decide (send_status out = 0)) eqn:Hret; simpl.
       + iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. simpl. wps_bind.
         iApply (wp_deref with "Hslot");
           [by right | apply val_to_of_loc | exact Hslot | apply val_of_loc_n_length |].
         iNext. iIntros (st'') "Hslot". rewrite mem_cast_id_loc.
-        iApply wps_return. iDestruct (stack_cell _ _ Hslot with "Hslot") as "Hslot".
+        iApply wps_return. iDestruct (forget_pointer _ _ Hslot with "Hslot") as "Hslot".
         iFrame "Ha Hb Hslot Hp Hq". iExists out, mid. rewrite /take_result Hret. by iFrame.
       + iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
@@ -112,7 +109,7 @@ Section Clients.
         iNext. iIntros (st'') "Hslot". rewrite mem_cast_id_loc.
         iApply (wp_wand with "(Hdec Hitem Hw)"). iIntros (ignored) "Hpost".
         iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
-        iDestruct (stack_cell _ _ Hslot with "Hslot") as "Hslot".
+        iDestruct (forget_pointer _ _ Hslot with "Hslot") as "Hslot".
         iFrame "Ha Hb Hslot Hp Hq". iExists out, mid. rewrite /take_result Hret.
         iFrame. eauto using val_to_of_loc.
   Qed.

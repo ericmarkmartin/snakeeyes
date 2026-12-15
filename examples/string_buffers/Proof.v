@@ -89,7 +89,7 @@ Section Clients.
       iApply (wp_wand with "Hcall"). iIntros (ptr) "[Hh H]".
       iDestruct "H" as (out after H) "[Hq Hloan]".
       iDestruct (restore_borrow with "Hloan") as "Hw".
-      iDestruct "Hq" as (v [_ Hv]) "Hq". unfold SliceIndices.index_value in Hv.
+      iDestruct "Hq" as (v [_ Hv]) "Hq". unfold Ssize.index_value in Hv.
       have Hsize := val_to_Z_length _ _ _ Hv.
       iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
       wps_bind. iApply (wp_deref with "Hq"); [by right|apply val_to_of_loc|exact Hq|exact Hsize|].

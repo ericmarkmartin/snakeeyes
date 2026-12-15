@@ -54,7 +54,7 @@ Section Builtins.
     rewrite /subst_stmt /subst_l /subst /= bool_decide_true; last done. wps_bind.
     iPoseProof (read_size_call a p _ _ _ Ha with "Hread") as "#Hcall".
     iApply ("Hcall" with "[$Ha $HP]"). iIntros (v Hv) "[Ha HP]".
-    iApply wps_return. iSplitL "Ha"; first by iApply (Probe.forget_pointer with "Ha").
+    iApply wps_return. iSplitL "Ha"; first by iApply (Stack.forget_pointer with "Ha").
     by iApply ("HΦ" with "[] HP").
   Qed.
 

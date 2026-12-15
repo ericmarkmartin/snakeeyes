@@ -146,44 +146,6 @@ Lemma protocol_layouts :
   offset_of (sl_members struct_buffer) "bf_getbuffer" = Some 0%nat.
 Proof. done. Qed.
 
-Section Stack.
-  Context `{!refinedcG Σ}.
-
-  Definition local_blocks fn arg tmp (a m : loc) :=
-    subst_stmt [(arg, val_of_loc a); (tmp, val_of_loc m)] <$> f_code fn.
-
-  Definition local_post a m (Φ : val -> iProp Σ) v : iProp Σ :=
-    (a ↦|void*| ∗ m ↦|void*| ∗ Φ v)%I.
-
-  Lemma wp_one_local arg tmp fn api p Φ :
-    f_args fn = [(arg, void*)] -> f_local_vars fn = [(tmp, void*)] ->
-    f_init fn = "#0" ->
-    fntbl_entry api fn -∗
-    (∀ a m, ⌜has_layout_loc a void*⌝ -∗ a ↦ val_of_loc p -∗ m ↦|void*| -∗
-       WPs Goto "#0" {{ local_blocks fn arg tmp a m, local_post a m Φ }}) -∗
-    WP call_ptr api p {{ Φ }}.
-  Proof.
-    iIntros (Hargs Hlocals Hinit) "Hfn Hbody".
-    iApply (wp_call (val_of_loc api) [val_of_loc p] with "Hfn").
-    - apply val_to_of_loc.
-    - rewrite Hargs. constructor; [apply val_of_loc_n_length|constructor].
-    - rewrite Hargs Hlocals Hinit. iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
-      inversion Hlayout as [|a ? tail ? Ha Htail]; subst. inversion Htail; subst.
-      iDestruct (big_sepL2_length with "Hlocals") as %Hlen.
-      destruct locals as [|m [|? ?]]; try discriminate. simpl.
-      iDestruct "Hargs" as "[Ha _]". iDestruct "Hlocals" as "[Hm _]".
-      iExists (local_post a m Φ). iSplitL.
-      + by iApply ("Hbody" with "[] Ha Hm").
-      + iIntros (v) "(Ha & Hm & HΦ)". by iFrame.
-  Qed.
-
-  Lemma forget_pointer a p :
-    has_layout_loc a void* -> a ↦ val_of_loc p -∗ a ↦|void*|.
-  Proof.
-    iIntros (Ha) "Ha". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
-  Qed.
-End Stack.
-
 Section TypeAccess.
   Context `{!refinedcG Σ}.
 
