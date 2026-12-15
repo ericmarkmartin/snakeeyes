@@ -5,20 +5,14 @@ From SnakeEyes.Runtime Require Import Result Number SequenceStorage DictStorage 
 From SnakeEyes.Iris Require Import Contract Ownership Realization ReleaseAll DictUpdate
   DictionaryState DictStorageRead DictExchange DictStorageUpdate.
 
+From SnakeEyes.Iris Require Export ReleaseRealization.
+
 Section General.
   Context {Σ : gFunctors} {O E : Type} {maximum : Z}.
   Local Notation hash := (hash_value maximum).
   Local Notation status := (api_result unit E).
   Local Notation arg := (O * option O * O)%type.
   Local Notation dest := (destination O E maximum).
-
-  Lemma realize_drain (drop : binding Σ O unit) :
-    realizable drop -> realizable (drain_binding drop).
-  Proof.
-    intros Hdrop items Φ. induction items as [|obj rest IH]; iIntros "H".
-    - by iExists tt.
-    - iMod (Hdrop obj _ with "H") as (u) "H". by iApply IH.
-  Qed.
 
   Lemma realize_prepare (take : binding Σ (O * O) unit) :
     realizable take -> realizable (prepare_binding take).

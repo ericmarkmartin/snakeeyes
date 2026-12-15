@@ -43,7 +43,7 @@ Section Callbacks.
     - iSplit; first done. iExact "Hf".
     - by rewrite inputs.
     - iApply (wp_wand with "H"). iIntros (v) "($ & Hs & [_ $] & Hb & $)".
-      iDestruct "Hs" as (name [= <-]) "$". by rewrite /back /StackReserve.resources inputs.
+      iDestruct "Hs" as (name [= <-]) "$". by rewrite /back /StackReserve.resources /Iris.BuildCall.conditional inputs.
   Qed.
 
   Variable log : W -> list Z.
@@ -91,7 +91,7 @@ Section Callbacks.
       apply local_call in Hcall as [-> Hrun]; last by repeat constructor.
       destruct (predict_stack log drop quiet core replace watch (apply_stack (variadic m) target)
         bodies ts e events Hobs Hpred w out final Hrun) as [-> Hlog].
-      iEval (rewrite /back /StackReserve.resources outputs) in "Hb".
+      iEval (rewrite /back /StackReserve.resources /Iris.BuildCall.conditional outputs) in "Hb".
       iDestruct "Hr" as "[Hv Hw]". by iFrame.
   Qed.
 End Callbacks.

@@ -3,6 +3,8 @@ From stdpp Require Import gmap list.
 From SnakeEyes.Runtime Require Import Result Effects Text Lookup Names Calls Methods
   Indexed Construction TuplePack BuildValue VectorArguments VectorCall.
 
+Require SnakeEyes.Runtime.OnError.
+
 Record variadic_model (W Id Key Slot E : Type) `{Countable Id} := VariadicModel {
   vectors : vector_model W Id Key Slot E;
   builder : build_model W Id E;
@@ -43,11 +45,7 @@ Section Operations.
     | _ => xs
     end.
 
-  Fixpoint release_stack xs err (w after : W) : Prop :=
-    match xs with
-    | [] => after = w
-    | x :: rest => exists mid, drop x err w mid /\ release_stack rest err mid after
-    end.
+  Definition release_stack := OnError.release_all drop.
 
   Definition apply_stack f xs : effect W Id E := λ w out after,
     exists mid, objects f (expand w xs) w out mid /\ release_stack xs (pending out) mid after.

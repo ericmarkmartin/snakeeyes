@@ -51,7 +51,7 @@ Section Drain.
     exists fault, scratch m 0 w original fault after /\ e = active original fault.
   Proof.
     split.
-    - intros (fault & start & Hs & -> & Heq). simpl in Heq. subst. by exists fault.
+    - intros (fault & start & Hs & -> & Heq). change (after = start) in Heq. subst start. by exists fault.
     - intros (fault & Hs & ->). by exists fault,after.
   Qed.
 

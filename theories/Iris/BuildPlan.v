@@ -104,16 +104,26 @@ Section Assemble.
     - done.
   Qed.
 
-  Theorem prepare_plan p :
-    □ services_spec -∗ ready runtime hold none -∗
+  Theorem prepare_if_empty p :
+    □ services_spec -∗ (⌜p = EndPlan⌝ -∗ ready runtime hold none) -∗
     prepared runtime hold (leaf <$> leaves p) -∗ ready runtime hold (compiled p).
   Proof.
     iIntros "#H Hnone Hjobs". iPoseProof (prepare_tree p with "H Hjobs") as "Htree".
     rewrite /compiled.
-    destruct (emit leaf build p) as [|j [|k more]]; first done.
+    destruct (emit leaf build p) as [|j [|k more]] eqn:Hemit.
+    - iApply "Hnone". iPureIntro. by destruct p.
     - by iDestruct "Htree" as "[$ _]".
     - by iApply (prepare with "H Htree").
   Qed.
+
+  Theorem prepare_plan p :
+    □ services_spec -∗ ready runtime hold none -∗
+    prepared runtime hold (leaf <$> leaves p) -∗ ready runtime hold (compiled p).
+  Proof.
+    iIntros "#H Hnone Hjobs". iApply (prepare_if_empty p with "H [Hnone] Hjobs").
+    by iIntros "_".
+  Qed.
+
   Theorem run_plan {V H} denotes (owns : H -> O -> iProp Σ)
       (to_value : binding Σ (api_result O E) V) p w :
     □ services_spec -∗ ready runtime hold none -∗

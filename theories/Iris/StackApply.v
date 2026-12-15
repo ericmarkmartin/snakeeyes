@@ -20,14 +20,7 @@ Section Apply.
     drop_spec core runtime hold svc -∗ held xs -∗ runtime w err -∗
     run (release_all svc xs) tt (λ _, ∃ after,
       ⌜release_stack m xs err w after⌝ ∗ runtime after err).
-  Proof.
-    iIntros "#Hdrop". iInduction xs as [|x rest] "IH" forall (w); iIntros "Hx Hw".
-    - iExists w. by iFrame.
-    - iDestruct "Hx" as "[Hx Hr]". iApply (run_wand with "(Hdrop Hx Hw)").
-      iIntros (_) "H". iDestruct "H" as (mid Hd) "Hw".
-      iApply (run_wand with "(IH Hr Hw)"). iIntros (_) "H".
-      iDestruct "H" as (after Hr) "Hw". iExists after. iFrame. iPureIntro. by exists mid.
-  Qed.
+  Proof. exact (release_many core runtime hold svc xs err w). Qed.
 
   Variable f : Id.
   Variable target : iProp Σ.

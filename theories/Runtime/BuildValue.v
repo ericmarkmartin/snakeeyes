@@ -1,6 +1,7 @@
 From Stdlib Require Import List ssreflect.
 From stdpp Require Import list.
 From SnakeEyes.Runtime Require Import Result Effects Indexed Construction TuplePack.
+Require SnakeEyes.Runtime.OnError.
 Import ListNotations.
 
 Inductive ownership := Retain | Transfer.
@@ -47,11 +48,8 @@ Section Build.
   (* A temporary reference created by Retain is balanced by a drop
      while its caller still holds the original. Only transferred roots
      can require finalization here. *)
-  Fixpoint dispose (xs : list O) (e : E) (w after : W) : Prop :=
-    match xs with
-    | [] => after = w
-    | x :: tail => exists mid, release m x (Some e) w mid /\ dispose tail e mid after
-    end.
+  Definition dispose (xs : list O) (e : E) :=
+    OnError.release_all (release m) xs (Some e).
 
   Definition ignore_arguments (args : list (ownership * O)) w original e after :=
     exists fault mid, scratch m (length args) w original fault mid /\

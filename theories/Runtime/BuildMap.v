@@ -124,7 +124,7 @@ Section Dictionary.
   Proof.
     intros H. apply odd in H. rewrite /dictionary H. split.
     - intros (err & mid & Hbad & e & ready & -> & Hdiscard & Hdone).
-      simpl in Hdone. subst. by exists e,err,mid.
+      change (after = ready) in Hdone. subst ready. by exists e,err,mid.
     - intros (e & err & mid & -> & Hbad & Hdiscard).
       exists err,mid. split; first done. by exists e,after.
   Qed.

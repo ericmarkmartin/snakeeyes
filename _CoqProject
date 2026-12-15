@@ -1015,6 +1015,7 @@ theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
 theories/Iris/ReleaseAll.v
+theories/Iris/ReleaseRealization.v
 theories/Iris/Remainder.v
 theories/Iris/RenderASCII.v
 theories/Iris/RenderBytes.v

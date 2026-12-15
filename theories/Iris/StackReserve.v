@@ -2,12 +2,13 @@ From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects VariadicCalls StackCall.
 From SnakeEyes.Iris Require Import Contract Effects Bind Methods BuildJob.
+Require SnakeEyes.Iris.BuildCall.
 
 (* Conversion has a linear precondition. If no argument stack was
    obtained, the caller still owns that precondition, including every
    reference that would have been transferred. *)
 Definition resources {Σ : gFunctors} (before after : iProp Σ) (used : bool) :=
-  if used then after else before.
+  BuildCall.conditional before after used.
 
 Section Conditional.
   Context {Σ : gFunctors} {W O E : Type}.

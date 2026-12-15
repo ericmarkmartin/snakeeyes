@@ -69,11 +69,11 @@ Section Six.
       iAssert (cstring_fraction f.1 f.2 (bytes grouped)) with "[Hf]" as "$".
       { destruct grouped; iExact "Hf". }
       iDestruct "H" as (used) "[Hb H]". destruct used.
-      + iEval (rewrite /back /StackReserve.resources all_consumed) in "Hb". by iRight.
+      + iEval (rewrite /back /StackReserve.resources /Iris.BuildCall.conditional all_consumed) in "Hb". by iRight.
       + iLeft. iDestruct "H" as (out final Hcall) "Hr".
         apply unspent in Hcall as [-> (e & -> & He)].
         iDestruct "Hr" as "[Hv Hw]". iSplit; first done.
-        iEval (rewrite /back /StackReserve.resources untouched) in "Hb".
+        iEval (rewrite /back /StackReserve.resources /Iris.BuildCall.conditional untouched) in "Hb".
         by iFrame.
   Qed.
 End Six.

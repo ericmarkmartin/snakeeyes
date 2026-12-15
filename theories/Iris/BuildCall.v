@@ -4,6 +4,11 @@ From SnakeEyes.Runtime Require Import Result Effects.
 From SnakeEyes.Iris Require Import Contract Effects Bind.
 Require SnakeEyes.Iris.BuildInput.
 
+(* A preliminary check can bypass the entire builder. In that case
+   even a linear converter precondition remains with the caller. *)
+Definition conditional {Σ : gFunctors} (before after : iProp Σ) (used : bool) :=
+  if used then after else before.
+
 (* A physical format and argument stream can admit several logical
    descriptions. The machine reads the projection, without having to
    recover ghost arguments such as an effect promised by a callback. *)

@@ -1,7 +1,7 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result.
-From SnakeEyes.Iris Require Import Bind BuildJob BuildDrain BuildGroup Realization RealizeBind.
+From SnakeEyes.Iris Require Import Bind BuildJob BuildDrain BuildGroup Realization RealizeBind ReleaseRealization.
 
 Section Realize.
   Context {Σ : gFunctors} {W O E R : Type}.
@@ -19,8 +19,8 @@ Section Realize.
   Lemma realize_release held :
     realizable (drop svc) -> realizable (release_all svc held).
   Proof.
-    intros Hd. induction held as [|x held IH]; first apply realize_finish.
-    simpl. apply realize_invoke; done.
+    intros Hd. apply realize_invoke; first by apply realize_drain.
+    intros []. apply realize_finish.
   Qed.
 
   Lemma realize_walk jobs keep held :

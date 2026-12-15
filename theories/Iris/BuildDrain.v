@@ -1,7 +1,7 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects BuildValue BuildDrain.
-From SnakeEyes.Iris Require Import Contract Effects Bind Methods BuildJob.
+From SnakeEyes.Iris Require Import Contract Effects Bind Methods BuildJob LengthConversion ReleaseAll.
 
 Record services (Σ : gFunctors) (O E : Type) := Services {
   reserve : binding Σ (nat * E) (option E);
@@ -42,11 +42,8 @@ Section Drain.
       run (drop svc) x (λ _, ∃ after, ⌜release m x err w after⌝ ∗ runtime after err))%I.
   Definition spec := (reserve_spec ∗ take_spec ∗ put_spec ∗ drop_spec)%I.
 
-  Fixpoint release_all (held : list O) : program Σ unit :=
-    match held with
-    | [] => finish tt
-    | x :: rest => invoke (drop svc) x (λ _, release_all rest)
-    end.
+  Definition release_all (held : list O) : program Σ unit :=
+    invoke (drain_binding (drop svc)) held finish.
 
   (* Executable control flow depends only on the child programs. *)
   Local Notation step := (program Σ (api_result O E)).
@@ -73,18 +70,21 @@ Section Drain.
   Definition walk_code (jobs : list task) := walk_ops (code <$> jobs).
   Definition discard_code (jobs : list task) := discard_ops (code <$> jobs).
 
+  Lemma release_many held err w :
+    drop_spec -∗ loans held -∗ runtime w err -∗
+    run (release_all held) tt (λ _, ∃ after,
+      ⌜OnError.release_all (release m) held err w after⌝ ∗ runtime after err).
+  Proof.
+    iIntros "#H Hp Hw".
+    iApply (run_release_all runtime hold (release m) (drop svc) held err w with "[] Hp Hw").
+    iIntros "!>" (x saved world) "Hx Hworld". by iApply ("H" with "Hx Hworld").
+  Qed.
+
   Lemma release_roots held saved w :
     drop_spec -∗ loans held -∗ runtime w (Some saved) -∗
     run (release_all held) tt (λ _, ∃ after,
       ⌜dispose m held saved w after⌝ ∗ runtime after (Some saved)).
-  Proof.
-    iIntros "#Hdrop". iInduction held as [|x rest] "IH" forall (w); iIntros "Hx Hw".
-    - iExists w. by iFrame.
-    - iDestruct "Hx" as "[Hx Hr]". iApply (run_wand with "(Hdrop Hx Hw)").
-      iIntros (_) "H". iDestruct "H" as (mid Hx) "Hw".
-      iApply (run_wand with "(IH Hr Hw)"). iIntros (_) "H".
-      iDestruct "H" as (after Hr) "Hw". iExists after. iFrame. iPureIntro. by exists mid.
-  Qed.
+  Proof. exact (release_many held (Some saved) w). Qed.
 
   Lemma run_walk jobs keep held w saved :
     spec -∗ prepared runtime hold jobs -∗ loans held -∗ runtime w (Some saved) -∗
