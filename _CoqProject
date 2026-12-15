@@ -154,6 +154,7 @@ theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
+theories/Runtime/ExtensionDef.v
 theories/Runtime/FileObjects.v
 theories/Runtime/Floating.v
 theories/Runtime/FormattedErrors.v
@@ -422,6 +423,7 @@ theories/CAPI/Evaluation.v
 theories/CAPI/Exception.v
 theories/CAPI/ExceptionFields.v
 theories/CAPI/ExceptionSetup.v
+theories/CAPI/ExtensionDef.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
 theories/CAPI/FormattedErrors.v
