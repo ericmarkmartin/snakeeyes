@@ -2325,3 +2325,4 @@ implementations/cpython/ListSetRelease.v
 implementations/cpython/ListRetain.v
 implementations/cpython/ListSetApi.v
 implementations/cpython/ListSetClients.v
+implementations/cpython/ListNewCode.v
