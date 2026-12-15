@@ -1,6 +1,7 @@
 """Exercise missing results, borrowed inputs, ownership, and error policies."""
 import ctypes
 import sys
+from types import MappingProxyType
 
 lib = ctypes.PyDLL(sys.argv[1])
 decref = ctypes.pythonapi.Py_DecRef
@@ -351,3 +352,113 @@ for key, expected in (("plain", ["fallback"]), ("data", ["descriptor", "clear", 
     assert pointer == id(subject)
     decref(pointer)
     assert hook_events == expected
+
+
+# A proxy delegates to ordinary subscripting. The outer optional path
+# classifies KeyError even when it came from hashing a key in a dict.
+backing = {}
+proxy = MappingProxyType(backing)
+raw_item = function("item", ctypes.c_void_p)
+
+
+class CallbackMiss(KeyError):
+    pass
+
+
+class MutatingKey:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def __hash__(self):
+        backing["calls"] = backing.get("calls", 0) + 1
+        raise self.exc
+
+
+def failed_once(op, receiver, key):
+    before = backing.get("calls", 0)
+    try:
+        op(receiver, key)
+    except Exception as exc:
+        assert exc is key.exc
+    else:
+        raise AssertionError("expected the original callback error")
+    assert proxy["calls"] == before + 1
+
+
+key = MutatingKey(CallbackMiss("hash failed"))
+for op in (raw_item, optional, checked):
+    failed_once(op, backing, key)
+failed_once(raw_item, proxy, key)
+assert optional(proxy, key) is None
+assert checked(proxy, key) == 0
+reported = []
+old_hook = sys.unraisablehook
+try:
+    sys.unraisablehook = lambda report: reported.append(report.exc_value)
+    assert legacy(proxy, key) == 0
+    assert reported == []
+    assert legacy(backing, key) == 0
+    assert reported == [key.exc]
+    assert proxy["calls"] == 8
+    bad = MutatingKey(failure)
+    for op in (raw_item, optional, checked):
+        failed_once(op, proxy, bad)
+    assert legacy(proxy, bad) == 0
+    assert reported == [key.exc, failure]
+    assert proxy["calls"] == 12
+finally:
+    sys.unraisablehook = old_hook
+
+
+# The successful branch transfers one root, which the presence wrappers
+# release. A subsequent lookup must consult the current backing mapping.
+backing["hit"] = marker
+before = sys.getrefcount(marker)
+for op in (raw_item, optional):
+    pointer = op(proxy, "hit")
+    assert pointer == id(marker) and sys.getrefcount(marker) == before + 1
+    decref(pointer)
+for op in (checked, legacy):
+    assert op(proxy, "hit") == 1
+    assert sys.getrefcount(marker) == before
+del backing["hit"]
+assert optional(proxy, "hit") is None
+
+
+class Synthesizing(dict):
+    def __missing__(self, key):
+        return key
+
+
+synthetic = MappingProxyType(Synthesizing())
+pointer = optional(synthetic, marker)
+assert pointer == id(marker)
+decref(pointer)
+
+
+
+# Promote the backing dictionary through a self-reference. The two
+# presence APIs must release their temporary result before returning.
+table = {"other": marker}
+table["self"] = table
+view = MappingProxyType(table)
+address = id(table)
+before = sys.getrefcount(table)
+for op in (checked, legacy):
+    assert op(view, "self") == 1
+    assert sys.getrefcount(table) == before
+del table
+pointer = raw_item(view, "self")
+assert pointer == address
+owner = ctypes.cast(pointer, ctypes.py_object).value
+decref(pointer)
+del owner["self"]
+assert optional(view, "self") is None
+try:
+    raw_item(view, "self")
+except KeyError as exc:
+    assert exc.args == ("self",)
+else:
+    raise AssertionError("removed key still visible through the proxy")
+del view
+assert owner == {"other": marker}

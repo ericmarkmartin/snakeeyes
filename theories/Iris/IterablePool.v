@@ -3,6 +3,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Objects CheckGraph IterableScenario.
 From SnakeEyes.Iris Require Import Contract Ownership OperatorPhase GraphBootstrap
   GraphTransition Realization.
+Require SnakeEyes.Iris.PoolCall.
 
 (* The pool reserves all callback and exception identities in advance.
    It is a closed heap, independent of the event log that records the
@@ -36,11 +37,9 @@ Section Pool.
   Lemma initialize w :
     ⊢ |==> ∃ γ η, state (W := world) γ pool η w None ∗ root γ Source.
   Proof.
-    iMod (bootstrap_graph pool {[+ Source +]} pool_closed
-      (λ x _, pool_live x)) as (names) "([Hs _] & _ & Hsrc)".
-    rewrite big_sepMS_singleton.
-    iMod (ghost_var_alloc (w,None : option obj)) as (cell) "Hv".
-    iModIntro. iExists names,cell. iFrame "Hsrc". iExists _. by iFrame.
+    iMod (PoolCall.start_pool pool w {[+ Source +]} pool_closed
+      (λ x _, pool_live x)) as (names cell) "[Hw Hsrc]".
+    rewrite big_sepMS_singleton. iModIntro. iExists names,cell. by iFrame.
   Qed.
 
   Context {A B : Type}.
@@ -49,21 +48,19 @@ Section Pool.
   Local Notation result := (api_result B obj).
 
   Definition returned (answer : result) :=
-    match answer with Returned x => give x | Raised _ => None end.
+    PoolCall.returned give answer.
 
   Definition call : binding Σ A result :=
-    transition γ pool η (λ a w _, (fn a w, pending (fn a w).1)) (λ _, None) returned.
+    PoolCall.invoke γ pool η fn give.
 
   Lemma call_spec a w Φ :
     runtime w None -∗
     (runtime (fn a w).2 (pending (fn a w).1) -∗ owned (returned (fn a w).1) -∗ Φ (fn a w).1) -∗
     run call a Φ.
   Proof.
-    iIntros "Hw Hk". iExists w,None. iFrame.
-    iSplit; first by iPureIntro; apply pool_available.
-    iPureIntro. apply pool_available.
+    exact (PoolCall.invoke_total γ pool η fn give a w Φ pool_live).
   Qed.
 
   Lemma realize_call : realizable call.
-  Proof. apply realize_transition. Qed.
+  Proof. apply PoolCall.realize_invoke. Qed.
 End Pool.

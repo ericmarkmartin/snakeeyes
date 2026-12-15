@@ -110,6 +110,16 @@ roots remain live after cleanup. A [dictionary implementation](docs/dict-storage
 realizes assignment and deletion with colliding identity keys. A
 [dictionary client](docs/dict-take.md) holds the original result while
 a second hash callback can change the entry or raise.
+[A cursor proof](docs/dict-cursor.md) follows a promoted value across
+replacement, and [keyword validation](docs/keyword-check.md) checks
+the live keys without rehashing them.
+
+[A mapping proxy](docs/graph-proxy.md) keeps its backing mapping alive.
+[Optional lookup](docs/proxy-lookup.md) can treat a `KeyError` raised by
+a hash callback differently through a proxy and an exact dictionary.
+The graph examples cover [mutation before the error](docs/proxy-callback.md)
+and [deletion through another reference](docs/proxy-index.md).
+
 The [set implementation](docs/set-storage.md) handles collisions, growth,
 deletion and the transfer of a resident key to the caller. Two generated
 clients measure the set after an update, including a callback that
