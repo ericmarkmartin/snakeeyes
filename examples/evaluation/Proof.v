@@ -1,0 +1,156 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Result Evaluation.
+From SnakeEyes.Iris Require Import Contract Effects Evaluation.
+From SnakeEyes.CAPI Require Import Unary Binary Stack Forward Reference Exception ObjectCall Evaluation.
+From SnakeEyes.Examples.Evaluation Require Import Code.
+
+Section Clients.
+  Context `{!refinedcG Σ}.
+  Context {W A O E : Type}.
+  Variable m : evaluator W A O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+
+  Lemma wp_eval client api :
+    fntbl_entry client (impl_client_eval api) -∗
+    eval_api m runtime receiver owned api -∗ eval_api m runtime receiver owned client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" ([[co g] l] env w Hv) "Harg Hw".
+    iPoseProof ("Hapi" $! (co,g,l) env w with "[//] Harg Hw") as "Hcall".
+    iApply (wp_forward [("code", PtrOp); ("globals", PtrOp); ("locals", PtrOp)] client api
+      [val_of_loc co; val_of_loc g; val_of_loc l] with "Hfn Hcall");
+      [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_extended client api :
+    fntbl_entry client (impl_client_extended api) -∗
+    extended_api m runtime receiver owned api -∗ extended_api m runtime receiver owned client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (arg env p w Hv) "Harg Hw".
+    iDestruct "Harg" as "(%Hcounts & Harg)". destruct Hcounts as [Hargs [Hkws Hdefs]].
+    iPoseProof ("Hapi" $! arg env p w with "[//] [Harg] Hw") as "Hcall"; first by iFrame.
+    iApply (wp_forward [("code", PtrOp); ("globals", PtrOp); ("locals", PtrOp);
+      ("args", PtrOp); ("nargs", IntOp i32); ("kws", PtrOp); ("nkws", IntOp i32);
+      ("defs", PtrOp); ("ndefs", IntOp i32); ("kwdefs", PtrOp); ("closure", PtrOp)]
+      client api (extended_values arg) with "Hfn Hcall");
+      [check_forwarder|unfold extended_values; check_arguments].
+  Qed.
+
+  Lemma wp_frame client api :
+    fntbl_entry client (impl_client_frame api) -∗
+    frame_api m runtime receiver owned api -∗ frame_api m runtime receiver owned client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h f a w Hv) "Hf Hw".
+    iPoseProof ("Hapi" $! h f a w with "[//] Hf Hw") as "Hcall".
+    iApply (wp_forward [("frame", PtrOp)] client api [val_of_loc h] with "Hfn Hcall");
+      [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_frame_ex client api :
+    fntbl_entry client (impl_client_frame_ex api) -∗
+    frame_ex_api m runtime receiver owned api -∗ frame_ex_api m runtime receiver owned client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h v f a w flag err [Hint Henter]) "Hf Hw".
+    iPoseProof ("Hapi" $! h v f a w flag err with "[//] Hf Hw") as "Hcall".
+    iApply (wp_forward [("frame", PtrOp); ("flag", IntOp i32)] client api
+      [val_of_loc h; v] with "Hfn Hcall"); [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_resume client api :
+    fntbl_entry client (impl_client_resume api) -∗
+    frame_ex_api m runtime receiver owned api -∗ frame_api m runtime receiver owned client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h f a w Hv) "Hf Hw".
+    have Hz : val_to_Z (i2v 0 i32) i32 = Some 0 by done.
+    iPoseProof (run_resume m runtime receiver (λ v n, val_to_Z v i32 = Some n)
+      (object_binding owned (call_frame_ex api)) h (i2v 0 i32) f a w
+      Hz Hv with "Hapi Hf Hw") as "Hcall".
+    iApply (wp_unary with "Hfn"). iIntros (s blocks Hs) "Hs".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local with "Hs"); first done. iIntros "Hs". iApply @wp_value.
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hpost".
+    iApply wps_return. iFrame "Hpost". by iApply (forget_pointer with "Hs").
+  Qed.
+
+  Lemma wp_in_globals client api p q co g w :
+    valid m w (Env co g None) Runtime.Evaluation.empty ->
+    fntbl_entry client (impl_client_in_globals api) -∗
+    eval_api m runtime receiver owned api -∗
+    receiver p co -∗ receiver q g -∗ runtime w None -∗
+    WP call_pair client p q {{ v, receiver p co ∗ receiver q g ∗
+      object_post runtime owned (eval_code m (Env co g (Some g)) w) v }}.
+  Proof.
+    iIntros (Hv) "Hfn #Hapi Hp Hq Hw".
+    iPoseProof ("Hapi" $! (p,q,NULL_loc) (Env co g None) w with "[] [Hp Hq] Hw")
+      as "Hcall"; [done|by iFrame|].
+    iApply (wp_pair with "Hfn"). iIntros (s t blocks Hs Ht) "Hs Ht".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local with "Hs"); first done. iIntros "Hs".
+    iApply (wp_ptr_local with "Ht"); first done. iIntros "Ht". iApply @wp_value.
+    iApply (wp_wand with "Hcall"). iIntros (v) "H". iDestruct "H" as (out) "[Hr H]".
+    iDestruct "H" as (after Hrun) "((Hp & Hq & _) & Hw)".
+    iApply wps_return.
+    iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs".
+    iDestruct (forget_pointer _ _ Ht with "Ht") as "Ht".
+    iFrame "Hs Ht Hp Hq". iExists out, after. iSplit; first done. destruct out; by iFrame.
+  Qed.
+
+  Variable owned_exception : loc -> E -> iProp Σ.
+  Local Notation post := (capture_post m runtime receiver owned owned_exception).
+
+  Lemma wp_capture client api take p q co g w :
+    valid m w (Env co g None) Runtime.Evaluation.empty ->
+    fntbl_entry client (impl_client_capture take api) -∗
+    eval_api m runtime receiver owned api -∗
+    get_raised_spec runtime owned_exception take -∗ test_owned owned -∗
+    receiver p co -∗ receiver q g -∗ runtime w None -∗
+    WP call_pair client p q {{ post (p,q,NULL_loc) (Env co g None) w }}.
+  Proof.
+    iIntros (Hv) "Hfn Hapi Htake Htest Hp Hq Hw".
+    iPoseProof (wp_capture_start m runtime receiver owned owned_exception api take
+      (p,q,NULL_loc) (Env co g None) w Hv with "Hapi Htake Htest [Hp Hq] Hw")
+      as "Hstart"; first by iFrame.
+    iApply (wp_call (val_of_loc client) [val_of_loc p; val_of_loc q] with "Hfn").
+    - apply val_to_of_loc.
+    - constructor; first apply val_of_loc_n_length.
+      constructor; [apply val_of_loc_n_length|constructor].
+    - iNext. iIntros (params ls Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_cons_inv_r with "Hlocals") as (r rest ->) "[Hr Hrest]".
+      iDestruct (big_sepL2_nil_inv_r with "Hrest") as %->.
+      inversion Hlayout as [|a ? tail ? Ha Htail]; subst.
+      inversion Htail as [|b ? last ? Hb Hlast]; subst. inversion Hlast; subst.
+      simpl. iDestruct "Hargs" as "(Ha & Hb & _)".
+      iExists (λ v, (a ↦|void*| ∗ b ↦|void*| ∗ r ↦|void*| ∗
+        post (p,q,NULL_loc) (Env co g None) w v)%I).
+      iSplitL "Ha Hb Hr Hstart"; last first.
+      { iIntros (v) "(Ha & Hb & Hr & H)". by iFrame. }
+      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+      iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local with "Ha"); first done. iIntros "Ha".
+      iApply (wp_ptr_local with "Hb"); first done. iIntros "Hb". iApply @wp_value.
+      iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+      iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+      iApply (wp_wand with "Hstart"). iIntros (v) "H".
+      iDestruct "H" as (obj Hobj) "[Htest H]".
+      have Hwidth : has_layout_val v void* by apply val_to_loc_length; eauto.
+      have Hcast : mem_cast_id v PtrOp by intros st'; rewrite /mem_cast /= Hobj.
+      iApply (wps_store _ _ _ PtrOp _ _ Hwidth with "Hr"). iIntros (Hr) "Hr".
+      wps_bind. iApply (wp_deref with "Hr"); [by right|apply val_to_of_loc|exact Hr|exact Hwidth|].
+      iNext. iIntros (st) "Hr". rewrite Hcast. iApply (wps_if_ptr with "Htest"); first done.
+      iDestruct "H" as "[[%Hnz Hpost]|[-> Htake]]".
+      + rewrite bool_decide_true; last by intros ->.
+        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind.
+        iApply (wp_deref with "Hr"); [by right|apply val_to_of_loc|exact Hr|exact Hwidth|].
+        iNext. iIntros (st2) "Hr". rewrite Hcast. iApply wps_return.
+        iFrame "Ha Hb Hpost". iExists v. by iFrame.
+      + rewrite bool_decide_false; last by intros H; apply H.
+        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind. iApply (wp_wand with "Htake"). iIntros (z) "Hpost".
+        iApply wps_return. iFrame "Ha Hb Hpost". iExists v. by iFrame.
+  Qed.
+End Clients.

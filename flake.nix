@@ -54,6 +54,16 @@
             ./${name}-embed
           ''}
         '';
+      # Full-header observers are never linked into the ABI-checked clients.
+      checkProbe = dir:
+        let name = builtins.baseNameOf dir;
+            source = ./. + "/${dir}/${name}.c";
+            probe = ./. + "/${dir}/probe.c";
+        in pkgs.lib.optionalString (builtins.pathExists probe) ''
+          cc -std=c11 -Werror=implicit-function-declaration $(python3-config --includes) \
+            ${source} ${probe} $(python3-config --embed --ldflags) -o ${name}-probe
+          ./${name}-probe
+        '';
       installProof = path:
         let dir = builtins.dirOf path;
             file = builtins.baseNameOf path;
@@ -86,6 +96,12 @@
           python3 ${./scripts/check-assumptions.py}
           mkdir -p "$out"
           find theories examples implementations -name '*.vo' -exec cp --parents {} "$out" \;
+        '';
+        probes = pkgs.runCommand "snakeeyes-cpython-probes" {
+          nativeBuildInputs = [ pkgs.stdenv.cc pkgs.python313 ];
+        } ''
+          ${pkgs.lib.concatMapStringsSep "\n" checkProbe exampleDirs}
+          touch "$out"
         '';
         cpython = pkgs.runCommand "snakeeyes-cpython" {
           nativeBuildInputs = [ pkgs.stdenv.cc pkgs.binutils pkgs.python313 ];

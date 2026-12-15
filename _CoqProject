@@ -18,6 +18,7 @@
 -Q examples/dictionary SnakeEyes.Examples.Dictionary
 -Q examples/errno_errors SnakeEyes.Examples.ErrnoErrors
 -Q examples/errors SnakeEyes.Examples.Errors
+-Q examples/evaluation SnakeEyes.Examples.Evaluation
 -Q examples/exception_setup SnakeEyes.Examples.ExceptionSetup
 -Q examples/fields SnakeEyes.Examples.Fields
 -Q examples/file_objects SnakeEyes.Examples.FileObjects
@@ -100,6 +101,7 @@ theories/Runtime/Dispatch.v
 theories/Runtime/Effects.v
 theories/Runtime/Errno.v
 theories/Runtime/Errors.v
+theories/Runtime/Evaluation.v
 theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionSetup.v
@@ -190,6 +192,7 @@ theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
 theories/Iris/Effects.v
 theories/Iris/Errno.v
+theories/Iris/Evaluation.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
@@ -261,6 +264,7 @@ theories/CAPI/Dictionary.v
 theories/CAPI/Discard.v
 theories/CAPI/Errno.v
 theories/CAPI/Errors.v
+theories/CAPI/Evaluation.v
 theories/CAPI/Exception.v
 theories/CAPI/ExceptionFields.v
 theories/CAPI/ExceptionSetup.v
@@ -361,6 +365,8 @@ examples/errno_errors/Code.v
 examples/errno_errors/Proof.v
 examples/errors/Code.v
 examples/errors/Proof.v
+examples/evaluation/Code.v
+examples/evaluation/Proof.v
 examples/exception_setup/Code.v
 examples/exception_setup/Proof.v
 examples/fields/Code.v

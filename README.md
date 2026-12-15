@@ -38,7 +38,9 @@ The build discovers example directories from `examples/*/Code.v` entries in
 `Proof.v` and a `check_<name>.py` test. An optional `inspect.c` is compiled
 only into the native test library. An optional `embed.c` supplies a standalone
 test that controls interpreter startup and shutdown. Both executables and
-shared libraries undergo the Stable ABI check.
+shared libraries undergo the Stable ABI check. A separate `probes` check
+builds any `probe.c` observer with CPython-specific hooks. The translated
+clients use Limited API headers in both checks.
 
 ## Objects and Iris ownership
 
@@ -328,6 +330,9 @@ for a restricted class of arguments while other cases remain open.
 - [Signal delivery](docs/signals.md) distinguishes a simulated interrupt
   from invoking a handler. The clients consume a pending SIGINT or check
   signals and propagate a callback error.
+- [Evaluation](docs/evaluation.md) covers code objects, argument vectors,
+  closure cells, frame dispatch and error capture. A CPython-only test
+  reproduces a null return with no exception on keyword allocation failure.
 - [Frame reflection](docs/frame-scopes.md) accounts for borrowed and owned
   namespaces, the cached locals dictionary and the distinct results of
   namespace queries when the interpreter has no active Python frame.
