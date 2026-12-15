@@ -194,6 +194,11 @@ for a restricted class of arguments while other cases remain open.
   setter. The [replacement rule](theories/Runtime/ExceptionFields.v)
   records context suppression and the cause update before releasing the
   old cause, whose finalizer can update the fields again.
+- [Unicode error clients](examples/unicode_errors/Proof.v) cover decode,
+  encode and translate errors. The [field rules](docs/exception-fields.md)
+  distinguish byte offsets from code point offsets and explain how getters
+  clip start and end positions. The round-trip proofs include empty inputs
+  and failed getters that leave the caller's output slot unchanged.
 
 ### Structural checks, iteration and references
 
