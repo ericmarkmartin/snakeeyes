@@ -280,6 +280,10 @@ for a restricted class of arguments while other cases remain open.
   `PyErr_GivenExceptionMatches` and `PyErr_ExceptionMatches` search nested
   tuples using the actual type hierarchy. `wp_set_matches` checks the
   pending error after construction, which may differ from the requested type.
+- [Exception setup](docs/exception-setup.md) covers creating exception
+  classes, updating a supplied namespace and constructing import errors.
+  `wp_capture` takes ownership of the exception that was actually raised
+  and returns it with a clear indicator.
 - [Exception state](examples/state/Proof.v) separates the pending indicator
   from the handled exception visible to `sys.exception()`. Getting the
   handled exception supplies an optional strong reference. Setting it

@@ -16,6 +16,7 @@
 -Q examples/dict_walk SnakeEyes.Examples.DictWalk
 -Q examples/dictionary SnakeEyes.Examples.Dictionary
 -Q examples/errors SnakeEyes.Examples.Errors
+-Q examples/exception_setup SnakeEyes.Examples.ExceptionSetup
 -Q examples/fields SnakeEyes.Examples.Fields
 -Q examples/file_objects SnakeEyes.Examples.FileObjects
 -Q examples/floating SnakeEyes.Examples.Floating
@@ -81,6 +82,7 @@ theories/Runtime/Effects.v
 theories/Runtime/Errors.v
 theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
+theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
 theories/Runtime/FileObjects.v
 theories/Runtime/Floating.v
@@ -106,6 +108,7 @@ theories/Runtime/Objects.v
 theories/Runtime/Operators.v
 theories/Runtime/PathConversion.v
 theories/Runtime/Protocol.v
+theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
 theories/Runtime/Representation.v
 theories/Runtime/Result.v
@@ -145,6 +148,7 @@ theories/Iris/DictMerge.v
 theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
 theories/Iris/Effects.v
+theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
 theories/Iris/GC.v
@@ -160,6 +164,7 @@ theories/Iris/ObjectCall.v
 theories/Iris/Observation.v
 theories/Iris/Ownership.v
 theories/Iris/PathConversion.v
+theories/Iris/Raise.v
 theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/Send.v
@@ -199,6 +204,7 @@ theories/CAPI/Discard.v
 theories/CAPI/Errors.v
 theories/CAPI/Exception.v
 theories/CAPI/ExceptionFields.v
+theories/CAPI/ExceptionSetup.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
 theories/CAPI/Forward.v
@@ -223,6 +229,7 @@ theories/CAPI/Operators.v
 theories/CAPI/Output.v
 theories/CAPI/PathConversion.v
 theories/CAPI/Protocol.v
+theories/CAPI/Raise.v
 theories/CAPI/Recursion.v
 theories/CAPI/Reference.v
 theories/CAPI/Representation.v
@@ -281,6 +288,8 @@ examples/dictionary/Code.v
 examples/dictionary/Proof.v
 examples/errors/Code.v
 examples/errors/Proof.v
+examples/exception_setup/Code.v
+examples/exception_setup/Proof.v
 examples/fields/Code.v
 examples/fields/Proof.v
 examples/file_objects/Code.v
