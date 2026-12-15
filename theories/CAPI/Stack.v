@@ -12,12 +12,15 @@ Section Stack.
   Definition local_post a m (Φ : val -> iProp Σ) v : iProp Σ :=
     (a ↦|void*| ∗ m ↦|void*| ∗ Φ v)%I.
 
-  Lemma wp_one_local arg tmp fn api p Φ :
-    f_args fn = [(arg, void*)] -> f_local_vars fn = [(tmp, void*)] ->
+  Definition frame_post ly a m (Φ : val -> iProp Σ) v : iProp Σ :=
+    (a ↦|void*| ∗ m ↦|ly| ∗ Φ v)%I.
+
+  Lemma wp_one_local_layout ly arg tmp fn api p Φ :
+    f_args fn = [(arg, void*)] -> f_local_vars fn = [(tmp, ly)] ->
     f_init fn = "#0" ->
     fntbl_entry api fn -∗
-    (∀ a m, ⌜has_layout_loc a void*⌝ -∗ a ↦ val_of_loc p -∗ m ↦|void*| -∗
-       WPs Goto "#0" {{ local_blocks fn arg tmp a m, local_post a m Φ }}) -∗
+    (∀ a m, ⌜has_layout_loc a void*⌝ -∗ a ↦ val_of_loc p -∗ m ↦|ly| -∗
+       WPs Goto "#0" {{ local_blocks fn arg tmp a m, frame_post ly a m Φ }}) -∗
     WP call_ptr api p {{ Φ }}.
   Proof.
     iIntros (Hargs Hlocals Hinit) "Hfn Hbody".
@@ -29,9 +32,51 @@ Section Stack.
       iDestruct (big_sepL2_length with "Hlocals") as %Hlen.
       destruct locals as [|m [|? ?]]; try discriminate. simpl.
       iDestruct "Hargs" as "[Ha _]". iDestruct "Hlocals" as "[Hm _]".
-      iExists (local_post a m Φ). iSplitL.
+      iExists (frame_post ly a m Φ). iSplitL.
       + by iApply ("Hbody" with "[] Ha Hm").
       + iIntros (v) "(Ha & Hm & HΦ)". by iFrame.
+  Qed.
+
+  Lemma wp_one_local arg tmp fn api p Φ :
+    f_args fn = [(arg, void*)] -> f_local_vars fn = [(tmp, void*)] ->
+    f_init fn = "#0" ->
+    fntbl_entry api fn -∗
+    (∀ a m, ⌜has_layout_loc a void*⌝ -∗ a ↦ val_of_loc p -∗ m ↦|void*| -∗
+       WPs Goto "#0" {{ local_blocks fn arg tmp a m, local_post a m Φ }}) -∗
+    WP call_ptr api p {{ Φ }}.
+  Proof. apply (wp_one_local_layout (void*)). Qed.
+
+  (* One pointer argument, an arbitrary control-flow graph and no locals. *)
+  Definition pointer_blocks fn arg (a : loc) :=
+    subst_stmt [(arg, val_of_loc a)] <$> f_code fn.
+
+  Lemma wp_pointer_blocks arg fn api p (Φ : val -> iProp Σ) :
+    f_args fn = [(arg, void*)] -> f_local_vars fn = [] -> f_init fn = "#0" ->
+    fntbl_entry api fn -∗
+    (∀ a, ⌜has_layout_loc a void*⌝ -∗ a ↦ val_of_loc p -∗
+       WPs Goto "#0" {{ pointer_blocks fn arg a, λ v, a ↦|void*| ∗ Φ v }}) -∗
+    WP call_ptr api p {{ Φ }}.
+  Proof.
+    iIntros (Hargs Hlocals Hinit) "Hfn Hbody".
+    iApply (wp_call (val_of_loc api) [val_of_loc p] with "Hfn").
+    - apply val_to_of_loc.
+    - rewrite Hargs. constructor; [apply val_of_loc_n_length|constructor].
+    - rewrite Hargs Hlocals Hinit. iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
+      inversion Hlayout as [|a ? tail ? Ha Htail]; subst. inversion Htail; subst.
+      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->. simpl.
+      iDestruct "Hargs" as "[Ha _]". iExists (λ v, (a ↦|void*| ∗ Φ v)%I).
+      iSplitL; first by iApply ("Hbody" with "[] Ha").
+      iIntros (v) "[Ha HΦ]". by iFrame.
+  Qed.
+
+  Lemma wp_call_pointer api a p (Φ : val -> iProp Σ) :
+    has_layout_loc a void* -> a ↦ val_of_loc p -∗
+    (a ↦ val_of_loc p -∗ WP call_ptr api p {{ Φ }}) -∗
+    WP Call (Val api) [@{expr} use{PtrOp} (Val a)] {{ Φ }}.
+  Proof.
+    iIntros (Ha) "Ha Hcall". iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Ha"); [by right|apply val_to_of_loc|done|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Ha". rewrite mem_cast_id_loc. by iApply "Hcall".
   Qed.
 
   Lemma forget_pointer a p :

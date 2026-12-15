@@ -281,6 +281,10 @@ for a restricted class of arguments while other cases remain open.
   clip start and end positions. The round-trip proofs include empty inputs
   and failed getters that leave the caller's output slot unchanged.
 
+[Recursion guards](docs/recursion.md) track the C call budget separately
+from Python frame depth. The clients balance successful entries and
+distinguish representation cycles from failures.
+
 ### Structural checks, iteration and references
 
 - [Protocol checks](examples/protocol/Proof.v) cover `PyCallable_Check`,

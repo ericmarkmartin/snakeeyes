@@ -35,6 +35,7 @@
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/protocol SnakeEyes.Examples.Protocol
+-Q examples/recursion SnakeEyes.Examples.Recursion
 -Q examples/registry SnakeEyes.Examples.Registry
 -Q examples/representation SnakeEyes.Examples.Representation
 -Q examples/search SnakeEyes.Examples.Search
@@ -96,6 +97,7 @@ theories/Runtime/Objects.v
 theories/Runtime/Operators.v
 theories/Runtime/PathConversion.v
 theories/Runtime/Protocol.v
+theories/Runtime/Recursion.v
 theories/Runtime/Representation.v
 theories/Runtime/Result.v
 theories/Runtime/Search.v
@@ -141,6 +143,7 @@ theories/Iris/Number.v
 theories/Iris/ObjectCall.v
 theories/Iris/Ownership.v
 theories/Iris/PathConversion.v
+theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/Send.v
 theories/Iris/SequenceStorage.v
@@ -198,6 +201,7 @@ theories/CAPI/Operators.v
 theories/CAPI/Output.v
 theories/CAPI/PathConversion.v
 theories/CAPI/Protocol.v
+theories/CAPI/Recursion.v
 theories/CAPI/Reference.v
 theories/CAPI/Representation.v
 theories/CAPI/Search.v
@@ -292,6 +296,8 @@ examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
 examples/protocol/Code.v
 examples/protocol/Proof.v
+examples/recursion/Code.v
+examples/recursion/Proof.v
 examples/registry/Code.v
 examples/registry/Proof.v
 examples/representation/Code.v
