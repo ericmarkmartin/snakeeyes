@@ -25,10 +25,14 @@ Section ListRuntime.
 
   Definition residents_live w := ∀ x, resident x -> live (sequence_heap w) x.
 
-  Definition list_runtime w (err : option loc) : iProp Σ :=
+  (* Mutation and private construction share count ownership. Only the
+     collection of rows available to public reads changes. *)
+  Definition list_runtime_rows (rows : sequence_world Id -> iProp Σ) w (err : option loc) : iProp Σ :=
     (∃ roots pool, ⌜residents_live w⌝ ∗ sequence_store γ η w roots ∗
       physical_counts ptr (λ _, outside) (sequence_heap w) roots ∗ upper_words ptr (sequence_heap w) ∗
-      list_rows token γ η ptr w ∗ reserve pool err)%I.
+      rows w ∗ reserve pool err)%I.
+
+  Definition list_runtime w err := list_runtime_rows (list_rows token γ η ptr) w err.
 
   Lemma list_handle_live w roots p x :
     residents_live w -> sequence_store γ η w roots -∗ list_handle p x -∗

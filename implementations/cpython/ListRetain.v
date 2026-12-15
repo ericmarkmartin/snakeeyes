@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Objects Memory Indexed SequenceStorage.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
 From SnakeEyes.CAPI Require Import Unary Reference.
 From SnakeEyes.CPython Require Import ReferenceCounts ReleaseCounts ReservePool
-  ListRuntime Increment ReferenceCode Retain.
+  ListRows ListRuntime Increment ReferenceCode Retain.
 
 Local Open Scope Z_scope.
 
@@ -18,11 +18,13 @@ Section ListRetain.
   Variable outside : Id -> nat.
   Variable resident : Id -> Prop.
   Variable reserve : reserve_world -> option loc -> iProp Σ.
-  Local Notation runtime := (list_runtime token γ η ptr outside resident reserve).
+  Section Rows.
+  Variable rows : sequence_world Id -> iProp Σ.
+  Local Notation runtime := (list_runtime_rows γ η ptr outside resident reserve rows).
   Local Notation owned := (counted_owned γ ptr).
   Local Notation receiver := (list_handle γ ptr resident).
 
-  Lemma list_retain_live x w err :
+  Lemma rows_retain_live x w err :
     live (sequence_heap w) x -> runtime w err -∗
     can_retain (ptr x) (owned (ptr x) x ∗ runtime w err).
   Proof.
@@ -35,15 +37,29 @@ Section ListRetain.
     iExists (roots ⊎ {[+ x +]}), pool. iFrame. iSplit; first done. by iApply "Hclose".
   Qed.
 
-  Lemma list_argument_counts : ⊢ argument_counts runtime receiver owned.
+  Lemma rows_argument_counts : ⊢ argument_counts runtime receiver owned.
   Proof.
     iIntros "!>" (p x w err _) "Hp Hw".
     iAssert (⌜p = ptr x ∧ live (sequence_heap w) x⌝)%I as %[-> Hlive].
     { iDestruct "Hw" as (roots pool Hr) "[Hseq _]".
       by iApply (list_handle_live with "Hseq Hp"). }
-    iPoseProof (list_retain_live _ _ _ Hlive with "Hw") as "Hcount".
+    iPoseProof (rows_retain_live _ _ _ Hlive with "Hw") as "Hcount".
     iApply (can_retain_mono with "Hcount"). by iIntros "$".
   Qed.
+
+  End Rows.
+
+  Local Notation runtime := (list_runtime token γ η ptr outside resident reserve).
+  Local Notation owned := (counted_owned γ ptr).
+  Local Notation receiver := (list_handle γ ptr resident).
+
+  Lemma list_retain_live x w err :
+    live (sequence_heap w) x -> runtime w err -∗
+    can_retain (ptr x) (owned (ptr x) x ∗ runtime w err).
+  Proof. by apply (rows_retain_live (list_rows token γ η ptr)). Qed.
+
+  Lemma list_argument_counts : ⊢ argument_counts runtime receiver owned.
+  Proof. by apply (rows_argument_counts (list_rows token γ η ptr)). Qed.
 
   Lemma list_borrowed_counts :
     ⊢ borrowed_counts runtime owned (λ w, live (sequence_heap w)) (λ _ x, ptr x).

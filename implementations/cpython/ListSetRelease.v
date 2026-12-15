@@ -19,11 +19,13 @@ Section ListRelease.
   Variable resident : Id -> Prop.
   Variable reserve : reserve_world -> option loc -> iProp Σ.
   Variable effects : sequence_effects Id loc.
-  Local Notation runtime := (list_runtime token γ η ptr outside resident reserve).
+  Section Rows.
+  Variable rows : sequence_world Id -> iProp Σ.
+  Local Notation runtime := (list_runtime_rows γ η ptr outside resident reserve rows).
   Local Notation owned := (counted_owned γ ptr).
   Local Notation release := (λ x (_ : option loc), on_item_release effects x).
 
-  Lemma list_root_optional w err x :
+  Lemma rows_root_optional w err x :
     root γ x -∗ runtime w err -∗ optional_ref owned (Some x) (val_of_loc (ptr x)) ∗ runtime w err.
   Proof.
     iIntros "Hx Hw". iAssert (⌜(ptr x).2 ≠ 0⌝)%I as %Hnz.
@@ -38,24 +40,24 @@ Section ListRelease.
   (* At the instant the count reaches zero, the current list rows
      belong to the deallocator. It may reenter the runtime and modify
      them, including the receiver, subject to the release relation. *)
-  Definition list_finalizer dealloc : iProp Σ :=
+  Definition rows_finalizer dealloc : iProp Σ :=
     (□ ∀ x w roots pool err d, ⌜object_at (sequence_heap w) x d⌝ -∗
        ⌜x ∉ roots⌝ -∗ ⌜external_count (λ _, outside) (sequence_heap w) x = 0%nat⌝ -∗
        ⌜residents_live resident w⌝ -∗ sequence_store γ η w roots -∗
        other_counts ptr (λ _, outside) (sequence_heap w) roots x -∗
-       list_rows token γ η ptr w -∗ reserve pool err -∗ full_count (ptr x) 0 1 -∗
+       rows w -∗ reserve pool err -∗ full_count (ptr x) 0 1 -∗
        WP call_ptr dealloc (ptr x) {{ _, ∃ after,
          ⌜on_item_release effects x w after⌝ ∗ runtime after err }})%I.
 
-  Lemma list_finalizer_protected dealloc :
-    (∀ x, (0 < outside x)%nat) -> ⊢ list_finalizer dealloc.
+  Lemma rows_finalizer_protected dealloc :
+    (∀ x, (0 < outside x)%nat) -> ⊢ rows_finalizer dealloc.
   Proof.
     intros Houtside. iIntros "!>" (x w roots pool err d _ _ Hext) "_".
     rewrite /external_count in Hext. have := Houtside x. lia.
   Qed.
 
-  Lemma list_release_counts dealloc :
-    (∀ x w, on_item_release effects x w w) -> list_finalizer dealloc -∗
+  Lemma rows_release_counts dealloc :
+    (∀ x w, on_item_release effects x w w) -> rows_finalizer dealloc -∗
     release_counts runtime owned release dealloc.
   Proof.
     intros Hsame. iIntros "#Hfree !>" (p x w err _) "[-> Hroot] Hw".
@@ -70,19 +72,48 @@ Section ListRelease.
       iExists (roots ∖ {[+ x +]}), pool. rewrite /sequence_store. by iFrame.
   Qed.
 
-  Definition list_release_entries xdec : iProp Σ :=
+  Definition rows_release_entries xdec : iProp Σ :=
     (∃ dec dealloc check,
       fntbl_entry xdec (impl_Py_XDECREF dec) ∗
       fntbl_entry dec (impl_Py_DECREF dealloc check) ∗
-      fntbl_entry check impl_snakeeyes_immortal_bit ∗ list_finalizer dealloc)%I.
+      fntbl_entry check impl_snakeeyes_immortal_bit ∗ rows_finalizer dealloc)%I.
 
-  Lemma wp_list_release xdec :
-    (∀ x w, on_item_release effects x w w) -> list_release_entries xdec -∗
+  Lemma wp_rows_release xdec :
+    (∀ x w, on_item_release effects x w w) -> rows_release_entries xdec -∗
     decref_spec runtime owned release xdec.
   Proof.
     iIntros (Hsame) "Hentries".
     iDestruct "Hentries" as (dec dealloc check) "(Hxdec & Hdec & Htest & Hfree)".
     iApply (wp_Py_XDECREF with "Hxdec Hdec Htest [Hfree]").
-    by iApply (list_release_counts with "Hfree").
+    by iApply (rows_release_counts with "Hfree").
   Qed.
+  End Rows.
+
+  Local Notation runtime := (list_runtime token γ η ptr outside resident reserve).
+  Local Notation owned := (counted_owned γ ptr).
+  Local Notation release := (λ x (_ : option loc), on_item_release effects x).
+
+  Local Notation public := (list_rows token γ η ptr).
+
+  Lemma list_root_optional w err x :
+    root γ x -∗ runtime w err -∗ optional_ref owned (Some x) (val_of_loc (ptr x)) ∗ runtime w err.
+  Proof. exact (rows_root_optional public w err x). Qed.
+
+  Definition list_finalizer dealloc := rows_finalizer public dealloc.
+
+  Lemma list_finalizer_protected dealloc :
+    (∀ x, (0 < outside x)%nat) -> ⊢ list_finalizer dealloc.
+  Proof. exact (rows_finalizer_protected public dealloc). Qed.
+
+  Lemma list_release_counts dealloc :
+    (∀ x w, on_item_release effects x w w) -> list_finalizer dealloc -∗
+    release_counts runtime owned release dealloc.
+  Proof. exact (rows_release_counts public dealloc). Qed.
+
+  Definition list_release_entries xdec := rows_release_entries public xdec.
+
+  Lemma wp_list_release xdec :
+    (∀ x w, on_item_release effects x w w) -> list_release_entries xdec -∗
+    decref_spec runtime owned release xdec.
+  Proof. exact (wp_rows_release public xdec). Qed.
 End ListRelease.
