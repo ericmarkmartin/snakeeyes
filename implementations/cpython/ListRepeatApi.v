@@ -67,16 +67,16 @@ Section Repetition.
     iApply ("Hsupport" with "Hnew Hp [Hstate] Hentry Hpool"). by iExists roots.
   Qed.
 
-  Lemma wp_list_repeat_body_at roots l c slot size iv n w x header items :
+  Lemma wp_repeat_locked_at roots l c size iv n w x header items :
     val_to_Z iv i64 = Some n ->
     payloads w !! x = Some (header, Published ListPayload items) ->
     sequence_class header = family_class effects ListPayload ->
-    fntbl_entry slot (list_repeat_slot l) -∗ repeat_checks l size -∗ repeat_retain l -∗
+    repeat_checks l size -∗ repeat_retain l -∗
     repeat_support l c items n (repeat_extension_at roots l w x header items n) -∗
     receiver (ptr x) x -∗ runtime_at roots w None -∗
-    WP call_index slot (ptr x) iv {{ repeat_result (output (ptr x) x (combine_sequence ops InPlace x (RepeatBy n) w)) }}.
+    WP call_index (rl_locked l) (ptr x) iv {{ repeat_status l (ptr x) (output (ptr x) x (combine_sequence ops InPlace x (RepeatBy n) w)) }}.
   Proof.
-    iIntros (Hi Hrow Hclass) "Hslot Hchecks Hnew Hsupport Hp Hw".
+    iIntros (Hi Hrow Hclass) "Hchecks Hnew Hsupport Hp Hw".
     iDestruct "Hw" as (pool Hresident) "(Hseq & Hcounts & Hupper & Hrows & Hpool)".
     iAssert (⌜consistent w⌝)%I as %Hconsistent.
     { by iDestruct "Hseq" as "(%Hconsistent & _)". }
@@ -86,7 +86,6 @@ Section Repetition.
     rewrite Hrow in Hrow'. injection Hrow' as <-.
     iDestruct "Hentry" as (base cap flags Hflag)
       "(Htype & Hflags & (Hlen & Hheader) & Hslots)".
-    iApply (wp_list_inplace_repeat _ _ _ _ _ _ Hi with "Hslot").
     iApply (wp_repeat_locked _ _ _ _ _ _ _ Hi with "Hchecks Hlen").
     iIntros "Hlen".
     iAssert (stored_list token ptr x header items) with "[Htype Hflags Hlen Hheader Hslots]"
@@ -115,6 +114,21 @@ Section Repetition.
           iSplit; first by iPureIntro; apply val_to_of_loc.
           iApply (restore_deletion with "[Hstate] Hentry Hpool"). by iExists roots.
         * by iApply ("Hsupport" with "Hnew Hp Hstate Hentry Hpool").
+  Qed.
+
+  Lemma wp_list_repeat_body_at roots l c slot size iv n w x header items :
+    val_to_Z iv i64 = Some n ->
+    payloads w !! x = Some (header, Published ListPayload items) ->
+    sequence_class header = family_class effects ListPayload ->
+    fntbl_entry slot (list_repeat_slot l) -∗ repeat_checks l size -∗ repeat_retain l -∗
+    repeat_support l c items n (repeat_extension_at roots l w x header items n) -∗
+    receiver (ptr x) x -∗ runtime_at roots w None -∗
+    WP call_index slot (ptr x) iv {{ repeat_result (output (ptr x) x (combine_sequence ops InPlace x (RepeatBy n) w)) }}.
+  Proof.
+    iIntros (Hi Hrow Hclass) "Hslot Hchecks Hnew Hsupport Hp Hw".
+    iApply (wp_list_inplace_repeat _ _ _ _ _ _ Hi with "Hslot").
+    by iApply (wp_repeat_locked_at roots l c size iv n w x header items Hi Hrow Hclass
+      with "Hchecks Hnew Hsupport Hp Hw").
   Qed.
 
   Lemma wp_list_repeat_body l c slot size iv n w x header items :

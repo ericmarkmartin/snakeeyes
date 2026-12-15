@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Indexed Stack Output Branch IntBranch.
-From SnakeEyes.CPython Require Import Fields SizeDispatch IndexedFrame ListRepeatCode.
+From SnakeEyes.CPython Require Import Fields SizeDispatch IndexedFrame SequenceProbe ListRepeatCode.
 
 Local Open Scope string_scope.
 Local Open Scope Z_scope.
@@ -31,7 +31,7 @@ Definition repeat_slot (inplace : bool) : var_name :=
   if inplace then "sq_inplace_repeat" else "sq_repeat".
 
 Definition repeat_select (m : loc) inplace :=
-  (use{PtrOp} ((!{PtrOp} (Val m)) at{struct_sequence} (repeat_slot inplace)))%E.
+  sequence_select m struct_sequence (repeat_slot inplace).
 
 Section Probe.
   Context `{!refinedcG Σ}.
@@ -40,7 +40,7 @@ Section Probe.
     nullable_method table struct_sequence (repeat_slot inplace) target.
 
   Definition repeat_result (Φ : val -> iProp Σ) v :=
-    (⌜is_Some (val_to_loc v)⌝ ∗ Φ v)%I.
+    pointer_result Φ v.
 
   Lemma wps_repeat_test m table inplace target join yes no Q Φ :
     has_layout_loc m void* -> m ↦ val_of_loc table -∗ repeat_method inplace table target -∗
@@ -49,13 +49,7 @@ Section Probe.
     WPs (if{IntOp i32, join}: (use{PtrOp} (Val m)) &&{PtrOp, PtrOp, i32}
       (repeat_select m inplace) then yes else no) {{ Q, Φ }}.
   Proof.
-    iIntros (Hm) "Hm Hmethod Hnext".
-    iPoseProof (read_local m table Hm) as "#Hread".
-    wps_bind. iApply (wp_method_check _ _ _ struct_sequence (repeat_slot inplace) target
-      with "Hread Hm Hmethod"). { destruct inplace; by eexists. }
-    iIntros "Hm Hmethod". destruct target.
-    - iApply (wps_if _ _ _ _ _ _ _ 1); first done. by iApply ("Hnext" with "Hm Hmethod").
-    - iApply (wps_if _ _ _ _ _ _ _ 0); first done. by iApply ("Hnext" with "Hm Hmethod").
+    apply wps_sequence_test. destruct inplace; by eexists.
   Qed.
 
   (* Restore the slot field before calling the method. A callback can
@@ -74,24 +68,10 @@ Section Probe.
       Return (use{PtrOp} (Val result))) {{ Q, Ψ }}.
   Proof.
     iIntros (Ha Hb Hm Hi) "Ha Hb Hm Hr Hmethod Hcall Hnext".
-    iDestruct "Hmethod" as "[%Hnil|Hfield]"; first naive_solver.
-    iPoseProof (read_local m table Hm) as "#Hread".
-    iPoseProof (read_field _ _ _ struct_sequence (repeat_slot inplace) (fn_loc fn)
-      with "Hread") as "#Hslot". { destruct inplace; by eexists. }
-    wps_bind. iApply wp_call_bind.
-    iApply ("Hslot" with "[$Hm $Hfield]"). iIntros "[Hm Hfield]". simpl.
-    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wps_sequence_invoke a b m result p iv _ (it_layout i64) table
+      struct_sequence (repeat_slot inplace) fn Q Ψ Φ ltac:(destruct inplace; by eexists) Ha Hm
+      with "Ha [Hb] Hm Hr Hmethod Hcall Hnext").
     iApply (wp_int_local _ _ _ _ _ Hb Hi with "Hb"). iIntros "Hb".
-    iPoseProof ("Hcall" with "[Hfield]") as "Hrun"; first by iRight.
-    iApply (wp_wand with "Hrun"). iIntros (v) "[%Hv HΦ]".
-    destruct Hv as [q Hv]. destruct (ptr_layout _ _ Hv) as [Hval Hcast].
-    iApply (wps_store _ _ _ PtrOp with "Hr"); first done. iIntros (Hr) "Hr".
-    wps_bind. iApply (wp_deref with "Hr"); [by right|apply val_to_of_loc|done|done|].
-    iNext. iIntros (st) "Hr". rewrite Hcast. iApply wps_return.
-    iApply ("Hnext" with "[Ha] [Hb] [Hm] [Hr] HΦ").
-    - by iApply (forget_pointer with "Ha").
-    - by iApply (forget_int _ _ _ _ Hb Hi with "Hb").
-    - by iApply (forget_pointer with "Hm").
-    - iExists v. by iFrame.
+    iSplit; first done. by iApply (forget_int _ _ _ _ Hb Hi with "Hb").
   Qed.
 End Probe.

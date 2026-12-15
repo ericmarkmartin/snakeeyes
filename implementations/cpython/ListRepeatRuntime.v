@@ -65,6 +65,22 @@ Section Runtime.
     right. specialize (Hfixed _ Hy). rewrite /external_count. lia.
   Qed.
 
+  Lemma repeat_services_at roots env r l c check copy w x header items n :
+    payloads w !! x = Some (header, Published ListPayload items) ->
+    sequence_class header = family_class effects ListPayload ->
+    repeat_budget w roots items n ->
+    repeat_services env r l c check copy items n -∗
+    service l c items n (repeat_extension_at token γ η ptr outside resident reserve
+      effects empty other roots l w x header items n).
+  Proof.
+    iIntros (Hrow Hclass Hbudget) "Hservices".
+    rewrite /repeat_services /repeat_support. repeat case_decide; try done.
+    iDestruct "Hservices" as "[%Hsigned Hgrowth]".
+    by iApply (repeat_positive token γ η ptr outside resident reserve effects empty other
+      env r l check copy w roots x header items n Hrow Hclass Hsigned
+      ltac:(lia) ltac:(lia) ltac:(lia) (Hbudget ltac:(lia)) with "Hgrowth").
+  Qed.
+
   (* All branches of the exact-list in-place slot. The representation
      checks are local to the input. The result is the ordinary C API
      postcondition and the two fields used for direct dispatch. *)
@@ -85,10 +101,6 @@ Section Runtime.
     iApply (wp_repeat_dispatch_at token γ η ptr outside resident reserve effects empty other
       roots e api l c size table fn p iv n w x header items Hi Hrow Hclass
       with "Hapi Hget Hpath Hslot Hchecks Hnew [Hservices] Hp Hw").
-    rewrite /repeat_services /repeat_support. repeat case_decide; try done.
-    iDestruct "Hservices" as "[%Hsigned Hgrowth]".
-    by iApply (repeat_positive token γ η ptr outside resident reserve effects empty other
-      env r l check copy w roots x header items n Hrow Hclass Hsigned
-      ltac:(lia) ltac:(lia) ltac:(lia) (Hbudget ltac:(lia)) with "Hgrowth").
+    by iApply (repeat_services_at _ _ _ _ _ _ _ _ _ _ _ _ Hrow Hclass Hbudget with "Hservices").
   Qed.
 End Runtime.

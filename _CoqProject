@@ -2679,6 +2679,7 @@ implementations/cpython/ListClearDrops.v
 implementations/cpython/ListClearApi.v
 implementations/cpython/ListDeleteRelease.v
 implementations/cpython/ListRepeatCode.v
+implementations/cpython/SequenceProbe.v
 implementations/cpython/RepeatProbe.v
 implementations/cpython/ListRepeatSlot.v
 implementations/cpython/ListRepeatModel.v
@@ -2715,3 +2716,6 @@ implementations/cpython/ListRepeatRuntime.v
 implementations/cpython/ListRepeatServices.v
 implementations/cpython/ListRepeatClients.v
 implementations/cpython/ListConcatCode.v
+implementations/cpython/ConcatProbe.v
+implementations/cpython/ConcatDispatch.v
+implementations/cpython/ListConcatSlot.v
