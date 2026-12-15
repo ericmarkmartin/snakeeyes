@@ -1,6 +1,7 @@
 -Q theories SnakeEyes
 -Q implementations/cpython SnakeEyes.CPython
 -Q examples/ascii_conversion SnakeEyes.Examples.AsciiConversion
+-Q examples/async_exc SnakeEyes.Examples.AsyncExc
 -Q examples/attributes SnakeEyes.Examples.Attributes
 -Q examples/audit SnakeEyes.Examples.Audit
 -Q examples/buffer_access SnakeEyes.Examples.BufferAccess
@@ -89,6 +90,7 @@
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Alias.v
 theories/Runtime/AsciiConversion.v
+theories/Runtime/AsyncExc.v
 theories/Runtime/Attributes.v
 theories/Runtime/Audit.v
 theories/Runtime/BufferAccess.v
@@ -214,6 +216,8 @@ theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
 theories/Iris/Allocation.v
 theories/Iris/AsciiConversion.v
+theories/Iris/AsyncExc.v
+theories/Iris/AsyncStorage.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
 theories/Iris/BufferAccess.v
@@ -310,6 +314,7 @@ theories/Iris/WeakStorage.v
 theories/Iris/WideText.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
+theories/CAPI/AsyncExc.v
 theories/CAPI/Attributes.v
 theories/CAPI/Audit.v
 theories/CAPI/Binary.v
@@ -424,6 +429,8 @@ theories/CAPI/WideText.v
 theories/CAPI/WithTemporary.v
 examples/ascii_conversion/Code.v
 examples/ascii_conversion/Proof.v
+examples/async_exc/Code.v
+examples/async_exc/Proof.v
 examples/attributes/Code.v
 examples/attributes/Proof.v
 examples/audit/Code.v

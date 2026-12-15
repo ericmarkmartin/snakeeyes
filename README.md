@@ -110,6 +110,8 @@ prove the allow-threads macro pair, attachment, swapping, and state
 queries using distinct resources for saved and running states.
 [Thread and interpreter data](docs/thread-data.md) distinguish borrowed
 dictionaries from a frame returned with its own strong reference.
+[Asynchronous exceptions](docs/async-exceptions.md) track replacement,
+reentrant cancellation and the distinction between queuing and delivery.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
