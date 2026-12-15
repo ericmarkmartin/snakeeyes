@@ -302,6 +302,7 @@ theories/Runtime/ParseArgs.v
 theories/Runtime/ParseConverters.v
 theories/Runtime/ParseKeywords.v
 theories/Runtime/ParseObjects.v
+theories/Runtime/ParseSimple.v
 theories/Runtime/ParseUnits.v
 theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
@@ -621,6 +622,7 @@ theories/Iris/PackedCall.v
 theories/Iris/ParseArgs.v
 theories/Iris/ParseConverters.v
 theories/Iris/ParseKeywords.v
+theories/Iris/ParseSimple.v
 theories/Iris/ParseUnits.v
 theories/Iris/PathConversion.v
 theories/Iris/PathHooks.v
@@ -840,6 +842,8 @@ theories/CAPI/Output.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseConverters.v
 theories/CAPI/ParseKeywords.v
+theories/CAPI/ParseProfile.v
+theories/CAPI/ParseSimple.v
 theories/CAPI/ParseUnits.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v

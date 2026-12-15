@@ -1,6 +1,6 @@
 From Stdlib Require Import List ZArith Bool Lia ssreflect.
 From stdpp Require Import list.
-From SnakeEyes.Runtime Require Import Result Effects Text Indexed ParseArgs ParseUnits.
+From SnakeEyes.Runtime Require Import Result Effects Text Indexed ParseArgs ParseUnits ParseSimple.
 
 (* Relate the original O-only parser to the same flat-unit machine as
    O&. A bare O publishes a borrow, which never requests cleanup. *)
@@ -9,8 +9,7 @@ Section Objects.
   Variable args : parser W O E.
 
   Definition objects : unit_model W O unit O E :=
-    Units args (fun _ => [79%Z]) (fun _ x => succeed (x,false))
-      (fun _ _ _ _ _ => False).
+    simple args (fun _ => [79%Z]) (fun _ x => succeed x).
 
   Definition project (r : api_result (list O) E) : report O E :=
     match r with Returned xs => accepted xs | Raised e => rejected e end.
@@ -36,48 +35,22 @@ Section Objects.
       by rewrite H.
   Qed.
 
-  Definition object_steps xs n : list (progress O) :=
-    ((fun x => Wrote x false) <$> xs) ++ repeat Skipped (n - length xs).
-
-  Lemma object_scan us xs w steps r after :
-    length xs <= length us ->
-    scan objects us xs w steps r after <->
-      steps = object_steps xs (length us) /\ r = Returned tt /\ after = w.
-  Proof.
-    revert us steps. induction xs as [|x xs IH]; intros us steps Hlen.
-    - rewrite /object_steps /= Nat.sub_0_r. split.
-      + by intros H; inversion H.
-      + intros [-> [-> ->]]. constructor.
-    - destruct us as [|a us]; simpl in Hlen; first lia.
-      have Htail : length xs <= length us by lia.
-      change (object_steps (x::xs) (length (a::us))) with (Wrote x false :: object_steps xs (length us)).
-      split.
-      + intros H. inversion H as [|? ? ? ? ? ? ? Hfail|? ? ? ? ? ? ? ? ? ? ? Hstep Hscan]; subst.
-        * by destruct Hfail as [Hbad _].
-        * destruct Hstep as [[= -> ->] ->]. apply (IH us _ Htail) in Hscan as [-> Hrest]. done.
-      + intros [-> Hout]. econstructor; [split; reflexivity|]. by apply (IH us _ Htail).
-  Qed.
-
-  Lemma stored_list xs n :
-    finished (object_steps xs n) (@Returned unit E tt) = pad n (accepted xs).
-  Proof.
-    rewrite /finished /object_steps /pad /accepted /= fmap_app length_fmap.
-    f_equal. f_equal.
-    - by rewrite -!list_fmap_compose.
-    - induction (n - length xs) as [|k IH]; first done. cbn [repeat]. by rewrite fmap_cons IH.
-  Qed.
-
   Lemma object_run us xs w r after :
     length xs <= length us ->
     convert_all objects us xs w r after <->
       r = pad (length us) (accepted xs) /\ after = w.
   Proof.
-    intros Hlen. split.
-    - intros (steps & out & mid & Hscan & Hfinish & ->).
-      apply (object_scan us xs w steps out mid Hlen) in Hscan as [-> [-> ->]].
-      by rewrite stored_list.
-    - intros [-> ->]. exists (object_steps xs (length us)), (Returned tt), w.
-      by rewrite object_scan // stored_list.
+    rewrite /objects collect_exact. revert us r.
+    induction xs as [|x xs IH]; intros us r Hlen.
+    - destruct us; rewrite /pad /accepted /= ?Nat.sub_0_r; done.
+    - destruct us as [|a us]; simpl in Hlen; first lia.
+      have Htail : length xs <= length us by lia.
+      simpl. split.
+      + intros [out [mid [[-> ->] [tail [Hrest ->]]]]].
+        apply (IH us _ Htail) in Hrest as [-> ->]. done.
+      + intros [-> ->]. exists (Returned x), w. split; first done.
+        exists (pad (length us) (accepted xs)). split; last done.
+        by apply (IH us _ Htail).
   Qed.
 
   Lemma can_project min max t w r after :
