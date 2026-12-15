@@ -181,6 +181,11 @@ checked increment to acquire ownership, including tuple promotion
 and strong list reads. An [iteration client](implementations/cpython/ReleaseClients.v)
 links the release path through the zero-count deallocation boundary.
 
+The [exception indicator](implementations/cpython/Indicator.v) proof
+links `PyErr_Occurred` to the current thread's pending exception and its
+type. [Thread.v](implementations/cpython/Thread.v) checks the corresponding
+thread-local lookup for a fixed interpreter thread.
+
 ## Length client example
 
 [examples/length](examples/length) contains the C program, native tests,

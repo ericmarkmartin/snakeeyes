@@ -395,6 +395,23 @@ update after the physical increment. The [count representation](reference-counts
 discharges those requirements given the object store and its physical
 reference counts.
 
+## Current thread and exception indicator
+
+[Thread.v](../implementations/cpython/Thread.v) checks the current-thread
+helper against a read share of that thread's TLS cell. The C translation
+exposes the cell as a location. The application fixes the interpreter
+thread for the call. The generated `PyThreadState` has 312 bytes with
+`current_exception` at offset 112. The build checks these values against
+the pinned internal headers.
+
+[Indicator.v](../implementations/cpython/Indicator.v) proves
+`_PyErr_Occurred` and `PyErr_Occurred`. For a pending exception it reads
+the instance's type and returns a borrowed pointer. An empty indicator
+admits both representations of a null pointer in Caesium. The proof
+requires a way to obtain and return the relevant field permissions from
+the runtime. The generator removes disabled assertions and a compiler
+placement hint. It checks the source signatures before translation.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
