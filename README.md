@@ -284,6 +284,9 @@ for a restricted class of arguments while other cases remain open.
   classes, updating a supplied namespace and constructing import errors.
   `wp_capture` takes ownership of the exception that was actually raised
   and returns it with a clear indicator.
+- [Reporting errno](docs/errno-errors.md) covers the four
+  `PyErr_SetFromErrno` variants. A client overflows `PyOS_strtol`, uses
+  the resulting `ERANGE` and captures the exception as a strong reference.
 - [Exception state](examples/state/Proof.v) separates the pending indicator
   from the handled exception visible to `sys.exception()`. Getting the
   handled exception supplies an optional strong reference. Setting it
