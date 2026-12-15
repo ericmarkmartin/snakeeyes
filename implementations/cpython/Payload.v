@@ -90,31 +90,49 @@ Section Payload.
     by iApply ("HΦ" with "[] [$Ha $HP]").
   Qed.
 
-  (* Both helpers cast to a concrete object type, cache that pointer in
+  (* The helpers cast to a concrete object type, cache that pointer in
      a local and use Py_SIZE on the variable-sized object prefix. *)
+  Definition cached_fn (name : var_name) (get_size : loc) : function := {|
+    f_args := [("op", void*)]; f_local_vars := [(name, void*)]; f_init := "#0";
+    f_code := {["#0" :=
+      (name <-{PtrOp} UnOp (CastOp PtrOp) PtrOp (use{PtrOp} "op");
+       Return (Call (Val get_size) [@{expr} UnOp (CastOp PtrOp) PtrOp (use{PtrOp} name) ]))%E]}
+  |}.
+
+  Lemma read_cached_prefix name api get_size p n :
+    name <> "op" ->
+    fntbl_entry get_size impl_Py_SIZE -∗
+    fntbl_entry api (cached_fn name get_size) -∗
+    reads_size (var_size p n) (call_ptr api p) n.
+  Proof.
+    intros Hname. iIntros "#Hsize #Hfn !>" (Φ) "Hfield HΦ".
+    iPoseProof (read_Py_SIZE _ p n with "Hsize") as "#Hread".
+    iApply (wp_one_local "op" name with "Hfn"); [done|done|done|].
+    iIntros (a tmp Ha) "Ha Htmp".
+    iPoseProof (read_local a p Ha) as "#Hlocal".
+    iPoseProof (read_cast with "Hlocal") as "#Hcast".
+    iApply wps_goto; [by rewrite /local_blocks lookup_fmap lookup_singleton|iNext].
+    rewrite /subst_stmt /subst_l /subst /=.
+    rewrite (bool_decide_false ("op" = name)) /=; last congruence.
+    rewrite bool_decide_true; last done. wps_bind.
+    iApply ("Hcast" with "Ha"). iIntros "Ha".
+    iApply (wps_store _ _ _ PtrOp with "Htmp"); [apply val_of_loc_n_length|].
+    iIntros (Htmp) "Htmp". wps_bind.
+    iPoseProof (read_size_call tmp p _ _ _ Htmp with "Hread") as "#Hcall".
+    iApply ("Hcall" with "[$Htmp $Hfield]"). iIntros (v Hv) "[Htmp Hfield]".
+    iApply wps_return. iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
+    iSplitL "Htmp"; first by iApply (forget_pointer with "Htmp").
+    by iApply ("HΦ" with "[] Hfield").
+  Qed.
+
   Lemma read_cached_size (bytearray : bool) api get_size p n :
     fntbl_entry get_size impl_Py_SIZE -∗
     fntbl_entry api ((if bytearray then impl_PyByteArray_GET_SIZE else impl_PyList_GET_SIZE) get_size) -∗
     reads_size (var_size p n) (call_ptr api p) n.
   Proof.
-    iIntros "#Hsize #Hfn !>" (Φ) "Hfield HΦ".
-    iPoseProof (read_Py_SIZE _ p n with "Hsize") as "#Hread".
-    iApply (wp_one_local "op" (if bytearray then "self" else "list") with "Hfn");
-      [by destruct bytearray|by destruct bytearray|by destruct bytearray|].
-    iIntros (a tmp Ha) "Ha Htmp".
-    iPoseProof (read_local a p Ha) as "#Hlocal".
-    iPoseProof (read_cast with "Hlocal") as "#Hcast".
     destruct bytearray.
-    all: iApply wps_goto; [by rewrite /local_blocks lookup_fmap /=|iNext];
-      rewrite /subst_stmt /subst_l /subst /=; wps_bind;
-      iApply ("Hcast" with "Ha"); iIntros "Ha";
-      iApply (wps_store _ _ _ PtrOp with "Htmp"); [apply val_of_loc_n_length|];
-      iIntros (Htmp) "Htmp"; wps_bind;
-      iPoseProof (read_size_call tmp p _ _ _ Htmp with "Hread") as "#Hcall";
-      iApply ("Hcall" with "[$Htmp $Hfield]"); iIntros (v Hv) "[Htmp Hfield]";
-      iApply wps_return; iSplitL "Ha"; [by iApply (forget_pointer with "Ha")|];
-      iSplitL "Htmp"; [by iApply (forget_pointer with "Htmp")|];
-      by iApply ("HΦ" with "[] Hfield").
+    - apply (read_cached_prefix "self"). discriminate.
+    - apply (read_cached_prefix "list"). discriminate.
   Qed.
 
   Lemma read_PyByteArray_Size api cache get_size p n :

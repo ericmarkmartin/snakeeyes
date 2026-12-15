@@ -276,3 +276,5 @@ implementations/cpython/SetSize.v
 implementations/cpython/Container.v
 implementations/cpython/BuiltinLength.v
 implementations/cpython/TypeCode.v
+implementations/cpython/TypeOps.v
+implementations/cpython/BaseChain.v

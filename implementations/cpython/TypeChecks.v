@@ -10,13 +10,13 @@ Definition same_type (t base : loc) := bool_decide (t.2 = base.2).
 Section TypeChecks.
   Context `{!refinedcG Σ}.
 
-  Lemma wp_type_pair api fn p base (Φ : val -> iProp Σ) :
-    f_args fn = [("ob", void*); ("type", void*)] -> f_local_vars fn = [] ->
+  Lemma wp_type_pair_named left_arg right_arg api fn p base (Φ : val -> iProp Σ) :
+    f_args fn = [(left_arg, void*); (right_arg, void*)] -> f_local_vars fn = [] ->
     f_init fn = "#0" ->
     fntbl_entry api fn -∗
     (∀ a b, ⌜has_layout_loc a void*⌝ -∗ ⌜has_layout_loc b void*⌝ -∗
        a ↦ val_of_loc p -∗ b ↦ val_of_loc base -∗
-       WPs Goto "#0" {{ local_blocks fn "ob" "type" a b, local_post a b Φ }}) -∗
+       WPs Goto "#0" {{ local_blocks fn left_arg right_arg a b, local_post a b Φ }}) -∗
     WP call_pair api p base {{ Φ }}.
   Proof.
     iIntros (Hargs Hlocals Hinit) "Hfn Hbody".
@@ -33,6 +33,16 @@ Section TypeChecks.
       + iApply ("Hbody" with "[] [] Ha Hb"); done.
       + iIntros (v) "(Ha & Hb & HΦ)". by iFrame.
   Qed.
+
+  Lemma wp_type_pair api fn p base (Φ : val -> iProp Σ) :
+    f_args fn = [("ob", void*); ("type", void*)] -> f_local_vars fn = [] ->
+    f_init fn = "#0" ->
+    fntbl_entry api fn -∗
+    (∀ a b, ⌜has_layout_loc a void*⌝ -∗ ⌜has_layout_loc b void*⌝ -∗
+       a ↦ val_of_loc p -∗ b ↦ val_of_loc base -∗
+       WPs Goto "#0" {{ local_blocks fn "ob" "type" a b, local_post a b Φ }}) -∗
+    WP call_pair api p base {{ Φ }}.
+  Proof. apply (wp_type_pair_named "ob" "type"). Qed.
 
   Lemma read_Py_IS_TYPE api get_type p t base R :
     valid_pointer R t -∗ valid_pointer R base -∗
