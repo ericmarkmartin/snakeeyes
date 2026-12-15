@@ -156,7 +156,9 @@ exports to be released. [Buffer layout](docs/buffer-layout.md) covers
 contiguity, stride construction, dynamic format lookup and byte reads
 through reversed or indirect views. A [stack-based C client](docs/buffer-access.md)
 acquires a view, reads its byte count and releases the actual exporter
-even when Python callbacks change the underlying object.
+even when Python callbacks change the underlying object. [Buffer copying](docs/buffer-copy.md)
+covers a verified gather and scatter round trip and the access conditions
+for copying between two Python objects.
 
 ## CPython implementation proofs
 

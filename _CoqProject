@@ -3,6 +3,7 @@
 -Q examples/ascii_conversion SnakeEyes.Examples.AsciiConversion
 -Q examples/attributes SnakeEyes.Examples.Attributes
 -Q examples/buffer_access SnakeEyes.Examples.BufferAccess
+-Q examples/buffer_copy SnakeEyes.Examples.BufferCopy
 -Q examples/buffer_layout SnakeEyes.Examples.BufferLayout
 -Q examples/byte_escape SnakeEyes.Examples.ByteEscape
 -Q examples/calls SnakeEyes.Examples.Calls
@@ -77,9 +78,11 @@ theories/Runtime/Alias.v
 theories/Runtime/AsciiConversion.v
 theories/Runtime/Attributes.v
 theories/Runtime/BufferAccess.v
+theories/Runtime/BufferCopy.v
 theories/Runtime/BufferExports.v
 theories/Runtime/BufferFormat.v
 theories/Runtime/BufferLayout.v
+theories/Runtime/BufferOrder.v
 theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
 theories/Runtime/C3.v
@@ -99,6 +102,7 @@ theories/Runtime/Construction.v
 theories/Runtime/ContainerSize.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
+theories/Runtime/CopyData.v
 theories/Runtime/DictMerge.v
 theories/Runtime/DictStorage.v
 theories/Runtime/DictWalk.v
@@ -185,6 +189,7 @@ theories/Iris/Allocation.v
 theories/Iris/AsciiConversion.v
 theories/Iris/Attributes.v
 theories/Iris/BufferAccess.v
+theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
 theories/Iris/BufferLayout.v
 theories/Iris/ByteArrayExports.v
@@ -266,6 +271,7 @@ theories/CAPI/Binary.v
 theories/CAPI/Binding.v
 theories/CAPI/Branch.v
 theories/CAPI/BufferAccess.v
+theories/CAPI/BufferCopy.v
 theories/CAPI/BufferLayout.v
 theories/CAPI/ByteEscape.v
 theories/CAPI/CString.v
@@ -362,6 +368,8 @@ examples/attributes/Code.v
 examples/attributes/Proof.v
 examples/buffer_access/Code.v
 examples/buffer_access/Proof.v
+examples/buffer_copy/Code.v
+examples/buffer_copy/Proof.v
 examples/buffer_layout/Code.v
 examples/buffer_layout/Proof.v
 examples/byte_escape/Code.v
