@@ -2239,3 +2239,10 @@ implementations/cpython/ListInsertFrame.v
 implementations/cpython/ListClip.v
 implementations/cpython/ListShiftOps.v
 implementations/cpython/ListShift.v
+implementations/cpython/ListInsertGap.v
+implementations/cpython/ListInsertCommit.v
+implementations/cpython/ListIns.v
+implementations/cpython/ListInsert.v
+implementations/cpython/ListInsertCounts.v
+implementations/cpython/ListInsertApi.v
+implementations/cpython/ListInsertClients.v

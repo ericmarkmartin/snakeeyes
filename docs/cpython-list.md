@@ -1,4 +1,4 @@
-# CPython list append, reversal and indexed reads
+# CPython list append, insertion, reversal and indexed reads
 
 [wp_PyList_Append_reserved](../implementations/cpython/ListServices.v)
 follows an append from the public function through the list stores, growth
@@ -51,8 +51,13 @@ provides the allocation evidence for the new item's non-null test.
 length. The slow path calls `_PyList_AppendTakeRefListResize`.
 
 [ListResize.v](../implementations/cpython/ListResize.v) verifies
-`list_resize` for one-element growth of a full list. For requested length
-`x`, the new capacity is `4 * ((x + x / 8 + 6) / 4)` with integer division.
+`list_resize` for one-element growth of a list at any valid capacity.
+[The capacity check](../implementations/cpython/ListResizeCheck.v) skips
+reallocation when the new length fits and is at least half of the old
+capacity, rounded down. For a sparsely filled list the request can shrink
+the array. [The prefix proof](../implementations/cpython/ListReallocApi.v)
+shows that the common region still contains every initialized pointer.
+On the reallocation path for requested length `x`, the new capacity is `4 * ((x + x / 8 + 6) / 4)` with integer division.
 [ListGrowth.v](../implementations/cpython/ListGrowth.v) proves the
 equivalence to the unsigned mask expression and at least three slots of
 slack. Thus the branch suppressing overallocation is unreachable here.
@@ -90,6 +95,35 @@ The [spare](../examples/length/PairedSpare.v) and
 [full](../examples/length/PairedBlock.v) client proofs use self-append
 inside a dynamically dispatched length slot. A full two-item list asks
 for eight slots, or 64 bytes, before the slot can publish length three.
+
+## Insertion
+
+[wp_PyList_Insert](../implementations/cpython/ListInsertApi.v) proves
+`CAPI.Array.list_insert_spec` for any signed index, including both
+`Py_ssize_t` limits. [The client proof](../implementations/cpython/ListInsertClients.v)
+specializes the language-independent contract and links the generated
+`client_list_insert` to the implementation.
+
+The [public function](../implementations/cpython/ListInsert.v) checks the
+list feature and delegates to [ins1](../implementations/cpython/ListIns.v).
+This helper first calls `list_resize`. The retain happens only after
+success, so allocation failure leaves the incoming count unchanged.
+[Clipping](../implementations/cpython/ListClip.v) adds the old length to a
+negative index once, then clamps it to the valid insertion interval.
+[The descending loop](../implementations/cpython/ListShift.v) moves the
+suffix one cell to the right and leaves a writable gap. Moving an old
+pointer preserves the corresponding strong edge. The final store installs
+the result of `_Py_NewRef`. [ListInsertCounts.v](../implementations/cpython/ListInsertCounts.v)
+uses a permutation to show that insertion anywhere adds exactly the same
+one incoming reference as append.
+
+The `listinsert` extraction adapts the loop condition because RefinedC
+rejects the value-producing decrement in `--i >= where`. The generator
+matches the complete loop and changes it to
+`for (i = n - 1; i >= where; --i)`. Both forms decrement the local index
+once before each test, including the last one. The proof covers the final
+value −1 when inserting at zero. The optimized object comparison includes
+a probe of the static helper. The proof is over the adapted body.
 
 ## Reversal
 
@@ -135,5 +169,4 @@ The remaining allocation obligation is the callback installed in the
 fixed Mem-domain table, including pointer alignment, prefix preservation
 and preservation of the original block on failure. The recovery theorem
 starts with a clear indicator and the initialized
-[exception reserve](cpython-recovery.md). Insertion, replacement, shrinking,
-bulk extension and concurrent list access need separate proofs.
+[exception reserve](cpython-recovery.md). Replacement, deletion, bulk extension and concurrent list access need separate proofs.

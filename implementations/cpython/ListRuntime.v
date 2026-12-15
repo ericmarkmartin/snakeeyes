@@ -45,8 +45,24 @@ Section ListRuntime.
 
   Variable effects : sequence_effects Id loc.
 
-  (* The new strong edge consumes the temporary retain performed by
-     PyList_Append. All roots held by clients remain unchanged. *)
+  (* A new strong edge consumes the temporary retain performed by
+     insertion or append. All roots held by clients remain unchanged. *)
+  Lemma insert_edge w roots x y header items j :
+    live (sequence_heap w) y ->
+    let after := put_payload w x header (Published ListPayload (insert_at items j y)) in
+    sequence_store γ η w roots -∗ published γ η x 1 header ListPayload items ==∗
+    sequence_store γ η after roots ∗ published γ η x 1 header ListPayload (insert_at items j y) ∗
+    ⌜array_insert (storage_arrays effects) x items w j y (Result.Returned tt) after⌝.
+  Proof.
+    iIntros (Hy after) "Hseq Hpub".
+    iMod (root_from_sequence _ _ _ _ _ Hy with "Hseq") as "[Hseq Hy]".
+    iMod (insert_list effects _ _ _ _ _ _ _ j with "Hseq Hpub Hy") as "(Hseq & $ & Hy & $)".
+    iMod (release_sequence_root with "Hseq Hy") as "Hseq".
+    have Hsame : (roots ⊎ {[+ y +]}) ∖ {[+ y +]} = roots.
+    { apply gmultiset_eq. intros z. rewrite multiplicity_difference multiplicity_disj_union. lia. }
+    rewrite Hsame. by iModIntro.
+  Qed.
+
   Lemma append_edge w roots x y header items :
     live (sequence_heap w) y ->
     let after := put_payload w x header (Published ListPayload (items ++ [y])) in
@@ -55,11 +71,7 @@ Section ListRuntime.
     ⌜append_call (storage_arrays effects) x items w y (Result.Returned tt) after⌝.
   Proof.
     iIntros (Hy after) "Hseq Hpub".
-    iMod (root_from_sequence _ _ _ _ _ Hy with "Hseq") as "[Hseq Hy]".
-    iMod (append_list effects with "Hseq Hpub Hy") as "(Hseq & $ & Hy & $)".
-    iMod (release_sequence_root with "Hseq Hy") as "Hseq".
-    have Hsame : (roots ⊎ {[+ y +]}) ∖ {[+ y +]} = roots.
-    { apply gmultiset_eq. intros z. rewrite multiplicity_difference multiplicity_disj_union. lia. }
-    rewrite Hsame. by iModIntro.
+    iPoseProof (insert_edge _ _ _ _ _ _ (length items) Hy with "Hseq Hpub") as "Hinsert".
+    by iEval (rewrite insert_at_end) in "Hinsert".
   Qed.
 End ListRuntime.
