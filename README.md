@@ -119,7 +119,9 @@ and the high bit of the positional count.
 argument sentinels and the point at which a named method call takes
 ownership of transferred arguments. [Argument parsing](docs/parse-args.md)
 tracks borrowed tuple elements, promotion to a strong reference and the
-outputs written before a keyword error.
+outputs written before a keyword error. [Converter cleanup](docs/parse-args.md#converters-and-cleanup)
+accounts for partial success and ordered rollback, including a two-path
+client that recovers both output cells on error.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

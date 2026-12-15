@@ -54,6 +54,16 @@ check(both + f"{mark}PyTuple_Pack(int, int)\n", False)
 check(both + f"{mark}PyTuple_Pack(short)\n", False)
 check(both + f"{mark}PyTuple_Pack(int)\n", False)
 check(both + f"{mark}PyNotInTheManifest(void *)\n", False)
+converter = f"""{mark}PyArg_ParseTuple(converter, void *)
+typedef int (*convert)(PyObject *, void *);
+int parse(PyObject *args, convert fun, void *ctx)
+{{ return PyArg_ParseTuple(args, "O&", fun, ctx); }}
+"""
+assert config["CONVERTER"] in check(converter)
+check(converter.replace("typedef int", "typedef long"), False)
+check(converter.replace("void *);", "PyObject **);"), False)
+check(converter.replace("void *ctx", "PyObject **ctx"), False)
+check(converter.replace("PyArg_ParseTuple", "Py_BuildValue"), False)
 cursor = """
 PyObject *client_v(const char *fmt, va_list values)
 {

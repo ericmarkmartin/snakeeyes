@@ -46,6 +46,9 @@ ALLOWED = {
     "PyObject **", "PyTypeObject *", "Py_buffer *", "int *", "long *",
     "Py_ssize_t *", "const char **", "char **",
 }
+# The profile spelling avoids parentheses and commas inside a type.
+# Both the native _Generic and the projected prototype see this exact type.
+CONVERTER = "int (*)(PyObject *, void *)"
 MARK = "// snakeeyes-variadic "
 INCLUDE = "#include <Python.h>"
 
@@ -65,8 +68,10 @@ def project(code):
             raise ValueError(f"unknown variadic symbol: {symbol}")
         result, *prefix = PREFIXES[symbol]
         extra = [ty.strip() for ty in groups.split(",")] if groups else []
-        if set(extra) - ALLOWED:
+        converters = symbol in {"PyArg_Parse", "PyArg_ParseTuple", "PyArg_ParseTupleAndKeywords"}
+        if set(extra) - ALLOWED - ({"converter"} if converters else set()):
             raise ValueError(f"{symbol}: unsupported variadic types: {extra}")
+        extra = [CONVERTER if ty == "converter" else ty for ty in extra]
         formals = [f"a{i}" for i in range(len(prefix) + len(extra))]
         params = ", ".join(formals)
         arity = len(formals)

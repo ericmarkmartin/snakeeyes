@@ -28,6 +28,11 @@ in an unevaluated context. The accepted types require no default argument
 promotions. An integer literal zero, a `void *` and a `PyObject *` are
 distinct here, even when all three denote a null pointer after conversion.
 
+For the three direct `PyArg_Parse*` functions, the profile name
+`converter` stands for `int (*)(PyObject *, void *)`. The native check
+tests that exact pointer type. The [converter clients](parse-args.md#converters-and-cleanup)
+use it with the following `void *` context.
+
 The projection inserts fixed declarations and a macro that selects one by
 arity. For the receiver and format parameters plus one additional object,
 the resulting import is `snakeeyes_va_PySys_Audit_1`. The checker compares

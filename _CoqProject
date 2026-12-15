@@ -76,6 +76,7 @@
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/os_print SnakeEyes.Examples.OSPrint
 -Q examples/parse_args SnakeEyes.Examples.ParseArgs
+-Q examples/parse_converters SnakeEyes.Examples.ParseConverters
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/path_hooks SnakeEyes.Examples.PathHooks
@@ -292,7 +293,10 @@ theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
 theories/Runtime/ParseArgs.v
+theories/Runtime/ParseConverters.v
 theories/Runtime/ParseKeywords.v
+theories/Runtime/ParseObjects.v
+theories/Runtime/ParseUnits.v
 theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
 theories/Runtime/PendingCalls.v
@@ -584,7 +588,9 @@ theories/Iris/OptionalPublication.v
 theories/Iris/Ownership.v
 theories/Iris/PackedCall.v
 theories/Iris/ParseArgs.v
+theories/Iris/ParseConverters.v
 theories/Iris/ParseKeywords.v
+theories/Iris/ParseUnits.v
 theories/Iris/PathConversion.v
 theories/Iris/PathHooks.v
 theories/Iris/PendingCalls.v
@@ -799,7 +805,9 @@ theories/CAPI/Operators.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
 theories/CAPI/ParseArgs.v
+theories/CAPI/ParseConverters.v
 theories/CAPI/ParseKeywords.v
+theories/CAPI/ParseUnits.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v
 theories/CAPI/PendingCalls.v
@@ -1042,6 +1050,8 @@ examples/os_print/Code.v
 examples/os_print/Proof.v
 examples/parse_args/Code.v
 examples/parse_args/Proof.v
+examples/parse_converters/Code.v
+examples/parse_converters/Proof.v
 examples/parse_keywords/Code.v
 examples/parse_keywords/Proof.v
 examples/path_conversion/Code.v

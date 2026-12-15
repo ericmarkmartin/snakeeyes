@@ -183,4 +183,18 @@ Section Paths.
       apply existsb_exists in He; destruct He as [c [Hin Hc]];
       apply Z.eqb_eq in Hc; subst; contradiction.
   Qed.
+
+  Lemma embedded_nul kind x data w out after :
+    view w x = Some (kind,data) -> In 0 data ->
+    convert kind x w out after ->
+    reject_and_release (EmbeddedNUL kind) x w out after.
+  Proof.
+    intros Hview Hin [obj [mid [Hresolve H]]].
+    assert (existsb (Z.eqb 0) data = true) as Hnul.
+    { apply existsb_exists. exists 0. auto. }
+    unfold resolve in Hresolve. rewrite Hview in Hresolve.
+    destruct Hresolve as [-> ->]. unfold make_path in H. rewrite Hview in H.
+    destruct kind; destruct H as [s [Hs H]]; rewrite Hview in Hs;
+      injection Hs as <-; rewrite Hnul in H; assumption.
+  Qed.
 End Paths.

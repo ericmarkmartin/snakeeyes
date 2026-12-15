@@ -17,9 +17,10 @@ Definition format p : text :=
   repeat 79%Z (optional p) ++
   (if Nat.eqb (keyword_only p) 0 then [] else [36%Z]) ++
   repeat 79%Z (keyword_only p).
-Definition matches p (bytes : text) :=
-  bytes = format p \/ exists suffix, bytes = format p ++ (58%Z :: suffix) \/
-                                     bytes = format p ++ (59%Z :: suffix).
+Definition matches_body (body bytes : text) :=
+  bytes = body \/ exists suffix, bytes = body ++ (58%Z :: suffix) \/
+                                 bytes = body ++ (59%Z :: suffix).
+Definition matches p := matches_body (format p).
 
 Inductive convention := SingleInput | TupleInput.
 Inductive problem :=

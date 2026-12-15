@@ -87,3 +87,60 @@ examines all placements of the required, positional-only and
 keyword-only boundaries in two- and three-output examples. It compares
 all outputs, even when the call raises, and exercises a non-ASCII
 parameter name.
+
+## Converters and cleanup
+
+A flat `PyArg_ParseTuple` format can ask a user-supplied function to
+convert an argument. Each `O&` consumes a function pointer of type
+`int (*)(PyObject *, void *)` and a destination of type `void *`.
+[The unit model](../theories/Runtime/ParseUnits.v) separates three stages.
+
+1. Validate the tuple and the minimum and maximum counts. A rejection
+   leaves all destinations unchanged. The proof `preflight_unpack`
+   relates this check to the existing unpacking model.
+2. Visit the supplied arguments left to right. A zero result stops at
+   that destination. A nonzero result succeeds. Exactly
+   `Py_CLEANUP_SUPPORTED` registers a cleanup for that destination.
+3. On success the caller keeps the outputs. On failure, visit the
+   registered destinations in their **original order**. Each cleanup
+   calls the same converter with a null object pointer. The return code
+   is ignored. An omitted optional argument receives no calls.
+
+[The Iris implementation](../theories/Iris/ParseUnits.v) proves the
+parser contract from a tuple check and individual converter contracts.
+A successful converter that registers cleanup supplies the proof needed
+to call it. The destination stays under exclusive control until the
+parser finishes. The profile requires that a failed converter sets an
+exception, a successful one leaves the indicator clear, and cleanup
+preserves the pending error. Each step can change the world. A failed
+destination has its own postcondition, which can differ from a skipped
+one. The flat profile covers at most eight units. Nested sequences and
+larger formats need additional storage rules.
+
+[The object specialization](../theories/Runtime/ParseObjects.v) proves
+`object_equiv` for any tuple length and ordered positional bounds.
+The original `O` results agree with the general model after padding
+untouched slots to the full output count.
+
+### Two filesystem paths
+
+[The filesystem converters](path-conversion.md) each publish a strong
+reference and request cleanup. [The implementation rule](../theories/Iris/ParseConverters.v)
+uses their ordinary call and cleanup contracts to implement the unit
+protocol. [The client](../examples/parse_converters/Proof.v) passes both
+functions and their destinations to `PyArg_ParseTuple`.
+
+| Inputs with format `O&O&` | First output | Second output | Result |
+| --- | --- | --- | --- |
+| A bytes path and a text path, both without embedded NULs | Owned bytes | Owned text | 1 |
+| Same first input, embedded NUL in the text path | Cleared to null | Original word | 0 with a pending error |
+| First conversion fails | Original word | Original word | 0 with a pending error |
+
+In the second case `wp_rollback` follows the temporary text release and
+then the registered bytes release, with the same exception pending in
+both calls. [The native tests](../examples/parse_converters/check_parse_converters.py)
+exercise all cleanup patterns in a three-argument converter, optional
+arguments, counts outside the accepted range, and finalization of a path
+result when a later `__fspath__` raises. The proofs verify the generated
+clients against the parser contract. The extracted CPython implementation
+of `Python/getargs.c` remains outside these results.
