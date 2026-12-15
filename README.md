@@ -289,6 +289,21 @@ contract, including the null return and pending exception for an invalid ID.
   A null result preserves any pending exception. A successful promotion
   supplies a strong reference that can survive removal from the container.
 
+### Weak references
+
+The [weak reference clients](examples/weakrefs/Proof.v) construct references
+and proxies with optional callbacks. A dead reference gives a borrowed
+Python `None` from `PyWeakref_GetObject` and a null output with status zero
+from `PyWeakref_GetRef`. The `client_lock` proof follows the C status test
+and only reads the slot when it holds a strong reference. In particular
+it needs no output initialization guarantee on an error.
+
+The [cleanup rules](theories/Runtime/Weakrefs.v) require a deallocator's
+permission for `PyObject_ClearWeakRefs`. They detach the references before
+callbacks, report callback exceptions as unraisable, and preserve the
+pending indicator. The [native adapter](examples/weakrefs/inspect.c)
+installs this client in a small heap type's deallocator.
+
 ### Sequence operations and slices
 
 The [sequence clients](examples/sequence/Proof.v) complete the 20 public

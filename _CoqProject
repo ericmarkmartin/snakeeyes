@@ -25,6 +25,7 @@
 -Q examples/state SnakeEyes.Examples.State
 -Q examples/text SnakeEyes.Examples.Text
 -Q examples/truth SnakeEyes.Examples.Truth
+-Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 theories/Runtime/Calls.v
 theories/Runtime/Codecs.v
 theories/Runtime/Collections.v
@@ -57,8 +58,10 @@ theories/Runtime/Ssize.v
 theories/Runtime/State.v
 theories/Runtime/Text.v
 theories/Runtime/Truth.v
+theories/Runtime/Weakrefs.v
 theories/CAPI/Array.v
 theories/CAPI/Binary.v
+theories/CAPI/Branch.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
 theories/CAPI/Codecs.v
@@ -96,6 +99,7 @@ theories/CAPI/Ternary.v
 theories/CAPI/Text.v
 theories/CAPI/Truth.v
 theories/CAPI/Unary.v
+theories/CAPI/Weakrefs.v
 examples/calls/Code.v
 examples/calls/Proof.v
 examples/codecs/Code.v
@@ -148,3 +152,5 @@ examples/text/Code.v
 examples/text/Proof.v
 examples/truth/Code.v
 examples/truth/Proof.v
+examples/weakrefs/Code.v
+examples/weakrefs/Proof.v
