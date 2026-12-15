@@ -701,6 +701,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 - [Bounded formatting](docs/os-print.md) covers `PyOS_snprintf` and
   `PyOS_vsnprintf`, including a client that reads the last byte after
   an unchecked call. The last byte is always NUL in this profile.
+- [Formatted objects](docs/formatted-objects.md) describe the bytes and
+  Unicode constructors, their cursor lifetimes and the differing results
+  for `%.0s`. A client takes an exception after releasing the result.
 - [String-key clients](examples/names/Proof.v) extend attribute, mapping
   and dictionary operations to C names. [The runtime rules](theories/Runtime/Names.v)
   track decoding, temporary reference release, legacy attribute slots
