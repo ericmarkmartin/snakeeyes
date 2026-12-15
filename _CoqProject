@@ -667,3 +667,9 @@ implementations/cpython/BufferVectors.v
 implementations/cpython/BufferAxis.v
 implementations/cpython/BufferStrideLoop.v
 implementations/cpython/BufferStrides.v
+implementations/cpython/BufferColumns.v
+implementations/cpython/BufferFields.v
+implementations/cpython/BufferWalk.v
+implementations/cpython/BufferAddress.v
+implementations/cpython/BufferTraversal.v
+implementations/cpython/BufferPointer.v
