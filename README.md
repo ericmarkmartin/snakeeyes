@@ -36,7 +36,9 @@ python3 scripts/check-assumptions.py
 The build discovers example directories from `examples/*/Code.v` entries in
 `_CoqProject`. Each directory contains a C source with the directory's name,
 `Proof.v` and a `check_<name>.py` test. An optional `inspect.c` is compiled
-only into the native test library.
+only into the native test library. An optional `embed.c` supplies a standalone
+test that controls interpreter startup and shutdown. Both executables and
+shared libraries undergo the Stable ABI check.
 
 ## Objects and Iris ownership
 
@@ -320,6 +322,9 @@ for a restricted class of arguments while other cases remain open.
 - [Signal delivery](docs/signals.md) distinguishes a simulated interrupt
   from invoking a handler. The clients consume a pending SIGINT or check
   signals and propagate a callback error.
+- [Frame reflection](docs/frame-scopes.md) accounts for borrowed and owned
+  namespaces, the cached locals dictionary and the distinct results of
+  namespace queries when the interpreter has no active Python frame.
 - [Frames and tracebacks](docs/traceback.md) cover a borrowed frame's
   code and line number, adding a traceback and printing it. The printer
   follows the links as they stand after callbacks into the writer.

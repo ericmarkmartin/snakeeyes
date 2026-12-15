@@ -21,6 +21,7 @@
 -Q examples/fields SnakeEyes.Examples.Fields
 -Q examples/file_objects SnakeEyes.Examples.FileObjects
 -Q examples/floating SnakeEyes.Examples.Floating
+-Q examples/frame_scopes SnakeEyes.Examples.FrameScopes
 -Q examples/gc SnakeEyes.Examples.GC
 -Q examples/indexed SnakeEyes.Examples.Indexed
 -Q examples/integer SnakeEyes.Examples.Integer
@@ -99,6 +100,7 @@ theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
 theories/Runtime/FileObjects.v
 theories/Runtime/Floating.v
+theories/Runtime/FrameScopes.v
 theories/Runtime/GC.v
 theories/Runtime/Indexed.v
 theories/Runtime/Integer.v
@@ -182,6 +184,7 @@ theories/Iris/Errno.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
+theories/Iris/FrameScopes.v
 theories/Iris/GC.v
 theories/Iris/Introspection.v
 theories/Iris/Iteration.v
@@ -254,6 +257,7 @@ theories/CAPI/ExceptionSetup.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
 theories/CAPI/Forward.v
+theories/CAPI/FrameScopes.v
 theories/CAPI/GC.v
 theories/CAPI/Indexed.v
 theories/CAPI/Integer.v
@@ -352,6 +356,8 @@ examples/file_objects/Code.v
 examples/file_objects/Proof.v
 examples/floating/Code.v
 examples/floating/Proof.v
+examples/frame_scopes/Code.v
+examples/frame_scopes/Proof.v
 examples/gc/Code.v
 examples/gc/Proof.v
 examples/indexed/Code.v

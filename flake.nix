@@ -41,11 +41,18 @@
         let name = builtins.baseNameOf dir;
             source = ./. + "/${dir}/${name}.c";
             adapter = ./. + "/${dir}/inspect.c";
+            embed = ./. + "/${dir}/embed.c";
             testDir = ./. + "/${dir}";
         in ''
           cc -std=c11 -Werror=implicit-function-declaration -shared -fPIC $(python3-config --includes) \
             ${source} ${pkgs.lib.optionalString (builtins.pathExists adapter) "${adapter}"} -o ${name}.so
           python3 ${testDir}/check_${name}.py ./${name}.so
+          ${pkgs.lib.optionalString (builtins.pathExists embed) ''
+            cc -std=c11 -Werror=implicit-function-declaration $(python3-config --includes) \
+              ${source} ${embed} $(python3-config --embed --ldflags) -o ${name}-embed
+            python3 ${./scripts/check-stable-abi.py} ${stableABI} ./${name}-embed
+            ./${name}-embed
+          ''}
         '';
       installProof = path:
         let dir = builtins.dirOf path;
