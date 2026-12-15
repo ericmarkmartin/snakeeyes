@@ -168,6 +168,7 @@ theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
+theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FileObjects.v
 theories/Runtime/Floating.v
