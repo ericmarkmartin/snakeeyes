@@ -51,19 +51,23 @@ provides the allocation evidence for the new item's non-null test.
 length. The slow path calls `_PyList_AppendTakeRefListResize`.
 
 [ListResize.v](../implementations/cpython/ListResize.v) verifies
-`list_resize` for any positive target length up to one more than the
-old length. This covers one-element growth and arbitrary shrinking
-to a nonempty list.
+`list_resize` for any positive signed target length.
 [The capacity check](../implementations/cpython/ListResizeCheck.v) skips
 reallocation when the new length fits and is at least half of the old
 capacity, rounded down. For a sparsely filled list the request can shrink
 the array. [The prefix proof](../implementations/cpython/ListReallocApi.v)
-shows that the common region still contains every initialized pointer.
-On the reallocation path for requested length `x`, the new capacity is `4 * ((x + x / 8 + 6) / 4)` with integer division.
+shows that the common region still contains every initialized pointer
+needed by the caller.
+
+For requested length `x`, the initial proposal is
+`4 * ((x + x / 8 + 6) / 4)` with integer division.
 [ListGrowth.v](../implementations/cpython/ListGrowth.v) proves the
 equivalence to the unsigned mask expression and at least three slots of
-slack. Thus the branch suppressing overallocation is unreachable here.
-The proof assumes the signed increment fits in `Py_ssize_t`. If the
+slack. The proposal stands for one-element growth or shrinking. If
+the increase exceeds the proposed slack,
+[ListGrowthRound.v](../implementations/cpython/ListGrowthRound.v) proves
+the alternate calculation `4 * ((x + 3) / 4)`. The append proof assumes
+the signed length increment fits in `Py_ssize_t`. If the selected
 capacity exceeds `PY_SSIZE_T_MAX / sizeof(void *)`, the implementation
 skips reallocation and reports failure.
 
@@ -307,11 +311,14 @@ compile-time numeric offsets and renames one shadowed local in the
 in-place dispatcher. Both adaptations pass a native object check.
 These proofs stop before the numeric fallback if both slots are absent.
 
-[wp_PySequence_InPlaceRepeat_early](../implementations/cpython/ListRepeatApi.v)
+[wp_PySequence_InPlaceRepeat_list](../implementations/cpython/ListRepeatRuntime.v)
 links the public call on an exact mutable list to the extracted
 `list_inplace_repeat` and `list_inplace_repeat_lock_held`. Its result is
 the [C API sequence postcondition](../theories/CAPI/Sequence.v) for
 [product_ops](../theories/Runtime/SequenceDispatch.v).
+[ListRepeatClients.v](../implementations/cpython/ListRepeatClients.v)
+proves this result through the generated `client_irepeat` and derives
+separate clear and positive-count postconditions.
 
 * An empty input or multiplier one returns a new root for the receiver.
 * A nonempty input and nonpositive multiplier use the extracted
@@ -322,10 +329,51 @@ the [C API sequence postcondition](../theories/CAPI/Sequence.v) for
   original division guard. The row stays unchanged and the result is
   null with an allocation exception. [ListRepeatReserve.v](../implementations/cpython/ListRepeatReserve.v)
   supplies the error service from the interpreter reserve.
+* On the remaining branch, [ListRepeatGrow.v](../implementations/cpython/ListRepeatGrow.v)
+  runs `list_resize`, including its capacity and byte limit checks.
+  A failed reallocation leaves the original buffer intact. On success
+  the proof reads the new `ob_item`, walks the original elements in
+  order and calls `_Py_RefcntAdd(item, n-1)` for each occurrence. It
+  then runs [`_Py_memory_repeat`](../implementations/cpython/RepeatMemory.v)
+  to duplicate the initialized pointer bytes, doubling each time up
+  to a possibly shorter final copy. The `memcpy` callee is the
+  [Caesium model](../implementations/cpython/MemCopyModel.v).
 
-For a nonempty input with a larger representable product,
-`wp_repeat_dispatch` hands the remaining generated code and its stack
-cells to a separate growth obligation.
+[repeat_services_reserved](../implementations/cpython/ListRepeatServices.v)
+uses the CPython `PyMem_Realloc` and `PyErr_NoMemory` proofs. It takes
+the installed allocator callback, the interpreter's exception reserve
+and the clear services as inputs. The block ticket bounds the byte
+length of existing allocations by `PY_SSIZE_T_MAX`, including when the
+capacity check skips reallocation. For calls known to avoid growth,
+[wp_PySequence_InPlaceRepeat_early](../implementations/cpython/ListRepeatApi.v)
+needs neither this bound nor a budget for extra edges.
+
+### How the count bound enters
+
+[RefcntAdd.v](../implementations/cpython/RefcntAdd.v) verifies the
+extracted `_Py_RefcntAdd` helper. A mortal count requires exclusive
+access to the eight-byte field and a representable signed sum. The
+helper performs no saturation or overflow check on this addition.
+An immortal count bypasses the store. The signed guard proof covers
+low words below `2^31`. The full-range proof and the repetition loop
+use the checked [sign-bit specialization](reference-counts.md).
+
+[BulkCounts.v](../implementations/cpython/BulkCounts.v) supplies a
+sufficient arithmetic condition for the current `count_matches` relation,
+which keeps the high four bytes zero. For each object occurring in
+the list, let `before` count references from outside the represented
+heap, incoming heap edges and client roots. Let `extra` be its number
+of occurrences times `n-1`. The proof requires either
+`before + extra ≤ 2^31` or `before ≥ 2^32 - 1`. In the latter case
+the representation already forces an all-ones low word. This is a
+hypothesis of the proof. CPython checks the length product and the
+allocation size and never tests this count budget. The hypothesis is
+needed only for `n > 1` and a requested byte length that fits.
+
+[ListRepeatCommit.v](../implementations/cpython/ListRepeatCommit.v)
+turns the added counts into the extra edges of the published list,
+then creates a separate root for the returned reference. Repeated
+elements and references to the list itself are allowed.
 
 ## Private construction
 
