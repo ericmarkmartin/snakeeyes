@@ -612,6 +612,22 @@ optimized assembly before and after the character substitutions.
 The [buffer layout contracts](buffer-layout.md) describe the separate
 requirements on descriptor contents and caller memory.
 
+## Vectorcall argument counts
+
+[VectorCount.v](../implementations/cpython/VectorCount.v) proves
+`PyVectorcall_NARGS` in `Objects/call.c` and its inline helper in
+`Include/cpython/abstract.h`. For every 64-bit `size_t`, the helper
+evaluates `8 * sizeof(size_t) - 1`, shifts an unsigned one, complements
+it, and masks the supplied value. The proof checks the signed conversion
+of the result after removing bit 63. Both functions translate without
+expression changes. The only linking premises are their function-table
+entries. The [count contract](../theories/CAPI/VectorCount.v) separates
+that arithmetic from ownership of the optional scratch slot.
+[VectorCountClients.v](../implementations/cpython/VectorCountClients.v)
+links the generated client to these two functions. On a valid frame the
+returned number is its positional count, and every argument and scratch
+permission is preserved.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the

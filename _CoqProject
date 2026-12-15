@@ -724,3 +724,6 @@ implementations/cpython/EffectiveAxes.v
 implementations/cpython/ContiguousOrder.v
 implementations/cpython/Contiguous.v
 implementations/cpython/GeometryClients.v
+implementations/cpython/VectorCountCode.v
+implementations/cpython/VectorCount.v
+implementations/cpython/VectorCountClients.v

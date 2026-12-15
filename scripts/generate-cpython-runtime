@@ -5,6 +5,7 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
+    vectorcount|VectorCountCode.v) module=vectorcount; files=(call.c); target=VectorCountCode.v ;;
     geometry|GeometryCode.v)   module=geometry; files=(abstract.c); target=GeometryCode.v ;;
     size|SizeCode.v)           module=size; files=(abstract.c); target=SizeCode.v ;;
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
@@ -130,6 +131,8 @@ _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneSt
 _Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
 _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
 """
+if module == "vectorcount":
+    declarations += "typedef unsigned long size_t;\n"
 if module == "release":
     declarations += "typedef int int32_t;\n"
     checks += """
@@ -442,7 +445,10 @@ for header in [native, declarations]:
 
 def extract(texts):
     inline = [r"static inline PyTypeObject\* Py_TYPE"]
-    if module == "geometry":
+    if module == "vectorcount":
+        inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
+        exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
+    elif module == "geometry":
         inline = []
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
                                   r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
@@ -649,6 +655,16 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "vectorcount":
+    types = """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(_Generic(&_PyVectorcall_NARGS, Py_ssize_t (*)(size_t): 1, default: 0), "_PyVectorcall_NARGS");
+_Static_assert(_Generic(&PyVectorcall_NARGS, Py_ssize_t (*)(size_t): 1, default: 0), "PyVectorcall_NARGS");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "geometry":
     # The frontend lacks character constants. On this target each has
