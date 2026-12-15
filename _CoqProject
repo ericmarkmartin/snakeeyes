@@ -63,6 +63,7 @@ theories/Runtime/ContainerSize.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
 theories/Runtime/DictMerge.v
+theories/Runtime/DictStorage.v
 theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
 theories/Runtime/Dispatch.v
@@ -117,6 +118,7 @@ theories/Iris/Collection.v
 theories/Iris/ContextManager.v
 theories/Iris/Contract.v
 theories/Iris/DictMerge.v
+theories/Iris/DictStorage.v
 theories/Iris/DictWalk.v
 theories/Iris/Iteration.v
 theories/Iris/Memory.v

@@ -60,6 +60,11 @@ can instead retain the item before mutation. `reverse_during_release`
 proves that this reference remains live through a list replacement
 whose cleanup reverses the list.
 
+[Sparse dictionaries](docs/storage.md) share the same graph and roots.
+`promote_aliases_then_delete` retains a key and value that point to the
+same object, then removes the entry through a distinct, equal key. Both
+roots remain live after cleanup.
+
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a
 callback. [Reference and exception protocols](theories/Iris/Reference.v)
