@@ -31,6 +31,7 @@
 -Q examples/gc SnakeEyes.Examples.GC
 -Q examples/import_cache SnakeEyes.Examples.ImportCache
 -Q examples/import_execution SnakeEyes.Examples.ImportExecution
+-Q examples/import_level SnakeEyes.Examples.ImportLevel
 -Q examples/indexed SnakeEyes.Examples.Indexed
 -Q examples/integer SnakeEyes.Examples.Integer
 -Q examples/integral SnakeEyes.Examples.Integral
@@ -125,6 +126,7 @@ theories/Runtime/FrozenImports.v
 theories/Runtime/GC.v
 theories/Runtime/ImportCache.v
 theories/Runtime/ImportExecution.v
+theories/Runtime/ImportLevel.v
 theories/Runtime/Indexed.v
 theories/Runtime/Integer.v
 theories/Runtime/Integral.v
@@ -153,6 +155,7 @@ theories/Runtime/PathHooks.v
 theories/Runtime/Protocol.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
+theories/Runtime/RelativeNames.v
 theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/Result.v
@@ -223,6 +226,7 @@ theories/Iris/FrozenImports.v
 theories/Iris/GC.v
 theories/Iris/ImportCache.v
 theories/Iris/ImportExecution.v
+theories/Iris/ImportLevel.v
 theories/Iris/Introspection.v
 theories/Iris/Iteration.v
 theories/Iris/IteratorStorage.v
@@ -312,6 +316,7 @@ theories/CAPI/FrozenImports.v
 theories/CAPI/GC.v
 theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
+theories/CAPI/ImportLevel.v
 theories/CAPI/Indexed.v
 theories/CAPI/Integer.v
 theories/CAPI/Integral.v
@@ -433,6 +438,8 @@ examples/import_cache/Code.v
 examples/import_cache/Proof.v
 examples/import_execution/Code.v
 examples/import_execution/Proof.v
+examples/import_level/Code.v
+examples/import_level/Proof.v
 examples/indexed/Code.v
 examples/indexed/Proof.v
 examples/integer/Code.v

@@ -450,6 +450,9 @@ code, including a module that replaces its own cache entry while running.
 [Frozen imports](docs/frozen-imports.md) distinguish an absent module from
 failure and document two excluded package setup failures in CPython. [Path hooks](docs/path-hooks.md)
 track recursive entry, lookup errors and changes to the hook list.
+[Absolute and relative imports](docs/import-level.md) connect package
+resolution, cache lookup and loader callbacks to the object selected by
+an import with or without a fromlist.
 
 [Module clients](docs/modules.md) cover construction, metadata,
 dictionary borrows, private pointers, adding values and setting
