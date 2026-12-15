@@ -35,3 +35,8 @@ reserved object identities and a logical state cell. The C client proofs
 and the logical constructor meet at the collection relation. Proving
 that a particular compiled runtime implements the binding still requires
 its own representation and linking proof.
+
+[Reusing a finite source](array-source.md) strengthens the selected
+branch proof to the generic collection contract for a known source.
+The same caller drains a tuple, releases the snapshot and then builds
+an empty list from the exhausted input.

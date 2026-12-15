@@ -16,7 +16,8 @@ re-raise an exception through aliased locals.
 [Object returns](docs/palladium.md#returning-an-object) transfer a live
 reference to the caller even if clearing a list removes its self-reference.
 [Removing one item](docs/palladium.md#removing-and-returning-one-item)
-uses this rule for a list pop with an index relative to a known count.
+uses this rule for a list pop. Negative indices use the stored count,
+which can differ from the result of a custom length method.
 [The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
 uses that reference in a verified second frame and covers exception propagation.
 [The verified checker](docs/palladium.md#computing-a-refinement) infers
@@ -810,7 +811,8 @@ provenance evidence needed to recover a usable C pointer.
   one live reference twice to `PyTuple_Pack`. The tuple owns both entries
   and the caller keeps its reference on either exit.
 - [Building values](docs/build-value.md) covers object references, integers,
-  characters, bytes and text through `Py_BuildValue` and `Py_VaBuildValue`.
+  characters, bytes, text and [converter callbacks](docs/build-value.md#converters)
+  through `Py_BuildValue` and `Py_VaBuildValue`.
   A [round trip](examples/build_scalar/Proof.v) distinguishes a successful
   result of −1 from an error. An allocation failure probe
   checks both orders in which CPython can release transferred references.
@@ -1049,6 +1051,6 @@ shows that every reducible Caesium call to a particular function table
 entry has the argument count declared by that entry. The pinned frontend
 also fails when a direct call supplies arguments beyond the fixed
 parameters of a variadic declaration. [Checked variadic calls](docs/variadic.md)
-use a separate fixed import for each supported argument count. The
+use a separate fixed import for each supported argument signature. The
 native libraries use the original Python declarations. A general proof
 of the variadic calling convention remains open.

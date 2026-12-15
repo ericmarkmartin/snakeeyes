@@ -146,9 +146,12 @@ theories/Runtime/ArrayClient.v
 theories/Runtime/ArrayDrain.v
 theories/Runtime/ArrayDrainExample.v
 theories/Runtime/ArrayEnd.v
+theories/Runtime/ArrayInvariant.v
 theories/Runtime/ArrayProgram.v
 theories/Runtime/ArrayResize.v
+theories/Runtime/ArrayReuse.v
 theories/Runtime/ArrayShape.v
+theories/Runtime/ArraySource.v
 theories/Runtime/ArrayTrace.v
 theories/Runtime/ArrayWorker.v
 theories/Runtime/AsciiConversion.v
@@ -235,6 +238,7 @@ theories/Runtime/DictionaryRefill.v
 theories/Runtime/Dispatch.v
 theories/Runtime/DoubleConversion.v
 theories/Runtime/DoubleText.v
+theories/Runtime/EffectInvariant.v
 theories/Runtime/EffectLoop.v
 theories/Runtime/EffectProgram.v
 theories/Runtime/EffectTrace.v
@@ -551,6 +555,8 @@ theories/Iris/ArrayDrain.v
 theories/Iris/ArrayDrainExample.v
 theories/Iris/ArrayEnd.v
 theories/Iris/ArrayProgram.v
+theories/Iris/ArrayReuse.v
+theories/Iris/ArraySource.v
 theories/Iris/ArrayWorker.v
 theories/Iris/AsciiConversion.v
 theories/Iris/AsyncExc.v
