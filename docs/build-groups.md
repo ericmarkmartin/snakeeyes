@@ -66,3 +66,28 @@ resulting pending exception. The storage and exception primitives remain
 obligations for a runtime implementation. The scratch model describes
 the choice of release order and assumes immediate destruction of the
 private scratch tuple.
+
+## Dictionaries
+
+[Dictionary construction](../theories/Runtime/BuildMap.v) pairs the
+direct children of a dictionary. A converter uses two C arguments but
+supplies one child. An odd child count raises a diagnostic and still
+runs cleanup on every child. After a successful allocation, each pair
+is converted key first, value second. Assignment can invoke hashing or
+equality and may change the world on either exit. On success, the
+worker drops its temporary references to the key and then the value
+before moving to the next pair.
+
+If assignment fails the worker processes all later pairs first, then
+drops the key, the value and the dictionary in that order. A key
+conversion failure includes the paired value in the unused suffix.
+The [Iris worker](../theories/Iris/BuildMap.v) keeps a separate root for
+every live temporary through assignment, including when key and value
+alias. It returns the original dictionary identity on success. Its
+contents depend on the actual assignment and release effects.
+
+The [sequence](../theories/Iris/RealizeBuild.v) and
+[dictionary](../theories/Iris/RealizeMap.v) proofs also compose total
+logical implementations of the primitive services and jobs. A
+language binding with a partial-correctness WP can use the ordinary
+rules without a termination claim.
