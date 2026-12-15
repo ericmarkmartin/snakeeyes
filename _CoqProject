@@ -588,3 +588,6 @@ implementations/cpython/LongCode.v
 implementations/cpython/LongValue.v
 implementations/cpython/LongFields.v
 implementations/cpython/LongHelpers.v
+implementations/cpython/LongWord.v
+implementations/cpython/LongFrame.v
+implementations/cpython/LongFinish.v
