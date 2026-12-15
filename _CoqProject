@@ -765,3 +765,7 @@ implementations/cpython/BufferCode.v
 implementations/cpython/BufferMethods.v
 implementations/cpython/BufferRequest.v
 implementations/cpython/BufferGetFrame.v
+implementations/cpython/BufferGet.v
+implementations/cpython/BufferStorage.v
+implementations/cpython/BufferReleaseFrame.v
+implementations/cpython/BufferRelease.v
