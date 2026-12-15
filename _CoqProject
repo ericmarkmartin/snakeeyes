@@ -21,6 +21,7 @@
 -Q examples/protocol SnakeEyes.Examples.Protocol
 -Q examples/search SnakeEyes.Examples.Search
 -Q examples/sequence SnakeEyes.Examples.Sequence
+-Q examples/state SnakeEyes.Examples.State
 -Q examples/text SnakeEyes.Examples.Text
 -Q examples/truth SnakeEyes.Examples.Truth
 theories/Runtime/Calls.v
@@ -51,6 +52,7 @@ theories/Runtime/Search.v
 theories/Runtime/Sequence.v
 theories/Runtime/Slices.v
 theories/Runtime/Ssize.v
+theories/Runtime/State.v
 theories/Runtime/Text.v
 theories/Runtime/Truth.v
 theories/CAPI/Array.v
@@ -85,6 +87,7 @@ theories/CAPI/Search.v
 theories/CAPI/Sequence.v
 theories/CAPI/Size.v
 theories/CAPI/Slices.v
+theories/CAPI/State.v
 theories/CAPI/Status.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
@@ -134,6 +137,8 @@ examples/search/Code.v
 examples/search/Proof.v
 examples/sequence/Code.v
 examples/sequence/Proof.v
+examples/state/Code.v
+examples/state/Proof.v
 examples/text/Code.v
 examples/text/Proof.v
 examples/truth/Code.v

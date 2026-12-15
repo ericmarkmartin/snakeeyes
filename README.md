@@ -147,6 +147,15 @@ for a restricted class of arguments while other cases remain open.
   `PyErr_GivenExceptionMatches` and `PyErr_ExceptionMatches` search nested
   tuples using the actual type hierarchy. `wp_set_matches` checks the
   pending error after construction, which may differ from the requested type.
+- [Exception state](examples/state/Proof.v) separates the pending indicator
+  from the handled exception visible to `sys.exception()`. Getting the
+  handled exception supplies an optional strong reference. Setting it
+  borrows its input, while `PyErr_SetExcInfo` consumes all three inputs.
+  For runtimes with normalized pending errors, `wp_roundtrip` proves that
+  `PyErr_Fetch` followed immediately by `PyErr_Restore` preserves the exact
+  indicator. The restore rule requires a triple still consistent with the
+  instance. [Normalization](theories/Runtime/State.v) can retry after a
+  constructor failure and keeps the traceback slot separate.
 
 ### Structural checks, iteration and references
 
