@@ -9,6 +9,8 @@ case "$module" in
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
     indexed|IndexedCode.v)     module=indexed; files=(tupleobject.c listobject.c); target=IndexedCode.v ;;
+    exception|ExceptionCode.v) module=exception; files=(Python/errors.c); target=ExceptionCode.v ;;
+    next|NextCode.v)           module=next; files=(abstract.c); target=NextCode.v ;;
     constant|ConstantCode.v)   module=constant; files=(object.c); target=ConstantCode.v ;;
     promote|PromoteCode.v)     module=promote; files=(object.c abstract.c); target=PromoteCode.v ;;
     release|ReleaseCode.v)     module=release; files=(object.c); target=ReleaseCode.v ;;
@@ -27,12 +29,20 @@ trap 'rm -rf "$work"' EXIT
 root=Python-$(python3 -c 'import platform; print(platform.python_version())')
 include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
 
-tar -xf "$archive" -C "$work" --strip-components=1 "$root/Include" "$root/Objects"
+sources=("$root/Include" "$root/Objects")
+if [[ $module == exception ]]; then
+    sources+=("$root/Python/errors.c")
+fi
+tar -xf "$archive" -C "$work" --strip-components=1 "${sources[@]}"
 (
     cd "$work"
     for file in "${files[@]}"; do
+        source_file=Objects/$file
+        if [[ $file == Python/* ]]; then
+            source_file=$file
+        fi
         cc -std=c11 -E -P -DNDEBUG -DPy_BUILD_CORE -IInclude -IInclude/internal -I"$include" \
-            "Objects/$file" -o "$file.i"
+            "$source_file" -o "$file.i"
     done
 )
 
@@ -133,6 +143,10 @@ _Static_assert(_Generic(&((PyObject *)0)->ob_refcnt_split, uint32_t (*)[2]: 1, d
                "PyObject.ob_refcnt_split");
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "low half of PyObject.ob_refcnt");
 """
+if module in ("exception", "next"):
+    layouts.append(("PyThreadState", "_ts", 312, [(112, "PyObject *", "current_exception")]))
+if module == "exception":
+    layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
 if module in ("container", "type", "indexed"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module == "indexed":
@@ -188,6 +202,44 @@ if module == "release":
     declarations += "extern void _Py_Dealloc(PyObject *);\n"
     checks += """
 _Static_assert(_Generic(&_Py_Dealloc, void (*)(PyObject *): 1, default: 0), "_Py_Dealloc");
+"""
+
+if module == "exception":
+    declarations += """
+extern _Thread_local PyThreadState *_Py_tss_tstate;
+extern PyTypeObject PyTraceBack_Type;
+extern PyObject *PyExc_TypeError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern int PyErr_GivenExceptionMatches(PyObject *, PyObject *);
+extern int Py_IS_TYPE(PyObject *, PyTypeObject *);
+extern void Py_DECREF(PyObject *);
+extern void Py_XDECREF(PyObject *);
+extern PyObject *_PyErr_CreateException(PyObject *, PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&_Py_tss_tstate, PyThreadState **: 1, default: 0), "_Py_tss_tstate");
+_Static_assert(_Generic(&PyTraceBack_Type, PyTypeObject *: 1, default: 0), "PyTraceBack_Type");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyErr_SetString, void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
+_Static_assert(_Generic(&PyErr_GivenExceptionMatches, int (*)(PyObject *, PyObject *): 1, default: 0), "PyErr_GivenExceptionMatches");
+_Static_assert(_Generic(&Py_IS_TYPE, int (*)(PyObject *, PyTypeObject *): 1, default: 0), "Py_IS_TYPE");
+_Static_assert(_Generic(&Py_DECREF, void (*)(PyObject *): 1, default: 0), "Py_DECREF");
+_Static_assert(_Generic(&Py_XDECREF, void (*)(PyObject *): 1, default: 0), "Py_XDECREF");
+"""
+if module == "next":
+    declarations += """
+extern PyObject *PyExc_StopIteration;
+extern PyThreadState *_PyThreadState_GET(void);
+extern PyObject *_PyErr_Occurred(PyThreadState *);
+extern int _PyErr_ExceptionMatches(PyThreadState *, PyObject *);
+extern void _PyErr_Clear(PyThreadState *);
+"""
+    checks += """
+_Static_assert(_Generic(&PyExc_StopIteration, PyObject **: 1, default: 0), "PyExc_StopIteration");
+_Static_assert(_Generic(&_PyThreadState_GET, PyThreadState *(*)(void): 1, default: 0), "_PyThreadState_GET");
+_Static_assert(_Generic(&_PyErr_Occurred, PyObject *(*)(PyThreadState *): 1, default: 0), "_PyErr_Occurred");
+_Static_assert(_Generic(&_PyErr_ExceptionMatches, int (*)(PyThreadState *, PyObject *): 1, default: 0), "_PyErr_ExceptionMatches");
+_Static_assert(_Generic(&_PyErr_Clear, void (*)(PyThreadState *): 1, default: 0), "_PyErr_Clear");
 """
 
 if module == "constant":
@@ -303,6 +355,8 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
+if module in ("exception", "next"):
+    native += "#include <internal/pycore_pyerrors.h>\n#include <internal/pycore_pystate.h>\n"
 if module == "constant":
     native += initializers[0] + "\n"
     for index, name in enumerate(["NONE", "FALSE", "TRUE", "ELLIPSIS", "NOT_IMPLEMENTED",
@@ -321,6 +375,18 @@ def extract(texts):
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
                                   for name in ("Size", "Length")]}
+    elif module == "exception":
+        inline.extend([r"static inline PyThreadState\*\n_PyThreadState_GET",
+                       r"static inline PyObject\* _PyErr_Occurred"])
+        exports = {"Python/errors.c": [
+            r"void\n_PyErr_SetRaisedException", r"void\n_PyErr_Restore", r"void\nPyErr_SetRaisedException",
+            r"PyObject\* __attribute__\(\(hot\)\)\nPyErr_Occurred",
+            r"int\n_PyErr_ExceptionMatches", r"int\nPyErr_ExceptionMatches",
+            r"PyObject \*\n_PyErr_GetRaisedException", r"PyObject \*\nPyErr_GetRaisedException",
+            r"void\n_PyErr_Clear", r"void\nPyErr_Clear",
+        ]}
+    elif module == "next":
+        exports = {"abstract.c": [r"PyObject \*\nPyIter_Next"]}
     elif module == "constant":
         inline = []
         exports = {"object.c": [r"PyObject\*\nPy_GetConstant", r"PyObject\*\nPy_GetConstantBorrowed"]}
@@ -373,7 +439,7 @@ def extract(texts):
         }
 
     def definition(text, signature):
-        matches = re.findall("^" + signature + r"\([^\n]*?\)\s*\{\n.*?^\}$", text, re.M | re.S)
+        matches = re.findall("^" + signature + r"\([^;{}]*?\)\s*\{\n.*?^\}$", text, re.M | re.S)
         if len(matches) != 1:
             raise SystemExit(f"expected one {signature} definition, found {len(matches)}")
         return matches[0]
@@ -398,6 +464,7 @@ functions = extract(sources)
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "exception": [("        ((void) (0));\n", 3), ("    ((void) (0));\n", 4)],
     "size": [("        ((void) (0));\n", 3)],
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
@@ -411,6 +478,7 @@ for noop, count in noops.get(module, []):
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "exception": [("traceback_message", '"traceback must be a Traceback or None"', 1)],
     "constant": [("object_filename", '"Objects/object.c"', 1)],
     "size": [
         ("not_sequence", '"%.200s is not a sequence"', 1),
@@ -440,6 +508,18 @@ for name, literal, count in diagnostics.get(module, []):
         raise SystemExit(f"unexpected type_error argument for {name}")
     declarations += f"const char {name}[] = {literal};\n"
     functions = functions.replace(literal, name)
+
+if module == "next":
+    # As in the protocol checks below, make only the implicit truth
+    # test explicit. Preserve the short-circuit and each call.
+    test = "if (_PyErr_Occurred(tstate)\n            && _PyErr_ExceptionMatches(tstate, PyExc_StopIteration))"
+    if functions.count(test) != 1:
+        raise SystemExit("unexpected PyIter_Next exception test")
+    explicit = test.replace("_PyErr_Occurred(tstate)", "_PyErr_Occurred(tstate) != ((void *)0)")
+    adapted = functions.replace(test, explicit)
+    if assembly(declarations + functions) != assembly(declarations + adapted):
+        raise SystemExit("explicit PyIter_Next test changed native code")
+    functions = adapted
 
 if module == "protocol":
     # RefinedC rejects mixed pointer and integer operands of && and ||.
@@ -475,6 +555,47 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "exception":
+    # Check the private static helper type in the actual preprocessed
+    # implementation as well as each externally visible signature.
+    if sources["Python/errors.c"].count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:
+        raise SystemExit("unexpected current-thread declaration")
+    types = """
+#define CHECK_ERROR(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_ERROR(_PyThreadState_GET, PyThreadState *, void);
+CHECK_ERROR(_PyErr_Occurred, PyObject *, PyThreadState *);
+CHECK_ERROR(PyErr_Occurred, PyObject *, void);
+CHECK_ERROR(_PyErr_GetRaisedException, PyObject *, PyThreadState *);
+CHECK_ERROR(PyErr_GetRaisedException, PyObject *, void);
+CHECK_ERROR(_PyErr_SetRaisedException, void, PyThreadState *, PyObject *);
+CHECK_ERROR(PyErr_SetRaisedException, void, PyObject *);
+CHECK_ERROR(_PyErr_Clear, void, PyThreadState *);
+CHECK_ERROR(PyErr_Clear, void, void);
+CHECK_ERROR(_PyErr_Restore, void, PyThreadState *, PyObject *, PyObject *, PyObject *);
+CHECK_ERROR(_PyErr_CreateException, PyObject *, PyObject *, PyObject *);
+CHECK_ERROR(_PyErr_ExceptionMatches, int, PyThreadState *, PyObject *);
+CHECK_ERROR(PyErr_ExceptionMatches, int, PyObject *);
+"""
+    for source in [sources["Python/errors.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+
+    # Cerberus does not parse GCC's function-placement hint.
+    original = unit.read_text()
+    hot = "PyObject* __attribute__((hot))\nPyErr_Occurred(void)"
+    if original.count(hot) != 1 or original.count("__attribute__") != 1:
+        raise SystemExit("unexpected exception helper attributes")
+    adapted = original.replace(hot, "PyObject*\nPyErr_Occurred(void)")
+    unit.write_text(adapted)
+
+if module == "next":
+    types = """
+_Static_assert(_Generic(&PyIter_Next, PyObject *(*)(PyObject *): 1, default: 0), "PyIter_Next");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "indexed":
     # Keep valid_index unchanged. Also translate a target specialization
