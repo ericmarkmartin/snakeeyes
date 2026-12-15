@@ -357,6 +357,10 @@ of the width and encoding of its reference counts.
 [ReferenceWrappers.v](../implementations/cpython/ReferenceWrappers.v)
 checks the null check, pointer preservation and call forwarding in the
 inline and exported wrappers.
+[Retain.v](../implementations/cpython/Retain.v) derives the public
+`Py_IncRef`, `Py_NewRef` and `Py_XNewRef` contracts and the internal
+list retain step given access to a live object's count and an ownership
+update after the physical increment.
 
 ## Running the checks
 
