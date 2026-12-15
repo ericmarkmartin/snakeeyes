@@ -32,6 +32,21 @@ The build discovers example directories from `examples/*/Code.v` entries in
 `Proof.v` and a `check_<name>.py` test. An optional `inspect.c` is compiled
 only into the native test library.
 
+## Objects and Iris ownership
+
+The [object graph](theories/Runtime/Objects.v) uses logical identities.
+A live object has a class, attributes and strong outgoing edges, including
+tuple items or class bases when applicable. The closure invariant requires
+those edges to point to live objects. Object identities remain distinct
+even when a runtime later reuses an address.
+
+The [Iris resources](theories/Iris/Ownership.v) track object facts and
+logical roots. A root keeps an object live. Fractional facts give a stable
+view of its record. The runtime can update the record with exclusive
+ownership. `retain_item_retire_tuple` proves that a client can root an item
+and keep it live when its containing tuple retires. None of these rules
+requires a particular collector or object layout.
+
 ## Runtime and C API
 
 [Runtime/Result.v](theories/Runtime/Result.v) defines a completed call as

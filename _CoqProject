@@ -50,6 +50,7 @@ theories/Runtime/Lookup.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
 theories/Runtime/Number.v
+theories/Runtime/Objects.v
 theories/Runtime/Operators.v
 theories/Runtime/Protocol.v
 theories/Runtime/Representation.v
@@ -62,6 +63,7 @@ theories/Runtime/State.v
 theories/Runtime/Text.v
 theories/Runtime/Truth.v
 theories/Runtime/Weakrefs.v
+theories/Iris/Ownership.v
 theories/CAPI/Array.v
 theories/CAPI/Binary.v
 theories/CAPI/Branch.v
