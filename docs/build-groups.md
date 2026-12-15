@@ -91,3 +91,44 @@ The [sequence](../theories/Iris/RealizeBuild.v) and
 logical implementations of the primitive services and jobs. A
 language binding with a partial-correctness WP can use the ordinary
 rules without a termination claim.
+
+## Nested formats and generated C clients
+
+[BuildPlan](../theories/Runtime/BuildPlan.v) separates the order of
+individual arguments from the number of children in each group. Its
+top-level rule produces Python `None` for no children, returns a single
+child directly and packs several children in a tuple. A nested empty
+group counts as one child. The [unit interpretation](../theories/Runtime/BuildUnits.v)
+reuses the object, integer, character and string operations.
+
+The [Iris compiler](../theories/Iris/BuildPlan.v) composes the proofs
+for arbitrarily nested groups. Its `semantics` theorem relates the
+compiled operation to the runtime evaluator. The theorem `resources`
+recovers the output resources of every leaf in argument order.
+`run_plan` includes publication of the final handle. The primitive
+storage and callback proofs are explicit inputs.
+
+The [C binding](../theories/CAPI/BuildPlan.v) uses the canonical format
+without separators. It requires a format length within the signed
+32-bit bound to keep the grouping depth and child counts representable.
+Each borrowed pointer in this profile requires its own loan. The
+flat object contract also supports a single shared loan for aliases.
+A converter needs a proof that its result is a new reference on success
+or null with a pending error on failure. The caller supplies any resources
+the converter consumes.
+
+The [C clients](../examples/build_groups/build_groups.c) have direct
+signatures for two objects, an object plus a promoted integer and a
+counted string, and four converters. The `va_list` client reads a copy.
+[The pair proof](../examples/build_groups/Pair.v) specializes `[NN]`
+to two transferred roots, possibly at the same address. A successful
+list contains both occurrences. An allocation failure consumes them
+through the existing disposal relation.
+
+The [native tests](../examples/build_groups/check_build_groups.py)
+also check a dictionary containing a list with an integer and counted
+UTF-8 text. A [callback observer](../examples/build_groups/inspect.c)
+records calls and capsule destruction. For `[O&(O&O&)O&]`, if callback
+3 raises, the inner tuple drops result 2 before callback 4 runs. After
+callback 4, cleanup drops result 4 and finally result 1. Tests also
+exercise a secondary exception, an odd dictionary and a failing hash.
