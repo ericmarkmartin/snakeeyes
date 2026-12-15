@@ -584,6 +584,10 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 
 ### Calls, comparison and type information
 
+[Type queries](docs/type-info.md) cover slots, associated modules,
+cache invalidation and extension layout. One client promotes a borrowed
+module and another reads the first byte of a class's private data.
+
 [Call clients](examples/calls/Proof.v) cover `PyObject_CallNoArgs`,
 `PyObject_CallObject` and `PyObject_Call`. The invocation relation admits
 Python or native callbacks. Given evidence about a selected callback,

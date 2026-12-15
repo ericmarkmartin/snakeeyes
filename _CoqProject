@@ -50,6 +50,7 @@
 -Q examples/text SnakeEyes.Examples.Text
 -Q examples/transform SnakeEyes.Examples.Transform
 -Q examples/truth SnakeEyes.Examples.Truth
+-Q examples/type_info SnakeEyes.Examples.TypeInfo
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 -Q examples/wide_text SnakeEyes.Examples.WideText
@@ -117,6 +118,7 @@ theories/Runtime/SurrogateEscape.v
 theories/Runtime/Text.v
 theories/Runtime/TextTransform.v
 theories/Runtime/Truth.v
+theories/Runtime/TypeInfo.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
@@ -144,6 +146,7 @@ theories/Iris/Metadata.v
 theories/Iris/Modules.v
 theories/Iris/Number.v
 theories/Iris/ObjectCall.v
+theories/Iris/Observation.v
 theories/Iris/Ownership.v
 theories/Iris/PathConversion.v
 theories/Iris/Recursion.v
@@ -156,6 +159,7 @@ theories/Iris/StatefulDecode.v
 theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
 theories/Iris/Truth.v
+theories/Iris/TypeInfo.v
 theories/Iris/WideText.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
@@ -201,6 +205,7 @@ theories/CAPI/Names.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
 theories/CAPI/ObjectCall.v
+theories/CAPI/Observation.v
 theories/CAPI/Operators.v
 theories/CAPI/Output.v
 theories/CAPI/PathConversion.v
@@ -225,6 +230,7 @@ theories/CAPI/Ternary.v
 theories/CAPI/Text.v
 theories/CAPI/TextTransform.v
 theories/CAPI/Truth.v
+theories/CAPI/TypeInfo.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
 theories/CAPI/Weakrefs.v
@@ -330,6 +336,8 @@ examples/transform/Code.v
 examples/transform/Proof.v
 examples/truth/Code.v
 examples/truth/Proof.v
+examples/type_info/Code.v
+examples/type_info/Proof.v
 examples/unicode_errors/Code.v
 examples/unicode_errors/Proof.v
 examples/weakrefs/Code.v
