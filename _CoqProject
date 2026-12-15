@@ -1734,3 +1734,5 @@ implementations/cpython/GetIterReject.v
 implementations/cpython/GetIterSlot.v
 implementations/cpython/GetIterMissing.v
 implementations/cpython/GetIter.v
+implementations/cpython/GetIterClients.v
+implementations/cpython/GetIterSearch.v

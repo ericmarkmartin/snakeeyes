@@ -13,6 +13,50 @@ The public header aliases `PySequence_In` to `PySequence_Contains`.
 `SearchClients.wp_linked_sequence_in` follows the header path from C.
 `SearchApi.wp_PySequence_In` verifies the separate compatibility symbol.
 
+## Acquiring an iterator
+
+`GetIter.wp_PyObject_GetIter` and `wp_PyObject_GetAIter` verify the
+two acquisition bodies from `Objects/abstract.c` against
+`CAPI.Iteration.get_iter_spec` and the routes in
+[`Runtime.IteratorDispatch`](../theories/Runtime/IteratorDispatch.v).
+The synchronous lookup reads `tp_iter`. Only its absence permits
+`PySequence_Check` and a possible call to `PySeqIter_New`. The async
+lookup checks `tp_as_async` before `am_aiter`, with no fallback.
+
+When a slot exists, the proof restores the field borrows before the
+indirect call. A null result bypasses the validation call. A non-null
+result must pass `PyIter_Check` or `PyAIter_Check` in the world left by
+the callback. Failure raises an exception with the invalid result's type
+name. The proof follows `Py_SETREF` through saving the destination and
+old reference, writing NULL and releasing the old value with the
+exception pending. It preserves any finalizer effects. The successful
+path can give the new reference a stronger iterator predicate.
+
+The `getiter` mode checks the layout, callback types, API signatures
+and literals. It spells out the two `PyObject *` types inferred by
+each `Py_SETREF` and compares native object code. RefinedC warns about
+calls inside the two validation guards. `GetIterValidate` verifies the
+generated short-circuit behavior on both paths.
+
+`TypeError.wp_type_error` verifies the shared static helper. It reads
+`PyExc_TypeError`, calls `Py_TYPE`, loads `tp_name` and returns NULL.
+The generator replaces exactly three one-name `PyErr_Format` call
+sites with a fixed-signature symbol and checks an inline implementation
+against the original native object code. The Iris premise supplies the
+literal and name bytes and the effect of that symbol. Formatting and
+variadic argument passing remain external.
+`TypeErrorLinks.wp_size_type_error` supplies the helper contract used by
+the length proofs. `GetIterSearch.wp_acquiring_search` uses the same
+helper for acquisition and replacement of a TypeError during search.
+
+`GetIterClients.wp_linked_getiter` connects both entries to the C clients.
+`wp_cpython_invalid_iteration` and `wp_cpython_updated_iteration` use the
+[method cleanup example](method-iteration.md). Releasing an invalid
+result replaces the method. A retry after handling the error returns
+the receiver itself. The field and callback contracts, slot checks,
+sequence cursor constructor, formatter and final release remain
+obligations of the linked runtime.
+
 ## The iterator loop
 
 `IterSearchApi.wp__PySequence_IterSearch` proves the extracted helper
