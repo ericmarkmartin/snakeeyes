@@ -7,9 +7,6 @@ From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typ
   Analysis Infer ReturnObject ReturnTyping FrameAnalysis FrameFacts Refinement InferSound
   Named Lowering MethodEffect MethodInfer MethodSound ObjectSound.
 
-Definition primitive_object_read limit : object_reader :=
-  λ info rows, Some (info,rows,measure limit info).
-
 Definition method_object_read mode limit family implementations : object_reader :=
   λ info rows, (λ '(f,r), (update_facts mode f info,rows_after mode f rows,r))
     <$> method_effect limit family implementations info.
@@ -40,13 +37,6 @@ Section Soundness.
   Local Notation base := (sequence_model limit fault).
   Local Notation active := (effectful_methods base fault implementations).
   Local Notation correct m := (object_read_correct limit fault γ η x header family (invoke_length m)).
-
-  Lemma primitive_object_correct : correct base (primitive_object_read limit).
-  Proof.
-    intros items info rows changed updated measured Hcount Hrows [= <- <- <-].
-    exists items. split; first done. split; first done.
-    intros token. exact (primitive_operation limit fault γ η token x header family 0 items info Hcount).
-  Qed.
 
   (* Use the same method-effect judgment as the scalar analyzer.
      The row marks follow the callback on the normal path. *)

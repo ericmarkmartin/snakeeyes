@@ -2,12 +2,10 @@ From Stdlib Require Import ZArith.
 From iris.base_logic.lib Require Import ghost_var ghost_map.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
-From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage.
+From SnakeEyes.Iris Require Import Contract Ownership Size.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
-  Scope Analysis Infer ReturnObject ReturnResources ReturnTyping ReturnCalls FrameAnalysis FrameFacts
-  Items Refinement AbstractCalls Unreachable ObjectAnalysis
-  ObjectSound InferSound FrameTyping.
-From Stdlib Require Import Bool PeanoNat.
+  Scope Analysis Infer ReturnObject FrameAnalysis FrameFacts ObjectSound InferSound
+  FrameTyping CallerSound.
 
 Section Live.
   Context `{Countable Id, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
@@ -20,27 +18,25 @@ Section Live.
   Local Notation aux := (sequence_extra fault γ η).
   Local Notation post r := (observed (Σ := Σ) (W := sequence_state Id) (admits fault r)).
 
-  (* The unknown case can rely on roots and the universal properties
-     of length. No storage permission or dynamic slot is assumed. *)
+  (* The primitive runtime can always inspect a live object's
+     effective length, even if the caller lacks a published row. *)
+  Lemma primitive_root_measurement :
+    root_measurement limit fault γ η δ (invoke_length model) (unknown_length limit).
+  Proof.
+    intros Γ i r Hi [= <-]. destruct (lookup_lt_is_Some_2 _ _ Hi) as [x Hx].
+    eapply TyLength with (x := x); first done.
+    eapply typed_by_contract with (P := λ _, True); first apply length_contract.
+    - by iIntros (w) "_ _".
+    - iIntros (w out after _ Hstep) "_". apply size_exact in Hstep as [-> _].
+      iPureIntro. apply unknown_sound.
+  Qed.
+
   Theorem live_sound body Γ r :
     check_scope (length (names Γ)) 0 body = true ->
     infer_live limit body = Some r -> typed model γ δ objects aux Γ body (post r).
   Proof.
-    induction body as [i next IH|f i next IH|i|z|i next IH|i yes IHyes no IHno|
-      i|i n next IH|f i yes IHyes no IHno|i] in Γ, r |- *;
-      intros Hscope Hresult; simpl in Hscope, Hresult;
-      rewrite ?andb_true_iff ?Nat.ltb_lt -?lookup_lt_is_Some in Hscope; try discriminate.
-    - destruct Hscope as [[x Hi] Hnext].
-      eapply TyCopy; first exact Hi. by apply IH.
-    - destruct Hscope as [[x Hi] Hnext]. destruct (passive f) eqn:Hpass; last discriminate.
-      eapply TyCall with (x := x) (Δ := Γ); [done|done|by apply passive_operation|by apply IH].
-    - destruct Hscope as [x Hi]. injection Hresult as <-.
-      eapply TyLength with (x := x); first done.
-      eapply typed_by_contract with (P := λ _, True); first apply length_contract.
-      + by iIntros (w) "_ _".
-      + iIntros (w out after _ Hstep) "_". apply size_exact in Hstep as [-> _].
-        iPureIntro. apply unknown_sound.
-    - injection Hresult as <-. apply TyConstant. iIntros (w) "_". iPureIntro. by split.
+    exact (infer_live_checked limit fault γ η δ (invoke_length model) (unknown_length limit)
+      body Γ r primitive_root_measurement).
   Qed.
 End Live.
 
@@ -59,35 +55,50 @@ Section Frames.
   Local Notation post r := (observed (Σ := Σ) (W := sequence_state Id) (admits fault r)).
   Local Notation ready := (caller_ready model γ ε objects aux).
 
+  Section Shared.
+    Variable methods : length_slot -> runtime_action (sequence_state Id) Id (length_value limit).
+    Variable read : object_reader.
+    Variable unknown_read : option report.
+    Variable paths : array_kind -> read_step.
+    Local Notation active := (runtime_layer model (hook_action fault) methods).
+
+    Theorem analyze_frames_with_sound x header family items info rows body next r :
+      object_read_correct limit fault γ η x header family methods read ->
+      root_measurement limit fault γ η ε methods unknown_read ->
+      caller_paths_correct limit fault γ η ε methods paths ->
+      item_marks x items rows -> predicts_count items (stored_count info) ->
+      analyze_frames_with mode family read unknown_read paths info rows body next = Some r ->
+      linked_typed active γ δ ε objects aux
+        (initial γ η x header family items (known_slot info)) body next (post r).
+    Proof.
+      intros Hread Hlive Hpaths Hmarks Hcount. rewrite /analyze_frames_with.
+      destruct (analyze_object_with _ _ _ _ _ _) as [a|] eqn:Hobj; last discriminate.
+      intros Hcaller. split; first done. exists (tracked_result fault x γ η a). split.
+      - exact (analyze_object_with_sound mode limit fault γ η δ x header family methods
+          read items info rows body a Hread Hmarks Hcount Hobj).
+      - split.
+        + iIntros (w y) "Hw [_ Hrow]".
+          by iApply (caller_sound_with mode limit fault γ η ε methods unknown_read paths
+            a next r Hlive Hpaths Hcaller with "Hw Hrow").
+        + iIntros (w e) "%Herror". destruct Herror as [He ->].
+          iPureIntro. split; last done. by eapply caller_error_with.
+    Qed.
+  End Shared.
+
+  Lemma primitive_caller :
+    caller_paths_correct limit fault γ η ε (invoke_length model) (primitive_paths limit).
+  Proof. intros y header family. apply one_path, primitive_correct. Qed.
+
   Lemma caller_error a next r :
     analyze_caller mode limit a next = Some r -> may_error a = true -> exceptional r = true.
-  Proof.
-    rewrite /analyze_caller. destruct (check_scope 1 0 next); last discriminate.
-    destruct a as [[| |family info] b]; simpl; intros Hcheck ->.
-    - by injection Hcheck as <-.
-    - destruct (infer_live limit next); last discriminate. by injection Hcheck as <-.
-    - destruct (analyze mode limit family info next); last discriminate. by injection Hcheck as <-.
-  Qed.
+  Proof. apply caller_error_with. Qed.
 
   Lemma caller_sound a next r :
     analyze_caller mode limit a next = Some r ->
     ∀ w y, core w None -∗ carries γ η (delivers_shape a) w y -∗ ready next (post r) w y.
   Proof.
-    rewrite /analyze_caller. destruct (check_scope _ _ _) eqn:Hscope; last discriminate.
-    destruct a as [[| |family info] b]; simpl.
-    - by iIntros (_ w y) "_ []".
-    - destruct (infer_live _ _) as [v|] eqn:Hlive; last discriminate. intros [= <-].
-      iIntros (w y) "Hw _". iExists [(y,unknown)]. iFrame "Hw". iSplit; first done.
-      iSplit; last by rewrite /evidence big_sepL_singleton.
-      iPureIntro. eapply weaken_report; first apply added_error.
-      by apply live_sound.
-    - destruct (analyze _ _ _ _ _) as [v|] eqn:Hanalysis; last discriminate. intros [= <-].
-      iIntros (w y) "Hw H". iDestruct "H" as (header items Hcount) "Hrow".
-      iExists (initial γ η y header family items (known_slot info)).
-      iFrame "Hw". iSplit; first done. iSplit.
-      + iPureIntro. eapply weaken_report; first apply added_error.
-        exact (analyze_sound mode limit fault γ η ε y header family items info next v Hcount Hanalysis).
-      + by rewrite /evidence /initial big_sepL_singleton.
+    apply (caller_sound_with mode limit fault γ η ε (invoke_length model)
+      (unknown_length limit) (primitive_paths limit)); [apply primitive_root_measurement|apply primitive_caller].
   Qed.
 
   Theorem analyze_frames_sound x header family items info rows body next r :
@@ -96,13 +107,8 @@ Section Frames.
     linked_typed model γ δ ε objects aux
       (initial γ η x header family items (known_slot info)) body next (post r).
   Proof.
-    intros Hmarks Hcount. rewrite /analyze_frames.
-    destruct (analyze_objects _ _ _ _ _) as [a|] eqn:Hobj; last discriminate.
-    intros Hcaller. split; first done. exists (object_facts fault γ η a). split.
-    - exact (analyze_objects_sound mode limit fault γ η δ x header family items info rows
-        body a Hmarks Hcount Hobj).
-    - split; first by apply caller_sound.
-      iIntros (w e) "%Herror". destruct Herror as [He ->].
-      iPureIntro. split; last done. by eapply caller_error.
+    apply (analyze_frames_with_sound (invoke_length model) (primitive_object_read limit)
+      (unknown_length limit) (primitive_paths limit));
+      [apply primitive_object_correct|apply primitive_root_measurement|apply primitive_caller].
   Qed.
 End Frames.

@@ -2,11 +2,11 @@ From Stdlib Require Import ZArith.
 From iris.base_logic.lib Require Import ghost_var ghost_map.
 From iris.program_logic Require Import adequacy.
 From iris.proofmode Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Objects Indexed SequenceStorage.
+From SnakeEyes.Runtime Require Import Result Objects Indexed SequenceStorage Length.
 From SnakeEyes.Iris Require Import Contract Ownership SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Resources Typing Sequences Length Initialization
-  Named Lowering Analysis InferAdequacy ReturnObject FrameSafety FrameSequences NamedFrames
-  FrameAnalysis FrameFacts FrameSound.
+  Named Lowering Analysis Infer InferAdequacy ReturnObject FrameSafety FrameSequences NamedFrames
+  FrameAnalysis FrameFacts ObjectSound CallerSound FrameSound.
 
 Section Adequacy.
   Context `{Countable Id, EqDecision Name}.
@@ -33,6 +33,38 @@ Section Adequacy.
   Hypothesis receiver : object_at h x (sequence_record header (Published family items)).
   Hypothesis reserved : live h fault.
 
+  Section Shared.
+    Variable methods : length_slot -> runtime_action (sequence_state Id) Id (length_value limit).
+    Variable read : object_reader.
+    Variable unknown_read : option report.
+    Variable paths : array_kind -> read_step.
+    Local Notation active := (runtime_layer model (hook_action fault) methods).
+    Local Notation linked := (named_linked_machine (Name := Name) active).
+
+    Theorem linked_report_sound body next rows r (φ : outcome Id -> Prop) :
+      (∀ γ η, object_read_correct (Σ := resources) limit fault γ η x header family methods read) ->
+      (∀ γ η ε, root_measurement (Σ := resources) limit fault γ η ε methods unknown_read) ->
+      (∀ γ η ε, caller_paths_correct (Σ := resources) limit fault γ η ε methods paths) ->
+      item_marks x items rows ->
+      analyze_linked mode family read unknown_read paths name arg info rows body next = Some r ->
+      (∀ out, admits fault r out -> φ out) ->
+      adequate (Λ := linked) NotStuck (go body next) (inl ((start,None),None))
+        (caller_exit objects (λ out _, φ out)).
+    Proof.
+      intros Hread Hroot Hpaths Hmarks. unfold analyze_linked.
+      destruct (lower [name] [] body) as [c|] eqn:Hlower; last discriminate.
+      destruct (lower [arg] [] next) as [k|] eqn:Hnext; last discriminate.
+      intros Hinfer Hpost. eapply lift_frames; [exact Hlower|exact Hnext|].
+      eapply (linked_sequence_returns fault h x header family items resources active c k
+        (λ _ _, observed (admits fault r))); [exact closed|exact receiver|exact reserved| |].
+      - intros γ η δ ε.
+        exact (analyze_frames_with_sound mode limit fault γ η δ ε methods read unknown_read paths
+          x header family items info rows c k r (Hread γ η) (Hroot γ η ε) (Hpaths γ η ε)
+          Hmarks eq_refl Hinfer).
+      - iIntros (γ η after out) "_ %Hout". by iPureIntro; apply Hpost.
+    Qed.
+  End Shared.
+
   Theorem frames_report_sound body next rows r (φ : outcome Id -> Prop) :
     item_marks x items rows ->
     analyze_named_frames mode limit family name arg info rows body next = Some r ->
@@ -40,15 +72,11 @@ Section Adequacy.
     adequate (Λ := machine) NotStuck (go body next) (inl ((start,None),None))
       (caller_exit objects (λ out _, φ out)).
   Proof.
-    intros Hmarks. unfold analyze_named_frames.
-    destruct (lower [name] [] body) as [c|] eqn:Hlower; last discriminate.
-    destruct (lower [arg] [] next) as [k|] eqn:Hnext; last discriminate.
-    intros Hinfer Hpost. eapply lift_frames; [exact Hlower|exact Hnext|].
-    eapply (linked_sequence_adequacy limit fault h x header family items resources c k
-      (λ _ _, observed (admits fault r))); [exact closed|exact receiver|exact reserved| |].
-    - intros γ η δ ε. exact (analyze_frames_sound mode limit fault γ η δ ε x header family
-        items info rows c k r Hmarks eq_refl Hinfer).
-    - iIntros (γ η after out) "_ %Hout". by iPureIntro; apply Hpost.
+    apply (linked_report_sound (invoke_length model) (primitive_object_read limit)
+      (unknown_length limit) (primitive_paths limit)).
+    - intros γ η. apply primitive_object_correct.
+    - intros γ η ε. apply primitive_root_measurement.
+    - intros γ η ε. apply primitive_caller.
   Qed.
 
   Corollary analyze_named_frames_sound body next r :

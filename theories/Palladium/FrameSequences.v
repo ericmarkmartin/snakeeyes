@@ -23,6 +23,29 @@ Section Bootstrap.
     !ghost_varG Σ bool, !ghost_varG Σ (machine_state (result_world (sequence_state Id) Id) Id),
     !ghost_varG Σ (machine_state (sequence_state Id) Id)}.
 
+  Theorem linked_sequence_returns {Slot F} (active : runtime_model (sequence_state Id) Id Slot F)
+      body next
+      (Q : object_names -> gname -> postcondition Σ (sequence_state Id) Id)
+      (φ : outcome Id -> machine_state (sequence_state Id) Id -> Prop) :
+    heap_closed h -> object_at h x (sequence_record header (Published family items)) ->
+    live h fault ->
+    (∀ γ η δ ε, linked_typed active γ δ ε objects (sequence_extra fault γ η)
+      (initial γ η x header family items (Some StoredLength)) body next (Q γ η)) ->
+    (∀ γ η after out,
+      graph_runtime objects γ id (sequence_extra fault γ η) after (pending_error out) -∗
+      Q γ η after out -∗ ⌜φ out (after,pending_error out)⌝) ->
+    adequate (Λ := linked_machine active) NotStuck
+      (Callee (Running [x] body) next) (inl ((start,None),None)) (caller_exit objects φ).
+  Proof.
+    intros Hclosed Hx Hfault Htyped Hpost. apply (linked_state_adequacy active objects Σ).
+    iIntros (δ ε). iMod (bootstrap_sequence fault h x header family items Σ Hclosed Hx Hfault)
+      as (γ η) "(Hroots & Hw & Henv)".
+    iModIntro. iExists γ, (sequence_extra fault γ η),
+      (initial γ η x header family items (Some StoredLength)), (Q γ η).
+    iFrame "Hroots Hw Henv". iSplit; first done. iSplit; first by iPureIntro; apply Htyped.
+    iIntros (after out) "Hr HQ". by iApply (Hpost γ η after out with "Hr HQ").
+  Qed.
+
   Theorem linked_sequence_adequacy body next
       (Q : object_names -> gname -> postcondition Σ (sequence_state Id) Id)
       (φ : outcome Id -> machine_state (sequence_state Id) Id -> Prop) :
@@ -35,15 +58,7 @@ Section Bootstrap.
       Q γ η after out -∗ ⌜φ out (after,pending_error out)⌝) ->
     adequate (Λ := linked_machine model) NotStuck
       (Callee (Running [x] body) next) (inl ((start,None),None)) (caller_exit objects φ).
-  Proof.
-    intros Hclosed Hx Hfault Htyped Hpost. apply (linked_state_adequacy model objects Σ).
-    iIntros (δ ε). iMod (bootstrap_sequence fault h x header family items Σ Hclosed Hx Hfault)
-      as (γ η) "(Hroots & Hw & Henv)".
-    iModIntro. iExists γ, (sequence_extra fault γ η),
-      (initial γ η x header family items (Some StoredLength)), (Q γ η).
-    iFrame "Hroots Hw Henv". iSplit; first done. iSplit; first by iPureIntro; apply Htyped.
-    iIntros (after out) "Hr HQ". by iApply (Hpost γ η after out with "Hr HQ").
-  Qed.
+  Proof. apply (linked_sequence_returns model). Qed.
 End Bootstrap.
 
 Section Rules.

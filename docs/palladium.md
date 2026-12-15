@@ -400,7 +400,7 @@ the tracked object requires proof that its operand is an alias.
 | Callee result | What the caller can use |
 | --- | --- |
 | Known alias of the receiver | Its latest published payload and slot facts |
-| Object with unknown identity | A root, inspection, and a bounded or exceptional length |
+| Object with unknown identity | A root, inspection, and a bounded or exceptional length in the primitive runtime |
 | Always raises | No continuation runs |
 
 A possible exception passes through to the combined report.
@@ -430,6 +430,32 @@ constructs a linked typing derivation for every accepted pair.
 proves the result and safety of both named frames from an initialized
 heap. Its general theorem requires evidence for any supplied alias bits.
 The exact-value theorem derives the bits from the actual initial list.
+
+[CallerSound.v](../theories/Palladium/CallerSound.v) separates the
+two requirements for invoking a method from the caller. The runtime
+can supply a length contract valid for any live receiver. Otherwise
+the caller needs evidence such as a published sequence.
+[MethodFrames.v](../theories/Palladium/MethodFrames.v) checks both
+frames with the same finite method table. An arbitrary returned root
+can be inspected, but the checker declines to dispatch a method on it
+without evidence for that method's preconditions.
+
+[MethodFrameChecks.v](../theories/Palladium/MethodFrameChecks.v)
+uses the [item program](#reading-the-item-just-added) as a callee.
+It returns its receiver after a successful append. The table contains
+an override that appends once per call and reports 7.
+
+| What the caller does with its result | Inferred scalar |
+| --- | --- |
+| Restores stored-length dispatch and reads | 3 |
+| Calls the override again | 7 |
+| Calls the override, restores stored-length dispatch and reads | 4 |
+| Allows a class change, calls the effective method, then restores and reads | 3 or 4, or exception 5 |
+
+Changing either append to one that may fail makes the report admit
+exception 5. An error in the callee skips the caller entirely. Each
+of these examples proves safety and its reported outcome for the
+linked named machine starting with two stored items.
 
 ### Distinguishing receiver, item and class identities
 

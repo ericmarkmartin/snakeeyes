@@ -158,6 +158,13 @@ Section Primitive.
   Implicit Types (Γ : environment Σ (sequence_state Id) Id) (y : Id)
     (info : facts) (r : object_report) (ys items : list Id).
 
+  Lemma primitive_object_correct : object_read_correct limit fault γ η x header family (invoke_length model) (primitive_object_read limit).
+  Proof.
+    intros items info rows changed updated measured Hcount Hrows [= <- <- <-].
+    exists items. split; first done. split; first done.
+    intros token. exact (primitive_operation limit fault γ η token x header family 0 items info Hcount).
+  Qed.
+
   Theorem infer_objects_sound body ys items info rows flags r :
     marks x (ys ++ [x]) flags -> item_marks x items rows ->
     predicts_count items (stored_count info) ->
@@ -168,7 +175,8 @@ Section Primitive.
     intros Hmarks Hrows Hcount Hscope Hinfer.
     eapply typed_post.
     - eapply (infer_object_with_sound mode limit fault γ η δ x header family
-        (invoke_length model) no_reader ltac:(intros ? ? ? ? ? ? _ _ Hbad; discriminate) body ys items info rows flags [] [] r);
+        (invoke_length model) no_reader ltac:(intros ? ? ? ? ? ? _ _ Hbad; discriminate)
+        body ys items info rows flags [] [] r);
         [done|done|done|constructor|done|done].
     - iIntros (w out) "H". iDestruct "H" as (result Hdecode) "H".
       iExists result. iSplit; first done. by iApply forget_alias.
@@ -179,8 +187,8 @@ Section Primitive.
     analyze_objects mode family info rows body = Some r ->
     check (row items info) body r.
   Proof.
-    intros Hrows Hcount. rewrite /analyze_objects /analyze_object_with. destruct (check_scope _ _ _) eqn:Hscope;
-      last discriminate. intros Hresult.
+    intros Hrows Hcount. rewrite /analyze_objects /analyze_object_with.
+    destruct (check_scope _ _ _) eqn:Hscope; last discriminate. intros Hresult.
     apply (infer_objects_sound body [] items info rows [true] r);
       [by constructor; last constructor|done|done|done|done].
   Qed.

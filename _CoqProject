@@ -1006,6 +1006,7 @@ theories/Palladium/CallbackRefinement.v
 theories/Palladium/CallbackScript.v
 theories/Palladium/CallbackTiming.v
 theories/Palladium/Callbacks.v
+theories/Palladium/CallerSound.v
 theories/Palladium/CaughtEffects.v
 theories/Palladium/CaughtExamples.v
 theories/Palladium/CaughtFacts.v
@@ -1065,6 +1066,8 @@ theories/Palladium/MethodAppend.v
 theories/Palladium/MethodChecks.v
 theories/Palladium/MethodEffect.v
 theories/Palladium/MethodExamples.v
+theories/Palladium/MethodFrameChecks.v
+theories/Palladium/MethodFrames.v
 theories/Palladium/MethodInfer.v
 theories/Palladium/MethodItem.v
 theories/Palladium/MethodItemTrace.v

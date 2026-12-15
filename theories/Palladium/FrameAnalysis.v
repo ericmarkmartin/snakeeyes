@@ -54,6 +54,9 @@ Definition passive f := match f with Keep | InspectRecord => true | _ => false e
 Definition object_reader :=
   facts -> option (list bool) -> option (facts * option (list bool) * report).
 
+Definition primitive_object_read limit : object_reader :=
+  λ info rows, Some (info,rows,measure limit info).
+
 Definition no_reader : object_reader := λ _ _, None.
 
 Definition after_measurement measured (visit : interval -> option object_report) :=
@@ -149,37 +152,49 @@ Section Check.
 
   Definition analyze_objects := analyze_object_with no_reader.
 
-  (* With just a root a length call can produce a bounded result or
-     raise. Inspecting a live object does not require a payload fact. *)
-  Fixpoint infer_live (body : code hook) : option report :=
+  (* A root-only caller may measure its result when the runtime
+     has a length contract which needs no payload precondition. *)
+  Fixpoint infer_live_with (unknown_read : option report) (body : code hook) : option report :=
     match body with
-    | Copy _ next => infer_live next
-    | Call f _ next => if passive f then infer_live next else None
+    | Copy _ next => infer_live_with unknown_read next
+    | Call f _ next => if passive f then infer_live_with unknown_read next else None
     | ReturnConstant z => Some (single_value z)
-    | ReturnLength _ => Some (Report (Some (Interval 0 limit)) true)
+    | ReturnLength _ => unknown_read
     | _ => None
     end.
 
-  Definition analyze_caller r next :=
+  Definition analyze_caller_with (unknown_read : option report)
+      (paths : array_kind -> read_step) r next :=
     if check_scope 1 0 next then
       match delivers_shape r with
       | NeverReturns => Some only_error
-      | LiveResult => add_error (may_error r) <$> infer_live next
-      | SequenceResult k info => add_error (may_error r) <$> analyze mode limit k info next
+      | LiveResult => add_error (may_error r) <$> infer_live_with unknown_read next
+      | SequenceResult k info => add_error (may_error r) <$> analyze_paths mode k (paths k) info next
       end
     else None.
 
-  Definition analyze_frames info rows body next :=
-    match analyze_objects info rows body with
-    | Some r => analyze_caller r next
+  Definition analyze_frames_with read unknown_read paths info rows body next :=
+    match analyze_object_with read info rows body with
+    | Some r => analyze_caller_with unknown_read paths r next
     | None => None
     end.
 
-  Definition analyze_named_frames {Name} `{EqDecision Name} (name arg : Name) info rows body next :=
+  Definition analyze_linked {Name} `{EqDecision Name}
+      read unknown_read paths (name arg : Name) info rows body next :=
     match lower [name] [] body, lower [arg] [] next with
-    | Some c, Some k => analyze_frames info rows c k
+    | Some c, Some k => analyze_frames_with read unknown_read paths info rows c k
     | _, _ => None
     end.
+
+  Definition unknown_length := Some (Report (Some (Interval 0 limit)) true).
+  Definition primitive_paths := λ _ : array_kind, one_read (primitive_read limit).
+
+  Definition infer_live := infer_live_with unknown_length.
+  Definition analyze_caller := analyze_caller_with unknown_length primitive_paths.
+  Definition analyze_frames := analyze_frames_with (primitive_object_read limit)
+    unknown_length primitive_paths.
+  Definition analyze_named_frames {Name} `{EqDecision Name} :=
+    analyze_linked (Name := Name) (primitive_object_read limit) unknown_length primitive_paths.
 
   Definition check_frames {Name} `{EqDecision Name} (name arg : Name) info rows body next value :=
     match analyze_named_frames name arg info rows body next with
