@@ -44,8 +44,9 @@ unrooted objects to retire together. Incoming edges from surviving objects
 must be absent. Internal cycles and edges to surviving objects are allowed.
 `Cycle.collect_cycle` constructs a pair that can only retire together. The
 [graph proofs](../theories/Runtime/Collection.v) show that every path from
-a root is preserved. A tracing algorithm, weak reference processing and
-finalizer scheduling remain open.
+a root is preserved. [Tracing](tracing.md) computes the live set,
+proves the sweep is idempotent, and protects queued weak callbacks
+through later collections.
 
 For example, `root_tuple_item` turns a valid tuple index and a fractional
 tuple fact into a new root for the selected element. The proof uses closure

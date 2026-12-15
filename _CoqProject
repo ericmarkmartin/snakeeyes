@@ -279,6 +279,7 @@ theories/Runtime/ThreadSwitch.v
 theories/Runtime/Threads.v
 theories/Runtime/TracePrinting.v
 theories/Runtime/Traceback.v
+theories/Runtime/Tracing.v
 theories/Runtime/Truth.v
 theories/Runtime/TuplePack.v
 theories/Runtime/TypeInfo.v
@@ -431,6 +432,7 @@ theories/Iris/ThreadShutdown.v
 theories/Iris/ThreadStart.v
 theories/Iris/Threads.v
 theories/Iris/Traceback.v
+theories/Iris/Tracing.v
 theories/Iris/Truth.v
 theories/Iris/TuplePack.v
 theories/Iris/TypeInfo.v
@@ -443,6 +445,7 @@ theories/Iris/VectorPrefix.v
 theories/Iris/Warnings.v
 theories/Iris/WeakCleanup.v
 theories/Iris/WeakStorage.v
+theories/Iris/WeakTracing.v
 theories/Iris/WideText.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v

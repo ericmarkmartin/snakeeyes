@@ -55,7 +55,9 @@ logical roots. A root keeps an object live. Fractional facts give a stable
 view of its record. The runtime can update the record with exclusive
 ownership. `retain_item_retire_tuple` proves that a client can root an item
 and keep it live when its containing tuple retires. None of these rules
-requires a particular collector or object layout.
+requires a particular collector or object layout. The [tracing proof](docs/tracing.md)
+shows that a bounded traversal finds exactly the reachable objects
+and that pending weak-reference callbacks survive another sweep.
 
 [Sequence storage](theories/Iris/SequenceStorage.v) tracks unfilled
 positions until a list or tuple is ready for publication. A structural
