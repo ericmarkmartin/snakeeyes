@@ -945,6 +945,7 @@ theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v
 theories/CAPI/PendingCalls.v
 theories/CAPI/PointerArray.v
+theories/CAPI/PointerCasts.v
 theories/CAPI/Preconfiguration.v
 theories/CAPI/Protocol.v
 theories/CAPI/Raise.v
