@@ -64,6 +64,15 @@ check(converter.replace("typedef int", "typedef long"), False)
 check(converter.replace("void *);", "PyObject **);"), False)
 check(converter.replace("void *ctx", "PyObject **ctx"), False)
 check(converter.replace("PyArg_ParseTuple", "Py_BuildValue"), False)
+scalar = f"""{mark}PyArg_ParseTuple(unsigned char *, short *, unsigned long long *)
+int parse(PyObject *args, unsigned char *a, short *b, unsigned long long *c)
+{{ return PyArg_ParseTuple(args, "bhK", a, b, c); }}
+"""
+check(scalar)
+check(scalar.replace("unsigned char *a", "char *a"), False)
+check(scalar.replace("short *b", "unsigned short *b"), False)
+# long and long long have the same width here but remain distinct types.
+check(scalar.replace("unsigned long long *c", "unsigned long *c"), False)
 cursor = """
 PyObject *client_v(const char *fmt, va_list values)
 {

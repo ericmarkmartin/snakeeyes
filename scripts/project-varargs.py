@@ -44,6 +44,8 @@ ALLOWED = {
     OBJ, TEXT, SIZE, "char *", "void *", "int", "unsigned int", "size_t",
     "long", "unsigned long", "long long", "unsigned long long",
     "PyObject **", "PyTypeObject *", "Py_buffer *", "int *", "long *",
+    "unsigned char *", "short *", "unsigned short *", "unsigned int *",
+    "unsigned long *", "long long *", "unsigned long long *",
     "Py_ssize_t *", "const char **", "char **",
 }
 # The profile spelling avoids parentheses and commas inside a type.
