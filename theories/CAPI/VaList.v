@@ -4,18 +4,21 @@ From caesium Require Import proofmode.
    sole 24-byte va_list element. Keep pointer types distinct when a
    conversion selects the next argument, even for equal layouts. *)
 Inductive pointer_kind :=
-  | CString | MutableString | Object | TypeObject | VoidPtr
-  | ObjectOut | CStringOut | StringOut | VoidOut | Buffer | Converter
+  | CString | MutableString | WideString | Object | TypeObject | VoidPtr
+  | ObjectOut | CStringOut | StringOut | VoidOut | Buffer | Converter | Builder
   | IntOut (it : int_type) | LongLongOut (signed : bool).
 
 Inductive argument :=
   | Ptr (kind : pointer_kind) (address : loc)
-  | Integer (it : int_type) (number : Z).
+  | Integer (it : int_type) (number : Z)
+  (* Distinct C variadic types can share a physical representation. *)
+  | LongLong (signed : bool) (number : Z).
 
 Definition representable (arg : argument) : Prop :=
   match arg with
   | Ptr _ _ => True
   | Integer it n => n ∈ it
+  | LongLong signed n => n ∈ (if signed then i64 else u64)
   end.
 
 Definition cursor_layout := Layout 24 3.

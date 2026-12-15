@@ -550,6 +550,7 @@ theories/Iris/BufferAccess.v
 theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
 theories/Iris/BufferLayout.v
+theories/Iris/BuildInput.v
 theories/Iris/BuildValue.v
 theories/Iris/BuilderArray.v
 theories/Iris/BuilderExample.v
@@ -1184,6 +1185,7 @@ theories/CAPI/BufferAccess.v
 theories/CAPI/BufferCopy.v
 theories/CAPI/BufferField.v
 theories/CAPI/BufferLayout.v
+theories/CAPI/BuildInput.v
 theories/CAPI/BuildValue.v
 theories/CAPI/BuiltinTable.v
 theories/CAPI/ByteEscape.v
@@ -1356,6 +1358,7 @@ theories/CAPI/UTF8Roundtrip.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
 theories/CAPI/VaList.v
+theories/CAPI/Vararg.v
 theories/CAPI/VariadicCalls.v
 theories/CAPI/VectorArray.v
 theories/CAPI/VectorAssembly.v
