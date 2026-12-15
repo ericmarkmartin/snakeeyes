@@ -476,6 +476,34 @@ reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
 
+if module == "indexed":
+    # Keep valid_index unchanged. Also translate a target specialization
+    # that reads the same local through its corresponding unsigned type.
+    # Caesium has no negative signed-to-unsigned cast step.
+    guard = """static inline int
+valid_index(Py_ssize_t i, Py_ssize_t limit)
+{
+    return (size_t) i < (size_t) limit;
+}"""
+    alternate = guard.replace("(size_t) i", "*(size_t *)&i")
+    original = unit.read_text()
+    if original.count(guard) != 1:
+        raise SystemExit("unexpected valid_index guard")
+    abi = """
+_Static_assert(_Generic((Py_ssize_t)0, long: 1, default: 0)
+               && _Generic((size_t)0, unsigned long: 1, default: 0), "corresponding types");
+_Static_assert(sizeof(Py_ssize_t) == 8 && sizeof(size_t) == 8 &&
+               _Alignof(Py_ssize_t) == _Alignof(size_t) && ~0L == -1L,
+               "signed/unsigned size representation");
+"""
+    for header in [native, original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + abi,
+                       text=True, check=True)
+    probe = "\nint guard_probe(Py_ssize_t i, Py_ssize_t n) { return valid_index(i, n); }\n"
+    if assembly(original + probe) != assembly(original.replace(guard, alternate) + probe):
+        raise SystemExit("unsigned view of list index changed native code")
+    unit.write_text(original + "\n" + alternate.replace("valid_index", "snakeeyes_unsigned_index") + "\n")
+
 if module == "constant":
     constant_types = """
 #define CHECK_CONSTANT(fn) _Static_assert(_Generic(&(fn), PyObject *(*)(unsigned int): 1, default: 0), #fn)
