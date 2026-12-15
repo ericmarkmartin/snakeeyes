@@ -34,6 +34,7 @@
 -Q examples/import_execution SnakeEyes.Examples.ImportExecution
 -Q examples/import_hooks SnakeEyes.Examples.ImportHooks
 -Q examples/import_level SnakeEyes.Examples.ImportLevel
+-Q examples/import_metadata SnakeEyes.Examples.ImportMetadata
 -Q examples/indexed SnakeEyes.Examples.Indexed
 -Q examples/integer SnakeEyes.Examples.Integer
 -Q examples/integral SnakeEyes.Examples.Integral
@@ -132,6 +133,7 @@ theories/Runtime/ImportCache.v
 theories/Runtime/ImportExecution.v
 theories/Runtime/ImportHooks.v
 theories/Runtime/ImportLevel.v
+theories/Runtime/ImportMetadata.v
 theories/Runtime/Indexed.v
 theories/Runtime/Integer.v
 theories/Runtime/Integral.v
@@ -237,6 +239,7 @@ theories/Iris/ImportCache.v
 theories/Iris/ImportExecution.v
 theories/Iris/ImportHooks.v
 theories/Iris/ImportLevel.v
+theories/Iris/ImportMetadata.v
 theories/Iris/Introspection.v
 theories/Iris/Iteration.v
 theories/Iris/IteratorStorage.v
@@ -331,6 +334,7 @@ theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
 theories/CAPI/ImportHooks.v
 theories/CAPI/ImportLevel.v
+theories/CAPI/ImportMetadata.v
 theories/CAPI/Indexed.v
 theories/CAPI/Integer.v
 theories/CAPI/Integral.v
@@ -460,6 +464,8 @@ examples/import_hooks/Code.v
 examples/import_hooks/Proof.v
 examples/import_level/Code.v
 examples/import_level/Proof.v
+examples/import_metadata/Code.v
+examples/import_metadata/Proof.v
 examples/indexed/Code.v
 examples/indexed/Proof.v
 examples/integer/Code.v

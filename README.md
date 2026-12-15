@@ -459,7 +459,9 @@ track recursive entry, lookup errors and changes to the hook list.
 resolution, cache lookup and loader callbacks to the object selected by
 an import with or without a fromlist. [Import hooks](docs/import-hooks.md)
 cover frame and builtins lookup, the high-level import result and reloading
-a module even when it replaces itself.
+a module even when it replaces itself. [Bytecode metadata](docs/import-metadata.md)
+distinguishes the static cache tag from a magic number obtained through
+Python attribute access and integer conversion.
 
 [Module clients](docs/modules.md) cover construction, metadata,
 dictionary borrows, private pointers, adding values and setting
