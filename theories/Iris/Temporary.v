@@ -66,4 +66,31 @@ Section Temporary.
     - iLeft. iFrame "Href". iIntros (z Hz). iApply ("Hfinish" with "HR").
       iExists (Raised e),mid. iSplit; last by iFrame. iPureIntro. exists (Raised e), mid. auto.
   Qed.
+  Variable first next : O -> effect W O E.
+
+  Definition temporary_post h x w r :=
+    (receiver h x ∗ owned_post runtime denotes owns
+      (chain (first x) (λ y, cleanup release y (next y)) w) r)%I.
+
+  Lemma run_unary_temporary make use drop h x w :
+    unary_spec runtime receiver first (owned_binding denotes owns make) -∗
+    unary_spec runtime receiver next (owned_binding denotes owns use) -∗
+    release_spec runtime denotes owns release drop -∗
+    object_loan -∗ receiver h x -∗ runtime w None -∗
+    run make h (λ v,
+      (⌜denotes v None⌝ ∗ ∀ z, ⌜denotes z None⌝ -∗ temporary_post h x w z) ∨
+      (∃ p, ⌜denotes v (Some p)⌝ ∗ test p ∗
+         run use p (λ r, ⌜∃ value, denotes r value⌝ ∗ run drop v (λ _, temporary_post h x w r))))%I.
+  Proof.
+    iIntros "#Hmake #Huse Hdrop Hloan Hx Hw".
+    iPoseProof ("Hmake" with "Hx Hw") as "Hrun".
+    iApply (run_temporary make use drop id h w (receiver h x)
+      (first x) next (temporary_post h x w) with "Hrun Hdrop Hloan [] []").
+    - iIntros (p y mid Hfirst) "Hy Hx Hw".
+      iPoseProof ("Huse" with "Hy Hw") as "Hrun".
+      iApply (run_wand (owned_binding denotes owns use) with "Hrun").
+      iIntros (out) "H". iDestruct "H" as (after Ha) "[Hy Hw]".
+      iExists after. by iFrame.
+    - iIntros (r) "Hx Hr". by iFrame.
+  Qed.
 End Temporary.
