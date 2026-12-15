@@ -301,6 +301,9 @@ for a restricted class of arguments while other cases remain open.
 - [Signal delivery](docs/signals.md) distinguishes a simulated interrupt
   from invoking a handler. The clients consume a pending SIGINT or check
   signals and propagate a callback error.
+- [Frames and tracebacks](docs/traceback.md) cover a borrowed frame's
+  code and line number, adding a traceback and printing it. The printer
+  follows the links as they stand after callbacks into the writer.
 - [Syntax locations](docs/syntax-location.md) cover source-line recovery
   and annotating an exception. `PyErr_ProgramText` can return text with a
   pending tokenizer error on the pinned interpreter. The client checks
