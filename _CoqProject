@@ -574,3 +574,6 @@ implementations/cpython/Given.v
 implementations/cpython/GivenClients.v
 implementations/cpython/ThreadClients.v
 implementations/cpython/LongCode.v
+implementations/cpython/LongValue.v
+implementations/cpython/LongFields.v
+implementations/cpython/LongHelpers.v
