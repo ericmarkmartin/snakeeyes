@@ -79,32 +79,73 @@ Section Client.
 End Client.
 
 (* A C integer argument has its own layout and load operation. *)
-Definition scalar_forwarder (it : int_type) (target : loc) : function :=
+Definition scalar_function (it : int_type) (body : stmt) : function :=
   {| f_args := [("value", it_layout it)]; f_local_vars := []; f_init := "#0";
-     f_code := {["#0" := (Return (Call (Val target) [@{expr} use{IntOp it} ("value") ]))%E]} |}.
+     f_code := {["#0" := body]} |}.
 
-Lemma wp_forward_scalar `{!refinedcG Σ} (it : int_type) client target value n (Φ : val -> iProp Σ) :
-  val_to_Z value it = Some n ->
-  fntbl_entry client (scalar_forwarder it target) -∗
-  WP Call (Val target) [Val value] {{ Φ }} -∗ WP Call (Val client) [Val value] {{ Φ }}.
-Proof.
-  iIntros (Hvalue) "Hfn Hapi".
-  have Hv := val_to_Z_length _ _ _ Hvalue.
-  iApply (wp_call (val_of_loc client) [value] with "Hfn").
-  - apply val_to_of_loc.
-  - constructor; [exact Hv | constructor].
-  - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
-    iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
-    inversion Hlayout as [|frame ? tail ? Hframe Htail]; subst. inversion Htail; subst. simpl.
-    iDestruct "Hargs" as "[Harg _]".
-    iExists (λ v, (frame ↦|it_layout it| ∗ Φ v)%I).
-    iSplitL "Harg Hapi".
-    + iApply wps_goto. { rewrite lookup_fmap lookup_singleton. done. }
-      iNext. rewrite /subst_stmt /subst_l /subst /=.
-      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-      iApply (wp_deref with "Harg"); [by right | apply val_to_of_loc | exact Hframe | exact Hv |].
-      iNext. iIntros (st) "Harg". rewrite (mem_cast_id_int _ _ _ Hvalue).
-      iApply (wp_wand with "Hapi"). iIntros (v) "Hv". iApply wps_return.
-      iFrame "Hv". iExists value. by iFrame.
-    + iIntros (v) "[Harg Hv]". by iFrame.
-Qed.
+Definition scalar_forwarder (it : int_type) (target : loc) :=
+  scalar_function it (Return (Call (Val target) [@{expr} use{IntOp it} ("value") ]))%E.
+
+Section Scalar.
+  Context `{!refinedcG Σ}.
+  Implicit Types (Φ Ψ : val -> iProp Σ).
+
+  Lemma wp_scalar it client body value n Φ :
+    val_to_Z value it = Some n ->
+    fntbl_entry client (scalar_function it body) -∗
+    (∀ frame (blocks : gmap label stmt), ⌜has_layout_loc frame (it_layout it)⌝ -∗
+       frame ↦ value -∗ WPs subst_stmt [("value", val_of_loc frame)] body
+       {{ blocks, λ v, frame ↦|it_layout it| ∗ Φ v }}) -∗
+    WP Call (Val client) [Val value] {{ Φ }}.
+  Proof.
+    iIntros (Hvalue) "Hfn Hbody".
+    have Hv := val_to_Z_length _ _ _ Hvalue.
+    iApply (wp_call (val_of_loc client) [value] with "Hfn").
+    - apply val_to_of_loc.
+    - constructor; [exact Hv | constructor].
+    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
+      inversion Hlayout as [|frame ? tail ? Hframe Htail]; subst. inversion Htail; subst. simpl.
+      iDestruct "Hargs" as "[Harg _]".
+      iExists (λ v, (frame ↦|it_layout it| ∗ Φ v)%I).
+      iSplitL "Harg Hbody".
+      + iApply wps_goto. { rewrite lookup_fmap lookup_singleton. done. }
+        iNext. iApply ("Hbody" with "[] Harg"). done.
+      + iIntros (v) "[Harg Hv]". by iFrame.
+  Qed.
+
+  Lemma wp_forward_scalar it client (target : loc) value n Φ :
+    val_to_Z value it = Some n ->
+    fntbl_entry client (scalar_forwarder it target) -∗
+    WP Call (Val target) [Val value] {{ Φ }} -∗ WP Call (Val client) [Val value] {{ Φ }}.
+  Proof.
+    iIntros (Hvalue) "Hfn Hapi". have Hv := val_to_Z_length _ _ _ Hvalue.
+    iApply (wp_scalar _ _ _ _ n with "Hfn"); first done.
+    iIntros (frame blocks Hframe) "Harg". rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg"); [by right | apply val_to_of_loc | exact Hframe | exact Hv |].
+    iNext. iIntros (st) "Harg". rewrite (mem_cast_id_int _ _ _ Hvalue).
+    iApply (wp_wand with "Hapi"). iIntros (v) "Hv". iApply wps_return.
+    iFrame "Hv". iExists value. by iFrame.
+  Qed.
+
+  Lemma wp_nested_scalar it client (inner outer : loc) value n Φ Ψ :
+    val_to_Z value it = Some n ->
+    fntbl_entry client (scalar_function it (Return (Call (Val outer)
+      [@{expr} Call (Val inner) [@{expr} use{IntOp it} ("value") ] ]))%E) -∗
+    WP Call (Val inner) [Val value] {{ Ψ }} -∗
+    (∀ v, Ψ v -∗ WP Call (Val outer) [Val v] {{ Φ }}) -∗
+    WP Call (Val client) [Val value] {{ Φ }}.
+  Proof.
+    iIntros (Hvalue) "Hfn Hinner Houter". have Hv := val_to_Z_length _ _ _ Hvalue.
+    iApply (wp_scalar _ _ _ _ n with "Hfn"); first done.
+    iIntros (frame blocks Hframe) "Harg". rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg"); [by right | apply val_to_of_loc | exact Hframe | exact Hv |].
+    iNext. iIntros (st) "Harg". rewrite (mem_cast_id_int _ _ _ Hvalue).
+    iApply (wp_wand with "Hinner"). iIntros (v) "Hv".
+    iApply (wp_wand with "(Houter Hv)"). iIntros (r) "Hr". iApply wps_return.
+    iFrame "Hr". iExists value. by iFrame.
+  Qed.
+End Scalar.

@@ -185,6 +185,16 @@ the API on every path. A Python `None` result still carries a strong reference.
 The checked presence calls propagate other errors. The older calls report
 them through the unraisable hook and return zero.
 
+### Constants and identity
+
+The [constant clients](examples/constants/Proof.v) cover all ten Python 3.13
+constant identifiers and the exported functions `Py_Is`, `Py_IsNone`,
+`Py_IsFalse` and `Py_IsTrue`. Identity bypasses Python equality and truth
+testing. A borrowed constant remains live until interpreter finalization.
+[wp_promote_constant](examples/constants/Proof.v) proves that composing
+`Py_GetConstantBorrowed` with `Py_XNewRef` satisfies the strong getter
+contract, including the null return and pending exception for an invalid ID.
+
 ### Numeric dispatch and conversions
 
 - The [operator clients](examples/operators/Proof.v) cover the ordinary and
