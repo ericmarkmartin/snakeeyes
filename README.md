@@ -58,6 +58,8 @@ and keep it live when its containing tuple retires. None of these rules
 requires a particular collector or object layout. The [tracing proof](docs/tracing.md)
 shows that a bounded traversal finds exactly the reachable objects
 and that pending weak-reference callbacks survive another sweep.
+[Cyclic finalizers](docs/finalizers.md) can resurrect an object and raise
+an exception while preserving the caller's pending error.
 
 [Sequence storage](theories/Iris/SequenceStorage.v) tracks unfilled
 positions until a list or tuple is ready for publication. A structural

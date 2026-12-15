@@ -177,6 +177,7 @@ theories/Runtime/ExceptionStack.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FileObjects.v
+theories/Runtime/Finalizers.v
 theories/Runtime/Floating.v
 theories/Runtime/ForkHooks.v
 theories/Runtime/ForkRecovery.v
@@ -341,6 +342,8 @@ theories/Iris/ExceptionStack.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
 theories/Iris/FileObjects.v
+theories/Iris/FinalizerCalls.v
+theories/Iris/Finalizers.v
 theories/Iris/Floating.v
 theories/Iris/ForkHooks.v
 theories/Iris/ForkRecovery.v
@@ -353,6 +356,7 @@ theories/Iris/GC.v
 theories/Iris/GILRegistration.v
 theories/Iris/GILScopes.v
 theories/Iris/GILState.v
+theories/Iris/GraphBootstrap.v
 theories/Iris/ImportCache.v
 theories/Iris/ImportExecution.v
 theories/Iris/ImportHooks.v
@@ -402,6 +406,8 @@ theories/Iris/Raise.v
 theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/Reporting.v
+theories/Iris/Resurrection.v
+theories/Iris/ResurrectionCycle.v
 theories/Iris/RootList.v
 theories/Iris/Send.v
 theories/Iris/SequenceStorage.v
