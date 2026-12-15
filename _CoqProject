@@ -2,6 +2,7 @@
 -Q implementations/cpython SnakeEyes.CPython
 -Q examples/attributes SnakeEyes.Examples.Attributes
 -Q examples/calls SnakeEyes.Examples.Calls
+-Q examples/charmap SnakeEyes.Examples.CharMap
 -Q examples/codec_errors SnakeEyes.Examples.CodecErrors
 -Q examples/codecs SnakeEyes.Examples.Codecs
 -Q examples/collections SnakeEyes.Examples.Collections
@@ -37,6 +38,7 @@
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 theories/Runtime/Attributes.v
 theories/Runtime/Calls.v
+theories/Runtime/CharMap.v
 theories/Runtime/CodecErrors.v
 theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
@@ -82,6 +84,7 @@ theories/Runtime/Weakrefs.v
 theories/Iris/Allocation.v
 theories/Iris/Attributes.v
 theories/Iris/Calls.v
+theories/Iris/CharMap.v
 theories/Iris/CodecErrors.v
 theories/Iris/CodecRegistry.v
 theories/Iris/Collection.v
@@ -103,6 +106,7 @@ theories/CAPI/Binding.v
 theories/CAPI/Branch.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
+theories/CAPI/CharMap.v
 theories/CAPI/CodecErrors.v
 theories/CAPI/CodecRegistry.v
 theories/CAPI/Codecs.v
@@ -151,6 +155,8 @@ examples/attributes/Code.v
 examples/attributes/Proof.v
 examples/calls/Code.v
 examples/calls/Proof.v
+examples/charmap/Code.v
+examples/charmap/Proof.v
 examples/codec_errors/Code.v
 examples/codec_errors/Proof.v
 examples/codecs/Code.v

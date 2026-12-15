@@ -465,6 +465,10 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
   and UTF-32 encoding. Other codecs, custom handlers and their effects
   come from the runtime binding.
+- [Character maps and encoded objects](docs/charmap.md) cover map
+  inversion, lookup and encoding, including the Latin-1 fallback.
+  A composed client borrows the default encoding name and decodes
+  UTF-8 using it.
 - [Stateful UTF decoding](docs/stateful-decode.md) covers incremental
   UTF-7, UTF-8, UTF-16 and UTF-32 input. The rules track the undecoded
   suffix, optional consumed count and byte order, including partial

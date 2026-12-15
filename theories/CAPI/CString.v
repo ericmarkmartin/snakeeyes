@@ -2,9 +2,18 @@ From caesium Require Import proofmode.
 
 (* A caller-supplied buffer, including the terminator. Decoding belongs
    to the called API. The runtime sees octets independent of C provenance. *)
-Definition cstring `{!refinedcG Σ} (p : loc) (octets : list Z) : iProp Σ :=
+Definition cstring_fraction `{!refinedcG Σ} (p : loc) (q : Qp) (octets : list Z) : iProp Σ :=
   (∃ bytes : list byte, ⌜p.2 <> 0 /\ byte_val <$> bytes = octets /\ byte0 ∉ bytes⌝ ∗
-    p ↦ ((fun b => MByte b None) <$> (bytes ++ [byte0])))%I.
+    p ↦{q} ((fun b => MByte b None) <$> (bytes ++ [byte0])))%I.
+
+Definition cstring `{!refinedcG Σ} (p : loc) (octets : list Z) : iProp Σ :=
+  cstring_fraction p 1 octets.
+
+Definition optional_cstring_fraction `{!refinedcG Σ} (p : loc * Qp) (name : option (list Z)) : iProp Σ :=
+  match name with
+  | None => ⌜p.1 = NULL_loc⌝%I
+  | Some data => cstring_fraction p.1 p.2 data
+  end.
 
 (* Sized byte strings can contain NUL bytes and need no terminator. *)
 Definition byte_buffer `{!refinedcG Σ} (p : loc) (octets : list Z) : iProp Σ :=
