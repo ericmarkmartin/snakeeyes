@@ -153,6 +153,7 @@ theories/Runtime/CallFrame.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
 theories/Runtime/CharMap.v
+theories/Runtime/CheckGraph.v
 theories/Runtime/CheckOverride.v
 theories/Runtime/ClassOrder.v
 theories/Runtime/CodecErrors.v
@@ -246,6 +247,10 @@ theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
 theories/Runtime/Lookup.v
 theories/Runtime/MainProgram.v
+theories/Runtime/ManagerCases.v
+theories/Runtime/ManagerProfile.v
+theories/Runtime/ManagerRun.v
+theories/Runtime/ManagerScript.v
 theories/Runtime/MemberDispatch.v
 theories/Runtime/MemberStorage.v
 theories/Runtime/MemberType.v
@@ -442,7 +447,11 @@ theories/Iris/Construction.v
 theories/Iris/ConstructionStorage.v
 theories/Iris/ConstructorCases.v
 theories/Iris/ContainerSize.v
+theories/Iris/ContextFrames.v
+theories/Iris/ContextHooks.v
 theories/Iris/ContextManager.v
+theories/Iris/ContextRealization.v
+theories/Iris/ContextScope.v
 theories/Iris/Contract.v
 theories/Iris/Conversion.v
 theories/Iris/CyclicFinalization.v
@@ -543,6 +552,12 @@ theories/Iris/LookupExport.v
 theories/Iris/LookupPresence.v
 theories/Iris/Loop.v
 theories/Iris/MainProgram.v
+theories/Iris/ManagerCalls.v
+theories/Iris/ManagerCases.v
+theories/Iris/ManagerEdit.v
+theories/Iris/ManagerGraph.v
+theories/Iris/ManagerMethods.v
+theories/Iris/ManagerSetup.v
 theories/Iris/MemberStorage.v
 theories/Iris/Members.v
 theories/Iris/Memory.v

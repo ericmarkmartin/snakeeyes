@@ -169,7 +169,10 @@ parent, including the parent cleanup required after a failed fork.
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
 proof tracks exceptions raised by the body, by exit and by truth testing,
-and distinguishes normal control flow from exception suppression.
+and distinguishes normal control flow from exception suppression. A
+[graph implementation](docs/manager-execution.md) executes ten cases,
+including a body that replaces the class method while the saved exit
+still points at the original function.
 
 ## Runtime and C API
 
