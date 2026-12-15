@@ -84,6 +84,7 @@
 -Q examples/traceback SnakeEyes.Examples.Traceback
 -Q examples/transform SnakeEyes.Examples.Transform
 -Q examples/truth SnakeEyes.Examples.Truth
+-Q examples/tuple_pack SnakeEyes.Examples.TuplePack
 -Q examples/type_info SnakeEyes.Examples.TypeInfo
 -Q examples/type_spec SnakeEyes.Examples.TypeSpec
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
@@ -210,6 +211,7 @@ theories/Runtime/Threads.v
 theories/Runtime/TracePrinting.v
 theories/Runtime/Traceback.v
 theories/Runtime/Truth.v
+theories/Runtime/TuplePack.v
 theories/Runtime/TypeInfo.v
 theories/Runtime/TypeSpec.v
 theories/Runtime/UnicodeErrors.v
@@ -221,6 +223,7 @@ theories/Runtime/WeakStorage.v
 theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
 theories/Iris/Allocation.v
+theories/Iris/ArgumentList.v
 theories/Iris/AsciiConversion.v
 theories/Iris/AsyncExc.v
 theories/Iris/AsyncStorage.v
@@ -313,6 +316,7 @@ theories/Iris/ThreadRegistry.v
 theories/Iris/Threads.v
 theories/Iris/Traceback.v
 theories/Iris/Truth.v
+theories/Iris/TuplePack.v
 theories/Iris/TypeInfo.v
 theories/Iris/TypeSpec.v
 theories/Iris/VectorArguments.v
@@ -429,6 +433,7 @@ theories/CAPI/ThreadAPI.v
 theories/CAPI/ThreadData.v
 theories/CAPI/Traceback.v
 theories/CAPI/Truth.v
+theories/CAPI/TuplePack.v
 theories/CAPI/TypeInfo.v
 theories/CAPI/TypeSpec.v
 theories/CAPI/Unary.v
@@ -611,6 +616,8 @@ examples/transform/Code.v
 examples/transform/Proof.v
 examples/truth/Code.v
 examples/truth/Proof.v
+examples/tuple_pack/Code.v
+examples/tuple_pack/Proof.v
 examples/type_info/Code.v
 examples/type_info/Proof.v
 examples/type_spec/Code.v

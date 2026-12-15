@@ -70,13 +70,16 @@ Section Construction.
     fill kind obj (vacant 1) 0 item w updated out after ->
     out = Returned tt /\ updated = [Some item] /\ install model kind obj updated w after.
   Proof. apply fill_vacant. reflexivity. Qed.
-  Definition singleton_build kind item w out after :=
-    exists mid, create kind 1 w out mid /\
+  (* Construction can install a whole batch before exposing the
+     sequence. This rule is shared by single-item and variadic callers. *)
+  Definition complete_build kind (items : list O) w out after :=
+    exists mid, create kind (Z.of_nat (length items)) w out mid /\
       match out with
-      | Returned obj => install model kind obj [Some item] mid after /\
-                        contents (arrays model) kind after obj = Some [item]
+      | Returned obj => install model kind obj (map Some items) mid after /\
+                        contents (arrays model) kind after obj = Some items
       | Raised _ => after = mid
       end.
+  Definition singleton_build kind item := complete_build kind [item].
 End Construction.
 
 Lemma vacant_length {O} n : 0 <= n -> Z.of_nat (length (@vacant O n)) = n.

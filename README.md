@@ -565,6 +565,9 @@ provenance evidence needed to recover a usable C pointer.
   On failure the client propagates the allocation error without retaining
   the input. The [store rules](theories/Runtime/Construction.v) also cover
   replacement, bad indices and refusal of a shared tuple write.
+- [Tuple packing](docs/tuple-pack.md) verifies that a caller can supply
+  one live reference twice to `PyTuple_Pack`. The tuple owns both entries
+  and the caller keeps its reference on either exit.
 - [Indexed access](examples/indexed/Proof.v) covers list and tuple getters,
   `PyList_GetItemRef`, `PyList_SetItem`, `PyList_Insert` and sequence item
   reads, assignments and deletions. The concrete getters require initialized

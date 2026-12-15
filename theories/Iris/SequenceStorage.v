@@ -218,6 +218,26 @@ Section Storage.
     iModIntro. iPureIntro. by apply Hfill.
   Qed.
 
+  (* Acquire edges to live objects directly. The caller keeps every
+     reference, including when several slots contain the same identity. *)
+  Lemma fill_batch γ η w roots x header family items :
+    items_live w items ->
+    let ready := Some <$> items in
+    let after := put_payload w x header (PrivateSlots family ready) in
+    sequence_store γ η w roots -∗
+    builder γ η x header family (vacant (Z.of_nat (length items))) ==∗
+    sequence_store γ η after roots ∗ builder γ η x header family ready ∗
+    ⌜install construction family x ready w after⌝.
+  Proof.
+    iIntros (Hitems ready after) "Hs [Hx Hd]".
+    iDestruct (payload_lookup with "Hs Hd") as %Hrow.
+    have Hlive : slots_live w ready by apply full_slots_live.
+    iMod (update_payload _ _ _ _ _ _ _ (PrivateSlots family ready)
+      (FillVacant _ _) Hlive with "Hs Hd") as "[$ Hd]".
+    iModIntro. iFrame. iPureIntro. eexists _,_. split; first exact Hrow.
+    split; last done. by rewrite /ready length_fmap /vacant repeat_length Nat2Z.id.
+  Qed.
+
   (* A complete private builder already has the public contents. The
      caller can recover the root without changing the runtime world. *)
   Lemma ready_view γ η w roots x header family items :

@@ -77,6 +77,9 @@ Section Payload.
       at_index slots n = Some old ->
       sequence_step (PrivateSlots family slots)
                     (PrivateSlots family (replace_at slots n (Some value)))
+  | FillVacant family items :
+      sequence_step (PrivateSlots family (vacant (Z.of_nat (length items))))
+                    (PrivateSlots family (Some <$> items))
   | Publish family items :
       sequence_step (PrivateSlots family (Some <$> items)) (Published family items)
   | ModifyList before after :
