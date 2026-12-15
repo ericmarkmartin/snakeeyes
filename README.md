@@ -53,6 +53,13 @@ ownership. `retain_item_retire_tuple` proves that a client can root an item
 and keep it live when its containing tuple retires. None of these rules
 requires a particular collector or object layout.
 
+[Sequence storage](theories/Iris/SequenceStorage.v) tracks unfilled
+positions until a list or tuple is ready for publication. A structural
+borrow prevents a concurrent change to the borrowed view. A caller
+can instead retain the item before mutation. `reverse_during_release`
+proves that this reference remains live through a list replacement
+whose cleanup reverses the list.
+
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a
 callback. [Reference and exception protocols](theories/Iris/Reference.v)

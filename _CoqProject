@@ -87,6 +87,7 @@ theories/Runtime/Result.v
 theories/Runtime/Search.v
 theories/Runtime/Send.v
 theories/Runtime/Sequence.v
+theories/Runtime/SequenceStorage.v
 theories/Runtime/SliceIndices.v
 theories/Runtime/Slices.v
 theories/Runtime/Ssize.v
@@ -120,6 +121,7 @@ theories/Iris/Ownership.v
 theories/Iris/PathConversion.v
 theories/Iris/Reference.v
 theories/Iris/Send.v
+theories/Iris/SequenceStorage.v
 theories/Iris/Size.v
 theories/Iris/SliceIndices.v
 theories/Iris/StatefulDecode.v
