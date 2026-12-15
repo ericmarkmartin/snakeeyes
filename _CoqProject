@@ -117,6 +117,7 @@
 -Q examples/type_info SnakeEyes.Examples.TypeInfo
 -Q examples/type_spec SnakeEyes.Examples.TypeSpec
 -Q examples/unicode_errors SnakeEyes.Examples.UnicodeErrors
+-Q examples/utf8_roundtrip SnakeEyes.Examples.UTF8Roundtrip
 -Q examples/variadic_calls SnakeEyes.Examples.VariadicCalls
 -Q examples/vectorcall SnakeEyes.Examples.VectorCall
 -Q examples/warnings SnakeEyes.Examples.Warnings
@@ -291,6 +292,7 @@ theories/Runtime/Truth.v
 theories/Runtime/TuplePack.v
 theories/Runtime/TypeInfo.v
 theories/Runtime/TypeSpec.v
+theories/Runtime/UTF8Roundtrip.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/VariadicCalls.v
 theories/Runtime/VectorArguments.v
@@ -323,6 +325,7 @@ theories/Iris/Capsules.v
 theories/Iris/CharMap.v
 theories/Iris/CodecErrors.v
 theories/Iris/CodecRegistry.v
+theories/Iris/Codecs.v
 theories/Iris/Collection.v
 theories/Iris/Compilation.v
 theories/Iris/ContextManager.v
@@ -434,6 +437,7 @@ theories/Iris/SysObjects.v
 theories/Iris/SysOutput.v
 theories/Iris/Temporary.v
 theories/Iris/Termination.v
+theories/Iris/Text.v
 theories/Iris/TextTransform.v
 theories/Iris/ThreadAPI.v
 theories/Iris/ThreadBootstrap.v
@@ -454,6 +458,7 @@ theories/Iris/Truth.v
 theories/Iris/TuplePack.v
 theories/Iris/TypeInfo.v
 theories/Iris/TypeSpec.v
+theories/Iris/UTF8Roundtrip.v
 theories/Iris/UnicodeErrors.v
 theories/Iris/VariadicCalls.v
 theories/Iris/VectorArguments.v
@@ -609,6 +614,7 @@ theories/CAPI/Truth.v
 theories/CAPI/TuplePack.v
 theories/CAPI/TypeInfo.v
 theories/CAPI/TypeSpec.v
+theories/CAPI/UTF8Roundtrip.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
 theories/CAPI/VaList.v
@@ -856,6 +862,8 @@ examples/type_spec/Code.v
 examples/type_spec/Proof.v
 examples/unicode_errors/Code.v
 examples/unicode_errors/Proof.v
+examples/utf8_roundtrip/Code.v
+examples/utf8_roundtrip/Proof.v
 examples/variadic_calls/Code.v
 examples/variadic_calls/Proof.v
 examples/vectorcall/Code.v

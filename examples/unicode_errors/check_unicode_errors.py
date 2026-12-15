@@ -1,4 +1,5 @@
 """Check CPython 3.13 exception member access, position clipping and ownership."""
+import codecs
 import ctypes as c
 import sys
 
@@ -120,3 +121,27 @@ for kind, make in (
                     assert fn(exc, pos, slot) == 0 and slot.value == expected
                     assert getattr(exc, side) == pos
     assert exc.args is original_args
+
+
+# The encoding is converted first and can replace the handler used for
+# the later reason. A reason assignment uses the same default decoding.
+saved = codecs.lookup_error("strict")
+
+
+def reason_handler(error):
+    return "recovered", error.end
+
+
+def encoding_handler(error):
+    codecs.register_error("strict", reason_handler)
+    return "custom", error.end
+
+
+try:
+    codecs.register_error("strict", encoding_handler)
+    made = create(b"\xff", raw, 3, 0, 1, b"\xff")
+    assert made.args == ("custom", raw[:3], 0, 1, "recovered")
+    assert bind("decode_set_reason", [obj, chars])(made, b"new \xff") == 0
+    assert made.reason == "new recovered" and made.args[-1] == "recovered"
+finally:
+    codecs.register_error("strict", saved)

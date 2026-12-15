@@ -49,21 +49,26 @@ Section Buffers.
   Definition updated x k (old : text) w data after :=
     length data = length old /\ commit model x data w after /\ array_view after x k data.
 
+  (* A cached replacement survives changes to the error registry. A
+     fresh conversion can run the implicit handler before storing the
+     new pointer and the corresponding bytes. *)
   Definition utf8_view x w (out : result) after :=
     match payload tm w x with
     | None => reject ExpectedText w out after
     | Some s =>
-        if existsb surrogate s then reject Surrogate w out after
-        else let data := flat_map utf8_char s in
-          match location model UTF8View w x with
-          | Some k => out = Returned (k,data) /\ after = w
-          | None =>
-              match out with
-              | Returned (k,bytes) => cache model x w (Returned k) after /\ bytes = data /\
-                  location model UTF8View after x = Some k /\ payload tm after x = Some s
-              | Raised e => cache model x w (Raised e) after
-              end
-          end
+        match utf8_cache tm w x with
+        | Some data => exists k, location model UTF8View w x = Some k /\
+                                 out = Returned (k,data) /\ after = w
+        | None =>
+            match out with
+            | Returned (k,bytes) => cache model x w (Returned k) after /\
+                encode_relation cm w UTF8 None x s bytes /\
+                location model UTF8View after x = Some k /\
+                utf8_cache tm after x = Some bytes /\ payload tm after x = Some s
+            | Raised e => cache model x w (Raised e) after \/
+                (existsb surrogate s = true /\ fail model Surrogate w e after)
+            end
+        end
     end.
 
   Lemma cached_utf8 x w k bytes mid out after :
@@ -72,10 +77,22 @@ Section Buffers.
   Proof.
     unfold utf8_view. destruct (payload tm w x) as [s|] eqn:Hs;
       [|intros [e [H _]]; discriminate].
-    destruct (existsb surrogate s) eqn:Hok; [intros [e [H _]]; discriminate|].
-    destruct (location model UTF8View w x) as [ptr|] eqn:Hk.
-    - intros [H ->]. injection H as -> ->. rewrite Hs, Hok, Hk. auto.
-    - intros [_ [-> [Hptr Htext]]]. rewrite Htext, Hok, Hptr. auto.
+    destruct (utf8_cache tm w x) as [saved|] eqn:Hcache.
+    - intros [p [Hp [H ->]]]. injection H as -> ->.
+      rewrite Hs, Hcache. intros [q [Hq H]]. replace q with p in H by congruence. assumption.
+    - intros [_ [_ [Hp [Hcache' Hs']]]]. rewrite Hs', Hcache'.
+      intros [q [Hq H]]. replace q with k in H by congruence. assumption.
+  Qed.
+
+  Lemma strict_surrogate x w s out after :
+    payload tm w x = Some s -> utf8_cache tm w x = None ->
+    existsb surrogate s = true -> strict_handler cm w UTF8 None ->
+    utf8_view x w out after -> exists e, out = Raised e.
+  Proof.
+    intros Hs Hcache Hbad Hstrict. unfold utf8_view. rewrite Hs, Hcache.
+    destruct out as [[k bytes]|e]; [|eauto].
+    intros [_ [H _]]. unfold encode_relation in H. fold tm in H. rewrite Hcache in H.
+    destruct (H (or_introl Hstrict)). congruence.
   Qed.
 
   (* PyBytes_AsStringAndSize writes the data pointer before it checks

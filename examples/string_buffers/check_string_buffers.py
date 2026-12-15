@@ -1,4 +1,5 @@
 """Check data, terminators, error writes, cache identity and mutation."""
+import codecs
 import ctypes as c
 import sys
 
@@ -80,3 +81,36 @@ for value, cls in [("a\ud800", UnicodeEncodeError), ("\udfff", UnicodeEncodeErro
     assert n.value == -1
     fails(cls, utf8, value, None)
     fails(cls, utf8_size, value)
+
+
+# CPython retains the bytes selected by a substitute "strict" handler.
+# A later handler change does not flush that object's cached bytes.
+saved = codecs.lookup_error("strict")
+events = []
+
+
+def substitute(error):
+    events.append((type(error), error.start))
+    return "?", error.end
+
+
+value = "x" + chr(0xD823)
+n = size(42)
+try:
+    codecs.register_error("strict", substitute)
+    cached = utf8(value, n)
+    assert n.value == 2 and c.string_at(cached, 3) == b"x?\0"
+    assert events == [(UnicodeEncodeError, 1)]
+finally:
+    codecs.register_error("strict", saved)
+assert utf8(value, None) == cached and utf8_size(value) == 2
+assert value.encode("utf8") == b"x?"
+equal = c.pythonapi.PyUnicode_EqualToUTF8
+equal.argtypes, equal.restype = [obj, c.c_char_p], c.c_int
+sized = c.pythonapi.PyUnicode_EqualToUTF8AndSize
+sized.argtypes, sized.restype = [obj, c.c_char_p, size], c.c_int
+assert equal(value, b"x?") == sized(value, b"x?", 2) == 1
+fresh = "x" + chr(0xD823)
+assert fresh == value and fresh is not value
+assert equal(fresh, b"x?") == sized(fresh, b"x?", 2) == 0
+fails(UnicodeEncodeError, utf8, fresh, None)

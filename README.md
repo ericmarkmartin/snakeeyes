@@ -793,10 +793,10 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   rules for a subset of percent formatting and stable translations.
 - [Codec clients](examples/codecs/Proof.v) exercise built-in encoders and
   decoders, filesystem and locale conversion, named codecs and error
-  handlers. [The model](theories/Runtime/Codecs.v) constrains successful
-  default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
-  and UTF-32 encoding. Other codecs, custom handlers and their effects
-  come from the runtime binding.
+  handlers. [The UTF-8 roundtrip](docs/codecs.md) preserves every valid
+  scalar sequence. Surrogate handling depends on the registered error
+  handler and on bytes cached by a prior conversion. The model also
+  covers ASCII, Latin-1 and little-endian UTF-16 and UTF-32 encoding.
 - [Filesystem paths](docs/path-conversion.md) cover `PyOS_FSPath`,
   `PyUnicode_FSConverter` and `PyUnicode_FSDecoder`. The clients
   distinguish a successful transfer from a cleanup request and a

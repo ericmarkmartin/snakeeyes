@@ -95,7 +95,7 @@ Section Frozen.
     match out with
     | Raised _ => True
     | Returned key => ~ In 0 key /\ exists s,
-        string_view (strings (codec_ops ops)) after name s /\ encoding_matches UTF8 s key
+        string_view (strings (codec_ops ops)) after name s /\ encode_relation (codec_ops ops) w UTF8 None name s key
     end.
 
   (* Object entry suppresses name conversion errors. The C-string entry

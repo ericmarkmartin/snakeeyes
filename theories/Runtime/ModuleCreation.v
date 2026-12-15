@@ -150,7 +150,7 @@ Section Creation.
       match out with
       | Raised _ => True
       | Returned raw => exists s, string_view (strings (codec_ops mm)) w obj s /\
-          encoding_matches UTF8 s raw
+          encode_relation (codec_ops mm) w UTF8 None obj s raw
       end.
 
   Definition checked_plan d nm : effect W (plan Fn) E :=

@@ -13,7 +13,7 @@ invalidate it.
 | `PyBytes_AsString` | Borrow a terminated view of a bytes object. A wrong type returns null and sets an exception. |
 | `PyBytes_AsStringAndSize` | Write the pointer before checking for an embedded NUL. With a size slot all bytes count. Without one, an embedded NUL raises, but the pointer slot was already written. |
 | `PyByteArray_AsString` | Require a bytearray with known initialized contents. A shared view supports reads. A separate exclusive contract permits a fixed-length write to a nonempty bytearray. |
-| `PyUnicode_AsUTF8AndSize` | Borrow the cached UTF-8 representation, creating it if needed. Reject surrogates and write `-1` to a supplied size slot on failure. The byte count excludes the terminator. |
+| `PyUnicode_AsUTF8AndSize` | Borrow the cached UTF-8 representation, creating it if needed. An uncached surrogate raises under strict handling. On failure a supplied size slot receives `-1`. The byte count excludes the terminator. |
 
 The write loan requires returning storage of the same length with the
 terminator intact. Its continuation updates the logical bytearray and
@@ -27,4 +27,6 @@ through the returned pointer and proves a zero result even on an empty
 array. `wp_zero_first` proves a C store changes just the first byte.
 `wp_utf8_size` reads the local length on both success and failure.
 `run_cached_utf8` proves that a second call at the resulting world returns
-the same buffer and data. The code never frees borrowed storage.
+the same buffer and data. The [codec rules](codecs.md) explain why this
+can include a replacement cached under a previous handler. The code
+never frees borrowed storage.

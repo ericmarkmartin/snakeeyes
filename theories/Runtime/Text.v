@@ -86,6 +86,13 @@ Inductive text_error := BadOrdinal | StringIndex | Allocation.
 Record text_model (W O E : Type) := {
   payload : W -> O -> option text;
   exact_string : W -> O -> bool;
+  (* A handler can replace an unencodable surrogate and the result may
+     survive a later change to that handler. Ordinary scalar text still
+     has a unique UTF-8 representation. *)
+  utf8_cache : W -> O -> option text;
+  utf8_cache_plain : forall w x s bytes, payload w x = Some s ->
+    utf8_cache w x = Some bytes -> existsb surrogate s = false ->
+    bytes = flat_map utf8_char s;
   make_text : text -> W -> api_result O E -> W -> Prop;
   fail_text : text_error -> W -> E -> W -> Prop;
   xid_start : Z -> bool;
@@ -93,6 +100,8 @@ Record text_model (W O E : Type) := {
 }.
 Arguments payload {W O E} _.
 Arguments exact_string {W O E} _.
+Arguments utf8_cache {W O E} _.
+Arguments utf8_cache_plain {W O E} _.
 Arguments make_text {W O E} _.
 Arguments fail_text {W O E} _.
 Arguments xid_start {W O E} _.
@@ -103,6 +112,22 @@ Section Text.
   Variable model : text_model W O E.
 
   Definition string_view w x s := payload model w x = Some s /\ valid_text s.
+  Definition equal_utf8_at w x s bytes :=
+    match utf8_cache model w x with
+    | Some saved => same_text saved bytes
+    | None => equal_utf8 s bytes
+    end.
+
+  Lemma equal_utf8_plain w x s bytes :
+    string_view w x s -> existsb surrogate s = false ->
+    equal_utf8_at w x s bytes = equal_utf8 s bytes.
+  Proof.
+    intros [Hs _] Hplain. unfold equal_utf8_at.
+    destruct (utf8_cache model w x) as [saved|] eqn:Hcache; [|reflexivity].
+    rewrite (utf8_cache_plain model w x s saved Hs Hcache Hplain).
+    unfold equal_utf8. rewrite Hplain. reflexivity.
+  Qed.
+
   Definition identifier s :=
     match s with
     | [] => false

@@ -77,3 +77,27 @@ def recover(error):
 codecs.register_error("snakeeyes", recover)
 assert lib.client_decode_utf8(b"x\xffy", 3, b"snakeeyes") == "x?y"
 assert events == [1]
+
+
+# In CPython 3.13, errors=NULL can reach the handler currently registered
+# under "strict". Successful conversions on valid data need no handler.
+saved = codecs.lookup_error("strict")
+events.clear()
+try:
+    codecs.register_error("strict", recover)
+    assert bind("encode_utf8", obj)(sample) == raw
+    assert sized_unicode(raw, len(raw)) == sample
+    assert events == []
+    for name, expected in [("utf8", b"?"), ("utf16", b"\xff\xfe?\0"),
+                           ("utf32", b"\xff\xfe\0\0?\0\0\0")]:
+        assert bind("encode_" + name, obj)(chr(0xd801)) == expected
+    # The default ASCII and Latin-1 encoder paths raise directly.
+    for name in ("ascii", "latin"):
+        fails(UnicodeEncodeError, bind("encode_" + name, obj), chr(0xd801))
+    assert bind("decode_ascii", ptr, size, ptr)(b"\xff", 1, None) == "?"
+    assert bind("decode_utf8", ptr, size, ptr)(b"\xff", 1, None) == "?"
+    assert sized_unicode(b"\xff", 1) == "?"
+    assert events == [0] * 6
+finally:
+    codecs.register_error("strict", saved)
+fails(UnicodeDecodeError, sized_unicode, b"\xff", 1)

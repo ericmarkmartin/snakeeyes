@@ -113,8 +113,12 @@ Section UnicodeErrors.
     exists ex, out = Raised ex /\ attr_failure model Input why w ex after.
   Proof. intros Hbad H. unfold get_position, project in H. rewrite Hbad in H. exact H. Qed.
 
+  (* Creation converts the encoding first. A handler may change the
+     registry before conversion of the reason, so only constrain both
+     fields unconditionally for well-formed byte strings. *)
   Definition decoded_utf8 w obj bytes :=
-    exists s, string_view (strings cm) w obj s /\ encoding_matches UTF8 s bytes.
+    exists s, string_view (strings cm) w obj s /\
+              (decodable UTF8 bytes -> encoding_matches UTF8 s bytes).
 
   (* A reason string is decoded before the field is touched. The old
      reason may have a finalizer that calls back into the interpreter. *)
@@ -123,7 +127,8 @@ Section UnicodeErrors.
       set_reason e bytes w (Raised ex) after
   | NewReason obj decoded mid after : decode_call cm UTF8 None bytes w (Returned obj) decoded ->
       store_reason model e obj decoded mid ->
-      member model Reason mid e = Some obj -> decoded_utf8 mid obj bytes ->
+      member model Reason mid e = Some obj ->
+      (exists s, string_view (strings cm) mid obj s /\ decode_relation cm w UTF8 None bytes s) ->
       clear_effect (release_field base None) (member model Reason decoded e) mid after ->
       set_reason e bytes w (Returned tt) after.
 

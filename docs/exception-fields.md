@@ -55,4 +55,6 @@ strings and a separately sized byte buffer, including any embedded NULs.
 The constructor rule links all five original arguments to the initialized
 fields. Later position updates preserve the original argument tuple.
 `SetReason` decodes the new UTF-8 reason before replacing the old field
-and allows re-entry when dropping the old value.
+and allows re-entry when dropping the old value. A [codec error
+handler](codecs.md) may supply replacements for malformed input and
+change the policy used for a later argument.

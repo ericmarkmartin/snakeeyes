@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Text.
-From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Slices Text.
+From SnakeEyes.Runtime Require Import Indexed Text.
+From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Slices CString Text.
 From SnakeEyes.Examples.Text Require Import Code.
 Local Open Scope string_scope.
 Local Open Scope list_scope.
@@ -69,8 +69,8 @@ Section Clients.
     text_binary_spec model runtime receiver owned_ref kind api -∗
     text_binary_spec model runtime receiver owned_ref kind client.
   Proof.
-    iIntros "#Hfn #Hapi !>" (p q x y s t w) "Hp Hq Hw".
-    destruct kind; iApply (wp_forward_pair with "Hfn"); iApply ("Hapi" with "Hp Hq Hw").
+    destruct kind; iIntros "#Hfn #Hapi !>" (p q x y s t w) "Hp Hq Hw";
+      iApply (wp_forward_pair with "Hfn"); iApply ("Hapi" with "Hp Hq Hw").
   Qed.
 
   Lemma wp_bytes kind client api :
@@ -121,5 +121,32 @@ Section Clients.
     iApply (wp_forward (directed (IntOp u32)) client api [val_of_loc p; c; i; j; d] with "Hfn");
       [check_forwarder | check_arguments |].
     iApply ("Hapi" with "[] [] [] [] Hp Hw"); done.
+  Qed.
+
+  Corollary wp_read_at client api p i x s n w c :
+    val_to_Z i ssize_t = Some n -> Indexed.at_index s n = Some c ->
+    fntbl_entry client (impl_client_read api) -∗ read_spec model runtime receiver api -∗
+    text_arg model receiver p w x s -∗ runtime w None -∗
+    WP call_index client p i {{ v, ⌜val_to_Z v u32 = Some c⌝ ∗ receiver p x ∗ runtime w None }}.
+  Proof.
+    iIntros (Hi Hc) "Hfn Hapi Hp Hw".
+    iApply (wp_read_known model runtime receiver client p i x s n w c Hi Hc
+      with "[Hfn Hapi] Hp Hw"). by iApply (wp_read with "Hfn Hapi").
+  Qed.
+
+  (* A substitution cached by a previous handler takes precedence,
+     even if the handler has since been replaced. *)
+  Corollary wp_cached_equal client api p q i x s data w :
+    val_to_Z i ssize_t = Some (character_count data) -> utf8_cache model w x = Some data ->
+    fntbl_entry client (impl_client_equal_size api) -∗ sized_spec model runtime receiver api -∗
+    text_arg model receiver p w x s -∗ byte_buffer q data -∗ runtime w None -∗
+    WP Call (Val client) [Val p; Val q; Val i]
+      {{ v, ⌜val_to_Z v i32 = Some 1⌝ ∗ receiver p x ∗ byte_buffer q data ∗ runtime w None }}.
+  Proof.
+    iIntros (Hi Hcache) "Hfn Hapi Hp Hq Hw".
+    iApply (wp_sized_known model runtime receiver client p q i x s data w 1 Hi
+      with "[Hfn Hapi] Hp Hq Hw").
+    - rewrite /equal_utf8_at Hcache /same_text. destruct (List.list_eq_dec BinInt.Z.eq_dec data data); done.
+    - by iApply (wp_equal_size with "Hfn Hapi").
   Qed.
 End Clients.

@@ -4,6 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Text TextTransform.
 From SnakeEyes.Iris Require Import Contract Effects Reference ObjectCall Temporary.
 
+Require SnakeEyes.Iris.Text.
 Local Open Scope Z_scope.
 
 Section Transform.
@@ -18,7 +19,7 @@ Section Transform.
   Let tm := text_ops m.
   Local Notation result := (api_result O E).
 
-  Definition argument p w x s := (receiver p x ∗ ⌜string_view tm w x s⌝)%I.
+  Definition argument := Iris.Text.argument tm receiver.
 
   Definition split_spec dir (entry : binding Σ (H * H * I) result) : iProp Σ :=
     (□ ∀ p q i x y s sep limit w, ⌜index i limit⌝ -∗

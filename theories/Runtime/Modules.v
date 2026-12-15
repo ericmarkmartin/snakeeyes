@@ -94,7 +94,7 @@ Section Modules.
       release_value model name (indicator out) mid after ->
       (match out with
        | Returned x => initialized after x name /\
-           exists s, string_view strings after name s /\ encoding_matches UTF8 s bytes
+           exists s, string_view strings after name s /\ decode_relation (codec_ops model) w UTF8 None bytes s
        | Raised _ => True
        end) -> new_module bytes w out after.
 
@@ -143,7 +143,7 @@ Section Modules.
   | NoString e after : metadata f x w (Raised e) after -> metadata_bytes f x w (Raised e) after
   | EncodeString y s mid out after : metadata f x w (Returned y) mid ->
       string_view strings mid y s -> cache_utf8 model y mid out after ->
-      (match out with Returned bytes => encoding_matches UTF8 s bytes | Raised _ => True end) ->
+      (match out with Returned bytes => encode_relation (codec_ops model) mid UTF8 None y s bytes | Raised _ => True end) ->
       metadata_bytes f x w out after.
 
   Definition module_ptr which (m : module_data O P) :=
