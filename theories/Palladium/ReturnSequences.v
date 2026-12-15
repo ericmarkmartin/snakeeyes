@@ -7,6 +7,9 @@ From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typ
   Items Retention Initialization ReturnObject ReturnResources ReturnTyping ReturnCalls ReturnSafety ReturnUpdate.
 From iris.program_logic Require Import adequacy.
 
+Definition sequence_start_with `{Countable Id} slot (h : object_heap Id) x header family items :=
+  SequenceState (storage (sequence_start h x header family items)) {[sequence_class header := slot]}.
+
 Section Bootstrap.
   Context `{Countable Id}.
   Variable limit : Z.
@@ -21,6 +24,41 @@ Section Bootstrap.
   Context (Σ : gFunctors) `{!invGpreS Σ, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
     !ghost_varG Σ (machine_state (result_world (sequence_state Id) Id) Id)}.
 
+  Theorem sequence_returns_with {Slot F} (active : runtime_model (sequence_state Id) Id Slot F)
+      slot body
+      (Q : object_names -> gname -> sequence_state Id -> api_result Id Id -> iProp Σ)
+      (P : sequence_state Id -> api_result Id Id -> Prop) :
+    heap_closed h -> object_at h x (sequence_record header (Published family items)) ->
+    live h fault ->
+    (∀ γ η δ, object_typed active γ δ objects (sequence_extra fault γ η)
+      (initial γ η x header family items (Some slot)) [] body (Q γ η)) ->
+    (∀ γ η after out,
+      graph_runtime objects γ id (sequence_extra fault γ η) after (pending_error out) -∗
+      caller_owns γ out -∗ Q γ η after out -∗ ⌜P after out⌝) ->
+    adequate (Λ := palladium (return_model active)) NotStuck
+      (Running [x] body) ((sequence_start_with slot h x header family items,None),None) (object_exit objects P).
+  Proof.
+    intros Hclosed Hx Hfault Htyped Hpost. apply (object_adequacy active objects Σ); first done.
+    iIntros (δ). iMod (bootstrap_sequence fault h x header family items Σ Hclosed Hx Hfault)
+      as (γ η) "(Hroots & Hw & Henv)".
+    (* Graph and payload resources only depend on the storage. The
+       initial slot table is a separate part of the machine world. *)
+    set initial_world := sequence_start_with slot h x header family items.
+    iAssert (graph_runtime objects γ id (sequence_extra fault γ η) initial_world None)
+      with "[Hw]" as "Hw"; first done.
+    iAssert (evidence (initial γ η x header family items (Some slot)) initial_world)
+      with "[Henv]" as "Henv".
+    { iEval (rewrite /evidence /initial big_sepL_singleton /= /sequence_type) in "Henv".
+      iDestruct "Henv" as "[Hpub _]".
+      rewrite /evidence /initial big_sepL_singleton /= /sequence_type.
+      iFrame. iPureIntro. by rewrite /slot_evidence /= lookup_singleton_eq. }
+    iModIntro. iExists γ, (sequence_extra fault γ η),
+      (initial γ η x header family items (Some slot)), (Q γ η).
+    iFrame "Hroots Hw Henv". iSplit; first done. iSplit; first by iPureIntro; apply Htyped.
+    iIntros (after out) "Hr Hown HQ".
+    by iApply (Hpost γ η after out with "Hr Hown HQ").
+  Qed.
+
   Theorem sequence_returns {Slot F} (active : runtime_model (sequence_state Id) Id Slot F)
       body
       (Q : object_names -> gname -> sequence_state Id -> api_result Id Id -> iProp Σ)
@@ -34,16 +72,7 @@ Section Bootstrap.
       caller_owns γ out -∗ Q γ η after out -∗ ⌜P after out⌝) ->
     adequate (Λ := palladium (return_model active)) NotStuck
       (Running [x] body) ((start,None),None) (object_exit objects P).
-  Proof.
-    intros Hclosed Hx Hfault Htyped Hpost. apply (object_adequacy active objects Σ); first done.
-    iIntros (δ). iMod (bootstrap_sequence fault h x header family items Σ Hclosed Hx Hfault)
-      as (γ η) "(Hroots & Hw & Henv)".
-    iModIntro. iExists γ, (sequence_extra fault γ η),
-      (initial γ η x header family items (Some StoredLength)), (Q γ η).
-    iFrame "Hroots Hw Henv". iSplit; first done. iSplit; first by iPureIntro; apply Htyped.
-    iIntros (after out) "Hr Hown HQ".
-    by iApply (Hpost γ η after out with "Hr Hown HQ").
-  Qed.
+  Proof. apply (sequence_returns_with active StoredLength). Qed.
 
   Theorem sequence_object_adequacy body
       (Q : object_names -> gname -> sequence_state Id -> api_result Id Id -> iProp Σ)

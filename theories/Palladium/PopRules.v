@@ -167,6 +167,35 @@ Section Traces.
     | Raised _ => w
     end.
 
+  Lemma realize_pop_as {Slot F} (model : runtime_model (sequence_state Id) Id Slot F)
+      requested f out :
+    payloads (storage w) !! x = Some (header,Published ListPayload items) ->
+    (∀ r after, read_payload model requested x w r after <-> item_action fault n x w r after) ->
+    (∀ r after, invoke_callback model f x w r after <->
+      erase_action fault fallible (cut_one n) x w r after) ->
+    pop_outcome fault fallible items n out ->
+    nsteps (Λ := palladium (return_model model)) (pop_cost out)
+      ([Running [x] (read_update_return requested f)], ((w,None),None)) []
+      ([Finished (result_status out)], ((pop_after out,result_channel out),pending_error out)).
+  Proof.
+    intros Hrow Hread Herase Hout.
+    have Hget : read_payload model requested x w (item_result fault items n) w.
+    { apply Hread. by apply (item_exact _ _ _ _ _ _ _ _ _ Hrow). }
+    rewrite /pop_outcome /item_result in Hout. rewrite /item_result in Hget. rewrite /pop_cost.
+    destruct (at_index items n) as [y|] eqn:Hy.
+    - destruct Hout as [->|[Hfail ->]].
+      + eapply read_update_steps_at with (y := y) (out := Returned tt) (after := edit_state w x header changed).
+        * exact Hget.
+        * apply Herase. by apply (erase_exact fault fallible (cut_one n) x w header items _ _ Hrow); left.
+        * by apply return_object_steps.
+      + eapply read_update_steps_at with (y := y) (out := Raised fault) (after := w).
+        * exact Hget.
+        * apply Herase. by apply (erase_exact fault fallible (cut_one n) x w header items _ _ Hrow); right.
+        * by constructor.
+    - have -> : out = Raised fault by naive_solver.
+      by apply read_update_miss_at.
+  Qed.
+
   Theorem realize_pop out :
     payloads (storage w) !! x = Some (header,Published ListPayload items) ->
     pop_outcome fault fallible items n out ->
@@ -174,16 +203,6 @@ Section Traces.
       ([Running [x] (pop_at n)], ((w,None),None)) []
       ([Finished (result_status out)], ((pop_after out,result_channel out),pending_error out)).
   Proof.
-    intros Hrow Hout. rewrite /pop_outcome /item_result in Hout. rewrite /pop_cost.
-    destruct (at_index items n) as [y|] eqn:Hy.
-    - destruct Hout as [->|[Hfail ->]].
-      + eapply (read_update_hit active (cut_one n) fault x w header items n);
-          [done|done|done|].
-        by apply (erase_exact fault fallible (cut_one n) x w header items _ _ Hrow); left.
-      + eapply (read_update_failed active (cut_one n) fault x w header items n Hrow eq_refl y);
-          [done|].
-        by apply (erase_exact fault fallible (cut_one n) x w header items _ _ Hrow); right.
-    - have -> : out = Raised fault by naive_solver.
-      by apply (read_update_miss active (cut_one n) fault x w header items n).
+    intros Hrow. apply (realize_pop_as active n (cut_one n)); done.
   Qed.
 End Traces.

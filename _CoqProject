@@ -1094,6 +1094,7 @@ theories/Palladium/FrameSound.v
 theories/Palladium/FrameSweep.v
 theories/Palladium/FrameTransfer.v
 theories/Palladium/FrameTyping.v
+theories/Palladium/GuardedAction.v
 theories/Palladium/Handling.v
 theories/Palladium/HandlingExamples.v
 theories/Palladium/HookLabels.v
@@ -1164,6 +1165,9 @@ theories/Palladium/PopExamples.v
 theories/Palladium/PopRules.v
 theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
+theories/Palladium/RelativeExamples.v
+theories/Palladium/RelativeIndex.v
+theories/Palladium/RelativePop.v
 theories/Palladium/ResolveLabels.v
 theories/Palladium/ResolvedPair.v
 theories/Palladium/Resources.v

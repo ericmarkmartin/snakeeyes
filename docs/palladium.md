@@ -295,6 +295,30 @@ fallible profile admits both outcomes at index `-2`.
 | `-2` | Update fails with pending exception 5 | `[4, 6, 3]` | 2 |
 | `-4` | Read fails with pending exception 5 | `[4, 6, 3]` | 1 |
 
+### Resolving a negative index at runtime
+
+The program `pop_program (-1)` in
+[RelativeExamples.v](../theories/Palladium/RelativeExamples.v)
+uses the same instructions for any input size. The
+[relative indexing model](../theories/Palladium/RelativeIndex.v)
+reads the published count each time it resolves an index. The
+ordinary raw model continues to reject negative indices.
+
+Suppose the payload is `[4, 6]` and the effective length method
+reports 7. Using `len(xs) - 1` as an index requests item 6 and
+raises. Index `-1` selects position 1, returns object
+6 and leaves `[4]`. The same program on `[4, 6, 3]` returns object
+3, the receiver itself.
+
+[GuardedAction.v](../theories/Palladium/GuardedAction.v) restricts an
+operation specification to states that follow from the caller’s
+resources. On those states the implementation must still be enabled
+and every one of its results must meet the specification.
+[RelativePop.v](../theories/Palladium/RelativePop.v) uses the
+receiver’s published payload as this evidence before both the read and
+the deletion. The read preserves the payload. The proof would need
+fresh evidence if user code could run between the two operations.
+
 ## Passing the return value to a second frame
 
 [FrameLink.v](../theories/Palladium/FrameLink.v) composes an object-valued
