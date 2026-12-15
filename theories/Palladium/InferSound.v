@@ -54,6 +54,57 @@ Section Reports.
       + intros _. by apply (weaken_inferred _ _ _ _ _ Hright), Hno.
   Qed.
 
+  (* A measured scalar has the same two uses for every runtime.
+     A direct return forgets the rest of the environment. A binding
+     passes the post-operation evidence to its continuation. *)
+  Local Notation read Γ x Δ measured :=
+    (operation_typed γ δ heap extra (size_action m) Γ x
+      (bind_post m (λ _, Δ) (covers measured) (post measured))).
+
+  Lemma inferred_length Γ x Δ measured zs i :
+    names Γ !! i = Some x -> read Γ x Δ measured ->
+    check Γ zs (ReturnLength i) (post measured).
+  Proof.
+    intros Hi Hop. eapply TyLength; first exact Hi.
+    eapply operation_evidence; [exact Hop|done|].
+    intros w [n|e]; [by iIntros "[$ _]"|done].
+  Qed.
+
+  Lemma bind_report Γ x Δ measured zs i next r :
+    names Γ !! i = Some x -> names Δ = names Γ -> read Γ x Δ measured ->
+    (∀ range, success measured = Some range ->
+      ∀ z, contains range z -> check Δ (z::zs) next (post r)) ->
+    (exceptional measured = true -> exceptional r = true) ->
+    check Γ zs (BindLength i next) (post r).
+  Proof.
+    intros Hi Hnames Hop Hnext Herror.
+    eapply TyBindLength with (x := x) (P := covers measured) (D := λ _, Δ).
+    - done.
+    - eapply operation_evidence; [exact Hop|done|].
+      intros w [n|e]; first done. iIntros "[%He %Heq]". iPureIntro. by split; [apply Herror|].
+    - done.
+    - intros z. rewrite /covers. destruct (success _) as [range|] eqn:Hrange; last done.
+      by apply (Hnext range).
+  Qed.
+
+  Lemma inferred_binding Γ x Δ measured zs i next visit r :
+    names Γ !! i = Some x -> names Δ = names Γ -> read Γ x Δ measured ->
+    continue_read measured visit = Some r ->
+    (∀ range a, visit range = Some a ->
+      ∀ z, contains range z -> check Δ (z::zs) next (post a)) ->
+    check Γ zs (BindLength i next) (post r).
+  Proof.
+    intros Hi Hnames Hop Hr Hnext. unfold continue_read in Hr.
+    eapply bind_report; [exact Hi|exact Hnames|exact Hop| |].
+    - intros range Hrange z Hz. rewrite Hrange in Hr.
+      destruct (visit range) as [a|] eqn:Ha; last discriminate.
+      injection Hr as <-. eapply weaken_inferred; first apply added_error.
+      by eapply Hnext.
+    - destruct (success measured) as [range|] in Hr; last by injection Hr as <-.
+      destruct (visit range) as [a|] in Hr; last discriminate.
+      injection Hr as <-. simpl. by intros ->.
+  Qed.
+
 End Reports.
 
 Section Typing.
@@ -180,25 +231,6 @@ Section Typing.
       exact (Hvisit _ _ _ _ _ eq_refl Hys Hop Hread).
     Qed.
 
-    Lemma bind_after_path d items info Γ ys changed measured zs i next r :
-      (i < S d)%nat -> names Γ = names (context d items info) ->
-      operation_typed γ δ objects aux (size_action active) Γ x
-        (step_post (context d ys changed) measured) ->
-      (∀ range, success measured = Some range ->
-        ∀ z, contains range z -> check_step (context d ys changed) (z::zs) next (post r)) ->
-      (exceptional measured = true -> exceptional r = true) ->
-      check_step Γ zs (BindLength i next) (post r).
-    Proof.
-      intros Hi Hnames Hoperation Hnext Herror.
-      eapply TyBindLength with (x := x) (P := covers measured) (D := λ _, context d ys changed).
-      - rewrite Hnames. by apply alias_index.
-      - eapply operation_evidence; [exact Hoperation|done|].
-        intros w [n|e]; first done. iIntros "[%He %Heq]". iPureIntro. by split; [apply Herror|].
-      - intros. rewrite Hnames. apply alias_identities.
-      - intros z. rewrite /covers. destruct (success _) as [range|] eqn:Hrange; last done.
-        by apply (Hnext range).
-    Qed.
-
     (* Successful analysis synthesizes a derivation in the original
        typing judgment. The concrete identities of the elements are
        universally quantified and do not appear in the analyzer. *)
@@ -228,21 +260,16 @@ Section Typing.
           eapply IH; [exact Hnext|by apply update_count|exact Hregs|exact Hnext'].
       - eapply sound_paths; [exact Hcount|exact Hresult|].
         intros Γ ys changed measured result Hnames _ Hoperation [= <-].
-        eapply TyLength with (x := x); first by rewrite Hnames; apply alias_index.
-        eapply operation_evidence; [exact Hoperation|done|].
-        intros w [n|e]; [by iIntros "[$ _]"|done].
+        eapply inferred_length; [rewrite Hnames; by apply alias_index|exact Hoperation].
       - injection Hresult as <-. apply TyConstant. iIntros (w) "_". iPureIntro. split; apply Z.le_refl.
       - destruct Hscope as [Hi Hnext].
         eapply sound_paths; [exact Hcount|exact Hresult|].
-        intros Γ ys changed measured result Hnames Hys Hoperation Hr. cbn beta in Hr.
-        eapply bind_after_path; [exact Hi|exact Hnames|exact Hoperation| |].
-        + intros range Hrange z Hz. rewrite Hrange in Hr.
-          destruct (infer_paths _ _ _ _ _ _) as [a|] eqn:Hnext' in Hr; last discriminate.
-          injection Hr as <-. eapply weaken_inferred; first apply added_error.
-          apply (IH d ys changed (range::rs) (z::zs) a); [done|done|by constructor|exact Hnext'].
-        + destruct (success measured) as [range|] eqn:Hrange in Hr; last by injection Hr as <-.
-          destruct (infer_paths _ _ _ _ _ _) as [a|] in Hr; last discriminate.
-          injection Hr as <-. simpl. by intros ->.
+        intros Γ ys changed measured result Hnames Hys Hoperation Hr.
+        eapply inferred_binding; [| |exact Hoperation|exact Hr|].
+        + rewrite Hnames. by apply alias_index.
+        + rewrite Hnames. apply alias_identities.
+        + intros range a Ha z Hz.
+          apply (IH d ys changed (range::rs) (z::zs) a); [done|done|by constructor|exact Ha].
       - destruct Hscope as [[_ Hy] Hn]. destruct (rs !! i) as [test|] eqn:Htest; last discriminate.
         destruct (register_value _ _ _ _ Hregs Htest) as (z & Hz & Hrange).
         eapply inferred_choice; [exact Hz|exact Hrange| | |exact Hresult].
@@ -263,7 +290,7 @@ Section Typing.
     Proof.
       intros Hi Hcount Hread Hnext Herror.
       destruct (sound_read d items info changed measured Hcount Hread) as (ys & Hys & Hop).
-      eapply bind_after_path; [exact Hi|done|exact Hop| |done].
+      eapply bind_report; [by apply alias_index|apply alias_identities|exact Hop| |done].
       intros range. by apply Hnext.
     Qed.
 

@@ -1,7 +1,7 @@
 From Stdlib Require Import Bool ZArith.
 From iris.base_logic.lib Require Import ghost_map ghost_var.
 From iris.proofmode Require Import proofmode.
-From SnakeEyes.Runtime Require Import Objects SequenceStorage Result.
+From SnakeEyes.Runtime Require Import Objects SequenceStorage Result Length.
 From SnakeEyes.Iris Require Import Ownership Size.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences
   Length Scope Analysis Infer Identity PairAnalysis PairFacts ExceptionalJoin Refinement
@@ -35,7 +35,9 @@ Section Timing.
   Local Notation model := (paired_model limit fault receivers).
   Local Notation aux := (sequence_extra fault γ η).
   Local Notation result r := (observed (Σ := Σ) (W := sequence_state Id) (admits fault r)).
-  Local Notation check Γ zs body r := (typed_regs model γ δ objects aux Γ zs body (result r)).
+  Variable methods : length_slot -> runtime_action (sequence_state Id) Id (length_value limit).
+  Local Notation active := (runtime_layer model (invoke_callback model) methods).
+  Local Notation check Γ zs body r := (typed_regs active γ δ objects aux Γ zs body (result r)).
   Local Notation normal f := (negb (always_aborts f) = true).
   Local Notation failed f := (may_raise f = true).
   Local Notation action Γ Δ f x :=

@@ -121,6 +121,56 @@ Section Safety.
     object_at h y (sequence_record headers.2 (Published kinds.2 rows.2)).
   Hypothesis reserved : live h fault.
 
+  (* Both the primitive and effectful dispatch checkers construct
+     their derivation over the same initialized pair of receivers. *)
+  Theorem pair_from_typing {G} (implementation : G -> runtime_action (sequence_state Id) Id unit)
+      methods body c r (φ : outcome Id -> Prop) :
+    lower [a;b] [] body = Some c ->
+    (∀ γ η δ, typed (Σ := resources) (runtime_layer model implementation methods)
+      γ δ objects (sequence_extra fault γ η) (pair_env γ η receivers headers profile [] rows info)
+      c (observed (admits fault r))) ->
+    (∀ out, admits fault r out -> φ out) ->
+    adequate (Λ := named_machine (runtime_layer model implementation methods)) NotStuck
+      (NamedFrame [(a,x);(b,y)] [] body) (start,None)
+      (λ out σ, φ out ∧ exit_valid objects out σ).
+  Proof.
+    intros Hlower Htyped Hpost. eapply lift_lowered; first exact Hlower.
+    apply (typed_state_adequacy (runtime_layer model implementation methods) objects resources).
+    iIntros (δ). iMod (bootstrap_pair h receivers headers kinds rows resources fault
+      distinct closed first_row second_row reserved) as (γ η) "(Hroots & Hw & Henv)".
+    iModIntro. iExists γ, (sequence_extra fault γ η),
+      (pair_env γ η receivers headers profile [] rows info), (observed (admits fault r)).
+    iFrame "Hroots Hw Henv". iSplit; first done. iSplit.
+    - iPureIntro. apply Htyped.
+    - iIntros (after out) "Hr %Hout".
+      iDestruct (graph_exit objects resources γ (sequence_extra fault γ η) after out
+        with "Hr") as %Hvalid. iPureIntro. split; [by apply Hpost|done].
+  Qed.
+
+  Theorem pair_reader_sound methods reader body r (φ : outcome Id -> Prop) :
+    (∀ γ η δ, pair_reader_correct (Σ := resources) limit fault γ η δ receivers headers
+      profile methods reader) ->
+    named_reader mode profile reader a b info body = Some r ->
+    (∀ out, admits fault r out -> φ out) ->
+    adequate (Λ := named_machine (runtime_layer model (invoke_callback model) methods)) NotStuck
+      (NamedFrame [(a,x);(b,y)] [] body) (start,None)
+      (λ out σ, φ out ∧ exit_valid objects out σ).
+  Proof.
+    intros Hread. rewrite /named_reader. destruct (lower _ _ _) as [c|] eqn:Hlower; last discriminate.
+    rewrite /analyze_reader. destruct (check_scope _ _ _) eqn:Hscope; last discriminate.
+    intros Hinfer. apply (pair_from_typing _ _ _ c _ _ Hlower).
+    intros γ η δ. eapply (scan_reader_sound mode limit fault γ η δ receivers headers profile
+      distinct (pair_classes headers kinds) methods reader (Hread _ _ _) c [] rows info
+      CellAliases.empty_memory initial_hints [false;false] [] [] r).
+    - by apply start_origins.
+    - apply pair_sizes.
+    - apply CellFacts.no_memory.
+    - by repeat constructor.
+    - constructor.
+    - done.
+    - exact Hinfer.
+  Qed.
+
   Theorem pair_report_entries {G} (select : G -> paired_call) implementation methods body r (φ : outcome Id -> Prop) :
     realizes_labels model select implementation ->
     implements_action (size_action model)
@@ -132,19 +182,10 @@ Section Safety.
       (λ out σ, φ out ∧ exit_valid objects out σ).
   Proof.
     intros Himpl Hsize. rewrite /analyze_resolved. destruct (lower _ _ _) as [c|] eqn:Hlower; last discriminate.
-    intros Hinfer Hpost. eapply lift_lowered; first exact Hlower.
-    apply (typed_state_adequacy (runtime_layer model implementation methods) objects resources).
-    iIntros (δ). iMod (bootstrap_pair h receivers headers kinds rows resources fault
-      distinct closed first_row second_row reserved) as (γ η) "(Hroots & Hw & Henv)".
-    iModIntro. iExists γ, (sequence_extra fault γ η),
-      (pair_env γ η receivers headers profile [] rows info), (observed (admits fault r)).
-    iFrame "Hroots Hw Henv". iSplit; first done. iSplit.
-    - iPureIntro. apply (typed_entries model select implementation); [exact Himpl|exact Hsize|].
-      exact (analyze_pair_sound mode limit fault γ η δ receivers headers profile
-        distinct (pair_classes headers kinds) (resolve_code select c) rows info r (pair_sizes rows) Hinfer).
-    - iIntros (after out) "Hr %Hout".
-      iDestruct (graph_exit objects resources γ (sequence_extra fault γ η) after out
-        with "Hr") as %Hvalid. iPureIntro. split; [by apply Hpost|done].
+    intros Hinfer. apply (pair_from_typing _ _ _ c _ _ Hlower).
+    intros γ η δ. apply (typed_entries model select implementation); [exact Himpl|exact Hsize|].
+    exact (analyze_pair_sound mode limit fault γ η δ receivers headers profile
+      distinct (pair_classes headers kinds) (resolve_code select c) rows info r (pair_sizes rows) Hinfer).
   Qed.
 
   Theorem pair_report_resolved {G} (select : G -> paired_call) implementation body r (φ : outcome Id -> Prop) :

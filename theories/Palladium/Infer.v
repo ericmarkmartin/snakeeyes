@@ -49,6 +49,12 @@ Definition one_read (read : facts -> option (facts * report)) : read_step :=
     | None => None
     end.
 
+Definition continue_read measured (visit : interval -> option report) :=
+  match success measured with
+  | Some r => add_error (exceptional measured) <$> visit r
+  | None => Some measured
+  end.
+
 (* An uncaught exception skips the continuation. A possibly failing
    callback joins the exception with the continuation's effects. *)
 Section Analysis.
@@ -68,10 +74,7 @@ Section Analysis.
     | ReturnConstant z => Some (single_value z)
     | BindLength _ next =>
         read info (λ changed measured,
-          match success measured with
-          | Some r => add_error (exceptional measured) <$> infer_paths changed (r::rs) next
-          | None => Some measured
-          end)
+          continue_read measured (λ r, infer_paths changed (r::rs) next))
     | IfZero i yes no =>
         match rs !! i with
         | Some r => choose r (infer_paths info rs yes) (infer_paths info rs no)

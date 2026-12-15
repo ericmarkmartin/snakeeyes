@@ -993,6 +993,7 @@ theories/Palladium/CellExamples.v
 theories/Palladium/CellFacts.v
 theories/Palladium/Correspondence.v
 theories/Palladium/Counterexamples.v
+theories/Palladium/DispatchPaths.v
 theories/Palladium/DynamicChecks.v
 theories/Palladium/DynamicMethods.v
 theories/Palladium/DynamicSound.v
@@ -1060,6 +1061,9 @@ theories/Palladium/PairEditExamples.v
 theories/Palladium/PairEdits.v
 theories/Palladium/PairExamples.v
 theories/Palladium/PairFacts.v
+theories/Palladium/PairMethodChecks.v
+theories/Palladium/PairMethodSound.v
+theories/Palladium/PairMethods.v
 theories/Palladium/PairOperations.v
 theories/Palladium/PairSound.v
 theories/Palladium/PairTransfers.v

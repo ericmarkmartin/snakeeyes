@@ -96,14 +96,38 @@ Section Analysis.
       by apply (Hnext range).
   Qed.
 
+  Section Reading.
+  (* A dynamic measurement can change either row and its class.
+     The old aliases still refer to the same objects. Facts about
+     their stored indices must be established again for each path. *)
+  Variable methods : length_slot -> runtime_action (sequence_state Id) Id (length_value limit).
+  Local Notation active := (runtime_layer model (invoke_callback model) methods).
+  Local Notation check_step Γ zs body r := (typed_regs active γ δ objects aux Γ zs body (result r)).
+  Local Notation step_post next r := (bind_post active (λ _, next) (covers r) (result r)).
+
+  Definition pair_reader_correct (reader : pair_reader) :=
+    ∀ ys rows info mem hs i y zs (body : code paired_call) visit r,
+      valid_hints receivers (ids ys) hs -> counts_match rows info ->
+      memory_valid (ids ys) rows mem -> ids ys !! i = Some y ->
+      reader hs i info mem visit = Some r ->
+      (∀ Γ rows' changed saved measured reply,
+        names Γ = ids ys ->
+        counts_match rows' changed ->
+        memory_valid (ids ys) rows' saved ->
+        operation_typed γ δ objects aux (size_action active) Γ y
+          (step_post (env ys rows' changed) measured) ->
+        visit changed saved measured = Some reply ->
+        check_step Γ zs body reply) ->
+      check_step (env ys rows info) zs body r.
+
   Lemma guard_branches ys rows info hs zs i h y s yes no a b r :
     valid_hints receivers (ids ys) hs -> hs !! i = Some h -> ids ys !! i = Some y ->
     (∀ t, a = Some t -> valid_hints receivers (ids ys) (after_test s true h hs) ->
-      check (env ys rows info) zs yes t) ->
+      check_step (env ys rows info) zs yes t) ->
     (∀ t, b = Some t -> valid_hints receivers (ids (fault::ys)) (after_test s false h hs) ->
-      check (env (fault::ys) rows info) zs no t) ->
+      check_step (env (fault::ys) rows info) zs no t) ->
     join_test s h a b = Some r ->
-    check (env ys rows info) zs (TryCall (RequireIdentity s) i yes no) r.
+    check_step (env ys rows info) zs (TryCall (RequireIdentity s) i yes no) r.
   Proof.
     intros Hvalid Hi Hy Hyes Hno Hjoin.
     eapply TyTryCall with (x := y) (Δ := env ys rows info) (D := λ e, env (e::ys) rows info)
@@ -123,7 +147,7 @@ Section Analysis.
 
   Lemma pair_abort Γ zs i y next :
     names Γ !! i = Some y -> check_scope (length (names Γ)) (length zs) next = true ->
-    check Γ zs (Call (ApplyHook AbortCall) i next) only_error.
+    check_step Γ zs (Call (ApplyHook AbortCall) i next) only_error.
   Proof.
     intros Hi Hscope. eapply TyCall with (x := y) (Δ := unreachable Γ);
       [done|apply same_unreachable_names| |].
@@ -135,12 +159,13 @@ Section Analysis.
 
   (* Descriptors and sparse cell aliases are logical facts. Reads use
      an existing descriptor only if that cell still holds its object. *)
-  Theorem scan_marked_sound body ys rows info mem hs errs rs zs r :
+  Theorem scan_reader_sound reader (sound_read : pair_reader_correct reader)
+      body ys rows info mem hs errs rs zs r :
     valid_hints receivers (ids ys) hs -> counts_match rows info ->
     memory_valid (ids ys) rows mem -> marks fault (ids ys) errs ->
     registers rs zs -> check_scope (length hs) (length rs) body = true ->
-    scan_marked mode limit profile info mem hs errs rs body = Some r ->
-    check (env ys rows info) zs body r.
+    scan_reader mode profile reader info mem hs errs rs body = Some r ->
+    check_step (env ys rows info) zs body r.
   Proof.
     induction body as [i next IH|f i next IH|i|z|i next IH|i yes IHyes no IHno|
       i|i n next IH|f i yes IHyes no IHno|i] in ys, rows, info, mem, hs, errs, rs, zs, r |- *;
@@ -216,7 +241,7 @@ Section Analysis.
           [by rewrite pair_names|done|by apply passive_operation|by eapply IH]. }
       destruct (receiver_at hs i) as [s|] eqn:Hs; last discriminate.
       destruct (allowed _ _) eqn:Hallow; last discriminate.
-      destruct (scan_marked _ _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
+      destruct (scan_reader _ _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
       injection Hresult as <-.
       eapply TyCall with (x := rec s)
         (Δ := env ys (rows_step receivers f s rows) (pair_effect mode profile f s info)).
@@ -228,22 +253,21 @@ Section Analysis.
           (hook_memory mode info f s mem) hs errs rs zs a);
           [done|by apply pair_counts| |done|done|done|done].
         apply memory_after_hook; [done|apply Hcounts].
-    - injection Hresult as <-. rewrite -Hlen in Hscope.
-      destruct (lookup_lt_is_Some_2 _ _ Hscope) as [y Hy].
-      by eapply pair_length.
+    - rewrite -Hlen in Hscope. destruct (lookup_lt_is_Some_2 _ _ Hscope) as [y Hy].
+      eapply sound_read; [exact Hvalid|done|done|exact Hy|exact Hresult|].
+      intros Γ rows' changed saved measured reply Hnames _ _ Hop [= <-].
+      eapply inferred_length; [by rewrite Hnames|exact Hop].
     - injection Hresult as <-. apply TyConstant. iIntros (w) "_". iPureIntro. by split.
     - destruct Hscope as [Hi Hnext]. rewrite -Hlen in Hi.
       destruct (lookup_lt_is_Some_2 _ _ Hi) as [y Hy].
-      destruct (success _) as [range|] eqn:Hrange in Hresult.
-      + destruct (scan_marked _ _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
-        injection Hresult as <-. eapply pair_bind; [exact Hvalid|done|exact Hy| |].
-        * intros value Hvalue z Hz. rewrite Hrange in Hvalue. injection Hvalue as <-.
-          eapply weaken_inferred; first apply added_error.
-          apply (IH ys rows info mem hs errs (range::rs) (z::zs) a);
-            [done|done|done|done|by constructor|done|exact Hrec].
-        * simpl. by intros ->.
-      + injection Hresult as <-. eapply pair_bind; [exact Hvalid|done|exact Hy| |done].
-        intros value Hvalue. congruence.
+      eapply sound_read; [exact Hvalid|done|done|exact Hy|exact Hresult|].
+      intros Γ rows' changed saved measured reply Hnames Hsize Hsaved Hop Hr.
+      eapply inferred_binding; [| |exact Hop|exact Hr|].
+      + by rewrite Hnames.
+      + by rewrite Hnames pair_names.
+      + intros range a Ha z Hz.
+        apply (IH ys rows' changed saved hs errs (range::rs) (z::zs) a);
+          [done|done|done|done|by constructor|done|exact Ha].
     - destruct Hscope as [[_ Hyes] Hno]. destruct (rs !! i) as [test|] eqn:Htest; last discriminate.
       destruct (register_value _ _ _ _ Hregs Htest) as (z & Hz & Hrange).
       eapply inferred_choice; [exact Hz|exact Hrange| | |exact Hresult].
@@ -268,9 +292,9 @@ Section Analysis.
         * apply (reload_valid _ _ (pick rows s)); [done|apply Hmem|done].
         * by apply save_valid.
     - destruct Hscope as [[Hi Hyes] Hno].
-      have Hcaught : ∀ b, scan_marked mode limit profile info mem (fresh_hint hs::hs)
+      have Hcaught : ∀ b, scan_reader mode profile reader info mem (fresh_hint hs::hs)
           (true::errs) rs no = Some b ->
-          check (env (fault::ys) rows info) zs no b.
+          check_step (env (fault::ys) rows info) zs no b.
       { intros b Hb. apply (IHno (fault::ys) rows info mem (fresh_hint hs::hs)
           (true::errs) rs zs b);
           [by apply fresh_origin|done|by apply memory_push|by constructor|done|done|done]. }
@@ -346,6 +370,29 @@ Section Analysis.
       + by iIntros (w) "_ _".
       + by iIntros (w) "_".
   Qed.
+
+  End Reading.
+
+  Lemma ordinary_reader_correct :
+    pair_reader_correct (invoke_length model) (ordinary_reader limit).
+  Proof.
+    intros ys rows info mem hs i y zs body visit r Hvalid Hcounts Hmem Hy Hr Hvisit.
+    eapply (Hvisit _ rows info mem (read_length limit hs i info) r);
+      [apply pair_names|done|done| |exact Hr].
+    eapply typed_by_contract with (P := λ w, admits fault (read_length limit hs i info)
+      (length_result (inspect_length limit fault w y))); first apply length_contract.
+    - exact (pair_measure _ _ _ _ _ _ Hvalid Hcounts Hy).
+    - iIntros (w out after Hresult Hstep) "Henv". apply size_exact in Hstep as [-> ->].
+      destruct (inspect_length limit fault w y); by iFrame.
+  Qed.
+
+  Theorem scan_marked_sound body ys rows info mem hs errs rs zs r :
+    valid_hints receivers (ids ys) hs -> counts_match rows info ->
+    memory_valid (ids ys) rows mem -> marks fault (ids ys) errs ->
+    registers rs zs -> check_scope (length hs) (length rs) body = true ->
+    scan_marked mode limit profile info mem hs errs rs body = Some r ->
+    check (env ys rows info) zs body r.
+  Proof. apply (scan_reader_sound _ _ ordinary_reader_correct). Qed.
 
   Corollary scan_pair_sound body ys rows info mem hs rs zs r :
     valid_hints receivers (ids ys) hs -> counts_match rows info ->

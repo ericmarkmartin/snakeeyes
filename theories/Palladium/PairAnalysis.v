@@ -96,6 +96,12 @@ Definition edit_report (op : list_edit side) info (next : option report) :=
   | _ => next
   end.
 
+(* Keep each prospective method's effects together until the
+   continuation has been checked. The reader can update both
+   receivers' facts and the sparse memory of retained aliases. *)
+Definition pair_reader := list hint -> nat -> duo facts -> cell_memory ->
+  (duo facts -> cell_memory -> report -> option report) -> option report.
+
 Section Analyze.
   Variable mode : precision.
   Variable limit : Z.
@@ -107,23 +113,26 @@ Section Analyze.
     | None => Report (Some (Interval 0 limit)) true
     end.
 
+  Definition ordinary_reader : pair_reader :=
+    λ hs i info mem visit, visit info mem (read_length hs i info).
+
   (* The Boolean stack marks locals whose identity is the reserved
      exception. A catch pushes a true mark. A copy preserves it. *)
-  Fixpoint scan_marked info (mem : cell_memory) (hs : list hint) (errs : list bool)
+  Fixpoint scan_reader (reader : pair_reader) info (mem : cell_memory) (hs : list hint) (errs : list bool)
       (ranges : list interval) (body : code paired_call) : option report :=
     match body with
     | Copy i next =>
         match hs !! i with
-        | Some h => scan_marked info mem (h::hs) (default false (errs !! i)::errs) ranges next
+        | Some h => scan_reader reader info mem (h::hs) (default false (errs !! i)::errs) ranges next
         | None => None
         end
     | Call (ApplyHook f) i next =>
         if always_aborts f then Some only_error
-        else if passive f then scan_marked info mem hs errs ranges next
+        else if passive f then scan_reader reader info mem hs errs ranges next
         else match receiver_at hs i with
              | Some s => if allowed (pick (families profile) s) f
                  then add_error (may_raise f) <$>
-                   scan_marked (pair_effect mode profile f s info)
+                   scan_reader reader (pair_effect mode profile f s info)
                      (hook_memory mode info f s mem) hs errs ranges next
                  else None
              | None => None
@@ -132,17 +141,17 @@ Section Analyze.
         match receiver_at hs i with
         | Some s => match pick (families profile) s with
                     | ListPayload => edit_report op (pick info s)
-                        (scan_marked (edit_effect mode op s info)
+                        (scan_reader reader (edit_effect mode op s info)
                           (edit_memory mode info op s mem) hs errs ranges next)
                     | TuplePayload => None
                     end
         | None => None
         end
     | Call (MayRaiseAfter f) i next =>
-        if independent_hook f then after_report f (scan_marked info mem hs errs ranges next)
+        if independent_hook f then after_report f (scan_reader reader info mem hs errs ranges next)
         else match receiver_at hs i with
              | Some s => if allowed (pick (families profile) s) f
-                 then after_report f (scan_marked (pair_effect mode profile f s info)
+                 then after_report f (scan_reader reader (pair_effect mode profile f s info)
                    (hook_memory mode info f s mem) hs errs ranges next)
                  else None
              | None => None
@@ -150,7 +159,7 @@ Section Analyze.
     | Call (TransferList op) i next | TryCall (TransferList op) i next _ =>
         match receiver_at hs i with
         | Some s => match pick (families profile) s with
-                    | ListPayload => scan_marked (transfer_effect op mode s info)
+                    | ListPayload => scan_reader reader (transfer_effect op mode s info)
                         (transfer_memory op mode s info mem) hs errs ranges next
                     | TuplePayload => None
                     end
@@ -159,23 +168,23 @@ Section Analyze.
     | BindItem i n next =>
         match receiver_at hs i with
         | Some s => read_report (pick info s) n
-            (scan_marked info (save_read mem s n hs)
+            (scan_reader reader info (save_read mem s n hs)
               (reload (pick mem s) n hs::hs) (false::errs) ranges next)
         | None => None
         end
     | TryCall (RequireIdentity s) i yes no =>
         match hs !! i with
         | Some h => join_test s h
-            (scan_marked info mem (after_test s true h hs) errs ranges yes)
-            (scan_marked info mem (after_test s false h hs) (true::errs) ranges no)
+            (scan_reader reader info mem (after_test s true h hs) errs ranges yes)
+            (scan_reader reader info mem (after_test s false h hs) (true::errs) ranges no)
         | None => None
         end
     | TryCall (ApplyHook f) i yes no =>
-        let caught := scan_marked info mem (fresh_hint hs::hs) (true::errs) ranges no in
-        if independent_hook f then hook_paths f (scan_marked info mem hs errs ranges yes) caught
+        let caught := scan_reader reader info mem (fresh_hint hs::hs) (true::errs) ranges no in
+        if independent_hook f then hook_paths f (scan_reader reader info mem hs errs ranges yes) caught
         else match receiver_at hs i with
              | Some s => if allowed (pick (families profile) s) f
-                 then hook_paths f (scan_marked (pair_effect mode profile f s info)
+                 then hook_paths f (scan_reader reader (pair_effect mode profile f s info)
                    (hook_memory mode info f s mem) hs errs ranges yes) caught
                  else None
              | None => None
@@ -184,43 +193,53 @@ Section Analyze.
         match receiver_at hs i with
         | Some s => match pick (families profile) s with
                     | ListPayload => edit_paths op (pick info s)
-                        (scan_marked (edit_effect mode op s info) (edit_memory mode info op s mem)
+                        (scan_reader reader (edit_effect mode op s info) (edit_memory mode info op s mem)
                           hs errs ranges yes)
-                        (scan_marked info mem (fresh_hint hs::hs) (true::errs) ranges no)
+                        (scan_reader reader info mem (fresh_hint hs::hs) (true::errs) ranges no)
                     | TuplePayload => None
                     end
         | None => None
         end
     | TryCall (MayRaiseAfter f) i yes no =>
-        let early := scan_marked info mem (fresh_hint hs::hs) (true::errs) ranges no in
-        if independent_hook f then after_paths f (scan_marked info mem hs errs ranges yes) early early
+        let early := scan_reader reader info mem (fresh_hint hs::hs) (true::errs) ranges no in
+        if independent_hook f then after_paths f (scan_reader reader info mem hs errs ranges yes) early early
         else match receiver_at hs i with
              | Some s => if allowed (pick (families profile) s) f
                  then let updated := pair_effect mode profile f s info in
                       let changed := hook_memory mode info f s mem in
-                      after_paths f (scan_marked updated changed hs errs ranges yes)
-                        (scan_marked updated changed (fresh_hint hs::hs) (true::errs) ranges no) early
+                      after_paths f (scan_reader reader updated changed hs errs ranges yes)
+                        (scan_reader reader updated changed (fresh_hint hs::hs) (true::errs) ranges no) early
                  else None
              | None => None
              end
     | RaiseLocal i => if default false (errs !! i) then Some only_error else None
-    | ReturnLength i => Some (read_length hs i info)
+    | ReturnLength i => reader hs i info mem (λ _ _ measured, Some measured)
     | ReturnConstant z => Some (single_value z)
     | BindLength i next =>
-        let measured := read_length hs i info in
-        match success measured with
-        | Some r => add_error (exceptional measured) <$> scan_marked info mem hs errs (r::ranges) next
-        | None => Some measured
-        end
+        reader hs i info mem (λ changed saved measured,
+          continue_read measured (λ r, scan_reader reader changed saved hs errs (r::ranges) next))
     | IfZero i yes no =>
         match ranges !! i with
-        | Some r => choose r (scan_marked info mem hs errs ranges yes)
-              (scan_marked info mem hs errs ranges no)
+        | Some r => choose r (scan_reader reader info mem hs errs ranges yes)
+              (scan_reader reader info mem hs errs ranges no)
         | None => None
         end
     | ReturnScalar i => succeeds <$> ranges !! i
     | _ => None
     end.
+
+  Definition analyze_reader reader info body :=
+    if check_scope 2 0 body then
+      scan_reader reader info empty_memory initial_hints [false;false] [] body
+    else None.
+
+  Definition named_reader {Name} `{EqDecision Name} reader (a b : Name) info body :=
+    match lower [a;b] [] body with
+    | Some c => analyze_reader reader info c
+    | None => None
+    end.
+
+  Definition scan_marked := scan_reader ordinary_reader.
 
   Definition scan_pair info mem (hs : list hint) :=
     scan_marked info mem hs (replicate (length hs) false).

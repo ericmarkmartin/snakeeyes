@@ -19,6 +19,51 @@ contain the same object identity. Each local owns one root. The mutable
 payload permission stays with the original local until the callback
 needs it.
 
+## A first proof
+
+Start with a two-item list whose class uses the stored length. Let
+`f` append its receiver to itself. The program below checks a stale
+claim and proves the new result. After the
+[local build](../README.md#check-the-proofs), save this block as
+`/tmp/Probe.v` and run
+`rocq compile -Q theories SnakeEyes /tmp/Probe.v` from the repository
+root inside `nix develop`.
+
+```coq
+From Stdlib Require Import String ZArith.
+From SnakeEyes.Runtime Require Import Result Indexed.
+From SnakeEyes.Palladium Require Import Language Sequences Safety Examples
+  Named NamedExamples Analysis Infer InferAdequacy InferExamples.
+Local Open Scope string_scope.
+
+Definition probe : named string hook :=
+  NCopy "y" "x" (NCall AppendSelf "y" (NReturnLength "x")).
+
+Example stale_count :
+  check_value TrackUpdates 100%Z ListPayload "x"
+    (starting_facts receiver_items) probe 2%Z = false.
+Proof. reflexivity. Qed.
+
+Example current_count :
+  named_safe ListPayload probe
+    (fun out state => out = Returned 3%Z /\ exit_valid objects out state).
+Proof. apply (checked_value TrackUpdates). reflexivity. Qed.
+```
+
+`TrackUpdates` follows the write through `y`. The checker calculates
+a stored count of 3 and preserves the class's length slot.
+`reflexivity` verifies that calculation. The second proof uses
+[`checked_value`](../theories/Palladium/InferExamples.v) to turn
+it into a statement about all executions from the example heap.
+No reachable frame gets stuck. Every exit returns 3 with a clear
+exception indicator and a closed heap. This example assumes a
+successful append. [A fallible append](#computing-a-refinement)
+also admits an exceptional exit.
+
+To follow the [Iris proof](#machine-and-proofs), start with the typing
+rules. For the [generated C counterpart](#comparing-a-generated-c-client),
+start with the shared operation contracts.
+
 ## Lowering named operations
 
 The same computation can be written with names.
@@ -729,6 +774,24 @@ exception. The branch that measures again excludes the empty list.
 for each possible exit. It also shows how omitting the append case
 would incorrectly exclude 3. The finite table interface proves
 coverage automatically.
+
+### Length methods with two receivers
+
+[PairMethods.v](../theories/Palladium/PairMethods.v) applies the same
+method table to two receivers. [DispatchPaths.v](../theories/Palladium/DispatchPaths.v)
+splits the evidence for each possible slot in both checkers.
+[PairMethodSound.v](../theories/Palladium/PairMethodSound.v) proves
+that selecting a slot refines both receivers when they share a class.
+The method can still write to the selected receiver's own list.
+
+In [PairMethodChecks.v](../theories/Palladium/PairMethodChecks.v) a
+method returns 7 and installs a replacement returning 9. A second
+receiver sees 9 if it shares the class and its stored length of 1
+otherwise. A separate proof loads an item, checks that it is the
+second receiver and calls through a copy. The method appends the
+receiver to its own list. A later load recovers its identity from the
+new cell and measures a length of 2. Without a shared class the method
+can be missing on that receiver and the index can be out of bounds.
 
 ## Sharing a local's permission
 

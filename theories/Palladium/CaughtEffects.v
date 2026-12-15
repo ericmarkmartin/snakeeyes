@@ -31,7 +31,9 @@ Section Calls.
     (s : side) (w : sequence_state Id).
 
   Local Notation env := (pair_env γ η receivers headers profile).
-  Local Notation check Γ zs body r := (typed_regs model γ δ objects aux Γ zs body (result r)).
+  Variable methods : length_slot -> runtime_action (sequence_state Id) Id (length_value limit).
+  Local Notation active := (runtime_layer model (invoke_callback model) methods).
+  Local Notation check Γ zs body r := (typed_regs active γ δ objects aux Γ zs body (result r)).
   Implicit Types (zs : list Z) (Δ : environment Σ (sequence_state Id) Id).
 
   (* These callbacks accept any live receiver. Only the indicator can

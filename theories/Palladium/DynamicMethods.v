@@ -15,6 +15,13 @@ Definition join_dispatch (a b : option report) :=
   | _, _ => None
   end.
 
+Fixpoint dispatch_options (keys : list length_slot)
+    (hit : length_slot -> option report) (miss : option report) : option report :=
+  match keys with
+  | [] => miss
+  | k :: rest => join_dispatch (hit k) (dispatch_options rest hit miss)
+  end.
+
 Section Dispatch.
   Variable mode : precision.
   Variable limit : Z.
@@ -25,13 +32,10 @@ Section Dispatch.
   (* Each branch specializes the class before checking the body and
      its continuation. If none of the keys match, primitive dispatch
      keeps the payload and may fail, including on a missing slot. *)
-  Fixpoint read_unknown (keys : list length_slot) n
+  Definition read_unknown (keys : list length_slot) n
       (visit : facts -> report -> option report) : option report :=
-    match keys with
-    | [] => one_read (primitive_read limit) (Facts n None) visit
-    | k :: rest =>
-        join_dispatch (known (Facts n (Some k)) visit) (read_unknown rest n visit)
-    end.
+    dispatch_options keys (λ k, known (Facts n (Some k)) visit)
+      (one_read (primitive_read limit) (Facts n None) visit).
 
   Definition dynamic_read keys : read_step :=
     λ info visit,
