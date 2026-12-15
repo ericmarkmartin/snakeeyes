@@ -127,6 +127,11 @@ release operations across the raw, memory and object domains. The
 proofs track block ownership on failure, preserved bytes across resize
 and the full mathematical size of a calloc request.
 
+[Object initialization](docs/object-init.md) connects an object-domain
+allocation to an instance with a class edge and a strong reference. The
+proofs distinguish preserved bytes from a generic allocator's zeroed
+payload, and follow a custom `tp_alloc` slot through `PyType_GenericNew`.
+
 ## CPython implementation proofs
 
 [Identity.v](implementations/cpython/Identity.v) verifies `Py_Is`,

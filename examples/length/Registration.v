@@ -11,7 +11,7 @@ Definition box_declaration (box : loc) :=
 
 (* The anonymous PyType_Slot layout comes from the same generated
    header declarations as the assignment in make_box_type. *)
-Local Notation slot_layout := struct___cerbty_unnamed_tag_956.
+Local Notation slot_layout := struct___cerbty_unnamed_tag_954.
 
 Lemma box_slot_layout table :
   ly_size slot_layout = 16%nat /\

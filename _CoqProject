@@ -36,6 +36,7 @@
 -Q examples/mutation SnakeEyes.Examples.Mutation
 -Q examples/names SnakeEyes.Examples.Names
 -Q examples/number SnakeEyes.Examples.Number
+-Q examples/object_init SnakeEyes.Examples.ObjectInit
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/protocol SnakeEyes.Examples.Protocol
@@ -108,6 +109,7 @@ theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
 theories/Runtime/Number.v
+theories/Runtime/ObjectInit.v
 theories/Runtime/Objects.v
 theories/Runtime/Operators.v
 theories/Runtime/PathConversion.v
@@ -168,6 +170,7 @@ theories/Iris/Methods.v
 theories/Iris/Modules.v
 theories/Iris/Number.v
 theories/Iris/ObjectCall.v
+theories/Iris/ObjectInit.v
 theories/Iris/Observation.v
 theories/Iris/Ownership.v
 theories/Iris/PathConversion.v
@@ -233,6 +236,7 @@ theories/CAPI/Names.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
 theories/CAPI/ObjectCall.v
+theories/CAPI/ObjectInit.v
 theories/CAPI/Observation.v
 theories/CAPI/Operators.v
 theories/CAPI/Output.v
@@ -340,6 +344,8 @@ examples/names/Code.v
 examples/names/Proof.v
 examples/number/Code.v
 examples/number/Proof.v
+examples/object_init/Code.v
+examples/object_init/Proof.v
 examples/operators/Code.v
 examples/operators/Proof.v
 examples/path_conversion/Code.v

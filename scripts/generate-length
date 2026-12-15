@@ -18,6 +18,43 @@ _Static_assert(UCHAR_MAX == 255, "unexpected byte size");
 _Static_assert(_Generic((intmax_t)0, long: 1, default: 0), "unexpected intmax_t");
 _Static_assert(_Generic((uintmax_t)0, unsigned long: 1, default: 0), "unexpected uintmax_t");
 ABI
+# Cerberus presents the two names of PyObject's anonymous union as
+# consecutive struct members to RefinedC. Keep the public ob_refcnt
+# view in the Limited API translation. CPython's extracted runtime
+# functions have their own checked layouts and include no Python.h.
+mkdir limited
+cp "$python_include/Python.h" limited/
+python3 - "$python_include/object.h" <<'PY'
+from pathlib import Path
+import sys
+
+header = Path(sys.argv[1]).read_text()
+split = """#if SIZEOF_VOID_P > 4
+       PY_UINT32_T ob_refcnt_split[2];
+#endif"""
+union = """    union {
+       Py_ssize_t ob_refcnt;
+""" + split + """
+    };"""
+if header.count(union) != 1:
+    raise SystemExit("unexpected PyObject reference count union")
+Path("limited/object.h").write_text(header.replace(union, union.replace(split, "")))
+PY
+cat > check-layout.c <<'ABI'
+#define Py_LIMITED_API 0x030D0000
+#include <Python.h>
+#include <stddef.h>
+_Static_assert(sizeof(PyObject) == 16 && _Alignof(PyObject) == 8, "PyObject");
+_Static_assert(offsetof(PyObject, ob_refcnt) == 0 &&
+               _Generic(((PyObject *)0)->ob_refcnt, Py_ssize_t: 1, default: 0), "ob_refcnt");
+_Static_assert(offsetof(PyObject, ob_type) == 8 &&
+               _Generic(((PyObject *)0)->ob_type, PyTypeObject *: 1, default: 0), "ob_type");
+_Static_assert(sizeof(PyVarObject) == 24 && _Alignof(PyVarObject) == 8 &&
+               offsetof(PyVarObject, ob_size) == 16, "PyVarObject");
+ABI
+cc -std=c11 -fsyntax-only -I "$python_include" check-layout.c
+cc -std=c11 -fsyntax-only -I "$work/limited" -I "$python_include" check-layout.c
+
 touch _CoqProject
 cat > rc-project.toml <<'CONFIG'
 coq_root = "SnakeEyes"
@@ -33,6 +70,6 @@ cat > target.h <<'HEADER'
 #define __cerbty_intmax_t long
 #define __cerbty_uintmax_t unsigned long
 HEADER
-refinedc check --no-locs --no-build -I "$python_include" \
+refinedc check --no-locs --no-build -I "$work/limited" -I "$python_include" \
     -I "$CERB_RUNTIME/libc/include/posix" --include target.h client.c
 cp proofs/client/generated_code.v "$output"
