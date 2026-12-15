@@ -3,7 +3,7 @@ From iris.base_logic.lib Require Import ghost_map.
 From iris.bi.lib Require Import fractional.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Result Indexed SequenceStorage StringMutation
-  BufferExports ByteArrayExports.
+  BufferExports ByteArrayExports ExportResize.
 From SnakeEyes.Iris Require Import Ownership Allocation Contract BufferExports StringMutation.
 
 Definition byteArraysΣ (Ticket Id B : Type) `{Countable Ticket, Countable Id} : gFunctors :=
@@ -178,14 +178,14 @@ Section Client.
 
   (* Frame an existing ticket across the actual resize contract. Even
      after error handling the caller recovers the layout of the view. *)
-  Lemma run_exported_resize entry t view p v old n w :
+  Lemma run_guarded_resize entry t view p v old n w :
     index v n -> (0 <= n)%Z -> storage_view model MutableBytes w (exporter view) old ->
     resize_spec model byte_runtime handle index MutableBytes entry -∗
     export_ticket γ κ t view -∗ handle p (exporter view) old -∗ byte_runtime w None -∗
     run entry (p,v) (λ out, export_ticket γ κ t view ∗ handle p (exporter view) old ∗
       ∃ after, byte_runtime after (pending_error out) ∗ ⌜fits_array (project after) view⌝ ∗
-      ⌜if Z.eqb n (export_length view) then out = Returned tt ∧ after = w
-        else retained model ActiveExport w out after⌝)%I.
+      ⌜export_length view = Z.of_nat (length old) ∧
+        guarded model (exporter view) old n w out after⌝)%I.
   Proof.
     iIntros (Hidx Hn Hv) "#Hapi Hticket Hp Hw".
     iAssert ⌜valid_byte_state (project w) ∧ active_exports (project w) !! t = Some view⌝%I
@@ -196,12 +196,30 @@ Section Client.
       first by iPureIntro.
     iApply (run_wand with "H"). iIntros (out) "H".
     iDestruct "H" as (y data after Hresize) "[Hp Hw]".
-    destruct (resize_during_export model project laws w t view old n y data out after
+    have Hsize := export_extent model project laws _ _ _ _ Hvalid Hticket Hv.
+    destruct (guarded_from_ticket model project laws w t view old n y data out after
       Hvalid Hticket Hv Hn Hresize) as [-> [-> Hout]].
     iAssert ⌜fits_array (project after) view⌝%I as %Hfits.
     { iDestruct "Hw" as "[Hs _]".
       iDestruct (ticket_layout with "Hs Hticket") as %[Hfits _]. done. }
     iFrame "Hticket Hp". iExists after. by iFrame.
+  Qed.
+
+  Lemma run_exported_resize entry t view p v old n w :
+    index v n -> (0 <= n)%Z -> storage_view model MutableBytes w (exporter view) old ->
+    resize_spec model byte_runtime handle index MutableBytes entry -∗
+    export_ticket γ κ t view -∗ handle p (exporter view) old -∗ byte_runtime w None -∗
+    run entry (p,v) (λ out, export_ticket γ κ t view ∗ handle p (exporter view) old ∗
+      ∃ after, byte_runtime after (pending_error out) ∗ ⌜fits_array (project after) view⌝ ∗
+      ⌜if Z.eqb n (export_length view) then out = Returned tt ∧ after = w
+        else retained model ActiveExport w out after⌝)%I.
+  Proof.
+    iIntros (Hidx Hn Hv) "Hapi Hticket Hp Hw".
+    iPoseProof (run_guarded_resize entry t view p v old n w Hidx Hn Hv
+      with "Hapi Hticket Hp Hw") as "H".
+    iApply (run_wand with "H"). iIntros (out) "($ & $ & H)".
+    iDestruct "H" as (after) "(Hw & %Hfit & %Hcheck)".
+    iExists after. iFrame. iPureIntro. destruct Hcheck as [-> [_ Hresult]]. done.
   Qed.
 End Client.
 

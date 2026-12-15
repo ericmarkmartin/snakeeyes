@@ -82,6 +82,7 @@
 -Q examples/parse_guards SnakeEyes.Examples.ParseGuards
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
 -Q examples/parse_mixed SnakeEyes.Examples.ParseMixed
+-Q examples/parse_resize SnakeEyes.Examples.ParseResize
 -Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
 -Q examples/parse_scan SnakeEyes.Examples.ParseScan
 -Q examples/parse_strings SnakeEyes.Examples.ParseStrings
@@ -211,6 +212,7 @@ theories/Runtime/ExceptionFilter.v
 theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
 theories/Runtime/ExitCallbacks.v
+theories/Runtime/ExportResize.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FactoryCount.v
 theories/Runtime/FactoryMeasure.v
@@ -956,6 +958,7 @@ theories/CAPI/Exception.v
 theories/CAPI/ExceptionFields.v
 theories/CAPI/ExceptionSetup.v
 theories/CAPI/ExitCallbacks.v
+theories/CAPI/ExportResize.v
 theories/CAPI/ExtensionDef.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
@@ -1297,6 +1300,8 @@ examples/parse_keywords/Code.v
 examples/parse_keywords/Proof.v
 examples/parse_mixed/Code.v
 examples/parse_mixed/Proof.v
+examples/parse_resize/Code.v
+examples/parse_resize/Proof.v
 examples/parse_scalars/Callbacks.v
 examples/parse_scalars/Code.v
 examples/parse_scalars/Proof.v

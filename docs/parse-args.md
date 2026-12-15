@@ -323,6 +323,31 @@ release order via Python callbacks and check that a bytearray stays
 pinned until the last of three views is released. They also exercise
 the different `y*` and `w*` diagnostics for the same raising exporter.
 
+### Resizing an exported bytearray
+
+[A second client](../examples/parse_resize/parse_resize.c) parses `y*`
+into a local descriptor, calls `PyByteArray_Resize(target, 0)`, then
+releases its view before returning the status. On a parse error it
+skips both calls. [The proof](../examples/parse_resize/Proof.v) requires
+evidence that the view belongs to the target bytearray. In general a
+buffer provider can redirect a request.
+
+The [Iris rule](../theories/Iris/ByteArrayExports.v) checks the
+descriptor's live ticket against the export table. The [binding](../theories/CAPI/ExportResize.v)
+uses the existing resize contract and preserves the ticket for release.
+For a known successful acquisition, `wp_direct` derives the result.
+
+| Target at acquisition | Resize result | State at release |
+| --- | --- | --- |
+| Empty | 0 | Unchanged, clear indicator |
+| Nonempty | −1 | Same bytes, active-export error pending |
+
+[The trace](../theories/Runtime/ExportResize.v) distinguishes this state
+from the state after release. A release callback may mutate the object.
+The proof allows additional views to stay open.
+[Native tests](../examples/parse_resize/check_parse_resize.py) exercise
+an extra live view and a separate equal-content target that can resize.
+
 ## Encoded copies
 
 The [encoding model](../theories/Runtime/ParseEncoded.v) covers `es`,
