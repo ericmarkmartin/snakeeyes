@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Length ContainerSize.
-From SnakeEyes.CAPI Require Import Size Unary ContainerSize Stack Branch IntBranch.
+From SnakeEyes.CAPI Require Import Size Unary Binary ContainerSize Stack Branch IntBranch.
 From SnakeEyes.Examples.Length Require Import Code.
 
 Local Open Scope string_scope.
@@ -13,6 +13,37 @@ Section Client.
     fntbl_entry client (impl_client_length size) -∗
     WP call_ptr size p {{ Φ }} -∗ WP call_ptr client p {{ Φ }}.
   Proof. apply wp_forward_ptr. Qed.
+
+  (* The same local supplies both arguments of PyList_Append. The
+     first call determines whether control reaches the size call. *)
+  Lemma wp_client_append_length client append size p Φ :
+    fntbl_entry client (impl_client_append_length append size) -∗
+    WP call_pair append p p {{ v,
+      (⌜val_to_Z v i32 = Some 0⌝ ∗ WP call_ptr size p {{ Φ }}) ∨
+      (⌜val_to_Z v i32 = Some (-1)⌝ ∗ Φ (i2v (-1) ssize_t)) }} -∗
+    WP call_ptr client p {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcall".
+    iApply (wp_pointer_blocks "receiver" with "Hfn"); [done|done|done|].
+    iIntros (a Ha) "Ha". rewrite /pointer_blocks.
+    iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply wp_left_operand. iApply wp_call_bind. iApply @wp_value. simpl.
+    do 2 (iApply (wp_ptr_local _ _ _ Ha with "Ha"); iIntros "Ha").
+    iApply (wp_wand with "Hcall"). iIntros (v) "[[%Hv H] | [%Hv H]]".
+    all: iApply (wp_int_lt _ _ _ _ 0); [exact Hv|apply (i2v_bool_Some false)|].
+    - iNext. iApply wps_if; first apply i2v_bool_Some. simpl.
+      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+      wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_wand with "H"). iIntros (result) "H". iApply wps_return.
+      iFrame "H". by iApply (forget_pointer with "Ha").
+    - iNext. iApply wps_if; first apply i2v_bool_Some. simpl.
+      iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+      iNext. simpl. wps_bind. iApply wp_operand.
+      iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
+      iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]. iNext.
+      iApply wps_return. iFrame "H". by iApply (forget_pointer with "Ha").
+  Qed.
 
   Lemma wp_client_length_alias client length p Φ :
     fntbl_entry client (impl_client_length_alias length) -∗

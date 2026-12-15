@@ -13,6 +13,11 @@ example, after `y = x` and a callback on `y`, the proof of `len(x)` must
 account for changes to both the payload and the class's length method.
 Other examples retain a loaded item through a list clear and catch and
 re-raise an exception through aliased locals.
+[A paired proof](docs/palladium.md#comparing-a-generated-c-client)
+compares a generated C client and a named Palladium program that append
+a list to itself and then measure it. Each completed C call has a matching
+Palladium execution with the same final state and exception indicator.
+The model allows both success and a resize failure.
 
 ## Check the proofs
 

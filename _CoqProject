@@ -813,6 +813,8 @@ theories/Iris/Weakrefs.v
 theories/Iris/WideText.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
+theories/Palladium/Append.v
+theories/Palladium/AppendExamples.v
 theories/Palladium/Binding.v
 theories/Palladium/Bounds.v
 theories/Palladium/BranchExamples.v
@@ -833,6 +835,7 @@ theories/Palladium/Lowering.v
 theories/Palladium/Measurements.v
 theories/Palladium/Named.v
 theories/Palladium/NamedExamples.v
+theories/Palladium/ObservedLength.v
 theories/Palladium/Pending.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/Resources.v
@@ -842,6 +845,7 @@ theories/Palladium/Scalars.v
 theories/Palladium/Scope.v
 theories/Palladium/ScopeExamples.v
 theories/Palladium/Sequences.v
+theories/Palladium/SharedLength.v
 theories/Palladium/Simulation.v
 theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v
@@ -1147,6 +1151,7 @@ examples/legacy_tls/Code.v
 examples/legacy_tls/Proof.v
 examples/length/Code.v
 examples/length/Method.v
+examples/length/Paired.v
 examples/length/Proof.v
 examples/length/Registration.v
 examples/length/SetCount.v

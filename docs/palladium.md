@@ -206,6 +206,52 @@ and gets stuck because the callback requires a list. A payload miss
 with an invalid success continuation fails the structural check even
 though the Iris proof establishes that this continuation is unreachable.
 
+## Comparing a generated C client
+
+The [C wrapper](../examples/length/length.c) `client_append_length`
+passes the receiver twice to `PyList_Append`. If the append succeeds,
+it calls `PyObject_Size` on that same receiver. In the named program
+above, `f` is `TryAppendSelf`.
+
+[Append.v](../theories/Palladium/Append.v) proves that this callback
+and the public array append relation admit exactly the same outcomes
+on a published list in a consistent, closed graph. During the call the
+runtime holds the one mutable payload permission. Both bindings use
+`run_self_append` to recover the current permission and slot fact.
+They then use `run_observed_size` from
+[SharedLength.v](../theories/Palladium/SharedLength.v) to read the
+length. This comparison uses the upper bound of the C binding's
+`Py_ssize_t` for both machines.
+
+[AppendExamples.v](../theories/Palladium/AppendExamples.v) proves
+safety and exhibits both executions from the same initial list.
+[Proof.v](../examples/length/Proof.v) verifies the generated C control
+flow. In [Paired.v](../examples/length/Paired.v),
+`wp_pair_try_append` matches each completed C call to a named
+Palladium execution with the same final world and exception indicator.
+
+| Append result | Final list by identity | Palladium result | C result | Pending |
+| --- | --- | --- | --- | --- |
+| Success | `[4, 4, 3]` | `Returned 3` | `3` | Clear |
+| Resize failure | `[4, 4]` | `Raised 5` | `-1` | Object 5 |
+
+Identity 3 is the list itself. The profile preserves its effective
+stored-length slot across append. The separate theorem
+`wp_length_paired` starts the C size wrapper at the *post-callback*
+world of [ObservedLength.v](../theories/Palladium/ObservedLength.v).
+It also covers removal of the slot and an override returning 7.
+`wp_pair_generated_box` verifies a generated forwarding function and
+the generated `box_length` callback for a receiver known to select
+that override.
+
+These are conditional comparisons. The C caller provides the pointer
+permissions, the runtime's graph interpretation and the entry-point
+contracts. The append example needs two handle permissions for the
+same pointer and one payload permission. The fixed forwarding witness
+covers one selected slot. Verifying CPython's general dispatcher or
+running a callback across the two machines would need separate
+implementation or interoperability proofs.
+
 ## Machine and proofs
 
 1. [Language.v](../theories/Palladium/Language.v) defines the instructions

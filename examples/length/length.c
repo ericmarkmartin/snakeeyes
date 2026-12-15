@@ -94,3 +94,12 @@ Py_ssize_t client_list_size_after_len(PyObject *receiver)
     }
     return PyList_Size(receiver);
 }
+
+/* The two arguments alias. A failed append skips the length call. */
+Py_ssize_t client_append_length(PyObject *receiver)
+{
+    if (PyList_Append(receiver, receiver) < 0) {
+        return -1;
+    }
+    return PyObject_Size(receiver);
+}

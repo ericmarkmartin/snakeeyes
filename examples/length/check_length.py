@@ -118,3 +118,36 @@ except ValueError as error:
     assert error is failure and obj == []
 else:
     raise AssertionError("lost the __len__ exception after a mutating callback")
+
+
+lib.client_append_length.argtypes = [ctypes.py_object]
+lib.client_append_length.restype = ctypes.c_ssize_t
+
+item = object()
+obj = [item, item]
+assert lib.client_append_length(obj) == 3
+assert obj[0] is obj[1] is item and obj[2] is obj
+obj.clear()
+
+
+class AppendingList(list):
+    def append(self, item):
+        raise AssertionError("PyList_Append called the Python override")
+
+    def __len__(self):
+        assert self[-1] is self
+        return 7
+
+
+obj = AppendingList([item, item])
+assert lib.client_append_length(obj) == 7
+assert list.__len__(obj) == 3
+obj.clear()
+
+obj = FailingList([item, item])
+try:
+    lib.client_append_length(obj)
+except ValueError as error:
+    assert error is failure and obj == []
+else:
+    raise AssertionError("lost the exception raised after appending")
