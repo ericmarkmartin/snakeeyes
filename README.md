@@ -194,7 +194,8 @@ accounts for partial success and ordered rollback, including a two-path
 client that recovers both output cells on error. [Checked borrows](docs/parse-args.md#type-checks-before-borrowing)
 cover `O!`, `S`, `Y` and `U`, with promotion of a matching argument.
 [Scalar parsing](docs/parse-args.md#scalars) covers 14 integer, truth
-and character units. A truth callback can change the next index result.
+and character units. A truth callback can change the next index result
+or [the type seen by a later check](examples/parse_args/Mixed.v).
 [Borrowed strings](docs/parse-args.md#borrowed-string-parameters)
 cover `s`, `z`, `y` and their counted variants, including the different
 pointer writes on an embedded-zero error.

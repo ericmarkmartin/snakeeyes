@@ -370,6 +370,7 @@ theories/Runtime/ParsePair.v
 theories/Runtime/ParsePinned.v
 theories/Runtime/ParsePrefix.v
 theories/Runtime/ParseResize.v
+theories/Runtime/ParseRetype.v
 theories/Runtime/ParseScalars.v
 theories/Runtime/ParseScan.v
 theories/Runtime/ParseSchedule.v
@@ -1221,6 +1222,7 @@ theories/CAPI/Output.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseChoice.v
 theories/CAPI/ParseConverters.v
+theories/CAPI/ParseCursor.v
 theories/CAPI/ParseEncoded.v
 theories/CAPI/ParseGuards.v
 theories/CAPI/ParseKeywords.v
@@ -1521,6 +1523,7 @@ examples/operators/Selected.v
 examples/os_print/Code.v
 examples/os_print/Proof.v
 examples/parse_args/Code.v
+examples/parse_args/Mixed.v
 examples/parse_args/Proof.v
 examples/parse_binary/Code.v
 examples/parse_binary/Proof.v

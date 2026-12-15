@@ -82,3 +82,47 @@ assert ref() is None
 assert hold((None,), b"O") is None
 raises(TypeError, hold, (), b"O")
 raises(TypeError, hold, args + args, b"O")
+
+# A typed pO! cursor points to one scalar cell and two type-check
+# arguments. Truth conversion can change the actual type of a later input.
+mixed = fn("inspect_mixed", c.c_int, obj, text, c.POINTER(c.c_int), obj, out)
+flag, dest = c.c_int(23), ptr(42)
+
+
+class Before:
+    pass
+
+
+class After:
+    pass
+
+
+class Retype:
+    def __init__(self, target, cls):
+        self.target = target
+        self.cls = cls
+
+    def __bool__(self):
+        self.target.__class__ = self.cls
+        if self.cls is Before:
+            return False
+        if self.cls is After:
+            return True
+        raise ValueError("after mutation")
+
+
+class Third:
+    pass
+
+
+target = Before()
+raises(TypeError, mixed, (Retype(target, After),), b"pO!", flag, After, dest)
+assert type(target) is Before and flag.value == 23 and dest.value == 42
+assert mixed((Retype(target, After), target), b"pO!", flag, After, dest) == 1
+assert type(target) is After and flag.value == 1 and dest.value == id(target)
+dest.value = 42
+raises(TypeError, mixed, (Retype(target, Before), target), b"pO!", flag, After, dest)
+assert type(target) is Before and flag.value == 0 and dest.value == 42
+flag.value = 23
+raises(ValueError, mixed, (Retype(target, Third), target), b"pO!", flag, Third, dest)
+assert type(target) is Third and flag.value == 23 and dest.value == 42

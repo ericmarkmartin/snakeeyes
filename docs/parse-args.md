@@ -70,7 +70,19 @@ reference.
 The [variadic projection](variadic.md) specializes the direct calls.
 For `PyArg_VaParse`, the pinned implementation uses `va_copy`. The
 original cursor is returned active on both paths. A native observer
-checks this by reading the first output pointer after the call.
+checks this by reading the output pointers after the call.
+
+[The mixed cursor rule](../theories/CAPI/ParseCursor.v) uses the
+tuple parser's logical contract with a separate loan for the cursor.
+[The `pO!` example](../examples/parse_args/Mixed.v) passes an `int *`,
+a `PyTypeObject *` and a `PyObject **`. It uses the same generated
+`client_tuple_v` as the object-only proof. The [conversion relation](../theories/Runtime/ParseRetype.v)
+checks the second argument's actual type in the world left by the
+truth callback. A failed type check leaves the Boolean written and
+the pointer untouched. If the callback raises, neither output changes.
+The [native test](../examples/parse_args/check_parse_args.py) changes
+`__class__` during truth conversion and checks all three cursor entries
+on success and failure.
 
 ## Keywords
 
