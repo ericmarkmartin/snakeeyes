@@ -76,6 +76,10 @@ and result encoding. A runtime written in another language could supply
 its own binding. Linking that runtime to C would also require a proof of
 interoperability.
 
+[Default class order](docs/class-order.md) computes the C3 linearization,
+proves when a conflict is unavoidable and connects inherited lookup
+to object roots. A metaclass can supply a different effective order.
+
 [Bound methods](docs/methods.md) keep the callable and any leading
 argument live. `implement_method_size` derives the shared size contract
 from descriptor binding, invocation, cleanup and conversion, including

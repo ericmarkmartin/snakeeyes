@@ -76,9 +76,12 @@ theories/Runtime/BufferFormat.v
 theories/Runtime/BufferLayout.v
 theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
+theories/Runtime/C3.v
+theories/Runtime/C3Types.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
 theories/Runtime/CharMap.v
+theories/Runtime/ClassOrder.v
 theories/Runtime/CodecErrors.v
 theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
@@ -172,6 +175,8 @@ theories/Iris/BufferExports.v
 theories/Iris/BufferLayout.v
 theories/Iris/ByteArrayExports.v
 theories/Iris/ByteEscape.v
+theories/Iris/C3.v
+theories/Iris/C3Types.v
 theories/Iris/Calls.v
 theories/Iris/Capsules.v
 theories/Iris/CharMap.v
