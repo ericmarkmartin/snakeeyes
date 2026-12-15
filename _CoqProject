@@ -56,6 +56,7 @@
 -Q examples/memory_views SnakeEyes.Examples.MemoryViews
 -Q examples/metadata SnakeEyes.Examples.Metadata
 -Q examples/module_def SnakeEyes.Examples.ModuleDef
+-Q examples/module_functions SnakeEyes.Examples.ModuleFunctions
 -Q examples/modules SnakeEyes.Examples.Modules
 -Q examples/mutation SnakeEyes.Examples.Mutation
 -Q examples/names SnakeEyes.Examples.Names
@@ -185,6 +186,7 @@ theories/Runtime/Metadata.v
 theories/Runtime/MethodDef.v
 theories/Runtime/Methods.v
 theories/Runtime/ModuleDef.v
+theories/Runtime/ModuleFunctions.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
@@ -316,6 +318,7 @@ theories/Iris/MemoryViews.v
 theories/Iris/Metadata.v
 theories/Iris/Methods.v
 theories/Iris/ModuleDef.v
+theories/Iris/ModuleFunctions.v
 theories/Iris/Modules.v
 theories/Iris/NativeThreads.v
 theories/Iris/Number.v
@@ -343,6 +346,7 @@ theories/Iris/StateModules.v
 theories/Iris/StateRegistry.v
 theories/Iris/StatefulDecode.v
 theories/Iris/StaticStorage.v
+theories/Iris/StatusCapture.v
 theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
 theories/Iris/StructSequence.v
@@ -442,6 +446,7 @@ theories/CAPI/MemoryViews.v
 theories/CAPI/Metadata.v
 theories/CAPI/MethodDef.v
 theories/CAPI/ModuleDef.v
+theories/CAPI/ModuleFunctions.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
@@ -479,6 +484,7 @@ theories/CAPI/StateLifecycle.v
 theories/CAPI/StateModules.v
 theories/CAPI/StatefulDecode.v
 theories/CAPI/Status.v
+theories/CAPI/StatusCapture.v
 theories/CAPI/StringBuffers.v
 theories/CAPI/StringMutation.v
 theories/CAPI/StructSequence.v
@@ -624,6 +630,8 @@ examples/metadata/Code.v
 examples/metadata/Proof.v
 examples/module_def/Code.v
 examples/module_def/Proof.v
+examples/module_functions/Code.v
+examples/module_functions/Proof.v
 examples/modules/Code.v
 examples/modules/Proof.v
 examples/mutation/Code.v
