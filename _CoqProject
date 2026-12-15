@@ -29,6 +29,7 @@
 -Q examples/frame_scopes SnakeEyes.Examples.FrameScopes
 -Q examples/frozen_imports SnakeEyes.Examples.FrozenImports
 -Q examples/gc SnakeEyes.Examples.GC
+-Q examples/gilstate SnakeEyes.Examples.GILState
 -Q examples/import_cache SnakeEyes.Examples.ImportCache
 -Q examples/import_execution SnakeEyes.Examples.ImportExecution
 -Q examples/import_level SnakeEyes.Examples.ImportLevel
@@ -124,6 +125,7 @@ theories/Runtime/Floating.v
 theories/Runtime/FrameScopes.v
 theories/Runtime/FrozenImports.v
 theories/Runtime/GC.v
+theories/Runtime/GILState.v
 theories/Runtime/ImportCache.v
 theories/Runtime/ImportExecution.v
 theories/Runtime/ImportLevel.v
@@ -224,6 +226,9 @@ theories/Iris/FileObjects.v
 theories/Iris/FrameScopes.v
 theories/Iris/FrozenImports.v
 theories/Iris/GC.v
+theories/Iris/GILRegistration.v
+theories/Iris/GILScopes.v
+theories/Iris/GILState.v
 theories/Iris/ImportCache.v
 theories/Iris/ImportExecution.v
 theories/Iris/ImportLevel.v
@@ -314,6 +319,7 @@ theories/CAPI/Forward.v
 theories/CAPI/FrameScopes.v
 theories/CAPI/FrozenImports.v
 theories/CAPI/GC.v
+theories/CAPI/GILState.v
 theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
 theories/CAPI/ImportLevel.v
@@ -435,6 +441,8 @@ examples/frozen_imports/Code.v
 examples/frozen_imports/Proof.v
 examples/gc/Code.v
 examples/gc/Proof.v
+examples/gilstate/Code.v
+examples/gilstate/Proof.v
 examples/import_cache/Code.v
 examples/import_cache/Proof.v
 examples/import_execution/Code.v

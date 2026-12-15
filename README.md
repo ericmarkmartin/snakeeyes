@@ -1,9 +1,9 @@
 # SnakeEyes
 
 SnakeEyes models Python 3.13 Limited API calls and verifies C clients against
-their contracts in Iris. The target is an initialized runtime on x86-64 Linux
-with one interpreter thread. Most operations require a clear exception
-indicator on entry. Reference and exception operations can also handle
+their contracts in Iris. The target is CPython 3.13.15 on x86-64 Linux with the GIL.
+Most operations assume an initialized interpreter, one attached thread
+and a clear exception indicator on entry. Reference and exception operations can also handle
 pending errors.
 
 ## Check the proofs
@@ -101,6 +101,9 @@ exception and changes an object attribute.
 [Thread ownership](docs/thread-ownership.md) separates the interpreter heap
 from pending and handled exceptions on each thread. A two-worker example
 hands off a shared lock and restores the saved exceptions on a changed heap.
+[Automatic thread states](docs/gilstate.md) cover nested GIL scopes and
+fresh native threads, including a destructor that reenters Python while
+an outer scope releases its state.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
