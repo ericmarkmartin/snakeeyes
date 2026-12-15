@@ -990,3 +990,4 @@ implementations/cpython/CFunctionStorage.v
 implementations/cpython/CFunctionWrite.v
 implementations/cpython/CFunctionAlloc.v
 implementations/cpython/CFunctionError.v
+implementations/cpython/CFunctionNew.v
