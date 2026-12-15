@@ -307,6 +307,18 @@ of the original, removed, inserted and resulting segments. The model
 records the commit before releasing removed items. `PySlice_New` stores
 components without requiring them to be valid indices yet.
 
+### Object representation
+
+The [representation clients](examples/representation/Proof.v) exercise
+`PyObject_Repr`, `PyObject_Str`, `PyObject_ASCII`, `PyObject_Bytes` and
+`PyObject_Format`. The [runtime rules](theories/Runtime/Representation.v)
+include special-method calls, validation of their return types, and exact
+string and bytes shortcuts. `wp_ascii` establishes the ASCII range on
+success for any receiver. A null format pointer selects the empty format.
+`PyObject_Bytes` can call `__bytes__`, while `PyBytes_FromObject` directly
+converts the input. The examples also cover `PyByteArray_FromObject` and
+`PyBytes_Repr`, including the smart quote choice and byte escapes.
+
 ### C strings, Unicode and codecs
 
 - [C string and byte buffer resources](theories/CAPI/CString.v) account

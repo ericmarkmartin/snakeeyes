@@ -19,6 +19,7 @@
 -Q examples/number SnakeEyes.Examples.Number
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/protocol SnakeEyes.Examples.Protocol
+-Q examples/representation SnakeEyes.Examples.Representation
 -Q examples/search SnakeEyes.Examples.Search
 -Q examples/sequence SnakeEyes.Examples.Sequence
 -Q examples/state SnakeEyes.Examples.State
@@ -47,6 +48,7 @@ theories/Runtime/Names.v
 theories/Runtime/Number.v
 theories/Runtime/Operators.v
 theories/Runtime/Protocol.v
+theories/Runtime/Representation.v
 theories/Runtime/Result.v
 theories/Runtime/Search.v
 theories/Runtime/Sequence.v
@@ -83,6 +85,7 @@ theories/CAPI/Number.v
 theories/CAPI/Operators.v
 theories/CAPI/Protocol.v
 theories/CAPI/Reference.v
+theories/CAPI/Representation.v
 theories/CAPI/Search.v
 theories/CAPI/Sequence.v
 theories/CAPI/Size.v
@@ -133,6 +136,8 @@ examples/operators/Code.v
 examples/operators/Proof.v
 examples/protocol/Code.v
 examples/protocol/Proof.v
+examples/representation/Code.v
+examples/representation/Proof.v
 examples/search/Code.v
 examples/search/Proof.v
 examples/sequence/Code.v
