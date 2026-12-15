@@ -874,3 +874,5 @@ implementations/cpython/BufferFillClients.v
 implementations/cpython/BufferFillExport.v
 implementations/cpython/BytesBufferCode.v
 implementations/cpython/BytesBuffer.v
+implementations/cpython/BytesHeap.v
+implementations/cpython/BytesAccess.v
