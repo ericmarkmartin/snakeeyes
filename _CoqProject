@@ -241,7 +241,9 @@ theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
 theories/Iris/StructSequence.v
 theories/Iris/SyntaxLocation.v
+theories/Iris/ThreadExecution.v
 theories/Iris/ThreadIdentity.v
+theories/Iris/ThreadRegistry.v
 theories/Iris/Threads.v
 theories/Iris/Traceback.v
 theories/Iris/Truth.v
