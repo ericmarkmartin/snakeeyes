@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects BufferLayout BufferExports BufferAccess.
 From SnakeEyes.Iris Require Import Contract BufferAccess.
 From SnakeEyes.CAPI Require Import Branch Stack CString Errors BufferLayout BufferAccess.
-From SnakeEyes.CPython Require Import Fields SizeDispatch Probe BufferCode BufferRequest
+From SnakeEyes.CPython Require Import Fields TypeName SizeDispatch Probe BufferCode BufferRequest
   BufferMethods BufferGetFrame.
 
 Local Open Scope string_scope.
@@ -11,11 +11,8 @@ Definition bytes_required :=
   abstract_bytes "a bytes-like object is required, not '%.100s'".
 
 Definition no_buffer_call env frame :=
-  Call (Val (get_type_error env)) [
-    (use{PtrOp} (Val (get_type_cell env)))%E;
-    AddrOf (Val (get_format env));
-    (use{PtrOp} ((receiver_type (get_type env) (get_object frame)) at{struct__typeobject} "tp_name"))%E
-  ].
+  type_name_call (get_type_error env) (get_type_cell env) (get_format env)
+    struct__typeobject (receiver_type (get_type env) (get_object frame)).
 
 Section Acquire.
   Context `{!refinedcG Σ} {W O B K T E : Type}.
@@ -51,13 +48,8 @@ Section Acquire.
     iDestruct ("Herr" $! h x w with "[] Hh Hw") as
       (t name exc q bytes Hcell) "(Hcell & Hobj & Hname & Hbytes & Hfmt & Hcall)"; first done.
     iPoseProof (read_receiver_type _ _ h t Ha with "Htype") as "#Hget".
-    iPoseProof (read_field _ _ _ struct__typeobject "tp_name" name
-       ltac:(by eexists) with "Hget") as "#Hread".
-    rewrite /no_buffer_call. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Hcell");
-      [by right|apply val_to_of_loc|done|apply val_of_loc_n_length|].
-    iNext. iIntros (st) "Hcell". rewrite mem_cast_id_loc /AddrOf. iApply @wp_value.
-    iApply ("Hread" with "[$Ha $Hobj $Hname]"). iIntros "[[Ha Hobj] Hname]".
+    iApply (wp_type_name_call _ _ _ struct__typeobject _ _ _ _ _ _ _ ltac:(by eexists) Hcell
+      with "Hget [$Ha $Hobj] Hcell Hname"). iIntros "[Ha Hobj] Hcell Hname".
     iApply (wp_wand with "(Hcall Hcell Hobj Hname Hbytes Hfmt)").
     iIntros (u) "H". iDestruct "H" as (e after Hfail) "[Hh Hw]".
     iExists e, after. by iFrame.

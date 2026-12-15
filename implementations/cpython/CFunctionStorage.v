@@ -58,12 +58,15 @@ Section Storage.
 
   (* The allocator initializes the header and owns the GC prefix. The
      constructor takes exclusive ownership of every uninitialized field. *)
-  Definition new_storage e : iProp Σ :=
-    (□ ∀ b c w, ⌜method_check b = Accepted c⌝ -∗ runtime w None -∗
-      WP call_ptr (gc_new e) (allocation_type e c) {{ v,
+  Definition new_storage_once e b c w : iProp Σ :=
+    (WP call_ptr (gc_new e) (allocation_type e c) {{ v,
         (⌜v = val_of_loc NULL_loc⌝ ∗ ∃ err after,
           ⌜allocate m b c w (Raised err) after⌝ ∗ runtime after (Some err)) ∨
         (∃ p, ⌜v = val_of_loc p⌝ ∗ untracked w c p ∗ fresh_method e c p ∗ runtime w None) }})%I.
+
+  Definition new_storage e : iProp Σ :=
+    (□ ∀ b c w, ⌜method_check b = Accepted c⌝ -∗ runtime w None -∗
+      new_storage_once e b c w)%I.
 
   Definition track_storage e : iProp Σ :=
     (□ ∀ w c p, untracked w c p -∗ runtime w None -∗

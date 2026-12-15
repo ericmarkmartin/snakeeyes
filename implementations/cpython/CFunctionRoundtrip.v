@@ -45,6 +45,37 @@ Section Roundtrip.
         WP Call (Val direct) [Val v;Val p]
           {{ result e f (ptr x) x b p y (install_row record w x b) }})))%I.
 
+  Theorem wp_create_echo_once e f ctor api direct dp h m d q self module p y w :
+    convention_of (method_flags d) = Some OneArg ->
+    ordinary_type e = getter_base (function_env f) ->
+    fntbl_entry ctor (impl_client_method api) -∗ ordinary_entries e api -∗
+    new_storage_once (implementation class_of no_memory invalid wrong) runtime untracked e
+      (Builtin d self module None) OneArg w -∗
+    track_storage runtime untracked (tracked_function ptr outside class_of header e) e -∗
+    echo_entries retain f direct -∗
+    fntbl_entry (address (method_code d)) (impl_client_echo retain) -∗
+    method_fields address dp d q -∗ live_argument receiver h self -∗
+    live_argument receiver m module -∗ ref p y -∗
+    WP creation_call WithClass ctor (dp,h,m,NULL_loc)
+      {{ echo_roundtrip e f direct (MethodArgs dp h m NULL_loc)
+          (Builtin d self module None) p y w }}.
+  Proof.
+    iIntros (Hkind Hbase) "Hctor Hentries Hnew Htrack Hdirect #Hecho Hfields Hself Hmodule Hy".
+    set a := MethodArgs dp h m NULL_loc. set b := Builtin d self module None.
+    have Hcheck : method_check b = Accepted OneArg by rewrite /method_check /check_method /b /= Hkind.
+    iMod (publish_method N address registered dp d q with "Hfields []") as "#Hentry"; first by iModIntro.
+    iPoseProof (wp_ordinary_client_once γ η ptr outside rest ordinary method header untracked N address
+      registered no_memory invalid wrong e ctor api a b OneArg w Hcheck eq_refl
+      with "Hctor Hentries Hnew Htrack Hentry [$Hself $Hmodule]") as "Hcall"; first done.
+    iApply (wp_wand with "Hcall"). iIntros (v) "[Hinputs [Herr|Hsuccess]]".
+    - iFrame "Hentry Hinputs". iLeft. iFrame "Hy". done.
+    - iDestruct "Hsuccess" as (x [-> [Hfresh Hvalid]]) "[Howned Hw]".
+      iFrame "Hentry Hinputs". iRight. iExists x. iSplit; first done.
+      have Hrow : rows (install_row record w x b) !! x = Some b by simpl; rewrite lookup_insert_eq.
+      by iApply (wp_owned_echo γ η ptr outside rest ordinary method header N address retain
+        e f direct (ptr x) x b p y _ Hrow Hkind Hbase with "Hdirect Howned Hy Hw").
+  Qed.
+
   Theorem wp_create_echo e f ctor api direct dp h m d q self module p y w :
     convention_of (method_flags d) = Some OneArg ->
     ordinary_type e = getter_base (function_env f) ->
@@ -57,19 +88,10 @@ Section Roundtrip.
       {{ echo_roundtrip e f direct (MethodArgs dp h m NULL_loc)
           (Builtin d self module None) p y w }}.
   Proof.
-    iIntros (Hkind Hbase) "Hctor Hentries Hgc Hdirect #Hecho Hfields Hself Hmodule Hy Hw".
-    set a := MethodArgs dp h m NULL_loc. set b := Builtin d self module None.
-    have Hcheck : method_check b = Accepted OneArg by rewrite /method_check /check_method /b /= Hkind.
-    iMod (publish_method N address registered dp d q with "Hfields []") as "#Hentry"; first by iModIntro.
-    iPoseProof (wp_ordinary_client γ η ptr outside rest ordinary method header untracked N address
-      registered no_memory invalid wrong e ctor api a b OneArg w Hcheck eq_refl
-      with "Hctor Hentries Hgc Hentry [$Hself $Hmodule] Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "[Hinputs [Herr|Hsuccess]]".
-    - iFrame "Hentry Hinputs". iLeft. iFrame "Hy". done.
-    - iDestruct "Hsuccess" as (x [-> [Hfresh Hvalid]]) "[Howned Hw]".
-      iFrame "Hentry Hinputs". iRight. iExists x. iSplit; first done.
-      have Hrow : rows (install_row record w x b) !! x = Some b by simpl; rewrite lookup_insert_eq.
-      by iApply (wp_owned_echo γ η ptr outside rest ordinary method header N address retain
-        e f direct (ptr x) x b p y _ Hrow Hkind Hbase with "Hdirect Howned Hy Hw").
+    iIntros (Hkind Hbase) "Hctor Hentries [#Hnew Htrack] Hdirect Hecho Hfields Hself Hmodule Hy Hw".
+    iPoseProof ("Hnew" $! (Builtin d self module None) OneArg w with "[] Hw") as "Hcall".
+    { iPureIntro. by rewrite /method_check /check_method /= Hkind. }
+    by iApply (wp_create_echo_once e f ctor api direct dp h m d q self module p y w Hkind Hbase
+      with "Hctor Hentries Hcall Htrack Hdirect Hecho Hfields Hself Hmodule Hy").
   Qed.
 End Roundtrip.

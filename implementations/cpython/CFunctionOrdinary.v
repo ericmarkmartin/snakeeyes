@@ -22,17 +22,17 @@ Section Ordinary.
 
   (* A valid ordinary definition cannot reach either diagnostic helper
      or the non-null class retention path. *)
-  Theorem wp_ordinary_physical e api a b c w :
+  Theorem wp_ordinary_physical_once e api a b c w :
     method_check b = Accepted c -> defining_class b = None ->
     fntbl_entry api (method_body e) -∗
-    new_storage m runtime untracked e -∗ track_storage runtime untracked tracked e -∗
+    new_storage_once m runtime untracked e b c w -∗ track_storage runtime untracked tracked e -∗
     owner_clone runtime receiver edge (method_xnewref e) -∗
     method_entry N address code (arg_def a) (definition b) -∗
-    method_inputs receiver a b -∗ runtime w None -∗
+    method_inputs receiver a b -∗
     WP creation_call WithClass api (arg_def a,arg_self a,arg_module a,arg_class a)
       {{ constructor_result m runtime receiver edge tracked e a b w }}.
   Proof.
-    iIntros (Hcheck Hcls) "Hapi #Hnew #Htrack #Hclone #Hentry (Hself & Hmodule & Hcls) Hw".
+    iIntros (Hcheck Hcls) "Hapi Hnew #Htrack #Hclone #Hentry (Hself & Hmodule & Hcls)".
     destruct (class_required _ _ _ Hcheck) as [Hconv Hkind].
     have Hordinary : c ≠ DefiningClass.
     { intros Hc. apply Hkind in Hc as [x Hx]. congruence. }
@@ -46,8 +46,24 @@ Section Ordinary.
     iApply (wps_method_class _ _ _ _ _ Hl with "[] Hstack").
     { rewrite Hnull. iApply wp_if_precond_null. }
     iIntros "Hstack". rewrite (ordinary_case _ _ Hordinary) bool_decide_false; last by intros Hne; apply Hne.
-    iApply (wps_allocate_function _ _ _ _ _ _ _ _ _ _ _ _ Hl Hcheck Hordinary Hcls
-      with "Hnew Htrack Hclone Hstack [$Hself $Hmodule] Hw"). by rewrite Hcls.
+    iApply (wps_allocate_function_once _ _ _ _ _ _ _ _ _ _ _ _ Hl Hcheck Hordinary Hcls
+      with "Hnew Htrack Hclone Hstack [$Hself $Hmodule]"). by rewrite Hcls.
+  Qed.
+
+  Theorem wp_ordinary_physical e api a b c w :
+    method_check b = Accepted c -> defining_class b = None ->
+    fntbl_entry api (method_body e) -∗
+    new_storage m runtime untracked e -∗ track_storage runtime untracked tracked e -∗
+    owner_clone runtime receiver edge (method_xnewref e) -∗
+    method_entry N address code (arg_def a) (definition b) -∗
+    method_inputs receiver a b -∗ runtime w None -∗
+    WP creation_call WithClass api (arg_def a,arg_self a,arg_module a,arg_class a)
+      {{ constructor_result m runtime receiver edge tracked e a b w }}.
+  Proof.
+    iIntros (Hcheck Hcls) "Hapi #Hnew Htrack Hclone Hentry Hinputs Hw".
+    iPoseProof ("Hnew" $! b c w with "[] Hw") as "Hcall"; first done.
+    by iApply (wp_ordinary_physical_once _ _ _ _ _ _ Hcheck Hcls
+      with "Hapi Hcall Htrack Hclone Hentry Hinputs").
   Qed.
 End Ordinary.
 
@@ -93,20 +109,22 @@ Section Constructor.
        (∃ x, ⌜v = val_of_loc (ptr x) ∧ table_heap w !! x = None ∧ record_valid (table_heap w) (record b)⌝ ∗
          owned e (ptr x) x ∗ runtime (install_row record w x b) None)))%I.
 
-  Theorem wp_ordinary_client e client api a b c w :
+  Theorem wp_ordinary_client_once e client api a b c w :
     method_check b = Accepted c -> defining_class b = None ->
-    fntbl_entry client (impl_client_method api) -∗ ordinary_entries e api -∗ function_gc e -∗
+    fntbl_entry client (impl_client_method api) -∗ ordinary_entries e api -∗
+    new_storage_once model runtime untracked e b c w -∗
+    track_storage runtime untracked (tracked e) e -∗
     method_entry N address code (arg_def a) (definition b) -∗
-    method_inputs receiver a b -∗ runtime w None -∗
+    method_inputs receiver a b -∗
     WP creation_call WithClass client (arg_def a,arg_self a,arg_module a,arg_class a)
       {{ construction e a b w }}.
   Proof.
-    iIntros (Hcheck Hcls) "Hclient [Hapi Hrefs] [Hnew Htrack] #Hentry Hinputs Hw".
+    iIntros (Hcheck Hcls) "Hclient [Hapi Hrefs] Hnew Htrack #Hentry Hinputs".
     iDestruct "Hrefs" as (xinc inc) "(Hx & Hxinc & Hinc)".
     iPoseProof (clone_counts runtime receiver edge with "Hx Hxinc Hinc []") as "Hclone";
       first iApply function_arguments.
-    iPoseProof (wp_ordinary_physical model runtime receiver edge untracked (tracked e)
-      N address code e api a b c w Hcheck Hcls with "Hapi Hnew Htrack Hclone Hentry Hinputs Hw") as "Hcall".
+    iPoseProof (wp_ordinary_physical_once model runtime receiver edge untracked (tracked e)
+      N address code e api a b c w Hcheck Hcls with "Hapi Hnew Htrack Hclone Hentry Hinputs") as "Hcall".
     iApply (wp_forward [("def",PtrOp); ("self",PtrOp); ("module",PtrOp); ("cls",PtrOp)]
       client api [val_of_loc (arg_def a);val_of_loc (arg_self a);
                   val_of_loc (arg_module a);val_of_loc (arg_class a)] with "Hclient");
@@ -123,5 +141,19 @@ Section Constructor.
       destruct Hcreated as [(Hfresh & Hvalid & ->) _].
       iAssert (⌜p = ptr x⌝)%I as %->; first by iDestruct "Howned" as "[[$ _] _]".
       iModIntro. iFrame "Hinputs". iRight. iExists x. by iFrame.
+  Qed.
+
+  Theorem wp_ordinary_client e client api a b c w :
+    method_check b = Accepted c -> defining_class b = None ->
+    fntbl_entry client (impl_client_method api) -∗ ordinary_entries e api -∗ function_gc e -∗
+    method_entry N address code (arg_def a) (definition b) -∗
+    method_inputs receiver a b -∗ runtime w None -∗
+    WP creation_call WithClass client (arg_def a,arg_self a,arg_module a,arg_class a)
+      {{ construction e a b w }}.
+  Proof.
+    iIntros (Hcheck Hcls) "Hclient Hentries [#Hnew Htrack] Hentry Hinputs Hw".
+    iPoseProof ("Hnew" $! b c w with "[] Hw") as "Hcall"; first done.
+    by iApply (wp_ordinary_client_once _ _ _ _ _ _ _ Hcheck Hcls
+      with "Hclient Hentries Hcall Htrack Hentry Hinputs").
   Qed.
 End Constructor.

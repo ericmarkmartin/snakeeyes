@@ -41,8 +41,8 @@ receiver on a static method. The two [GC contracts](../implementations/cpython/C
 cover `_PyObject_GC_New` and `_PyObject_GC_TRACK`. The former supplies
 the initialized type pointer and exclusive storage for the writes.
 The latter consumes the GC resources while the proof keeps the object
-fields separate. Their implementation and the correspondence between
-GC state and the model remain linking obligations.
+fields separate. [GC allocation and tracking](cpython-gc.md) proves
+both contracts for the physical representation of these builtins.
 
 ## Publishing the object and calling it
 
@@ -83,6 +83,12 @@ the argument pointer with an additional root and the builtin view
 available for later calls. The theorem composes two client calls using
 nested weakest preconditions. It leaves the resulting roots owned by
 the caller. Deallocation and cycle collection are separate obligations.
+
+[GCFunctionAlloc.v](../implementations/cpython/GCFunctionAlloc.v)
+proves the same round trip starting with the raw allocator contract
+and the physical GC representation. It derives header and payload
+permissions from the contiguous allocation and uses the verified
+insertion into the generation-zero list.
 
 ## Reading a builtin
 

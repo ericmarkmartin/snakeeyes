@@ -27,9 +27,21 @@ Section Header.
   Definition type_space p : iProp Σ :=
     (loc_in_bounds p (ly_size struct__object) ∗ (p +ₗ 8) ↦|void*|)%I.
 
-  Lemma wp_Py_SET_TYPE api p t :
+  (* A new object retains write permission for the whole type word.
+     Existing users can borrow it through the fractional view. *)
+  Definition type_word p t : iProp Σ :=
+    (loc_in_bounds p (ly_size struct__object) ∗
+     ⌜has_layout_loc (p +ₗ 8) void*⌝ ∗ (p +ₗ 8) ↦ val_of_loc t)%I.
+
+  Lemma type_word_borrow p t : type_word p t -∗ object_type p t.
+  Proof.
+    iIntros "(#Hb & %Halign & Hfield)". iFrame "Hb". iSplit; first done.
+    by iExists 1%Qp.
+  Qed.
+
+  Lemma wp_Py_SET_TYPE_full api p t :
     fntbl_entry api impl_Py_SET_TYPE -∗ type_space p -∗
-    WP call_pair api p t {{ _, object_type p t }}.
+    WP call_pair api p t {{ _, type_word p t }}.
   Proof.
     iIntros "Hapi [#Hb Hfield]".
     iApply (wp_type_pair_named "ob" "type" with "Hapi"); [done|done|done|].
@@ -41,15 +53,23 @@ Section Header.
       with "Hb Ha Hfield"); [by eexists|done|done|]. iIntros "Ha [%Halign Hfield]".
     iApply wps_return. iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
     iPoseProof (forget_pointer _ _ Hb with "Hbarg") as "Hbarg".
-    iFrame "Ha Hbarg Hb". iSplit; first done. by iExists 1%Qp.
+    by iFrame "Ha Hbarg Hb Hfield".
+  Qed.
+
+  Lemma wp_Py_SET_TYPE api p t :
+    fntbl_entry api impl_Py_SET_TYPE -∗ type_space p -∗
+    WP call_pair api p t {{ _, object_type p t }}.
+  Proof.
+    iIntros "Hapi Htype". iPoseProof (wp_Py_SET_TYPE_full with "Hapi Htype") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hword". by iApply type_word_borrow.
   Qed.
 
   (* The pinned GIL build increments ob_type before setting the new
      count to one. This also covers a saturated type with no write. *)
-  Theorem wp__PyObject_Init e api p t n :
+  Theorem wp__PyObject_Init_full e api p t n :
     initialize_entries e api -∗ type_space p -∗ count_space p -∗ low_count t n -∗
     tracer_disabled (runtime_global e) -∗
-    WP call_pair api p t {{ _, object_type p t ∗ low_count p 1 ∗ upper_half p ∗
+    WP call_pair api p t {{ _, type_word p t ∗ low_count p 1 ∗ upper_half p ∗
       low_count t (incremented n) ∗ tracer_disabled (runtime_global e) }}.
   Proof.
     iIntros "(Hapi & Hset & Hinc & Hnew & Hinitial) Hspace Hcount Htype Htrace".
@@ -60,7 +80,7 @@ Section Header.
     iPoseProof (read_local _ p Ha) as "#Hobj". iPoseProof (read_cast with "Hobj") as "#Hcast".
     iApply ("Hcast" with "Ha"). iIntros "Ha".
     iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
-    iPoseProof (wp_Py_SET_TYPE _ p t with "Hset Hspace") as "Hcall".
+    iPoseProof (wp_Py_SET_TYPE_full _ p t with "Hset Hspace") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "Hfield".
     iApply wps_exprs. iApply step_fupd_intro; first done. iNext.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
@@ -76,5 +96,16 @@ Section Header.
     iApply wps_exprs. iApply step_fupd_intro; first done. iNext. iApply wps_return.
     iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
     iPoseProof (forget_pointer _ _ Hb with "Hb") as "Hb". by iFrame.
+  Qed.
+
+  Theorem wp__PyObject_Init e api p t n :
+    initialize_entries e api -∗ type_space p -∗ count_space p -∗ low_count t n -∗
+    tracer_disabled (runtime_global e) -∗
+    WP call_pair api p t {{ _, object_type p t ∗ low_count p 1 ∗ upper_half p ∗
+      low_count t (incremented n) ∗ tracer_disabled (runtime_global e) }}.
+  Proof.
+    iIntros "Hentries Htype Hcount Hclass Htrace".
+    iPoseProof (wp__PyObject_Init_full with "Hentries Htype Hcount Hclass Htrace") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "[Hword $]". by iApply type_word_borrow.
   Qed.
 End Header.

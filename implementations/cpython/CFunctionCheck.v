@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Binary Stack Branch.
-From SnakeEyes.CPython Require Import Fields SizeDispatch TruthDispatch Probe TypeChecks CFunctionCode.
+From SnakeEyes.CPython Require Import Fields SizeDispatch TruthDispatch Probe TypeChecks CheckedField CFunctionCode.
 Local Open Scope string_scope.
 
 Inductive getter := GetCode | GetSelf | GetFlags.
@@ -58,6 +58,8 @@ Proof. by destruct k. Qed.
 Section Check.
   Context `{!refinedcG Σ}.
 
+  Definition getter_family env := FieldCheck (getter_base env) (getter_check env)
+    (getter_is_type env) (getter_type env) (getter_subtype env).
   Definition check_code env : iProp Σ :=
     (fntbl_entry (getter_type env) impl_Py_TYPE ∗
      fntbl_entry (getter_is_type env) (impl_Py_IS_TYPE (getter_type env)) ∗
@@ -74,27 +76,21 @@ Section Check.
       else WP getter_failure k env {{ _, Φ (getter_sentinel k) }}) -∗
     WP call_ptr api h {{ Φ }}.
   Proof.
-    rewrite getter_shape. iIntros "Hapi (#Htype & #His & #Hcheck) Hview Hnext".
-    iDestruct "Hview" as (t) "[Hobj Hfamily]".
+    rewrite getter_shape. iIntros "Hapi #Hcheck Hview Hnext".
     iApply (wp_pointer_blocks "op" with "Hapi"); [done|done|done|].
     iIntros (a Ha) "Ha". iApply wps_goto; first by rewrite /pointer_blocks lookup_fmap /=.
     iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply wp_right_operand. iApply wp_call_bind. iApply @wp_value. simpl.
-    iPoseProof (read_local a h Ha) as "#Hlocal".
-    iPoseProof (read_cast with "Hlocal") as "#Harg".
-    iApply ("Harg" with "Ha"). iIntros "Ha". iApply @wp_value.
-    iPoseProof (read_PyObject_TypeCheck _ _ _ _ h t (getter_base env) ok
-      with "Htype His Hcheck") as "#Hfamilycheck".
-    iApply ("Hfamilycheck" with "[$Hobj $Hfamily]"). iIntros (v Hv) "[Hobj Hfamily]".
-    iApply (wp_int_eq _ _ _ 0 (bool_to_Z ok)); [done|done|]. iNext.
-    iApply (wps_if _ _ _ _ _ _ _ _ (i2v_bool_Some _ _)).
-    iPoseProof ("Hnext" with "[Hobj Hfamily]") as "Hnext"; first by iExists t; iFrame.
+    iPoseProof (read_field_guard (getter_family env) _ h ok Ha with "Hcheck") as "#Hguard".
+    iApply ("Hguard" with "[$Ha $Hview]"). iIntros (v Hv) "[Ha Hview]".
+    iApply (wps_if _ _ _ _ _ _ _ _ Hv). iSpecialize ("Hnext" with "Hview").
     destruct ok.
     - iApply wps_goto; first by rewrite /pointer_blocks lookup_fmap /=.
       iNext. rewrite /subst_stmt /subst_l /subst /=.
       iApply wps_goto; first by rewrite /pointer_blocks lookup_fmap /=.
       iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-      iApply wp_call_bind. iApply @wp_value. simpl. iApply ("Harg" with "Ha"). iIntros "Ha".
+      iApply wp_call_bind. iApply @wp_value. simpl.
+      iPoseProof (read_local a h Ha) as "#Hlocal". iPoseProof (read_cast with "Hlocal") as "#Harg".
+      iApply ("Harg" with "Ha"). iIntros "Ha".
       iApply (wp_wand with "Hnext"). iIntros (r) "Hr". iApply wps_return.
       iFrame "Hr". by iApply (forget_pointer with "Ha").
     - iApply wps_goto; first by rewrite /pointer_blocks lookup_fmap /=.
@@ -112,15 +108,5 @@ Section Check.
   Lemma exact_getter_type env h :
     object_type h (getter_base env) -∗ loc_in_bounds (getter_base env) 0 -∗
     alloc_alive_loc (getter_base env) -∗ getter_type_view env h true.
-  Proof.
-    iIntros "Hobj #Hbounds Halive".
-    iExists (getter_base env). iFrame "Hobj".
-    iExists (alloc_alive_loc (getter_base env)), false. iFrame "Halive".
-    have Heq : same_type (getter_base env) (getter_base env) = true
-      by rewrite /same_type bool_decide_true.
-    rewrite Heq. iSplit; first done.
-    iSplit; first by iIntros "!> $".
-    iSplit; first by iIntros "!> $".
-    iIntros "!> %Hfalse". discriminate.
-  Qed.
+  Proof. apply (exact_field_class (getter_family env)). Qed.
 End Check.

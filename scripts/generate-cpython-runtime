@@ -5,6 +5,23 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
+    memoryerror|MemoryErrorCode.v) module=memoryerror; files=(exceptions.c); target=MemoryErrorCode.v ;;
+    nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
+    rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
+    memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    hash|HashCode.v) module=hash; files=(object.c typeobject.c); target=HashCode.v ;;
+    modules|ModuleCode.v) module=modules; files=(moduleobject.c); target=ModuleCode.v ;;
+    typemodule|TypeModuleCode.v) module=typemodule; files=(typeobject.c); target=TypeModuleCode.v ;;
+    typeslot|TypeSlotCode.v) module=typeslot; files=(typeobject.c); target=TypeSlotCode.v ;;
+    typedata|TypeDataCode.v) module=typedata; files=(typeobject.c); target=TypeDataCode.v ;;
+    generic|GenericCode.v) module=generic; files=(typeobject.c); target=GenericCode.v ;;
+    init|InitCode.v) module=init; files=(object.c); target=InitCode.v ;;
+    gcdelete|GCDeleteCode.v) module=gcdelete; files=(Python/gc.c); target=GCDeleteCode.v ;;
+    gcunlink|GCUnlinkCode.v) module=gcunlink; files=(Python/gc.c); target=GCUnlinkCode.v ;;
+    gcobserve|GCObserveCode.v) module=gcobserve; files=(Python/gc.c abstract.c); target=GCObserveCode.v ;;
+    gccontrol|GCControlCode.v) module=gccontrol; files=(Python/gc.c); target=GCControlCode.v ;;
+    gcschedule|GCScheduleCode.v) module=gcschedule; files=(Python/gc.c); target=GCScheduleCode.v ;;
+    gcalloc|GCAllocCode.v) module=gcalloc; files=(Python/gc.c); target=GCAllocCode.v ;;
     gctrack|GCTrackCode.v) module=gctrack; files=(Python/gc.c); target=GCTrackCode.v ;;
     gcnew|GCNewCode.v) module=gcnew; files=(Python/gc.c object.c); target=GCNewCode.v ;;
     vectorcount|VectorCountCode.v) module=vectorcount; files=(call.c); target=VectorCountCode.v ;;
@@ -53,8 +70,12 @@ tar -xf "$archive" -C "$work" --strip-components=1 "${sources[@]}"
         if [[ $file == Python/* ]]; then
             source_file=$file
         fi
+        extra=()
+        if [[ $file == obmalloc.c ]]; then
+            extra=(-IInclude/internal/mimalloc)
+        fi
         cc -std=c11 -E -P -DNDEBUG -DPy_BUILD_CORE -IInclude -IInclude/internal -I"$include" \
-            "$source_file" -o "$file.i"
+            "${extra[@]}" "$source_file" -o "$file.i"
     done
 )
 
@@ -75,22 +96,27 @@ sources = {name: (work / (name + ".i")).read_text() for name in sys.argv[4:]}
 # Every exposed member occupies one 8-byte word on the target platform.
 layouts = [
     ("PyObject", "_object", 16, [
-        *([(0, "Py_ssize_t", "ob_refcnt")] if module in ("release", "gcnew") else []),
+        *([(0, "Py_ssize_t", "ob_refcnt")] if module in ("release", "gcnew", "init") else []),
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module in ("container", "buffer") else []),
-        *([(32, "Py_ssize_t", "tp_basicsize")] if module == "gcnew" else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash") else []),
+        *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
+        *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
         (104, "PySequenceMethods *", "tp_as_sequence"),
         (112, "PyMappingMethods *", "tp_as_mapping"),
+        *([(120, "hashfunc", "tp_hash")] if module == "hash" else []),
         (128, "ternaryfunc", "tp_call"),
         (160, "PyBufferProcs *", "tp_as_buffer"),
         (168, "unsigned long", "tp_flags"),
         (224, "iternextfunc", "tp_iternext"),
-        *([(256, "PyTypeObject *", "tp_base"),
-           (344, "PyObject *", "tp_mro")] if module == "type" else []),
+        *([(264, "PyObject *", "tp_dict")] if module == "hash" else []),
+        *([(304, "allocfunc", "tp_alloc")] if module == "generic" else []),
+        *([(328, "inquiry", "tp_is_gc")] if module == "gcobserve" else []),
+        *([(256, "PyTypeObject *", "tp_base")] if module in ("type", "typedata") else []),
+        *([(344, "PyObject *", "tp_mro")] if module in ("type", "typemodule") else []),
     ]),
     ("PyNumberMethods", "number", 288, [
         (72, "inquiry", "nb_bool"),
@@ -150,9 +176,32 @@ if module in ("cfunction", "cfunctionnew"):
         (32, "PyObject *", "m_module"), (40, "PyObject *", "m_weakreflist"),
         (48, "vectorcallfunc", "vectorcall"),
     ]))
+if module == "hash":
+    declarations += """
+typedef Py_ssize_t Py_hash_t;
+typedef struct _is PyInterpreterState;
+"""
+    callbacks.append(("hashfunc", "Py_hash_t", "PyObject *"))
+    layouts.append(("managed_static_type_state", "managed_type", 48, [(24, "PyObject *", "tp_dict")]))
+if module in ("typemodule", "modules"):
+    declarations += "typedef struct PyModuleDef PyModuleDef;\n"
+if module == "modules":
+    layouts.append(("PyModuleObject", "moduleobject", 56, [(16, "PyObject *", "md_dict")]))
+if module == "typemodule":
+    layouts.extend([
+        ("PyHeapTypeObject", "heaptype", 928, [(888, "PyObject *", "ht_module")]),
+        ("PyModuleObject", "moduleobject", 56, [(24, "PyModuleDef *", "md_def"), (32, "void *", "md_state")]),
+    ])
+if module == "typedata":
+    declarations += "typedef long ptrdiff_t;\n"
+    checks += """
+_Static_assert(_Generic((ptrdiff_t)0, long: 1, default: 0), "ptrdiff_t");
+"""
+if module == "generic":
+    callbacks.append(("allocfunc", "PyObject *", "PyTypeObject *, Py_ssize_t"))
 if module == "buffer":
     callbacks.append(("releasebufferproc", "void", "PyObject *, Py_buffer *"))
-if module in ("gcnew", "gctrack"):
+if module in ("gcnew", "gctrack", "gcalloc", "gccontrol", "gcobserve", "gcunlink", "gcdelete", "generic"):
     layouts.append(("PyGC_Head", "gc_head", 16, [(0, "uintptr_t", "_gc_next"), (8, "uintptr_t", "_gc_prev")]))
     declarations += "typedef unsigned long size_t;\ntypedef unsigned long uintptr_t;\n"
     checks += """
@@ -177,8 +226,12 @@ _Static_assert(_Generic(&((PyObject *)0)->ob_refcnt_split, uint32_t (*)[2]: 1, d
                "PyObject.ob_refcnt_split");
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "low half of PyObject.ob_refcnt");
 """
-if module in ("exception", "next"):
+if module in ("exception", "next", "nomemory"):
     layouts.append(("PyThreadState", "_ts", 312, [(112, "PyObject *", "current_exception")]))
+if module == "memoryerror":
+    layouts.append(("PyBaseExceptionObject", "baseexception", 72, [
+        (16, "PyObject *", "dict"), (24, "PyObject *", "args"),
+    ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
 if module in ("container", "type", "indexed", "bytesbuffer"):
@@ -255,14 +308,202 @@ _Static_assert(_Generic(&_PyErr_BadInternalCall,
     void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
 """
 
+if module == "memoryerror":
+    declarations += """
+typedef struct tuple { unsigned long pad0[4]; } PyTupleObject;
+struct _Py_exc_state {
+    unsigned char pad0[8];
+    PyBaseExceptionObject *memerrors_freelist;
+    int memerrors_numfree;
+    unsigned char pad20[12];
+};
+struct interpreter_singletons {
+    unsigned char pad0[64];
+    PyBaseExceptionObject last_resort_memory_error;
+};
+struct _Py_interp_static_objects {
+    struct interpreter_singletons singletons;
+};
+typedef struct _is {
+    unsigned char pad0[82640];
+    struct _Py_exc_state exc_state;
+    unsigned char pad82672[111816];
+    struct _Py_interp_static_objects static_objects;
+    unsigned char pad194624[360];
+} PyInterpreterState;
+extern PyObject *PyExc_MemoryError;
+extern PyInterpreterState *_PyInterpreterState_GET(void);
+extern void _Py_NewReference(PyObject *);
+extern void _PyObject_GC_TRACK(PyObject *);
+extern PyObject *_Py_NewRef(PyObject *);
+extern PyObject *BaseException_new(PyTypeObject *, PyObject *, PyObject *);
+"""
+    checks += """
+LAYOUT(PyTupleObject, 32);
+LAYOUT(struct _Py_exc_state, 32);
+LAYOUT(PyInterpreterState, 194984);
+LAYOUT(struct _Py_interp_static_objects, 136);
+FIELD(struct _Py_exc_state, memerrors_freelist, PyBaseExceptionObject *, 8);
+_Static_assert(offsetof(struct _Py_exc_state, memerrors_numfree) == 16 &&
+    sizeof(int) == 4 && _Alignof(int) == 4 &&
+    _Generic(((struct _Py_exc_state *)0)->memerrors_numfree, int: 1, default: 0), "free count");
+_Static_assert(offsetof(PyInterpreterState, exc_state) == 82640 &&
+    _Generic(((PyInterpreterState *)0)->exc_state, struct _Py_exc_state: 1, default: 0), "exc_state");
+_Static_assert(offsetof(PyInterpreterState, static_objects) == 194488 &&
+    _Generic(((PyInterpreterState *)0)->static_objects, struct _Py_interp_static_objects: 1, default: 0),
+    "interp.static_objects");
+_Static_assert(offsetof(struct _Py_interp_static_objects, singletons) == 0 &&
+    sizeof(((struct _Py_interp_static_objects *)0)->singletons) == 136 &&
+    _Alignof(__typeof__(((struct _Py_interp_static_objects *)0)->singletons)) == 8,
+    "interp.singletons");
+_Static_assert(offsetof(PyInterpreterState, static_objects.singletons.last_resort_memory_error) == 194552 &&
+    _Generic(((PyInterpreterState *)0)->static_objects.singletons.last_resort_memory_error,
+        PyBaseExceptionObject: 1, default: 0), "last_resort_memory_error");
+_Static_assert(_Generic(&PyExc_MemoryError, PyObject **: 1, default: 0), "PyExc_MemoryError");
+"""
+
+if module == "nomemory":
+    declarations += """
+extern _Thread_local PyThreadState *_Py_tss_tstate;
+extern PyObject *PyExc_MemoryError;
+extern _Noreturn void _Py_FatalErrorFunc(const char *, const char *);
+extern PyObject *get_memory_error(int, PyObject *, PyObject *);
+extern void _PyErr_SetRaisedException(PyThreadState *, PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&_Py_tss_tstate, PyThreadState **: 1, default: 0), "_Py_tss_tstate");
+_Static_assert(_Generic(&PyExc_MemoryError, PyObject **: 1, default: 0), "PyExc_MemoryError");
+_Static_assert(_Generic(&_Py_FatalErrorFunc, void (*)(const char *, const char *): 1, default: 0), "fatal");
+_Static_assert(_Generic(&_PyErr_SetRaisedException,
+    void (*)(PyThreadState *, PyObject *): 1, default: 0), "set raised exception");
+"""
+
+if module == "rawmemory":
+    declarations += """
+typedef unsigned long size_t;
+extern void *malloc(size_t);
+extern void *calloc(size_t, size_t);
+extern void *realloc(void *, size_t);
+extern void free(void *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+"""
+if module == "memory":
+    declarations += """
+typedef unsigned long size_t;
+typedef struct allocator {
+    void *ctx;
+    void *(*malloc)(void *, size_t);
+    void *(*calloc)(void *, size_t, size_t);
+    void *(*realloc)(void *, void *, size_t);
+    void (*free)(void *, void *);
+} PyMemAllocatorEx;
+struct standard_allocators {
+    PyMemAllocatorEx raw;
+    PyMemAllocatorEx mem;
+    PyMemAllocatorEx obj;
+};
+struct _pymem_allocators {
+    unsigned char pad0[8];
+    struct standard_allocators standard;
+    unsigned char pad128[176];
+};
+typedef struct runtime {
+    unsigned char pad0[696];
+    struct _pymem_allocators allocators;
+    unsigned char pad1000[282408];
+} _PyRuntimeState;
+extern _PyRuntimeState _PyRuntime;
+"""
+    checks += """
+LAYOUT(_PyRuntimeState, 283408);
+LAYOUT(struct _pymem_allocators, 304);
+LAYOUT(PyMemAllocatorEx, 40);
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(_Generic(&_PyRuntime, _PyRuntimeState *: 1, default: 0), "_PyRuntime");
+_Static_assert(offsetof(_PyRuntimeState, allocators) == 696 &&
+    _Generic(&_PyRuntime.allocators, struct _pymem_allocators *: 1, default: 0), "allocators");
+_Static_assert(offsetof(struct _pymem_allocators, standard) == 8 &&
+    sizeof(_PyRuntime.allocators.standard) == 120 &&
+    _Alignof(__typeof__(_PyRuntime.allocators.standard)) == 8, "standard");
+FIELD(PyMemAllocatorEx, ctx, void *, 0);
+FIELD(PyMemAllocatorEx, malloc, void *(*)(void *, size_t), 8);
+FIELD(PyMemAllocatorEx, calloc, void *(*)(void *, size_t, size_t), 16);
+FIELD(PyMemAllocatorEx, realloc, void *(*)(void *, void *, size_t), 24);
+FIELD(PyMemAllocatorEx, free, void (*)(void *, void *), 32);
+"""
+    for name, offset in [("raw", 8), ("mem", 48), ("obj", 88)]:
+        checks += f'''_Static_assert(offsetof(struct _pymem_allocators, standard.{name}) == {offset} &&
+            _Generic(&_PyRuntime.allocators.standard.{name}, PyMemAllocatorEx *: 1, default: 0), "{name}");
+'''
+
+if module == "gcschedule":
+    declarations += """
+typedef unsigned long uintptr_t;
+typedef struct _ts {
+    unsigned char pad0[24];
+    uintptr_t eval_breaker;
+    unsigned char pad32[280];
+} PyThreadState;
+extern uintptr_t _Py_atomic_load_uintptr_relaxed(const uintptr_t *);
+extern uintptr_t _Py_atomic_or_uintptr(uintptr_t *, uintptr_t);
+"""
+    checks += """
+LAYOUT(PyThreadState, 312);
+FIELD(PyThreadState, eval_breaker, uintptr_t, 24);
+_Static_assert(_Generic((uintptr_t)0, unsigned long: 1, default: 0) && sizeof(uintptr_t) == 8, "uintptr_t");
+"""
+
+if module in ("gcalloc", "gctrack", "gccontrol", "gcdelete"):
+    declarations += "typedef struct _is PyInterpreterState;\n"
+
+if module in ("gcalloc", "gccontrol", "gcdelete"):
+    declarations += """
+struct gc_generation {
+    PyGC_Head head;
+    int threshold;
+    int count;
+};
+typedef struct _gc_runtime_state {
+    unsigned char pad0[12];
+    int enabled;
+    unsigned char pad16[8];
+    struct gc_generation generations[3];
+    PyGC_Head *generation0;
+    unsigned char pad104[96];
+    int collecting;
+    unsigned char pad204[36];
+} GCState;
+"""
+    checks += """
+LAYOUT(struct gc_generation, 24);
+_Static_assert(sizeof(int) == 4 && _Alignof(int) == 4, "int");
+_Static_assert(offsetof(struct gc_generation, head) == 0 &&
+    _Generic(&((struct gc_generation *)0)->head, PyGC_Head *: 1, default: 0), "head");
+_Static_assert(offsetof(struct _gc_runtime_state, generations) == 24 &&
+    _Generic(&((struct _gc_runtime_state *)0)->generations,
+        struct gc_generation (*)[3]: 1, default: 0), "generations");
+"""
+    for ty, field, offset in [
+        ("struct gc_generation", "threshold", 16), ("struct gc_generation", "count", 20),
+        ("struct _gc_runtime_state", "enabled", 12), ("struct _gc_runtime_state", "collecting", 200),
+    ]:
+        checks += f'''_Static_assert(offsetof({ty}, {field}) == {offset} &&
+            _Generic(&(({ty} *)0)->{field}, int *: 1, default: 0), "{ty}.{field}");
+'''
+
 if module == "gctrack":
     declarations += """
-typedef struct _is PyInterpreterState;
 struct _gc_runtime_state {
     unsigned char pad0[96];
     PyGC_Head *generation0;
     unsigned char pad104[136];
 };
+"""
+
+if module in ("gcalloc", "gctrack", "gccontrol", "gcdelete"):
+    declarations += """
 struct _is {
     unsigned char pad0[7400];
     struct _gc_runtime_state gc;
@@ -285,6 +526,91 @@ _Static_assert(offsetof(PyInterpreterState, gc) == 7400 &&
     _Generic(&((PyInterpreterState *)0)->gc, struct _gc_runtime_state *: 1, default: 0), "gc");
 _Static_assert(offsetof(PyInterpreterState, gc.generation0) == 7496, "gc.generation0");
 _Static_assert(_Generic(&_Py_tss_tstate, PyThreadState **: 1, default: 0), "_Py_tss_tstate");
+"""
+
+if module == "typeslot":
+    # The table is local to typeobject.c. Extract its own struct and
+    # initializer to supply the native constants used by the proof.
+    slot_source = sources["typeobject.c"]
+    slot_type = re.findall(r"^typedef struct PySlot_Offset \{[^{}]+\} PySlot_Offset;$",
+                           slot_source, re.M)
+    slot_table = re.findall(r"^static const PySlot_Offset pyslot_offsets\[\] = \{\n.*?^\};$",
+                            slot_source, re.M | re.S)
+    if len(slot_type) != 1 or len(slot_table) != 1:
+        raise SystemExit("unexpected type slot table")
+    declarations += slot_type[0] + """
+extern const PySlot_Offset pyslot_offsets[82];
+extern void _PyErr_BadInternalCall(const char *, int);
+"""
+
+if module == "generic":
+    declarations += """
+typedef struct varobject PyVarObject;
+extern void *memset(void *, int, size_t);
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern size_t _PyType_PreHeaderSize(PyTypeObject *);
+extern int _PyType_HasFeature(PyTypeObject *, unsigned long);
+extern void *PyObject_Malloc(size_t);
+extern PyObject *PyErr_NoMemory(void);
+extern size_t _PyInlineValuesSize(PyTypeObject *);
+extern void _PyObject_InitInlineValues(PyObject *, PyTypeObject *);
+extern void _PyObject_GC_Link(PyObject *);
+extern void _PyObject_GC_TRACK(PyObject *);
+extern void _PyObject_Init(PyObject *, PyTypeObject *);
+extern void _PyObject_InitVar(PyVarObject *, PyTypeObject *, Py_ssize_t);
+"""
+
+if module == "init":
+    declarations += """
+typedef struct varobject {
+    PyObject ob_base;
+    Py_ssize_t ob_size;
+} PyVarObject;
+extern void Py_INCREF(PyObject *);
+extern void _Py_NewReference(PyObject *);
+extern PyObject *PyErr_NoMemory(void);
+"""
+    checks += """
+LAYOUT(PyVarObject, 24);
+FIELD(PyVarObject, ob_size, Py_ssize_t, 16);
+_Static_assert(offsetof(PyVarObject, ob_base) == 0 &&
+    _Generic(&((PyVarObject *)0)->ob_base, PyObject *: 1, default: 0), "PyVarObject.ob_base");
+"""
+
+if module == "gcdelete":
+    declarations += """
+extern void gc_list_remove(PyGC_Head *);
+extern void PyObject_Free(void *);
+"""
+
+if module == "gcobserve":
+    declarations += """
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern void _PyObject_GC_TRACK(PyObject *);
+extern void _PyObject_GC_UNTRACK(PyObject *);
+extern _Noreturn void _PyObject_AssertFailed(PyObject *, const char *, const char *,
+                                            const char *, int, const char *);
+"""
+
+if module == "gccontrol":
+    declarations += """
+typedef enum {
+    _Py_GC_REASON_HEAP,
+    _Py_GC_REASON_SHUTDOWN,
+    _Py_GC_REASON_MANUAL
+} _PyGC_Reason;
+extern PyObject *_PyErr_GetRaisedException(PyThreadState *);
+extern void _PyErr_SetRaisedException(PyThreadState *, PyObject *);
+extern Py_ssize_t gc_collect_main(PyThreadState *, int, _PyGC_Reason);
+"""
+
+if module == "gcalloc":
+    declarations += """
+extern void *PyObject_Malloc(size_t);
+extern PyObject *_PyErr_NoMemory(PyThreadState *);
+extern int _Py_atomic_load_int_relaxed(const int *);
+extern PyObject *_PyErr_Occurred(PyThreadState *);
+extern void _Py_ScheduleGC(PyThreadState *);
 """
 
 if module == "gcnew":
@@ -509,7 +835,49 @@ _Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1,
 _Static_assert(_Generic(&PyErr_Format, PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed", "given"):
+if module == "hash":
+    declarations += """
+extern PyObject *PyExc_TypeError;
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern int PyType_Ready(PyTypeObject *);
+extern PyObject *_PyType_GetDict(PyTypeObject *);
+extern PyInterpreterState *_PyInterpreterState_GET(void);
+extern managed_static_type_state *_PyStaticType_GetState(PyInterpreterState *, PyTypeObject *);
+"""
+    checks += """
+_Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyErr_Format,
+    PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
+"""
+
+if module == "modules":
+    declarations += """
+extern PyTypeObject PyModule_Type;
+extern int PyObject_TypeCheck(PyObject *, PyTypeObject *);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern int PyErr_BadArgument(void);
+extern PyModuleDef *_PyModule_GetDef(PyObject *);
+extern void *_PyModule_GetState(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&PyModule_Type, PyTypeObject *: 1, default: 0), "PyModule_Type");
+"""
+
+if module == "typemodule":
+    declarations += """
+extern PyObject *PyExc_TypeError;
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern int _PyType_HasFeature(PyTypeObject *, unsigned long);
+extern Py_ssize_t PyTuple_GET_SIZE(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyErr_Format,
+    PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
+"""
+
+if module in ("type", "indexed", "given", "typemodule"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -601,7 +969,15 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
         ("RuntimeError", "list_error", 64, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
-    child, child_size = "PyObject", 16
+if module == "memoryerror":
+    runtime_path = [
+        ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
+        ("RuntimeStatic", "statics", 74560, 0, "singletons"),
+        ("RuntimeSingletons", "singletons", 74560, 74456, "tuple_empty"),
+    ]
+if module in ("indexed", "memoryerror"):
+    leaf, leaf_size = ("PyTupleObject", 32) if module == "memoryerror" else ("PyObject", 16)
+    child, child_size = leaf, leaf_size
     for ty, tag, size, offset, field in reversed(runtime_path):
         declarations += f"typedef struct {tag} {{\n"
         if offset:
@@ -618,18 +994,30 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
         path.append(field)
         absolute += offset
         member = ".".join(path)
-        size = runtime_path[i + 1][2] if i + 1 < len(runtime_path) else 16
+        size = runtime_path[i + 1][2] if i + 1 < len(runtime_path) else leaf_size
         checks += f'''_Static_assert(offsetof(_PyRuntimeState, {member}) == {absolute}
             && sizeof(_PyRuntime.{member}) == {size}
             && _Alignof(__typeof__(_PyRuntime.{member})) == 8, "{member}");
 '''
-    checks += f'_Static_assert(_Generic(&_PyRuntime.{member}, PyObject *: 1, default: 0), "list error");\n'
+    checks += f'_Static_assert(_Generic(&_PyRuntime.{member}, {leaf} *: 1, default: 0), "runtime singleton");\n'
 
 # Check both the original runtime types and the reduced declarations.
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
-if module in ("gcnew", "gctrack"):
+if module == "hash":
+    native += "#include <internal/pycore_typeobject.h>\n"
+    native += '_Static_assert(_Py_TPFLAGS_STATIC_BUILTIN == 2, "managed type flag");\n'
+if module in ("typemodule", "modules"):
+    native += "#include <internal/pycore_moduleobject.h>\n"
+if module == "typemodule":
+    native += '_Static_assert(Py_TPFLAGS_HEAPTYPE == (1UL << 9), "heap type mask");\n'
+if module in ("gcalloc", "gcschedule"):
+    native += '_Static_assert(__ATOMIC_RELAXED == 0 && __ATOMIC_SEQ_CST == 5, "memory orders");\n'
+if module == "gcschedule":
+    native += "#include <internal/pycore_ceval.h>\n"
+    native += '_Static_assert(_PY_GC_SCHEDULED_BIT == 16U, "GC scheduling bit");\n'
+if module in ("gcnew", "gctrack", "gcalloc", "gccontrol", "gcobserve", "gcunlink", "gcdelete", "generic"):
     native += "#include <internal/pycore_object.h>\n#include <internal/pycore_runtime.h>\n"
     native += """
 _Static_assert(Py_TPFLAGS_INLINE_VALUES == 4 && Py_TPFLAGS_HAVE_GC == 16384 &&
@@ -644,14 +1032,14 @@ _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && ME
 if module == "long":
     native += "#include <internal/pycore_long.h>\n"
     native += '_Static_assert(PyLong_SHIFT == 30, "PyLong_SHIFT");\n'
-if module in ("exception", "next"):
+if module in ("exception", "next", "nomemory"):
     native += "#include <internal/pycore_pyerrors.h>\n#include <internal/pycore_pystate.h>\n"
 if module == "constant":
     native += initializers[0] + "\n"
     for index, name in enumerate(["NONE", "FALSE", "TRUE", "ELLIPSIS", "NOT_IMPLEMENTED",
                                   "ZERO", "ONE", "EMPTY_STR", "EMPTY_BYTES", "EMPTY_TUPLE"]):
         native += f'_Static_assert(Py_CONSTANT_{name} == {index}, "Py_CONSTANT_{name}");\n'
-if module == "indexed":
+if module in ("indexed", "memory", "memoryerror"):
     native += "#include <internal/pycore_runtime.h>\n"
 for header in [native, declarations]:
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + checks,
@@ -663,6 +1051,94 @@ def extract(texts):
     if module == "vectorcount":
         inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
         exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
+    elif module == "memoryerror":
+        inline = []
+        exports = {"exceptions.c": [r"static struct _Py_exc_state\*\nget_exc_state",
+                                     r"static PyObject \*\nget_memory_error"]}
+    elif module == "nomemory":
+        inline.extend([r"static inline PyThreadState\*\n_PyThreadState_GET", r"static inline int Py_IS_TYPE"])
+        exports = {"exceptions.c": [r"PyObject \*\n_PyErr_NoMemory"],
+                   "Python/errors.c": [r"PyObject \*\nPyErr_NoMemory"]}
+    elif module in ("memory", "rawmemory"):
+        inline = []
+        prefixes = ("_PyMem_Raw",) if module == "rawmemory" else ("PyMem_Raw", "PyMem_", "PyObject_")
+        exports = {"obmalloc.c": [
+            (r"void\s+" if operation == "Free" else r"void\s*\*\s*") + prefix + operation
+            for prefix in prefixes
+            for operation in ("Malloc", "Calloc", "Realloc", "Free")
+        ]}
+    elif module == "hash":
+        inline.append(r"static inline int\n_PyType_IsReady")
+        exports = {
+            "typeobject.c": [r"static inline PyObject \*\nlookup_tp_dict", r"PyObject \*\n_PyType_GetDict"],
+            "object.c": [r"Py_hash_t\nPyObject_HashNotImplemented", r"Py_hash_t\nPyObject_Hash"],
+        }
+    elif module == "modules":
+        # ProtocolCode supplies PyObject_TypeCheck. TypeModuleCode supplies
+        # _PyModule_GetDef and _PyModule_GetState.
+        inline = [r"static inline PyObject\* _PyModule_GetDict"]
+        exports = {"moduleobject.c": [r"PyObject \*\nPyModule_GetDict",
+                                      r"PyModuleDef\*\nPyModule_GetDef", r"void\*\nPyModule_GetState"]}
+    elif module == "typemodule":
+        # Feature and tuple-size helpers share the GCNewCode and TypeCode proofs.
+        inline = [r"static inline PyModuleDef\* _PyModule_GetDef",
+                  r"static inline void\* _PyModule_GetState"]
+        exports = {"typeobject.c": [
+            r"static inline PyObject \*\nlookup_tp_mro",
+            r"PyObject \*\nPyType_GetModule", r"void \*\nPyType_GetModuleState",
+            r"static inline PyObject \*\nget_module_by_def", r"PyObject \*\nPyType_GetModuleByDef",
+        ]}
+    elif module == "typeslot":
+        inline = []
+        exports = {"typeobject.c": [r"void \*\nPyType_GetSlot"]}
+    elif module == "typedata":
+        inline = []
+        exports = {"typeobject.c": [r"static Py_ssize_t\n_align_up", r"void \*\nPyObject_GetTypeData",
+                                    r"Py_ssize_t\nPyType_GetTypeDataSize"]}
+    elif module == "generic":
+        # The feature and preheader helpers come from ProtocolCode
+        # and GCNewCode, which already contain the checked bodies.
+        inline = [r"static inline size_t _PyObject_VAR_SIZE",
+                  r"static inline void \*\n_PyObject_MallocWithType"]
+        exports = {"typeobject.c": [r"PyObject \*\n_PyType_AllocNoTrack",
+                                    r"PyObject \*\nPyType_GenericAlloc", r"PyObject \*\nPyType_GenericNew"]}
+    elif module == "init":
+        inline = [r"static inline void Py_SET_TYPE", r"static inline void Py_SET_SIZE",
+                  r"static inline void\n_PyObject_Init", r"static inline void\n_PyObject_InitVar"]
+        exports = {"object.c": [r"PyObject \*\nPyObject_Init", r"PyVarObject \*\nPyObject_InitVar"]}
+    elif module == "gcdelete":
+        inline = [r"static inline PyThreadState\*\n_PyThreadState_GET",
+                  r"static inline PyInterpreterState\* _PyInterpreterState_GET",
+                  r"static inline PyGC_Head\* _Py_AS_GC", r"static inline int _PyObject_GC_IS_TRACKED",
+                  r"static inline int\n_PyType_HasFeature", r"static inline size_t\n_PyType_PreHeaderSize"]
+        exports = {"Python/gc.c": [r"static GCState \*\nget_gc_state", r"void\nPyObject_GC_Del"]}
+    elif module == "gcunlink":
+        inline = [r"static inline PyGC_Head\* _Py_AS_GC", r"static inline PyGC_Head\* _PyGCHead_NEXT",
+                  r"static inline PyGC_Head\* _PyGCHead_PREV", r"static inline void _PyGCHead_SET_NEXT",
+                  r"static inline void _PyGCHead_SET_PREV", r"static inline void _PyObject_GC_UNTRACK",
+                  r"static inline void\ngc_list_remove"]
+        exports = {}
+    elif module == "gcobserve":
+        inline.extend([r"static inline PyGC_Head\* _Py_AS_GC",
+                       r"static inline int _PyObject_GC_IS_TRACKED", r"static inline int _PyGC_FINALIZED",
+                       r"static inline int\n_PyObject_IS_GC"])
+        exports = {"Python/gc.c": [r"int\nPyObject_IS_GC", r"int\nPyObject_GC_IsTracked",
+                                   r"int\nPyObject_GC_IsFinalized", r"void\nPyObject_GC_Track",
+                                   r"void\nPyObject_GC_UnTrack"]}
+    elif module == "gccontrol":
+        inline = [r"static inline PyThreadState\*\n_PyThreadState_GET",
+                  r"static inline PyInterpreterState\* _PyInterpreterState_GET"]
+        exports = {"Python/gc.c": [r"static GCState \*\nget_gc_state", r"int\nPyGC_Enable",
+                                   r"int\nPyGC_Disable", r"int\nPyGC_IsEnabled",
+                                   r"Py_ssize_t\nPyGC_Collect"]}
+    elif module == "gcschedule":
+        inline = [r"static inline void\n_Py_set_eval_breaker_bit",
+                  r"static inline int\n_Py_eval_breaker_bit_is_set"]
+        exports = {"Python/gc.c": [r"void\n_Py_ScheduleGC"]}
+    elif module == "gcalloc":
+        inline = [r"static inline PyThreadState\*\n_PyThreadState_GET",
+                  r"static inline PyGC_Head\* _Py_AS_GC", r"static inline void \*\n_PyObject_MallocWithType"]
+        exports = {"Python/gc.c": [r"void\n_PyObject_GC_Link", r"static PyObject \*\ngc_alloc"]}
     elif module == "gctrack":
         inline = [r"static inline PyThreadState\*\n_PyThreadState_GET",
                   r"static inline PyInterpreterState\* _PyInterpreterState_GET",
@@ -807,12 +1283,16 @@ def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObjec
     # inline adapter. RefinedC sees an external fixed-arity function
     # whose behavior is a separate obligation of the linking proof.
     original = unit.read_text()
-    if (original.count(call) != 1 or original.count(target + "(") != 2 or
-            not call.startswith(target + "(") or adapter in original):
+    calls = [call] if isinstance(call, str) else call
+    if (len(set(calls)) != len(calls) or original.count(target + "(") != len(calls) + 1
+            or any(original.count(site) != 1 or not site.startswith(target + "(") for site in calls)
+            or adapter in original):
         raise SystemExit(f"unexpected use of {target}")
     signature = f"{result} {adapter}({params})"
     wrapper = f"static inline {signature} {{ return {target}({args}); }}\n"
-    adapted = original.replace(call, adapter + call[len(target):])
+    adapted = original
+    for site in calls:
+        adapted = adapted.replace(site, adapter + site[len(target):])
     if not original.startswith(declarations):
         raise SystemExit("unexpected declaration block in adapter check")
     start = len(declarations)
@@ -822,10 +1302,30 @@ def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObjec
 
 
 functions = extract(sources)
+if module == "rawmemory":
+    # RefinedC does not parse this parameter attribute. Py_UNUSED
+    # suppresses a compiler warning and leaves the ABI unchanged.
+    parameter = "void *_unused_ctx __attribute__((unused))"
+    if functions.count(parameter) != 4 or functions.count("_unused_ctx") != 4:
+        raise SystemExit("unexpected use of a raw allocator context")
+    stripped = functions.replace(parameter, "void *_unused_ctx")
+    if object_code(declarations + functions) != object_code(declarations + stripped):
+        raise SystemExit("removing unused parameter attributes changed native object code")
+    functions = stripped
 
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "memoryerror": [("    ((void)0);\n", 2)],
+    "memory": [("    ((void)0);\n", 18)],
+    "gcalloc": [("    ((void)0);\n", 1)],
+    "hash": [("        ((void) (0));\n", 1)],
+    "modules": [("    ((void) (0));\n", 2)],
+    "typemodule": [("    ((void) (0));\n", 8), ("((void) (0)), ", 1)],
+    "typedata": [("    ((void) (0));\n", 1)],
+    "generic": [("        ((void) (0));\n", 1)],
+    "init": [("    ((void) (0));\n", 6)],
+    "gcunlink": [("    ((void)0);\n", 1), ("    ((void) (0));\n", 1)],
     "gctrack": [("    ((void)0);\n", 2), ("    ((void) (0));\n", 1)],
     "gcnew": [("    ((void) (0));\n", 2)],
     "cfunction": [("((void) (0)), ", 3)],
@@ -845,9 +1345,38 @@ for noop, count in noops.get(module, []):
         raise SystemExit(f"unexpected {module} NDEBUG expansion")
     functions = functions.replace(noop, "")
 
+# Cerberus does not provide C11's implicit function-name array.
+# Name it explicitly, as for the adjacent string literal below.
+function_names = {
+    "gcobserve": ("tracking_function", "PyObject_GC_Track",
+        '_PyObject_AssertFailed((op), ((void *)0), ("object already tracked " '
+        '"by the garbage collector"), "Python/gc.c", 1785, __func__);'),
+    "nomemory": ("memory_function", "_PyErr_NoMemory",
+        '_Py_FatalErrorFunc(__func__, ("Out of memory and PyExc_MemoryError is not " "initialized yet"));'),
+}
+if module in function_names:
+    symbol, name, call = function_names[module]
+    if functions.count(call) != 1 or functions.count("__func__") != 1:
+        raise SystemExit(f"unexpected diagnostic in {name}")
+    declarations += f'const char {symbol}[] = "{name}";\n'
+    functions = functions.replace("__func__", symbol)
+
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "hash": [("unhashable_type", '"unhashable type: \'%.200s\'"', 1)],
+    "modules": [("module_filename", '"Objects/moduleobject.c"', 1)],
+    "typemodule": [
+        ("static_type", '"PyType_GetModule: Type \'%s\' is not a heap type"', 1),
+        ("missing_module", '"PyType_GetModule: Type \'%s\' has no associated module"', 1),
+        ("missing_definition", '"PyType_GetModuleByDef: No superclass of \'%s\' has the given module"', 1),
+    ],
+    "typeslot": [("slot_filename", '"Objects/typeobject.c"', 1)],
+    "gcobserve": [
+        ("tracking_file", '"Python/gc.c"', 1),
+        ("tracking_message", '"object already tracked " "by the garbage collector"', 1),
+    ],
+    "nomemory": [("memory_uninitialized", '"Out of memory and PyExc_MemoryError is not " "initialized yet"', 1)],
     "cfunctionnew": [
         ("bad_method_flags", '"%s() method: bad call flags"', 1),
         ("missing_class", '"attempting to create PyCMethod with a METH_METHOD "\n'
@@ -892,6 +1421,8 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "typeslot" and functions.count("_PyErr_BadInternalCall(" + literal + ", 4934)") != 1:
+        raise SystemExit("unexpected type slot diagnostic")
     if module == "long" and name == "long_filename" and functions.count("_PyErr_BadInternalCall(" + literal + ", 583)") != 1:
         raise SystemExit("unexpected PyLong diagnostic")
     if module == "constant" and functions.count("_PyErr_BadInternalCall(" + literal + ", 3077)") != 1:
@@ -904,6 +1435,26 @@ for name, literal, count in diagnostics.get(module, []):
     qualifier = "" if name == "format_byte" else "const "
     declarations += f"{qualifier}char {name}[] = {literal};\n"
     functions = functions.replace(literal, name)
+
+if module == "typemodule":
+    # As for protocol checks, spell out both mixed pointer/integer guards.
+    test = "module && _PyModule_GetDef(module) == def"
+    if functions.count(test) != 2:
+        raise SystemExit("unexpected module-by-definition guards")
+    # Cerberus requires unique local names even across disjoint scopes.
+    adapted = functions.replace(test, "module != ((void *)0) && _PyModule_GetDef(module) == def")
+    direct = """        PyHeapTypeObject *ht = (PyHeapTypeObject*)type;
+        PyObject *module = ht->ht_module;
+        if (module != ((void *)0) && _PyModule_GetDef(module) == def) {
+            return module;
+        }"""
+    if adapted.count(direct) != 1 or "own_ht" in functions or "own_module" in functions:
+        raise SystemExit("unexpected direct module lookup")
+    renamed = re.sub(r"\b(ht|module)\b", r"own_\1", direct)
+    adapted = adapted.replace(direct, renamed)
+    if object_code(declarations + functions) != object_code(declarations + adapted):
+        raise SystemExit("explicit module checks changed native code")
+    functions = adapted
 
 if module == "next":
     # As in the protocol checks below, make only the implicit truth
@@ -952,9 +1503,437 @@ reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
 
-if module == "gctrack":
+if module in ("gcalloc", "gctrack", "gccontrol", "gcdelete"):
     if sources["Python/gc.c"].count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:
         raise SystemExit("unexpected CPython thread-local tstate")
+
+if module == "memoryerror":
+    types = """
+#define CHECK_RESERVE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_RESERVE(_PyInterpreterState_GET, PyInterpreterState *, void);
+CHECK_RESERVE(_Py_NewReference, void, PyObject *);
+CHECK_RESERVE(_Py_NewRef, PyObject *, PyObject *);
+CHECK_RESERVE(_PyObject_GC_TRACK, void, PyObject *);
+CHECK_RESERVE(BaseException_new, PyObject *, PyTypeObject *, PyObject *, PyObject *);
+CHECK_RESERVE(get_exc_state, struct _Py_exc_state *, void);
+CHECK_RESERVE(get_memory_error, PyObject *, int, PyObject *, PyObject *);
+"""
+    for source in [sources["exceptions.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+
+if module == "nomemory":
+    types = """
+#define CHECK_OOM(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_OOM(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_OOM(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_OOM(_PyThreadState_GET, PyThreadState *, void);
+CHECK_OOM(_PyErr_NoMemory, PyObject *, PyThreadState *);
+CHECK_OOM(PyErr_NoMemory, PyObject *, void);
+"""
+    for name, source in [*sources.items(), ("slots.c", unit.read_text())]:
+        tests = types
+        if name != "Python/errors.c":
+            tests += "CHECK_OOM(get_memory_error, PyObject *, int, PyObject *, PyObject *);\n"
+        if source.count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:
+            raise SystemExit("unexpected current-thread declaration")
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + tests,
+                       text=True, check=True)
+
+if module == "rawmemory":
+    table = "{((void *)0), _PyMem_RawMalloc, _PyMem_RawCalloc, _PyMem_RawRealloc, _PyMem_RawFree}"
+    if sources["obmalloc.c"].count(table) != 5:
+        raise SystemExit("unexpected raw allocator table")
+    types = """
+#define CHECK_RAW(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_RAW(_PyMem_RawMalloc, void *, void *, size_t);
+CHECK_RAW(_PyMem_RawCalloc, void *, void *, size_t, size_t);
+CHECK_RAW(_PyMem_RawRealloc, void *, void *, void *, size_t);
+CHECK_RAW(_PyMem_RawFree, void, void *, void *);
+CHECK_RAW(malloc, void *, size_t);
+CHECK_RAW(calloc, void *, size_t, size_t);
+CHECK_RAW(realloc, void *, void *, size_t);
+CHECK_RAW(free, void, void *);
+"""
+if module == "memory":
+    types = ""
+    for prefix in ("PyMem_Raw", "PyMem_", "PyObject_"):
+        for operation, signature in [
+            ("Malloc", "void *(*)(size_t)"), ("Calloc", "void *(*)(size_t, size_t)"),
+            ("Realloc", "void *(*)(void *, size_t)"), ("Free", "void (*)(void *)"),
+        ]:
+            name = prefix + operation
+            types += f'_Static_assert(_Generic(&{name}, {signature}: 1, default: 0), "{name}");\n'
+if module in ("memory", "rawmemory"):
+    for header in [sources["obmalloc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+# The compiler's atomic builtins stay at the proof boundary. Check the
+# wrappers and memory orders so the contracts match the extracted build.
+if module in ("gcalloc", "gcschedule"):
+    ty, helper = ("int", "int") if module == "gcalloc" else ("uintptr_t", "uintptr")
+    body = (f"static inline {ty}\n_Py_atomic_load_{helper}_relaxed(const {ty} *obj)\n"
+            "{ return __atomic_load_n(obj, 0); }")
+    if sources["Python/gc.c"].count(body) != 1:
+        raise SystemExit(f"unexpected relaxed {helper} load")
+
+if module == "gcschedule":
+    fetch_or = """static inline uintptr_t
+_Py_atomic_or_uintptr(uintptr_t *obj, uintptr_t value)
+{ return __atomic_fetch_or(obj, value, 5); }"""
+    if sources["Python/gc.c"].count(fetch_or) != 1:
+        raise SystemExit("unexpected eval breaker fetch-or")
+    types = """
+_Static_assert(_Generic(&_Py_atomic_load_uintptr_relaxed,
+    uintptr_t (*)(const uintptr_t *): 1, default: 0), "_Py_atomic_load_uintptr_relaxed");
+_Static_assert(_Generic(&_Py_atomic_or_uintptr,
+    uintptr_t (*)(uintptr_t *, uintptr_t): 1, default: 0), "_Py_atomic_or_uintptr");
+_Static_assert(_Generic(&_Py_set_eval_breaker_bit,
+    void (*)(PyThreadState *, uintptr_t): 1, default: 0), "_Py_set_eval_breaker_bit");
+_Static_assert(_Generic(&_Py_eval_breaker_bit_is_set,
+    int (*)(PyThreadState *, uintptr_t): 1, default: 0), "_Py_eval_breaker_bit_is_set");
+_Static_assert(_Generic(&_Py_ScheduleGC, void (*)(PyThreadState *): 1, default: 0), "_Py_ScheduleGC");
+"""
+    for header in [sources["Python/gc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "gcobserve":
+    types = """
+#define CHECK_GC(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_GC(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_GC(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_GC(_Py_AS_GC, PyGC_Head *, PyObject *);
+CHECK_GC(_PyObject_GC_IS_TRACKED, int, PyObject *);
+CHECK_GC(_PyGC_FINALIZED, int, PyObject *);
+CHECK_GC(_PyObject_IS_GC, int, PyObject *);
+CHECK_GC(PyObject_IS_GC, int, PyObject *);
+CHECK_GC(PyObject_GC_IsTracked, int, PyObject *);
+CHECK_GC(PyObject_GC_IsFinalized, int, PyObject *);
+CHECK_GC(PyObject_GC_Track, void, void *);
+CHECK_GC(PyObject_GC_UnTrack, void, void *);
+CHECK_GC(_PyObject_GC_TRACK, void, PyObject *);
+CHECK_GC(_PyObject_GC_UNTRACK, void, PyObject *);
+CHECK_GC(_PyObject_AssertFailed, void, PyObject *, const char *, const char *, const char *,
+         int, const char *);
+"""
+    for header in [sources["Python/gc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # Reuse the PyType_HasFeature proof from the protocol translation.
+    feature = r"^static inline int\nPyType_HasFeature\([^;{}]*?\)\s*\{\n.*?^\}$"
+    definitions = [re.findall(feature, text, re.M | re.S) for text in sources.values()]
+    if any(len(items) != 1 for items in definitions) or definitions[0] != definitions[1]:
+        raise SystemExit("inconsistent PyType_HasFeature bodies")
+
+if module == "gccontrol":
+    types = """
+#define CHECK_GC(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic((GCState *)0, struct _gc_runtime_state *: 1, default: 0), "GCState");
+_Static_assert(sizeof(_PyGC_Reason) == 4 && _Alignof(_PyGC_Reason) == 4 &&
+               _Generic((_PyGC_Reason)0, unsigned int: 1, default: 0) &&
+               _Py_GC_REASON_MANUAL == 2, "manual GC");
+CHECK_GC(_PyThreadState_GET, PyThreadState *, void);
+CHECK_GC(_PyInterpreterState_GET, PyInterpreterState *, void);
+CHECK_GC(get_gc_state, GCState *, void);
+CHECK_GC(PyGC_Enable, int, void);
+CHECK_GC(PyGC_Disable, int, void);
+CHECK_GC(PyGC_IsEnabled, int, void);
+CHECK_GC(PyGC_Collect, Py_ssize_t, void);
+CHECK_GC(_PyErr_GetRaisedException, PyObject *, PyThreadState *);
+CHECK_GC(_PyErr_SetRaisedException, void, PyThreadState *, PyObject *);
+CHECK_GC(gc_collect_main, Py_ssize_t, PyThreadState *, int, _PyGC_Reason);
+"""
+    for header in [sources["Python/gc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "gcalloc":
+    types = """
+_Static_assert(_Generic((GCState *)0, struct _gc_runtime_state *: 1, default: 0), "GCState");
+_Static_assert(_Generic(&_PyThreadState_GET, PyThreadState *(*)(void): 1, default: 0), "_PyThreadState_GET");
+_Static_assert(_Generic(&_Py_AS_GC, PyGC_Head *(*)(PyObject *): 1, default: 0), "_Py_AS_GC");
+_Static_assert(_Generic(&PyObject_Malloc, void *(*)(size_t): 1, default: 0), "PyObject_Malloc");
+_Static_assert(_Generic(&_PyObject_MallocWithType,
+    void *(*)(PyTypeObject *, size_t): 1, default: 0), "_PyObject_MallocWithType");
+_Static_assert(_Generic(&_PyErr_NoMemory,
+    PyObject *(*)(PyThreadState *): 1, default: 0), "_PyErr_NoMemory");
+_Static_assert(_Generic(&_PyObject_GC_Link, void (*)(PyObject *): 1, default: 0), "_PyObject_GC_Link");
+_Static_assert(_Generic(&_Py_atomic_load_int_relaxed,
+    int (*)(const int *): 1, default: 0), "_Py_atomic_load_int_relaxed");
+_Static_assert(_Generic(&_PyErr_Occurred,
+    PyObject *(*)(PyThreadState *): 1, default: 0), "_PyErr_Occurred");
+_Static_assert(_Generic(&_Py_ScheduleGC, void (*)(PyThreadState *): 1, default: 0), "_Py_ScheduleGC");
+_Static_assert(_Generic(&gc_alloc,
+    PyObject *(*)(PyTypeObject *, size_t, size_t): 1, default: 0), "gc_alloc");
+"""
+    for header in [sources["Python/gc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "hash":
+    types = """
+#define CHECK_HASH(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_HASH(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_HASH(PyType_Ready, int, PyTypeObject *);
+CHECK_HASH(_PyType_GetDict, PyObject *, PyTypeObject *);
+CHECK_HASH(_PyType_IsReady, int, PyTypeObject *);
+CHECK_HASH(_PyInterpreterState_GET, PyInterpreterState *, void);
+CHECK_HASH(_PyStaticType_GetState, managed_static_type_state *, PyInterpreterState *, PyTypeObject *);
+CHECK_HASH(PyObject_HashNotImplemented, Py_hash_t, PyObject *);
+CHECK_HASH(PyObject_Hash, Py_hash_t, PyObject *);
+"""
+    for name, header in [*sources.items(), ("slots.c", unit.read_text())]:
+        tests = types
+        if name != "object.c":
+            tests += "CHECK_HASH(lookup_tp_dict, PyObject *, PyTypeObject *);\n"
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + tests,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "PyErr_Format",
+        """PyErr_Format(PyExc_TypeError, unhashable_type,
+                 Py_TYPE(((PyObject*)((v))))->tp_name)""",
+        "snakeeyes_unhashable", "PyObject *exc, const char *fmt, const char *name",
+        "exc, fmt, name")
+
+if module == "modules":
+    types = """
+#define CHECK_MODULE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_MODULE(PyObject_TypeCheck, int, PyObject *, PyTypeObject *);
+CHECK_MODULE(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_MODULE(PyErr_BadArgument, int, void);
+CHECK_MODULE(_PyModule_GetDef, PyModuleDef *, PyObject *);
+CHECK_MODULE(_PyModule_GetState, void *, PyObject *);
+CHECK_MODULE(_PyModule_GetDict, PyObject *, PyObject *);
+CHECK_MODULE(PyModule_GetDef, PyModuleDef *, PyObject *);
+CHECK_MODULE(PyModule_GetState, void *, PyObject *);
+CHECK_MODULE(PyModule_GetDict, PyObject *, PyObject *);
+"""
+    for header in [sources["moduleobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "typemodule":
+    types = """
+#define CHECK_TYPE_MODULE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_TYPE_MODULE(_PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_TYPE_MODULE(PyTuple_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_TYPE_MODULE(_PyModule_GetDef, PyModuleDef *, PyObject *);
+CHECK_TYPE_MODULE(_PyModule_GetState, void *, PyObject *);
+CHECK_TYPE_MODULE(lookup_tp_mro, PyObject *, PyTypeObject *);
+CHECK_TYPE_MODULE(get_module_by_def, PyObject *, PyTypeObject *, PyModuleDef *);
+CHECK_TYPE_MODULE(PyType_GetModule, PyObject *, PyTypeObject *);
+CHECK_TYPE_MODULE(PyType_GetModuleState, void *, PyTypeObject *);
+CHECK_TYPE_MODULE(PyType_GetModuleByDef, PyObject *, PyTypeObject *, PyModuleDef *);
+"""
+    for header in [sources["typeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "PyErr_Format",
+        [f"""PyErr_Format(
+            PyExc_TypeError,
+            {message},
+            type->tp_name)""" for message in ("static_type", "missing_module", "missing_definition")],
+        "snakeeyes_type_module_error", "PyObject *exc, const char *fmt, const char *name",
+        "exc, fmt, name")
+
+if module == "typeslot":
+    types = """
+_Static_assert(_Generic(&PyType_GetSlot, void *(*)(PyTypeObject *, int): 1, default: 0), "PyType_GetSlot");
+_Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+_Static_assert(sizeof(short) == 2 && _Alignof(short) == 2 && sizeof(PySlot_Offset) == 4 &&
+    _Alignof(PySlot_Offset) == 2, "PySlot_Offset");
+_Static_assert(__builtin_offsetof(PySlot_Offset, subslot_offset) == 0 &&
+    _Generic(((PySlot_Offset *)0)->subslot_offset, short: 1, default: 0), "subslot_offset");
+_Static_assert(__builtin_offsetof(PySlot_Offset, slot_offset) == 2 &&
+    _Generic(((PySlot_Offset *)0)->slot_offset, short: 1, default: 0), "slot_offset");
+_Static_assert(sizeof(pyslot_offsets) == 82 * sizeof(PySlot_Offset), "slot count");
+"""
+    for header in [slot_source, "#include <stddef.h>\n" + unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    lines = [line.strip() for line in slot_table[0].splitlines()[1:-1]]
+    if len(lines) != 82 or lines[0] != "{0, 0},":
+        raise SystemExit("unexpected type slot table length or sentinel")
+    # Check every offset pair against the stable slot numbers, parent
+    # types, pointer widths and signed-short range before evaluating it.
+    names, assertions = ["unused"], []
+    for i, line in enumerate(lines[1:], 1):
+        match = re.fullmatch(r"\{(?:-1|__builtin_offsetof \((\w+), (\w+)\)), "
+                             r"__builtin_offsetof \(PyTypeObject, (\w+)\)\},", line)
+        if match is None:
+            raise SystemExit(f"unexpected initializer for type slot {i}")
+        nested, child, parent = match.groups()
+        name = "Py_" + (child or parent)
+        names.append(name)
+        assertions.append(f'_Static_assert({name} == {i}, "{name}");')
+        fields = [("PyTypeObject", parent)]
+        if nested:
+            fields.append((nested, child))
+            assertions.append(f'_Static_assert(_Generic(((PyTypeObject *)0)->{parent}, '
+                              f'{nested} *: 1, default: 0), "{parent}");')
+        for structure, field in fields:
+            assertions.append(f'_Static_assert(sizeof((({structure} *)0)->{field}) == sizeof(void *) && '
+                              f'offsetof({structure}, {field}) <= SHRT_MAX && '
+                              f'offsetof({structure}, {field}) % _Alignof(void *) == 0, "{field}");')
+    measure = ("#include <Python.h>\n#include <stdio.h>\n#include <limits.h>\n#include <stddef.h>\n" +
+               "\n".join(assertions) + "\n" + slot_type[0] + "\n" + slot_table[0])
+    measure += r"""
+int main(void) {
+    for (size_t i = 0; i < sizeof(pyslot_offsets) / sizeof(*pyslot_offsets); i++)
+        printf("%d %d\n", pyslot_offsets[i].slot_offset, pyslot_offsets[i].subslot_offset);
+    return 0;
+}
+"""
+    probe = work / "measure"
+    subprocess.run(cc + ["-xc", "-", "-o", str(probe)], input=measure, text=True, check=True)
+    rows = [tuple(map(int, line.split())) for line in
+            subprocess.check_output([str(probe)], text=True).splitlines()]
+    if len(rows) != 82 or rows[0] != (0, 0):
+        raise SystemExit("unexpected type slot offsets")
+    (work / "table.v").write_text(
+        "\n(* Native (parent, subslot) byte offsets from CPython's pyslot_offsets. *)\n"
+        "Definition cp_slot_offsets : list (Z * Z) := [\n" +
+        ";\n".join(f"  ({parent}, {child}) (* {i} {names[i]} *)"
+                    for i, (parent, child) in enumerate(rows)) + "\n]%Z.\n")
+
+if module == "typedata":
+    types = """
+#define CHECK_TYPE_DATA(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_TYPE_DATA(_align_up, Py_ssize_t, Py_ssize_t);
+CHECK_TYPE_DATA(PyObject_GetTypeData, void *, PyObject *, PyTypeObject *);
+CHECK_TYPE_DATA(PyType_GetTypeDataSize, Py_ssize_t, PyTypeObject *);
+_Static_assert(_Alignof(max_align_t) == 16, "type extension alignment");
+"""
+    for header in [sources["typeobject.c"], "#include <stddef.h>\n" + unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "generic":
+    # The frontend lacks character constants. The C integer '\0'
+    # passed to memset has type int and value zero.
+    original = unit.read_text()
+    if original.count(r"memset(obj, '\0', size)") != 1 or original.count(r"'\0'") != 1:
+        raise SystemExit("unexpected use of the zero character in type allocation")
+    adapted = original.replace(r"'\0'", "0")
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("substituting the zero character changed native object code")
+    unit.write_text(adapted)
+    types = r"""
+_Static_assert(_Generic('\0', int: 1, default: 0) && '\0' == 0, "zero char");
+#define CHECK_GENERIC(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_GENERIC(memset, void *, void *, int, size_t);
+CHECK_GENERIC(PyObject_Malloc, void *, size_t);
+CHECK_GENERIC(PyErr_NoMemory, PyObject *, void);
+CHECK_GENERIC(_PyInlineValuesSize, size_t, PyTypeObject *);
+CHECK_GENERIC(_PyObject_InitInlineValues, void, PyObject *, PyTypeObject *);
+CHECK_GENERIC(_PyObject_GC_Link, void, PyObject *);
+CHECK_GENERIC(_PyObject_GC_TRACK, void, PyObject *);
+CHECK_GENERIC(_PyObject_Init, void, PyObject *, PyTypeObject *);
+CHECK_GENERIC(_PyObject_InitVar, void, PyVarObject *, PyTypeObject *, Py_ssize_t);
+CHECK_GENERIC(_PyObject_VAR_SIZE, size_t, PyTypeObject *, Py_ssize_t);
+CHECK_GENERIC(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_GENERIC(_PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_GENERIC(_PyType_PreHeaderSize, size_t, PyTypeObject *);
+CHECK_GENERIC(_PyObject_MallocWithType, void *, PyTypeObject *, size_t);
+CHECK_GENERIC(_PyType_AllocNoTrack, PyObject *, PyTypeObject *, Py_ssize_t);
+CHECK_GENERIC(PyType_GenericAlloc, PyObject *, PyTypeObject *, Py_ssize_t);
+CHECK_GENERIC(PyType_GenericNew, PyObject *, PyTypeObject *, PyObject *, PyObject *);
+"""
+    for header in [sources["typeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "init":
+    types = """
+#define CHECK_INIT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_INIT(Py_SET_TYPE, void, PyObject *, PyTypeObject *);
+CHECK_INIT(Py_SET_SIZE, void, PyVarObject *, Py_ssize_t);
+CHECK_INIT(Py_INCREF, void, PyObject *);
+CHECK_INIT(_Py_NewReference, void, PyObject *);
+CHECK_INIT(PyErr_NoMemory, PyObject *, void);
+CHECK_INIT(_PyObject_Init, void, PyObject *, PyTypeObject *);
+CHECK_INIT(_PyObject_InitVar, void, PyVarObject *, PyTypeObject *, Py_ssize_t);
+CHECK_INIT(PyObject_Init, PyObject *, PyObject *, PyTypeObject *);
+CHECK_INIT(PyObject_InitVar, PyVarObject *, PyVarObject *, PyTypeObject *, Py_ssize_t);
+"""
+    for header in [sources["object.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "gcdelete":
+    types = """
+#define CHECK_GC_DELETE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_GC_DELETE(_PyThreadState_GET, PyThreadState *, void);
+CHECK_GC_DELETE(_PyInterpreterState_GET, PyInterpreterState *, void);
+CHECK_GC_DELETE(_Py_AS_GC, PyGC_Head *, PyObject *);
+CHECK_GC_DELETE(_PyObject_GC_IS_TRACKED, int, PyObject *);
+CHECK_GC_DELETE(_PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_GC_DELETE(_PyType_PreHeaderSize, size_t, PyTypeObject *);
+CHECK_GC_DELETE(gc_list_remove, void, PyGC_Head *);
+CHECK_GC_DELETE(get_gc_state, GCState *, void);
+CHECK_GC_DELETE(PyObject_Free, void, void *);
+CHECK_GC_DELETE(PyObject_GC_Del, void, void *);
+"""
+    for header in [sources["Python/gc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "gcunlink":
+    types = """
+#define CHECK_GC(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_GC(_Py_AS_GC, PyGC_Head *, PyObject *);
+CHECK_GC(_PyGCHead_NEXT, PyGC_Head *, PyGC_Head *);
+CHECK_GC(_PyGCHead_PREV, PyGC_Head *, PyGC_Head *);
+CHECK_GC(_PyGCHead_SET_NEXT, void, PyGC_Head *, PyGC_Head *);
+CHECK_GC(_PyGCHead_SET_PREV, void, PyGC_Head *, PyGC_Head *);
+CHECK_GC(_PyObject_GC_UNTRACK, void, PyObject *);
+CHECK_GC(gc_list_remove, void, PyGC_Head *);
+"""
+    for header in [sources["Python/gc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+    # Bitwise arithmetic erases the byte provenance needed for a later
+    # integer-to-pointer conversion in Caesium. Restrict these two
+    # specializations to words with *both* flag bits clear, checked
+    # separately in each proof. Preserve the masked originals as well.
+    original = unit.read_text()
+    mask = "(((uintptr_t) -1) << (2))"
+    get = "(gc->_gc_prev & " + mask + ")"
+    put = "((gc->_gc_prev & ~" + mask + ") | uprev)"
+    variants = []
+    plain = original
+    for name, plain_name, expr, direct in [
+            ("_PyGCHead_PREV", "snakeeyes_gc_plain_prev", get, "gc->_gc_prev"),
+            ("_PyGCHead_SET_PREV", "snakeeyes_gc_plain_set_prev", put, "uprev")]:
+        bodies = re.findall(r"^static inline (?:void|PyGC_Head\*) " + name +
+                            r"\([^;{}]*?\)\s*\{\n.*?^\}$", original, re.M | re.S)
+        if (len(bodies) != 1 or bodies[0].count(expr) != 1 or original.count(expr) != 1 or
+                bodies[0].count(name) != 1 or plain_name in original):
+            raise SystemExit(f"unexpected GC back link helper {name}")
+        direct_body = bodies[0].replace(expr, direct)
+        variants.append(direct_body.replace(name, plain_name))
+        plain = plain.replace(bodies[0], direct_body)
+    probes = """
+PyGC_Head *verify_previous(PyGC_Head *p) {
+    if (p->_gc_prev & 3UL) __builtin_unreachable();
+    return _PyGCHead_PREV(p);
+}
+void verify_set_previous(PyGC_Head *p, PyGC_Head *q) {
+    if (p->_gc_prev & 3UL) __builtin_unreachable();
+    _PyGCHead_SET_PREV(p, q);
+}
+"""
+    verify = f"""
+_Static_assert(~{mask} == 3UL &&
+    _Generic(({mask}), unsigned long: 1, default: 0), "GC previous-pointer mask");
+"""
+    if object_code(original + verify + probes) != object_code(plain + probes):
+        raise SystemExit("GC unflagged specialization changed native helper code under its guard")
+    unit.write_text(original + "\n".join(variants) + "\n")
+
+if module == "gctrack":
     types = """
 _Static_assert(_Generic(&_PyThreadState_GET, PyThreadState *(*)(void): 1, default: 0), "_PyThreadState_GET");
 _Static_assert(_Generic(&_PyInterpreterState_GET,
@@ -1397,3 +2376,6 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
+if [[ $module == typeslot ]]; then
+    cat "$work/table.v" >> "$output"
+fi
