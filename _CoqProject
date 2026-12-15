@@ -185,6 +185,7 @@ theories/Runtime/BuildRead.v
 theories/Runtime/BuildScalar.v
 theories/Runtime/BuildSequence.v
 theories/Runtime/BuildStrings.v
+theories/Runtime/BuildTrace.v
 theories/Runtime/BuildUnits.v
 theories/Runtime/BuildValue.v
 theories/Runtime/BuilderArray.v
@@ -1502,6 +1503,7 @@ examples/buffer_layout/Code.v
 examples/buffer_layout/Proof.v
 examples/build_converter/Code.v
 examples/build_converter/Proof.v
+examples/build_groups/Callbacks.v
 examples/build_groups/Code.v
 examples/build_groups/Pair.v
 examples/build_groups/Proof.v

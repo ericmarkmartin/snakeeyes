@@ -178,3 +178,28 @@ and the theorem `cursor_api` uses a loan on an active typed cursor.
 Both return the format and the argument source to the caller.
 The reader proves the decoding step over those loans. Reading a real
 variadic call frame still requires an implementation of the ABI projection.
+
+## Predicting a failed group's trace
+
+[The trace calculation](../theories/Runtime/BuildTrace.v) predicts the
+first error and the observed order of calls, releases and replacement
+of later errors. The theorem `predict` assumes that container and
+scratch allocations succeed silently, and specifies which events each
+child and release records. Other parts of the world may change.
+The prediction is conditional on these observations. It does not
+restrict the allocation failures permitted by the general contract.
+
+[The C proof](../examples/build_groups/Callbacks.v) applies the calculation
+twice for `[O&(O&O&)O&]`. Positive numbers are calls, negative numbers
+are capsule destructions. The proof assumes that the errors themselves
+have external owners and displacing one has no visible effect.
+
+| Failing calls | Exception returned | Predicted events |
+| --- | --- | --- |
+| 2 | Error from 2 | `1 2 3 -3 4 -4 -1` |
+| 3 | Error from 3 | `1 2 3 -2 4 -4 -1` |
+| 2 and 3 | Error from 2 | `1 2 3 4 -4 -1` |
+
+`wp_trace` gives a null result, the exact pending exception, the final
+log and the resources returned by all four converters. The native
+observer checks these same three traces against the pinned interpreter.
