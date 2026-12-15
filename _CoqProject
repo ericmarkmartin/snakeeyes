@@ -1091,6 +1091,7 @@ theories/Palladium/KnownCallbacks.v
 theories/Palladium/Language.v
 theories/Palladium/Length.v
 theories/Palladium/ListEdits.v
+theories/Palladium/ListPop.v
 theories/Palladium/ListTransfer.v
 theories/Palladium/Lockstep.v
 theories/Palladium/Lowering.v
@@ -1112,6 +1113,7 @@ theories/Palladium/NamedEvaluation.v
 theories/Palladium/NamedExamples.v
 theories/Palladium/NamedFrames.v
 theories/Palladium/NamedRuns.v
+theories/Palladium/NamedUpdate.v
 theories/Palladium/ObjectAnalysis.v
 theories/Palladium/ObjectBranch.v
 theories/Palladium/ObjectCatchChecks.v
@@ -1137,6 +1139,8 @@ theories/Palladium/PairOperations.v
 theories/Palladium/PairSound.v
 theories/Palladium/PairTransfers.v
 theories/Palladium/Pending.v
+theories/Palladium/PopExamples.v
+theories/Palladium/PopRules.v
 theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/ResolveLabels.v
@@ -1151,6 +1155,7 @@ theories/Palladium/ReturnSafety.v
 theories/Palladium/ReturnScalarCall.v
 theories/Palladium/ReturnSequences.v
 theories/Palladium/ReturnTyping.v
+theories/Palladium/ReturnUpdate.v
 theories/Palladium/Safety.v
 theories/Palladium/Scalars.v
 theories/Palladium/Scope.v

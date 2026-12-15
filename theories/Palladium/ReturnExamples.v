@@ -5,16 +5,16 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result CheckGraph.
 From SnakeEyes.Iris Require Import Contract Ownership SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Sequences Initialization Examples Named Lowering
-  Correspondence ReturnObject ReturnSafety ReturnSequences.
+  Correspondence ReturnObject ReturnSafety ReturnSequences NamedUpdate.
 
 Local Open Scope string_scope.
 Definition return_exampleΣ : gFunctors :=
   #[exampleΣ; ghost_varΣ (machine_state (result_world (sequence_state nat) nat) nat)].
 Definition named_take n : named string (result_call hook) :=
-  NBindItem "item" "list" n (NCall (Invoke ClearList) "list" (NReturnObject "item")).
+  named_update "list" "item" n ClearList.
 
 Lemma named_take_compiles n : lower ["list"] [] (named_take n) = Some (take_item n).
-Proof. done. Qed.
+Proof. by apply lower_named_update. Qed.
 
 Local Notation model := (return_model example_model).
 Local Notation start h items := (sequence_start h 3 receiver_header ListPayload items).

@@ -12,6 +12,7 @@ sequence storage and length contract as other SnakeEyes bindings.
 | Run a complete Rocq example | [A first proof](#a-first-proof) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
+| Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
@@ -258,6 +259,41 @@ callback and publication. The success and failure paths have explicit
 terminating traces of four steps and one step respectively.
 The proof uses semantic typing directly. The linked checker below can
 also derive the object and caller judgments automatically.
+
+### Removing and returning one item
+
+[ReturnUpdate.v](../theories/Palladium/ReturnUpdate.v) factors the
+clear example into a reusable pattern. Read an item into a new local,
+invoke an update on the original list, then return the local. The read
+promotes the item to an independent root. The update can remove all
+edges to the item, even if it is the receiver itself.
+`read_update_typed` asks the update proof to supply the new payload
+on success and restore the original one on error.
+[NamedUpdate.v](../theories/Palladium/NamedUpdate.v) lowers this
+pattern with distinct local names and transports terminating traces
+back to named code.
+
+For a list with a known initial count, [ListPop.v](../theories/Palladium/ListPop.v)
+adjusts a negative index once by that count. A valid index selects one
+occurrence. The callback deletes its one-element slice by replacing it
+with the empty sequence. [PopRules.v](../theories/Palladium/PopRules.v)
+proves that the prefix and suffix retain their order. The proof uses
+the existing slice and root-transfer rules. This profile allows a
+failure before the write and defers collection during the update.
+It models a payload operation. Python method lookup and user-defined
+index conversions are outside this example.
+
+[PopExamples.v](../theories/Palladium/PopExamples.v) proves
+`named_pop_exact`. Its result relation includes every terminating
+result from the example heap, and every allowed result has a
+terminating trace. For the same starting list `[4, 6, 3]` the
+fallible profile admits both outcomes at index `-2`.
+
+| Index | Outcome | Final list | Machine steps |
+| --- | --- | --- | --- |
+| `-2` | Returns object 6 | `[4, 3]` | 4 |
+| `-2` | Update fails with pending exception 5 | `[4, 6, 3]` | 2 |
+| `-4` | Read fails with pending exception 5 | `[4, 6, 3]` | 1 |
 
 ## Passing the return value to a second frame
 

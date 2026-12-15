@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
 From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
-  Items Retention Initialization ReturnObject ReturnResources ReturnTyping ReturnCalls ReturnSafety.
+  Items Retention Initialization ReturnObject ReturnResources ReturnTyping ReturnCalls ReturnSafety ReturnUpdate.
 From iris.program_logic Require Import adequacy.
 
 Section Bootstrap.
@@ -63,7 +63,7 @@ End Bootstrap.
 (* Transfer the selected item to the caller, clearing its container
    before the return. A failed read skips both clear and publication. *)
 Definition take_item (n : Z) : code (result_call hook) :=
-  BindItem 0 n (Call (Invoke ClearList) 1 (ReturnObject 0)).
+  read_update_return n ClearList.
 
 Definition remaining_items {Id} (items : list Id) (out : api_result Id Id) :=
   match out with Returned _ => [] | Raised _ => items end.
@@ -100,16 +100,8 @@ Section Take.
     object_typed model γ δ objects (sequence_extra fault γ η)
       (initial γ η x header ListPayload items k) [] (take_item n) (taken k γ η).
   Proof.
-    eapply return_item with (x := x) (D := λ y, loaded γ η y x header ListPayload items k)
-      (P := λ y, at_index items n = Some y); [done| |done|].
-    - intros token. apply (item_operation limit). intros Hmiss w.
-      rewrite /evidence /initial big_sepL_singleton /= /sequence_type /on_raise /taken
-        /item_result Hmiss. by iIntros "$".
-    - intros y Hy. eapply return_call with (x := x)
-        (Δ := loaded γ η y x header ListPayload [] k); [done|done| |].
-      + intros token. apply clear_operation.
-      + apply type_return_object with (x := y); first done. intros w.
-        rewrite loaded_evidence /taken /item_result Hy. by iIntros "$".
+    eapply (read_update_typed model fault x header items [] n (λ out, out = answer)); [done|done|].
+    intros y token Hy. apply clear_operation.
   Qed.
 
   Context `{!invGpreS Σ}.
@@ -124,14 +116,10 @@ Section Take.
     intros Hclosed Hx Hfault.
     eapply (sequence_object_adequacy limit fault h x header ListPayload items Σ)
       with (Q := taken (Some StoredLength)); [done|done|done|apply take_typed|].
-    iIntros (γ η w out) "Hw _ (%Hout & Hpub & %Hslot)".
-    iEval (rewrite state_store) in "Hw". iDestruct "Hw" as (rs) "[Hs _]".
-    iDestruct (payload_lookup with "Hs Hpub") as %Hrow.
-    iDestruct "Hs" as "[%Hok _]". iPureIntro. split; first done. split; first done.
-    split; [by apply Hok|done].
+    iIntros (γ η w out) "Hw _ HQ".
+    by iApply (update_post_exit fault x header items [] (λ out, out = answer) with "Hw HQ").
   Qed.
 End Take.
-
 
 (* These executions give concrete terminating witnesses in addition
    to the universal safety and postcondition above. *)
@@ -153,34 +141,14 @@ Section Steps.
     nsteps (Λ := lang) 4 start []
       ([Finished (Returned 0%Z)], ((clear_payload w x header,Some y),None)).
   Proof.
-    intros Hhit.
-    eapply (nsteps_l (Λ := lang) _
-      _ ([Running [y;x] (Call (Invoke ClearList) 1 (ReturnObject 0))],((w,None),None)) _ [] []).
-    - eapply (step_atomic (Λ := lang) _ _ _ _ [] [] []); try done.
-      split; first done. split; first done.
-      eapply BindItemStep with (x := x) (r := Returned y) (after := (w,None)); first done.
-      split; first done. split; last done. apply (item_exact _ _ _ _ _ _ _ _ _ Hrow).
-      by rewrite /item_result Hhit.
-    - eapply (nsteps_l (Λ := lang) _
-        _ ([Running [y;x] (ReturnObject 0)],((clear_payload w x header,None),None)) _ [] []).
-      + eapply (step_atomic (Λ := lang) _ _ _ _ [] [] []); try done.
-        split; first done. split; first done.
-        eapply CallStep with (x := x) (r := Returned tt)
-          (after := (clear_payload w x header,None)); first done.
-        split; first done. split; last done. by exists header, items.
-      + by apply return_object_steps.
+    intros Hhit. eapply (read_update_hit model ClearList fault x w header items n);
+      [done|done|done|by exists header, items].
   Qed.
 
   Lemma take_steps_miss :
     at_index items n = None ->
     nsteps (Λ := lang) 1 start [] ([Finished (Raised fault)], ((w,None),Some fault)).
   Proof.
-    intros Hmiss. eapply (nsteps_l (Λ := lang) _
-      _ ([Finished (Raised fault)], ((w,None),Some fault)) _ [] []); last constructor.
-    eapply (step_atomic (Λ := lang) _ _ _ _ [] [] []); try done.
-    split; first done. split; first done.
-    eapply BindItemStep with (x := x) (r := Raised fault) (after := (w,None)); first done.
-    split; first done. split; last done. apply (item_exact _ _ _ _ _ _ _ _ _ Hrow).
-    by rewrite /item_result Hmiss.
+    by apply (read_update_miss model ClearList fault x w header items n).
   Qed.
 End Steps.
