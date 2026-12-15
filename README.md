@@ -414,6 +414,11 @@ a matching receiver family and access to its size field.
 tuple reads to CPython. A [checked unsigned read](implementations/cpython/UnsignedIndex.v)
 covers negative list indices on this target. The original signed cast
 still lacks an execution rule for negative inputs in Caesium.
+[List append](docs/cpython-list.md) follows both storage paths and
+the subsequent indexed read. On growth the proof tracks every
+existing pointer through `PyMem_Realloc`. It relies on a contract for
+the installed allocator. A failed request restores the original list
+and installs a reserved memory exception.
 [Reference increments](implementations/cpython/Increment.v) check both
 the ordinary increment and the no-store path for a saturated count.
 [Reference counts](docs/reference-counts.md) connect these memory

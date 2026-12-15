@@ -2139,3 +2139,6 @@ implementations/cpython/RecursionClients.v
 implementations/cpython/ReserveRepeat.v
 implementations/cpython/VectorNoArgs.v
 implementations/cpython/VectorInvokeError.v
+implementations/cpython/ListSlotArray.v
+implementations/cpython/ListGet.v
+implementations/cpython/ListServices.v
