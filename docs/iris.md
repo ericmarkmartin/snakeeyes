@@ -37,8 +37,15 @@ The multiset makes no claim about physical reference counts or how the
 collector finds roots. Releasing a root leaves the object graph unchanged.
 The `object_retire` rule is sufficient for reclaiming one object after its
 roots and incoming edges from other objects are gone. It requires the
-full record share. Collection of cycles and finalizer scheduling remain
-open.
+full record share.
+
+[Group retirement](../theories/Iris/Collection.v) permits a closed set of
+unrooted objects to retire together. Incoming edges from surviving objects
+must be absent. Internal cycles and edges to surviving objects are allowed.
+`Cycle.collect_cycle` constructs a pair that can only retire together. The
+[graph proofs](../theories/Runtime/Collection.v) show that every path from
+a root is preserved. A tracing algorithm, weak reference processing and
+finalizer scheduling remain open.
 
 For example, `root_tuple_item` turns a valid tuple index and a fractional
 tuple fact into a new root for the selected element. The proof uses closure

@@ -38,6 +38,7 @@ theories/Runtime/Calls.v
 theories/Runtime/CodecErrors.v
 theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
+theories/Runtime/Collection.v
 theories/Runtime/Collections.v
 theories/Runtime/Constants.v
 theories/Runtime/Construction.v
@@ -79,6 +80,7 @@ theories/Iris/Attributes.v
 theories/Iris/Calls.v
 theories/Iris/CodecErrors.v
 theories/Iris/CodecRegistry.v
+theories/Iris/Collection.v
 theories/Iris/ContextManager.v
 theories/Iris/Contract.v
 theories/Iris/Iteration.v
