@@ -134,6 +134,9 @@ and covers a platform failure hidden by the void return of a clear.
 [Native worker launch](docs/thread-start.md) transfers a lock release
 to a callback on successful submission and leaves it with the caller on
 failure. Host thread creation and termination are binding assumptions.
+[Pending calls](docs/pending-calls.md) transfer payloads to a bounded queue.
+The dispatcher proof tracks FIFO order, recursion, signals and callbacks
+that submit more work.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
