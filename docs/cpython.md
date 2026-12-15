@@ -438,6 +438,13 @@ The pending exception contributes a root. Moving it between the thread's
 cell and a C caller transfers that root without changing the physical
 count. The root also proves the instance is live for the type lookup.
 
+[ThreadClients.v](../implementations/cpython/ThreadClients.v) links the
+generated take-and-restore and clear-and-check clients to these helpers.
+The first sequence calls `Py_XDECREF` with null while reinstalling the
+exception. Its proof requires no deallocator contract. Clearing an
+existing exception can release its last reference, so the second proof
+accounts for the deallocator's effects on the heap.
+
 ## Exception matching
 
 [Given.v](../implementations/cpython/Given.v) proves

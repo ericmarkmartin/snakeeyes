@@ -546,3 +546,4 @@ implementations/cpython/GivenLoop.v
 implementations/cpython/GivenTuple.v
 implementations/cpython/Given.v
 implementations/cpython/GivenClients.v
+implementations/cpython/ThreadClients.v

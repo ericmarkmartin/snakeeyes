@@ -136,11 +136,14 @@ Section Replace.
 
   (* Install the replacement before the old reference can be released.
      A finalizer therefore sees [fresh] as the pending exception. *)
-  Lemma wp__PyErr_SetRaisedException helper xdec t :
+  Lemma wp_replace_pending helper xdec t w old fresh v (Q : iProp Σ) :
     fntbl_entry helper (impl__PyErr_SetRaisedException xdec) -∗ pending_access runtime owned t -∗
-    decref_spec runtime owned (λ e next, release next e) xdec -∗ set_raised_at helper t.
+    exception_reference owned fresh v -∗ runtime w old -∗
+    (∀ u, exception_reference owned old u -∗ runtime w fresh -∗
+      WP Call (Val xdec) [Val u] {{ _, Q }}) -∗
+    WP Call (Val helper) [Val t; Val v] {{ _, Q }}.
   Proof.
-    iIntros "#Hfn #Haccess #Hdec !>" (w old fresh v) "Hnew Hw".
+    iIntros "Hfn #Haccess Hnew Hw Hdec".
     iDestruct (exception_location with "Hnew") as %[p Hv].
     iDestruct ("Haccess" with "Hw") as "[Hpending Hclose]".
     iDestruct "Hpending" as (u) "[Hcell Hold]".
@@ -158,20 +161,32 @@ Section Replace.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. wp_bind.
     iApply (wp_reference_load _ _ _ _ Htmp Hu with "Htmp"). iIntros "Htmp".
     iApply (wp_cast_loc _ _ q); first done. iNext.
-    iPoseProof ("Hdec" $! u old w fresh with "Hold Hw") as "Hcall".
+    iPoseProof ("Hdec" $! u with "Hold Hw") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (ignored) "Hafter".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
     iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
     iSplitL "Hb"; first by iApply (forget_reference _ _ _ Hb Hv with "Hb").
     iSplitL "Htmp"; first by iApply (forget_reference _ _ _ Htmp Hu with "Htmp").
-    by destruct old.
+    done.
   Qed.
 
-  Lemma wp_PyErr_SetRaisedException api helper get t :
-    fntbl_entry api (impl_PyErr_SetRaisedException helper get) -∗
-    thread_get runtime get t -∗ set_raised_at helper t -∗ set_raised_spec runtime owned release api.
+  Lemma wp__PyErr_SetRaisedException helper xdec t :
+    fntbl_entry helper (impl__PyErr_SetRaisedException xdec) -∗ pending_access runtime owned t -∗
+    decref_spec runtime owned (λ e next, release next e) xdec -∗ set_raised_at helper t.
   Proof.
-    iIntros "#Hfn #Hget #Hset !>" (w old fresh v) "Hnew Hw".
+    iIntros "#Hfn #Haccess #Hdec !>" (w old fresh v) "Hnew Hw".
+    iApply (wp_replace_pending with "Hfn Haccess Hnew Hw"). iIntros (u) "Hold Hw".
+    iApply (wp_wand with "(Hdec Hold Hw)"). iIntros (ignored) "Hafter". by destruct old.
+  Qed.
+
+  Lemma wp_set_on_thread api helper get t w old fresh v (Q : iProp Σ) :
+    fntbl_entry api (impl_PyErr_SetRaisedException helper get) -∗
+    thread_get runtime get t -∗ exception_reference owned fresh v -∗ runtime w old -∗
+    (exception_reference owned fresh v -∗ runtime w old -∗
+      WP Call (Val helper) [Val t; Val v] {{ _, Q }}) -∗
+    WP Call (Val api) [Val v] {{ _, Q }}.
+  Proof.
+    iIntros "Hfn #Hget Hnew Hw Hset".
     iDestruct (exception_location with "Hnew") as %[p Hv].
     iApply (wp_raise_frame _ _ _ _ _ _ Hv with "Hfn").
     iIntros (a tmp Ha) "Ha Htmp".
@@ -185,6 +200,15 @@ Section Replace.
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
     iFrame "Hafter". iSplitL "Ha"; last by iApply (forget_pointer with "Htmp").
     by iApply (forget_reference _ _ _ Ha Hv with "Ha").
+  Qed.
+
+  Lemma wp_PyErr_SetRaisedException api helper get t :
+    fntbl_entry api (impl_PyErr_SetRaisedException helper get) -∗
+    thread_get runtime get t -∗ set_raised_at helper t -∗ set_raised_spec runtime owned release api.
+  Proof.
+    iIntros "#Hfn #Hget #Hset !>" (w old fresh v) "Hnew Hw".
+    iApply (wp_set_on_thread with "Hfn Hget Hnew Hw"). iIntros "Hnew Hw".
+    by iApply ("Hset" with "Hnew Hw").
   Qed.
 End Replace.
 
