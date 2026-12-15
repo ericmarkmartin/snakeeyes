@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Length Truth.
-From SnakeEyes.CAPI Require Import Unary.
+From SnakeEyes.Iris Require Import Contract Truth.
+From SnakeEyes.CAPI Require Import Unary Binding.
 
 Section Truth.
   Context `{!refinedcG Σ}.
@@ -21,15 +22,36 @@ Section Truth.
     (□ ∀ p o w, receiver p o -∗ runtime w None -∗
         WP call_ptr f p {{ truth_post op p o w }})%I.
 
+  (* Interpret the logical truth value before applying IsTrue or LogicalNot.
+     Errors use -1 for either operation. *)
+  Definition truth_binding op (api : loc) : binding Σ loc (api_result bool Exception) :=
+    caesium_binding (call_ptr api)
+      (λ v out, val_to_Z v i32 = Some (encode_result (truth_int op) (-1) out).1).
+
+  Theorem truth_spec_equiv op api :
+    truth_spec op api ⊣⊢ generic_truth_spec slots invoke_bool invoke_len runtime receiver
+                                           (truth_binding op api).
+  Proof.
+    iSplit; iIntros "#Hapi !>" (p o w) "Hp Hw";
+      iPoseProof ("Hapi" with "Hp Hw") as "Hcall";
+      iApply (wp_wand with "Hcall"); iIntros (v) "Hv".
+    - iDestruct "Hv" as (out after Hcall) "Hresult". iExists out.
+      destruct out; iDestruct "Hresult" as "[$ Hresult]"; iExists after; by iFrame.
+    - iDestruct "Hv" as (out Hr) "Hpost".
+      iDestruct "Hpost" as (after Hcall) "[Hp Hw]". iExists out, after.
+      destruct out; by iFrame.
+  Qed.
+
   Lemma wp_default_truth op f p o w :
     select_truth (slots w o) = DefaultTrue ->
     truth_spec op f -∗ receiver p o -∗ runtime w None -∗
     WP call_ptr f p {{ v, ⌜val_to_Z v i32 = Some (truth_int op true)⌝ ∗
                           receiver p o ∗ runtime w None }}.
   Proof.
-    iIntros (Hroute) "#Hapi Hp Hw".
-    iApply (wp_wand with "(Hapi Hp Hw)"). iIntros (v) "Hpost".
-    iDestruct "Hpost" as (out after Hcall) "H".
-    destruct (truth_default_result _ _ _ _ _ _ _ Hroute Hcall) as [-> ->]. done.
+    iIntros (Hroute) "Hapi Hp Hw". iEval (rewrite truth_spec_equiv) in "Hapi".
+    iPoseProof (run_default_truth slots invoke_bool invoke_len runtime receiver
+      (truth_binding op f) p o w Hroute with "Hapi Hp Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hv".
+    iDestruct "Hv" as (out Hr) "(-> & $ & $)". done.
   Qed.
 End Truth.

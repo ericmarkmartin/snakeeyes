@@ -65,10 +65,16 @@ theories/Runtime/Text.v
 theories/Runtime/Truth.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/Weakrefs.v
+theories/Iris/Allocation.v
+theories/Iris/Calls.v
 theories/Iris/Contract.v
+theories/Iris/Iteration.v
+theories/Iris/Number.v
+theories/Iris/ObjectCall.v
 theories/Iris/Ownership.v
 theories/Iris/Reference.v
 theories/Iris/Size.v
+theories/Iris/Truth.v
 theories/CAPI/Array.v
 theories/CAPI/Binary.v
 theories/CAPI/Binding.v
@@ -97,6 +103,7 @@ theories/CAPI/Mutation.v
 theories/CAPI/Names.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
+theories/CAPI/ObjectCall.v
 theories/CAPI/Operators.v
 theories/CAPI/Protocol.v
 theories/CAPI/Reference.v

@@ -47,6 +47,13 @@ of the unrooted tuple, even if its edge was the only way to reach the
 element before the lookup. A bare index or old address provides no such
 guarantee.
 
+[Iris/Allocation.v](../theories/Iris/Allocation.v) discharges these
+conditions for a fresh temporary tuple. Its `bootstrap_tuple_lookup`
+example starts with no resources and builds a metaclass, a base class, a
+tuple class and an instance. It roots the instance, looks it up in a fresh
+tuple, then retires the tuple. The proof ends with two independent roots
+for the live instance and a tombstone for the tuple.
+
 ## Calls and callbacks
 
 [Iris/Contract.v](../theories/Iris/Contract.v) defines a `binding` for one
@@ -89,6 +96,45 @@ also supply its own handle interpretation and machine invariants.
    preserving the tuple fact, receiver and runtime. The
    [length client](../examples/length/Proof.v) still uses the original
    contract.
+
+## Other specializations
+
+[Iris/Truth.v](../theories/Iris/Truth.v) handles truth tests with three
+possible routes. The boolean slot takes precedence. The length fallback
+converts a successful length into a boolean and preserves any exception.
+The default route returns true with the original world. The
+`implement_truth` proof connects these cases to the pure relation.
+[CAPI/Truth.v](../theories/CAPI/Truth.v) maps the same logical result to
+the integer encoding for either `PyObject_IsTrue` or `PyObject_Not`.
+
+[Iris/ObjectCall.v](../theories/Iris/ObjectCall.v) adapts an entry point
+that returns an owned handle into one with a logical object result.
+`owned_call_equiv` shows that a successful call transfers an ownership
+resource with the handle. Failure returns the absent value and the runtime
+with a pending error. [CAPI/ObjectCall.v](../theories/CAPI/ObjectCall.v)
+specializes the adapter to C.
+
+[Iris/Number.v](../theories/Iris/Number.v) uses the same single-slot
+dispatch contract for unary numeric operations and hashing. A known
+integer handler determines the payload on success while allowing errors.
+A missing hash slot has the same effect as the unhashable handler.
+[CAPI/Number.v](../theories/CAPI/Number.v) proves the corresponding
+contract equivalences for owned object results and scalar hashes.
+
+[Iris/Calls.v](../theories/Iris/Calls.v) covers callbacks without arguments,
+with a positional tuple or with positional and keyword arguments. A known
+handler can determine both the result and the final world. The
+[Caesium rules](../theories/CAPI/Calls.v) also prove that attempting to
+call a non-callable yields a null result and a pending exception.
+
+[Iris/Iteration.v](../theories/Iris/Iteration.v) distinguishes a yielded
+object, normal exhaustion and an exception. If the advance operation raises
+`StopIteration`, cleanup can change the world before the caller sees
+exhaustion. Other errors remain pending. The
+[C equivalence](../theories/CAPI/Iteration.v) preserves this distinction
+even though exhaustion and failure both return `NULL`.
+
+## Other implementation languages
 
 A future Rust binding could instantiate the same logical rules with its
 own WP, handles, representation invariant and implementation proofs. A
