@@ -2481,3 +2481,5 @@ implementations/cpython/ListSliceDelta.v
 implementations/cpython/ListSliceDispatch.v
 implementations/cpython/ListSliceExit.v
 implementations/cpython/ListSliceStart.v
+implementations/cpython/ListSliceSave.v
+implementations/cpython/ListSliceCopy.v
