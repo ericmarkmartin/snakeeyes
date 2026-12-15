@@ -319,3 +319,6 @@ implementations/cpython/SubtypeFamilies.v
 implementations/cpython/IndexedCode.v
 implementations/cpython/IndexBounds.v
 implementations/cpython/IndexFields.v
+implementations/cpython/IndexError.v
+implementations/cpython/IndexRead.v
+implementations/cpython/IndexBorrow.v

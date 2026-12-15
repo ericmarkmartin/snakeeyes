@@ -320,6 +320,16 @@ remaining inputs. An implementation proof for all list indices must
 therefore supply a contract for the missing case. The C clients still
 have a contract for negative indices.
 
+[IndexBorrow.v](../implementations/cpython/IndexBorrow.v) discharges
+the borrowed-item contracts for `PyTuple_GetItem` and `PyList_GetItem`.
+The list proof has a separate specialization for nonnegative indices
+that uses the checked `valid_index` body. The generic theorem takes
+the helper contract at every index. The [error proof](../implementations/cpython/IndexError.v)
+computes the list message address from a bound on the enclosing
+runtime allocation. It loads the exception type and calls the setter
+with the expected message. Linking the globals and supplying the
+`PyErr_SetString` and `PyErr_SetObject` contracts remain obligations.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
