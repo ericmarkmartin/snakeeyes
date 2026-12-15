@@ -335,9 +335,17 @@ bounds test when the length is nonnegative. The pinned Caesium cast
 rule requires the source integer to fit the target type. The lemma
 `negative_cast_unavailable` proves that a negative index has no such
 step. `wp_valid_index_nonnegative` checks the generated helper on the
-remaining inputs. An implementation proof for all list indices must
-therefore supply a contract for the missing case. The C clients still
-have a contract for negative indices.
+remaining inputs.
+
+[UnsignedIndex.v](../implementations/cpython/UnsignedIndex.v) supplies
+a second implementation of the helper on the pinned ABI. It reads the
+local index through the corresponding unsigned integer type.
+`unsigned_index_bytes` proves that interpreting the same eight bytes this
+way computes the modulo conversion, including the signed minimum. The
+generator checks the types and representation, then compares the native
+assembly for both versions with a stand-alone probe as well as the list
+functions. That comparison is a build check. The Rocq proof concerns
+the unsigned read and leaves the original cast rule untouched.
 
 [IndexBorrow.v](../implementations/cpython/IndexBorrow.v) discharges
 the borrowed-item contracts for `PyTuple_GetItem` and `PyList_GetItem`.
@@ -356,7 +364,11 @@ requires the retain helper to supply ownership.
 generated API functions to the existing C clients. `wp_cpython_list_client`
 uses the generated `valid_index` for borrowed and strong reads, including
 past-the-end indices. `wp_cpython_read_client` allows all signed indices
-with the helper assumption described above. The tuple promotion client
+with the helper assumption described above.
+[UnsignedClients.v](../implementations/cpython/UnsignedClients.v)
+discharges it for the target specialization and shows that both list
+getters fail with the out-of-bounds error for every negative index.
+The tuple promotion client
 uses a separate `Py_XNewRef` contract.
 
 ## Incrementing references

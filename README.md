@@ -165,8 +165,9 @@ the base chain used before the MRO exists.
 typed size clients to the built-in payload readers. These proofs require
 a matching receiver family and access to its size field.
 [Indexed clients](implementations/cpython/IndexedClients.v) link list and
-tuple reads to CPython. For negative list indices the implementation
-proof requires a separate unsigned-cast helper contract.
+tuple reads to CPython. A [checked unsigned read](implementations/cpython/UnsignedIndex.v)
+covers negative list indices on this target. The original signed cast
+still lacks an execution rule for negative inputs in Caesium.
 [Reference increments](implementations/cpython/Increment.v) check both
 the ordinary increment and the no-store path for a saturated count.
 [Reference counts](docs/reference-counts.md) connect these memory
