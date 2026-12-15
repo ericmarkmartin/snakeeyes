@@ -302,3 +302,4 @@ implementations/cpython/MroLoop.v
 implementations/cpython/Subtype.v
 implementations/cpython/Types.v
 implementations/cpython/SubtypeFamilies.v
+implementations/cpython/IndexedCode.v

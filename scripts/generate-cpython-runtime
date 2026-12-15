@@ -8,6 +8,7 @@ case "$module" in
     size|SizeCode.v)           module=size; files=(abstract.c); target=SizeCode.v ;;
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
+    indexed|IndexedCode.v)     module=indexed; files=(tupleobject.c listobject.c); target=IndexedCode.v ;;
     type|TypeCode.v)           module=type; files=(typeobject.c); target=TypeCode.v ;;
     container|ContainerCode.v)
         module=container
@@ -111,8 +112,10 @@ _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneSt
 _Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
 _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
 """
-if module in ("container", "type"):
+if module in ("container", "type", "indexed"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
+if module == "indexed":
+    layouts.append(("PyListObject", "listobject", 40, [(24, "PyObject **", "ob_item")]))
 if module == "container":
     layouts.extend([
         ("PyDictObject", "dictionary", 48, [(16, "Py_ssize_t", "ma_used")]),
@@ -173,7 +176,7 @@ _Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1,
 _Static_assert(_Generic(&PyErr_Format, PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module == "type":
+if module in ("type", "indexed"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -188,10 +191,67 @@ _Static_assert(_Generic(&((PyTupleObject *)0)->ob_item, PyObject *(*)[1]: 1, def
 _Static_assert(_Generic(&PyBaseObject_Type, PyTypeObject *: 1, default: 0), "PyBaseObject_Type");
 """
 
+if module == "indexed":
+    declarations += """
+typedef unsigned long size_t;
+extern PyObject *PyExc_IndexError, *PyExc_TypeError;
+extern void _PyErr_BadInternalCall(const char *, int);
+extern void PyErr_SetString(PyObject *, const char *);
+extern void PyErr_SetObject(PyObject *, PyObject *);
+extern PyObject *_Py_NewRef(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(_Generic(&PyExc_IndexError, PyObject **: 1, default: 0), "PyExc_IndexError");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+_Static_assert(_Generic(&PyErr_SetString, void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
+_Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, default: 0), "PyErr_SetObject");
+_Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
+"""
+    # PyList_GetItem addresses an interned diagnostic via nested, partly
+    # anonymous structs. Preserve every member access, checking absolute
+    # offsets, sizes and alignment of each subobject at both boundaries.
+    runtime_path = [
+        ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
+        ("RuntimeStatic", "statics", 74560, 0, "singletons"),
+        ("RuntimeSingletons", "singletons", 74560, 20712, "strings"),
+        ("RuntimeStrings", "strings", 53728, 0, "literals"),
+        ("RuntimeLiterals", "literals", 1184, 968, "_py_list_err"),
+        ("RuntimeError", "list_error", 64, 0, "_ascii"),
+        ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
+    ]
+    child, child_size = "PyObject", 16
+    for ty, tag, size, offset, field in reversed(runtime_path):
+        declarations += f"typedef struct {tag} {{\n"
+        if offset:
+            declarations += f"    unsigned char pad0[{offset}];\n"
+        declarations += f"    {child} {field};\n"
+        if size > offset + child_size:
+            declarations += f"    unsigned char pad1[{size - offset - child_size}];\n"
+        declarations += f"}} {ty};\n"
+        child, child_size = ty, size
+    declarations += "extern _PyRuntimeState _PyRuntime;\n"
+    checks += "LAYOUT(_PyRuntimeState, 283408);\n"
+    path, absolute = [], 0
+    for i, (_, _, _, offset, field) in enumerate(runtime_path):
+        path.append(field)
+        absolute += offset
+        member = ".".join(path)
+        size = runtime_path[i + 1][2] if i + 1 < len(runtime_path) else 16
+        checks += f'''_Static_assert(offsetof(_PyRuntimeState, {member}) == {absolute}
+            && sizeof(_PyRuntime.{member}) == {size}
+            && _Alignof(__typeof__(_PyRuntime.{member})) == 8, "{member}");
+'''
+    checks += f'_Static_assert(_Generic(&_PyRuntime.{member}, PyObject *: 1, default: 0), "list error");\n'
+
 # Check both the original runtime types and the reduced declarations.
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
-for header in ["#include <Python.h>\n", declarations]:
+native = "#include <Python.h>\n"
+if module == "indexed":
+    native += "#include <internal/pycore_runtime.h>\n"
+for header in [native, declarations]:
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + checks,
                    text=True, check=True)
 
@@ -211,6 +271,13 @@ def extract(texts):
         exports = {"abstract.c": [r"int\n" + name for name in
                                   ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
                                    "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check")]}
+    elif module == "indexed":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE"])
+        exports = {
+            "tupleobject.c": [r"PyObject \*\nPyTuple_GetItem"],
+            "listobject.c": [r"static inline int\nvalid_index", r"static inline PyObject\*\nlist_get_item_ref",
+                             r"PyObject \*\nPyList_GetItem", r"PyObject \*\nPyList_GetItemRef"],
+        }
     elif module == "type":
         inline.extend([r"static inline Py_ssize_t Py_SIZE", r"static inline Py_ssize_t PyTuple_GET_SIZE"])
         exports = {"typeobject.c": [r"static int\ntype_is_subtype_base_chain", r"static int\nis_subtype_with_mro",
@@ -251,50 +318,49 @@ def assembly(unit):
 
 
 functions = extract(sources)
-if module == "size":
-    # RefinedC has no expression form for a cast to void or a string literal.
-    # Drop only the NDEBUG no-ops and name the diagnostic arrays. Keep the
-    # initializers so the reduced C unit still contains the original strings.
-    noop = "        ((void) (0));\n"
-    if functions.count(noop) != 3:
-        raise SystemExit("unexpected NDEBUG expansion")
+
+# A disabled assertion can stand alone or be the left operand of a
+# comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
+noops = {
+    "size": [("        ((void) (0));\n", 3)],
+    "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
+    "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
+    "indexed": [("    ((void) (0));\n", 2), ("((void) (0)), ", 1)],
+}
+for noop, count in noops.get(module, []):
+    if functions.count(noop) != count:
+        raise SystemExit(f"unexpected {module} NDEBUG expansion")
     functions = functions.replace(noop, "")
-    strings = [
+
+# RefinedC has no expression form for a string literal. Give the arrays
+# names and keep their initializers in the reduced unit.
+diagnostics = {
+    "size": [
         ("not_sequence", '"%.200s is not a sequence"', 1),
         ("not_mapping", '"%.200s is not a mapping"', 1),
         ("no_len", '"object of type \'%.200s\' has no len()"', 2),
-    ]
-    for name, literal, count in strings:
-        argument = "type_error(" + literal + ","
-        if functions.count(argument) != count:
-            raise SystemExit(f"unexpected {name} diagnostic")
-        declarations += f"const char {name}[] = {literal};\n"
-        functions = functions.replace(argument, "type_error(" + name + ",")
-
-if module == "type":
-    for noop, count in [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)]:
-        if functions.count(noop) != count:
-            raise SystemExit("unexpected type NDEBUG expansion")
-        functions = functions.replace(noop, "")
-
-if module == "container":
-    # Strip only NDEBUG assertion expressions. They can appear as the
-    # left operand of a comma expression inside a cast macro.
-    for noop, count in [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)]:
-        if functions.count(noop) != count:
-            raise SystemExit("unexpected container NDEBUG expansion")
-        functions = functions.replace(noop, "")
-    for name, literal in [
-        ("list_filename", '"Objects/listobject.c"'),
-        ("tuple_filename", '"Objects/tupleobject.c"'),
-        ("dict_filename", '"Objects/dictobject.c"'),
-        ("set_filename", '"Objects/setobject.c"'),
-        ("bytes_format", '"expected bytes, %.200s found"'),
-    ]:
-        if functions.count(literal) != 1:
-            raise SystemExit(f"unexpected {name} literal")
-        declarations += f"const char {name}[] = {literal};\n"
-        functions = functions.replace(literal, name)
+    ],
+    "container": [
+        ("list_filename", '"Objects/listobject.c"', 1),
+        ("tuple_filename", '"Objects/tupleobject.c"', 1),
+        ("dict_filename", '"Objects/dictobject.c"', 1),
+        ("set_filename", '"Objects/setobject.c"', 1),
+        ("bytes_format", '"expected bytes, %.200s found"', 1),
+    ],
+    "indexed": [
+        ("tuple_filename", '"Objects/tupleobject.c"', 1),
+        ("list_filename", '"Objects/listobject.c"', 1),
+        ("tuple_range_error", '"tuple index out of range"', 1),
+        ("list_type_error", '"expected a list"', 1),
+    ],
+}
+for name, literal, count in diagnostics.get(module, []):
+    if functions.count(literal) != count:
+        raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "size" and functions.count("type_error(" + literal + ",") != count:
+        raise SystemExit(f"unexpected type_error argument for {name}")
+    declarations += f"const char {name}[] = {literal};\n"
+    functions = functions.replace(literal, name)
 
 if module == "protocol":
     # RefinedC rejects mixed pointer and integer operands of && and ||.
