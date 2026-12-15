@@ -189,6 +189,8 @@ from deallocation during replacement. [Low-level exit callbacks](docs/exit-callb
 transfer resources on successful registration and run in reverse order
 after interpreter cleanup. [Embedding](docs/embedding.md) covers repeated
 starts, public status flags and the effect of stream failures on shutdown.
+[Command-line entry points](docs/main-program.md) cover wide and byte
+arguments, early exits, program execution and global path cleanup.
 
 [File-like callbacks](docs/file-objects.md) use shared [sequencing
 and cleanup rules](theories/Runtime/Effects.v). The echo client releases

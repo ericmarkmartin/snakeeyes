@@ -57,6 +57,7 @@
 -Q examples/locale_strings SnakeEyes.Examples.LocaleStrings
 -Q examples/long_conversion SnakeEyes.Examples.LongConversion
 -Q examples/lookup SnakeEyes.Examples.Lookup
+-Q examples/main_program SnakeEyes.Examples.MainProgram
 -Q examples/members SnakeEyes.Examples.Members
 -Q examples/memory SnakeEyes.Examples.Memory
 -Q examples/memory_views SnakeEyes.Examples.MemoryViews
@@ -205,6 +206,7 @@ theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
 theories/Runtime/Lookup.v
+theories/Runtime/MainProgram.v
 theories/Runtime/MemberDispatch.v
 theories/Runtime/MemberStorage.v
 theories/Runtime/MemberType.v
@@ -366,6 +368,7 @@ theories/Iris/LocalStorage.v
 theories/Iris/LocaleStrings.v
 theories/Iris/LockStorage.v
 theories/Iris/LongConversion.v
+theories/Iris/MainProgram.v
 theories/Iris/MemberStorage.v
 theories/Iris/Members.v
 theories/Iris/Memory.v
@@ -520,6 +523,7 @@ theories/CAPI/LegacyTLS.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
 theories/CAPI/Lookup.v
+theories/CAPI/MainProgram.v
 theories/CAPI/Members.v
 theories/CAPI/Memory.v
 theories/CAPI/MemoryViews.v
@@ -721,6 +725,8 @@ examples/long_conversion/Code.v
 examples/long_conversion/Proof.v
 examples/lookup/Code.v
 examples/lookup/Proof.v
+examples/main_program/Code.v
+examples/main_program/Proof.v
 examples/members/Code.v
 examples/members/Proof.v
 examples/memory/Code.v
