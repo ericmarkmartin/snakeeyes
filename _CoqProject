@@ -30,6 +30,7 @@
 -Q examples/errors SnakeEyes.Examples.Errors
 -Q examples/evaluation SnakeEyes.Examples.Evaluation
 -Q examples/exception_setup SnakeEyes.Examples.ExceptionSetup
+-Q examples/exit_callbacks SnakeEyes.Examples.ExitCallbacks
 -Q examples/fields SnakeEyes.Examples.Fields
 -Q examples/file_objects SnakeEyes.Examples.FileObjects
 -Q examples/floating SnakeEyes.Examples.Floating
@@ -326,6 +327,8 @@ theories/Iris/Errno.v
 theories/Iris/Evaluation.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
+theories/Iris/ExitCallbacks.v
+theories/Iris/ExitStorage.v
 theories/Iris/FileObjects.v
 theories/Iris/Floating.v
 theories/Iris/ForkHooks.v
@@ -472,6 +475,7 @@ theories/CAPI/Evaluation.v
 theories/CAPI/Exception.v
 theories/CAPI/ExceptionFields.v
 theories/CAPI/ExceptionSetup.v
+theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExtensionDef.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
@@ -642,6 +646,8 @@ examples/evaluation/Code.v
 examples/evaluation/Proof.v
 examples/exception_setup/Code.v
 examples/exception_setup/Proof.v
+examples/exit_callbacks/Code.v
+examples/exit_callbacks/Proof.v
 examples/fields/Code.v
 examples/fields/Proof.v
 examples/file_objects/Code.v
