@@ -132,6 +132,11 @@ allocation to an instance with a class edge and a strong reference. The
 proofs distinguish preserved bytes from a generic allocator's zeroed
 payload, and follow a custom `tp_alloc` slot through `PyType_GenericNew`.
 
+[Buffer exports](docs/buffer-exports.md) separate lifetime from byte
+access. Two views of a bytearray may alias. A write through one view
+can be observed through the other, and resizing must wait for both
+exports to be released.
+
 ## CPython implementation proofs
 
 [Identity.v](implementations/cpython/Identity.v) verifies `Py_Is`,

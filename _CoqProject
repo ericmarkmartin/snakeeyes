@@ -66,6 +66,8 @@
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/AsciiConversion.v
 theories/Runtime/Attributes.v
+theories/Runtime/BufferExports.v
+theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
@@ -154,6 +156,8 @@ theories/Runtime/WideText.v
 theories/Iris/Allocation.v
 theories/Iris/AsciiConversion.v
 theories/Iris/Attributes.v
+theories/Iris/BufferExports.v
+theories/Iris/ByteArrayExports.v
 theories/Iris/ByteEscape.v
 theories/Iris/Calls.v
 theories/Iris/Capsules.v
