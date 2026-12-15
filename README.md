@@ -514,6 +514,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 - [String buffer loans](docs/string-buffers.md) cover bytes, bytearrays
   and cached UTF-8. The C proofs include a byte load, a store through
   an exclusive loan and an output length read on both API outcomes.
+- [Byte escapes](docs/byte-escape.md) use an executable parser for
+  `PyBytes_DecodeEscape`. The model separates malformed input, allocation
+  failure and the deferred warning for an unrecognized escape.
 - [String mutation](docs/string-mutation.md) tracks the strong reference
   in an output slot. The append and resize rules distinguish clearing a
   slot on failure from preserving it, and keep uninitialized positions

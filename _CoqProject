@@ -1,6 +1,7 @@
 -Q theories SnakeEyes
 -Q implementations/cpython SnakeEyes.CPython
 -Q examples/attributes SnakeEyes.Examples.Attributes
+-Q examples/byte_escape SnakeEyes.Examples.ByteEscape
 -Q examples/calls SnakeEyes.Examples.Calls
 -Q examples/capsules SnakeEyes.Examples.Capsules
 -Q examples/charmap SnakeEyes.Examples.CharMap
@@ -46,6 +47,7 @@
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Attributes.v
+theories/Runtime/ByteEscape.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
 theories/Runtime/CharMap.v
@@ -103,6 +105,7 @@ theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
 theories/Iris/Allocation.v
 theories/Iris/Attributes.v
+theories/Iris/ByteEscape.v
 theories/Iris/Calls.v
 theories/Iris/Capsules.v
 theories/Iris/CharMap.v
@@ -134,6 +137,7 @@ theories/CAPI/Attributes.v
 theories/CAPI/Binary.v
 theories/CAPI/Binding.v
 theories/CAPI/Branch.v
+theories/CAPI/ByteEscape.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
 theories/CAPI/Capsules.v
@@ -195,6 +199,8 @@ theories/CAPI/Weakrefs.v
 theories/CAPI/WideText.v
 examples/attributes/Code.v
 examples/attributes/Proof.v
+examples/byte_escape/Code.v
+examples/byte_escape/Proof.v
 examples/calls/Code.v
 examples/calls/Proof.v
 examples/capsules/Code.v
