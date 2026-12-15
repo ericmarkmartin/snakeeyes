@@ -44,6 +44,7 @@
 -Q examples/long_conversion SnakeEyes.Examples.LongConversion
 -Q examples/lookup SnakeEyes.Examples.Lookup
 -Q examples/memory SnakeEyes.Examples.Memory
+-Q examples/memory_views SnakeEyes.Examples.MemoryViews
 -Q examples/metadata SnakeEyes.Examples.Metadata
 -Q examples/modules SnakeEyes.Examples.Modules
 -Q examples/mutation SnakeEyes.Examples.Mutation
@@ -144,6 +145,7 @@ theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
 theories/Runtime/Lookup.v
 theories/Runtime/Memory.v
+theories/Runtime/MemoryViews.v
 theories/Runtime/Metadata.v
 theories/Runtime/Methods.v
 theories/Runtime/Modules.v
@@ -241,6 +243,8 @@ theories/Iris/IteratorStorage.v
 theories/Iris/LocaleStrings.v
 theories/Iris/LongConversion.v
 theories/Iris/Memory.v
+theories/Iris/MemoryViewStorage.v
+theories/Iris/MemoryViews.v
 theories/Iris/Metadata.v
 theories/Iris/Methods.v
 theories/Iris/Modules.v
@@ -336,6 +340,7 @@ theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
 theories/CAPI/Lookup.v
 theories/CAPI/Memory.v
+theories/CAPI/MemoryViews.v
 theories/CAPI/Metadata.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
@@ -477,6 +482,8 @@ examples/lookup/Code.v
 examples/lookup/Proof.v
 examples/memory/Code.v
 examples/memory/Proof.v
+examples/memory_views/Code.v
+examples/memory_views/Proof.v
 examples/metadata/Code.v
 examples/metadata/Proof.v
 examples/modules/Code.v

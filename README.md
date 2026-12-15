@@ -161,7 +161,9 @@ through reversed or indirect views. A [stack-based C client](docs/buffer-access.
 acquires a view, reads its byte count and releases the actual exporter
 even when Python callbacks change the underlying object. [Buffer copying](docs/buffer-copy.md)
 covers a verified gather and scatter round trip and the access conditions
-for copying between two Python objects.
+for copying between two Python objects. [Memoryview clients](docs/memory-views.md)
+distinguish shared exports, external storage and private copies. A child
+view keeps the backing storage on loan after the parent releases it.
 
 ## CPython implementation proofs
 
