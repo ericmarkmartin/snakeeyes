@@ -7,6 +7,31 @@ Local Open Scope string_scope.
 Section Loop.
   Context `{!refinedcG Σ}.
 
+  (* Shared predecrement in PyLong_AsSsize_t and long_hash. The
+     counter starts nonnegative and the final subtraction produces -1. *)
+  Lemma wps_digit_predecrement iloc iv i s Q (Φ : val -> iProp Σ) :
+    has_layout_loc iloc (it_layout i64) -> val_to_Z iv i64 = Some i -> 0 <= i ->
+    iloc ↦ iv -∗
+    (∀ jv, ⌜val_to_Z jv i64 = Some (i - 1)%Z⌝ -∗ iloc ↦ jv -∗ WPs s {{ Q, Φ }}) -∗
+    WPs (Val iloc <-{IntOp i64}
+      (use{IntOp i64} (Val iloc)) -{IntOp i64, IntOp i64}
+        (UnOp (CastOp (IntOp i64)) (IntOp i32) (i2v 1 i32)); s) {{ Q, Φ }}.
+  Proof.
+    iIntros (Hi Hiv Hlo) "Hi Hnext".
+    have Hrange := val_to_Z_in_range _ _ _ Hiv.
+    have Hsub : (i - 1)%Z ∈ i64.
+    { change (-(2^63) <= i - 1 <= 2^63 - 1). change (-(2^63) <= i <= 2^63 - 1) in Hrange. lia. }
+    wps_bind. iApply wp_left_operand.
+    iApply (wp_int_local _ _ _ _ _ Hi Hiv with "Hi"). iIntros "Hi". wp_bind.
+    iApply (wp_cast_int _ _ (i2v 1 i64) 1); [done|done|]. iNext.
+    iApply (wp_int_arithop _ _ _ _ i 1 (i - 1)); [done|done|done|done|].
+    iIntros (jv Hjv). iNext.
+    have Hj := val_to_of_Z _ _ _ _ Hjv.
+    iPoseProof (forget_int _ _ _ _ Hi Hiv with "Hi") as "Hi".
+    iApply (wps_store _ _ _ (IntOp i64) with "Hi"); first exact (val_to_Z_length _ _ _ Hj).
+    iIntros (_) "Hi". by iApply ("Hnext" with "[] Hi").
+  Qed.
+
   (* Each iteration executes --i even when the loop is about to end.
      The last test sees -1 and consequently performs no digit read. *)
   Lemma wps_long_test env frame iv i (Φ : val -> iProp Σ) :
@@ -18,19 +43,9 @@ Section Loop.
     WPs Goto "#4" {{ long_blocks env frame, Φ }}.
   Proof.
     iIntros ((_ & Hi & _) Hiv Hlo) "Hi Hnext".
-    have Hrange := val_to_Z_in_range _ _ _ Hiv.
-    have Hsub : (i - 1)%Z ∈ i64.
-    { change (-(2^63) <= i - 1 <= 2^63 - 1). change (-(2^63) <= i <= 2^63 - 1) in Hrange. lia. }
     long_jump. iApply (wps_if _ _ _ _ _ _ _ 1); first done.
-    long_jump. wps_bind. iApply wp_left_operand.
-    iApply (wp_int_local _ _ _ _ _ Hi Hiv with "Hi"). iIntros "Hi". wp_bind.
-    iApply (wp_cast_int _ _ (i2v 1 i64) 1); [done|done|]. iNext.
-    iApply (wp_int_arithop _ _ _ _ i 1 (i - 1)); [done|done|done|done|].
-    iIntros (jv Hjv). iNext.
-    have Hj := val_to_of_Z _ _ _ _ Hjv.
-    iPoseProof (forget_int _ _ _ _ Hi Hiv with "Hi") as "Hi".
-    iApply (wps_store _ _ _ (IntOp i64) with "Hi"); first exact (val_to_Z_length _ _ _ Hj).
-    iIntros (_) "Hi". wps_bind. iApply wp_left_operand.
+    long_jump. iApply (wps_digit_predecrement _ _ _ _ _ _ Hi Hiv Hlo with "Hi").
+    iIntros (jv Hj) "Hi". wps_bind. iApply wp_left_operand.
     iApply (wp_int_local _ _ _ _ _ Hi Hj with "Hi"). iIntros "Hi". wp_bind.
     iApply (wp_cast_int _ _ (i2v 0 i64) 0); [done|done|]. iNext.
     iApply (wp_int_ge _ _ _ (i - 1) 0); [done|done|]. iNext.

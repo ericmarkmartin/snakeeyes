@@ -1585,3 +1585,9 @@ implementations/cpython/MethodGetter.v
 implementations/cpython/MethodBinding.v
 implementations/cpython/MethodLookup.v
 implementations/cpython/HashMethodClients.v
+implementations/cpython/LongHashCode.v
+implementations/cpython/LongHashBits.v
+implementations/cpython/LongHashFrame.v
+implementations/cpython/LongHashValue.v
+implementations/cpython/LongHashOps.v
+implementations/cpython/LongHashLoop.v

@@ -36,6 +36,7 @@ case "$module" in
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
     indexed|IndexedCode.v)     module=indexed; files=(tupleobject.c listobject.c); target=IndexedCode.v ;;
     exception|ExceptionCode.v) module=exception; files=(Python/errors.c); target=ExceptionCode.v ;;
+    longhash|LongHashCode.v) module=longhash; files=(longobject.c); target=LongHashCode.v ;;
     long|LongCode.v)           module=long; files=(longobject.c); target=LongCode.v ;;
     given|GivenCode.v)         module=given; files=(Python/errors.c); target=GivenCode.v ;;
     next|NextCode.v)           module=next; files=(abstract.c); target=NextCode.v ;;
@@ -919,7 +920,7 @@ _Static_assert(_Generic(&((PyTupleObject *)0)->ob_item, PyObject *(*)[1]: 1, def
 _Static_assert(_Generic(&PyBaseObject_Type, PyTypeObject *: 1, default: 0), "PyBaseObject_Type");
 """
 
-if module == "long":
+if module in ("long", "longhash"):
     declarations += """
 typedef unsigned long uintptr_t;
 typedef unsigned long size_t;
@@ -954,6 +955,24 @@ _Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_Ty
 _Static_assert(_Generic(&PyExc_OverflowError, PyObject **: 1, default: 0), "PyExc_OverflowError");
 _Static_assert(_Generic(&PyErr_SetString, void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
 _Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+"""
+
+if module == "longhash":
+    declarations += """
+typedef long Py_hash_t;
+typedef unsigned long Py_uhash_t;
+extern int _PyLong_IsCompact(const PyLongObject *);
+extern Py_ssize_t _PyLong_CompactValue(const PyLongObject *);
+extern Py_ssize_t _PyLong_DigitCount(const PyLongObject *);
+extern int _PyLong_NonCompactSign(const PyLongObject *);
+"""
+    checks += """
+_Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
+_Static_assert(_Generic((Py_uhash_t)0, unsigned long: 1, default: 0), "Py_uhash_t");
+_Static_assert((Py_uhash_t)-1 == 18446744073709551615UL &&
+    (Py_uhash_t)-2 == 18446744073709551614UL, "negative hash encodings");
+_Static_assert((Py_hash_t)(Py_uhash_t)-1 == -1 && (Py_hash_t)(Py_uhash_t)-2 == -2,
+    "signed hash encodings");
 """
 
 if module == "given":
@@ -1066,7 +1085,7 @@ if module == "cfunctionnew":
 _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && METH_O == 8 &&
     METH_FASTCALL == 128 && METH_METHOD == 512, "method convention bits");
 """
-if module == "long":
+if module in ("long", "longhash"):
     native += "#include <internal/pycore_long.h>\n"
     native += '_Static_assert(PyLong_SHIFT == 30, "PyLong_SHIFT");\n'
 if module in ("exception", "next", "nomemory"):
@@ -1225,6 +1244,9 @@ def extract(texts):
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
                                   for name in ("Size", "Length")]}
+    elif module == "longhash":
+        inline = []
+        exports = {"longobject.c": [r"static Py_hash_t\nlong_hash"]}
     elif module == "long":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int\n_PyLong_IsCompact",
                        r"static inline Py_ssize_t\n_PyLong_CompactValue", r"static inline Py_ssize_t\n_PyLong_DigitCount",
@@ -2194,6 +2216,72 @@ _Static_assert(_Generic(&PyBuffer_IsContiguous,
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
                        text=True, check=True)
 
+if module == "longhash":
+    types = """
+#define CHECK_LONG_HASH(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_LONG_HASH(_PyLong_IsCompact, int, const PyLongObject *);
+CHECK_LONG_HASH(_PyLong_CompactValue, Py_ssize_t, const PyLongObject *);
+CHECK_LONG_HASH(_PyLong_DigitCount, Py_ssize_t, const PyLongObject *);
+CHECK_LONG_HASH(_PyLong_NonCompactSign, int, const PyLongObject *);
+CHECK_LONG_HASH(long_hash, Py_hash_t, PyLongObject *);
+"""
+    original = unit.read_text()
+    for header in [sources["longobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # Retain the original extraction for review alongside both translations.
+    (work / "source.v").write_text("\n(* Unmodified preprocessed CPython source\n" +
+                                    functions + "\n*)\n")
+    expose = "\nPy_hash_t checked_hash(PyLongObject *x) { return long_hash(x); }\n"
+    # The expression pre-decrement needs the same loop normalization as
+    # PyLong_AsSsize_t below. Preserve each guard and update in order.
+    loop = """    while (--i >= 0) {
+        x = ((x << 30) & (((size_t)1 << 61) - 1)) |
+            (x >> (61 - 30));
+        x += v->long_value.ob_digit[i];
+        if (x >= (((size_t)1 << 61) - 1))
+            x -= (((size_t)1 << 61) - 1);
+    }"""
+    if functions.count(loop) != 1 or functions.count("--i") != 1:
+        raise SystemExit("unexpected long_hash loop")
+    body = "\n".join(loop.splitlines()[1:-1])
+    normalized = functions.replace(loop, """    while (1) {
+        i = i - 1;
+        if (i < 0) break;
+""" + body + """
+    }""")
+    # Fold only these two constant conversions, checked at both boundaries.
+    for n in (1, 2):
+        cast = f"(Py_uhash_t)-{n}"
+        if normalized.count(cast) != 2:
+            raise SystemExit(f"unexpected long_hash constant {cast}")
+        normalized = normalized.replace(cast, f"{2**64 - n}UL")
+    reference = object_code(original + expose)
+    if reference != object_code(declarations + normalized + expose):
+        raise SystemExit("long_hash normalization changed native object code")
+    # Caesium requires in-range integer casts. A second, explicitly
+    # named translation reads the very same bytes through the matching
+    # signed or unsigned type at the input, sign conversion and output.
+    # The multiplication, digit loop and sentinel tests remain unsigned.
+    helpers = """
+static inline Py_hash_t snakeeyes_signed(Py_uhash_t x) { return *(Py_hash_t *)&x; }
+static inline Py_uhash_t snakeeyes_word(Py_hash_t x) { return *(Py_uhash_t *)&x; }
+"""
+    signed = normalized
+    for expression, replacement in [
+        ("x = (Py_uhash_t)_PyLong_CompactValue(v);", "x = snakeeyes_word(_PyLong_CompactValue(v));"),
+        ("return x;", "return snakeeyes_signed(x);"),
+        ("x = x * sign;", "x = x * snakeeyes_word(sign);"),
+        ("return (Py_hash_t)x;", "return snakeeyes_signed(x);"),
+    ]:
+        if signed.count(expression) != 1:
+            raise SystemExit(f"unexpected long_hash conversion {expression}")
+        signed = signed.replace(expression, replacement)
+    if reference != object_code(declarations + helpers + signed + expose):
+        raise SystemExit("long_hash signed views changed native object code")
+    specialized = signed.replace("long_hash(", "snakeeyes_long_hash(")
+    unit.write_text(declarations + normalized + helpers + specialized + "\n")
+
 if module == "long":
     types = """
 _Static_assert(_Generic(&PyLong_AsSsize_t, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyLong_AsSsize_t");
@@ -2474,6 +2562,9 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
+if [[ $module == longhash ]]; then
+    cat "$work/source.v" >> "$output"
+fi
 if [[ $module == typeslot ]]; then
     cat "$work/table.v" >> "$output"
 fi
