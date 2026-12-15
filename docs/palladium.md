@@ -1217,7 +1217,7 @@ range. A successful read establishes that adding 1 to the index is
 safe. [Operation.v](../examples/list_pop/Operation.v) retains the
 possibility of reentrant cleanup on an error.
 
-There are two ways to use the result.
+Two API-level proofs make use of this result.
 
 - [Shared.v](../examples/list_pop/Shared.v) proves an equivalence of
   Iris postconditions. The C caller retains its receiver and gets an
@@ -1243,10 +1243,40 @@ ownership transfer and indexing bounds. A separate
 checks the restored contents, exception and reference count before
 retrying. Only the client uses the Limited API.
 
-This comparison assumes the four primitive contracts. The Palladium
-adequacy proof allocates its own logical resources, while the C proof
-uses the caller’s physical handle predicates. Executing one language
-inside the other would require a separate interoperability theorem.
+#### Linking CPython's list operations
+
+[`wp_linked_pop_method`](../examples/list_pop/LinkedMethod.v) connects
+the generated client to the CPython proofs for three of those operations
+in a [shared list runtime](../implementations/cpython/ListRuntime.v).
+
+- [`PyList_Size`](../implementations/cpython/ListSizeApi.v) obtains the
+  count from the published row and preserves its writable size cell.
+- [`PyList_GetItemRef`](../implementations/cpython/ListReadApi.v) retains
+  the selected item. Its [count cell](../examples/list_pop/ReadBounds.v)
+  supplies the bounds needed for the C pointer test. The
+  [index-specific proof](../examples/list_pop/Calls.v) uses CPython's
+  original guard whenever the adjusted index is nonnegative. A still
+  negative index needs the [unsigned conversion adapter](../implementations/cpython/UnsignedIndex.v)
+  because of a [Caesium cast restriction](../implementations/cpython/IndexBounds.v).
+- [`Py_DecRef`](../examples/list_pop/Linked.v) consumes the temporary
+  on rollback. The [release rule](../implementations/cpython/ListSetRelease.v)
+  leaves the exception pending even if the last reference triggers cleanup.
+
+The general path still assumes `PyList_SetSlice` and the runtime's error
+and finalizer services. [An out-of-range read](../examples/list_pop/LinkedMiss.v)
+needs only the read operations and their error services. It returns
+`NULL` without calling either deletion or release.
+
+A supplied [exception interpretation](../theories/Palladium/ErrorMapping.v)
+maps the foreign handle to an object identity in the final world. The
+[method proof](../examples/list_pop/MappedMethod.v) preserves the step
+count and all successful result identities. The C postcondition keeps
+the original handle even for a many-to-one interpretation. Recovering
+the handle from a mapped exception alone requires injectivity.
+
+The Palladium adequacy proof allocates its own logical resources, while
+the C proof uses the caller’s physical handle predicates. Executing one
+language inside the other would require a separate interoperability theorem.
 
 ## Machine and proofs
 

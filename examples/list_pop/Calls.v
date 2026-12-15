@@ -33,6 +33,28 @@ Section Continuations.
     else read.
 End Continuations.
 
+(* The client reads a single normalized index. A binding can supply
+   just that call, even if its unsigned guard needs a range premise. *)
+Section Position.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable row : array_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Variable live : W -> O -> Prop.
+  Variable address : W -> O -> loc.
+
+  Definition read_position get i : iProp Σ :=
+    (∀ p iv items x w, ⌜val_to_Z iv ssize_t = Some i⌝ -∗
+      ⌜contents row ListPayload w x = Some items⌝ -∗ receiver p x -∗ runtime w None -∗
+      WP call_index get p iv {{ array_read_post row runtime receiver owned live address
+        ListStrong p items x w i }})%I.
+
+  Lemma specialize_read get i :
+    array_read_spec row runtime receiver owned live address ListStrong get -∗
+    read_position get i.
+  Proof. iIntros "#H" (p iv items x w). by iApply "H". Qed.
+End Position.
+
 Section API.
   Context `{!refinedcG Σ} {W O E : Type}.
   Variable model : slice_model W O E.
@@ -45,17 +67,17 @@ Section API.
   Definition pop_post p x w i v : iProp Σ :=
     (receiver p x ∗ object_post runtime owned (pop_effect model release x i w) v)%I.
 
-  Lemma get_and_remove get splice dec p x items i w :
+  Lemma get_and_remove_at get splice dec p x items i w :
     contents (arrays model) ListPayload w x = Some items ->
     (Z.of_nat (length items) ≤ max_int ssize_t)%Z ->
-    array_read_spec (arrays model) runtime receiver owned live address ListStrong get -∗
+    read_position (arrays model) runtime receiver owned live address get i -∗
     slice_set_spec model runtime receiver true splice -∗ decref_spec runtime owned release dec -∗
     owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
     get_step splice dec p (pop_post p x w i) get i.
   Proof.
-    iIntros (Hitems Hbound) "#Hget #Hsplice #Hdec #Htestable Hp Hw".
+    iIntros (Hitems Hbound) "Hget #Hsplice #Hdec #Htestable Hp Hw".
     iIntros (iv Hiv).
-    iPoseProof ("Hget" $! p iv items x w i with "[//] [//] Hp Hw") as "H".
+    iPoseProof ("Hget" $! p iv items x w with "[//] [//] Hp Hw") as "H".
     iApply (wp_wand with "H"). iIntros (v) "(Hp & H)".
     iDestruct "H" as (out after Hstep) "H". destruct out as [y|e].
     - inversion Hstep as [y' Hhit|]; subst after.
@@ -89,7 +111,53 @@ Section API.
       rewrite /new_ref_result /=. iFrame. iPureIntro. apply val_to_of_loc.
   Qed.
 
+  Lemma get_and_remove get splice dec p x items i w :
+    contents (arrays model) ListPayload w x = Some items ->
+    (Z.of_nat (length items) ≤ max_int ssize_t)%Z ->
+    array_read_spec (arrays model) runtime receiver owned live address ListStrong get -∗
+    slice_set_spec model runtime receiver true splice -∗ decref_spec runtime owned release dec -∗
+    owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
+    get_step splice dec p (pop_post p x w i) get i.
+  Proof.
+    iIntros (Hitems Hbound) "Hget".
+    iApply (get_and_remove_at get splice dec p x items i w Hitems Hbound with "[Hget]").
+    by iApply specialize_read.
+  Qed.
+
   Variable view : container_view W O (max_int ssize_t).
+
+  (* The same normalization prefix serves both a general call and a
+     known miss that needs no deletion or release capability. *)
+  Lemma size_then_get get splice size dec p x n w count len Φ :
+    view ListItems w x = Some len -> length_Z len = Z.of_nat count ->
+    container_size_spec view runtime receiver ListItems size -∗
+    (receiver p x -∗ runtime w None -∗ get_step splice dec p Φ get (pop_index count n)) -∗
+    receiver p x -∗ runtime w None -∗ pop_steps splice dec p Φ get size count n.
+  Proof.
+    iIntros (Hview Hlen) "#Hsize Hrun Hp Hw".
+    rewrite /pop_steps. case_decide; last by iApply ("Hrun" with "Hp Hw").
+    iPoseProof ("Hsize" $! p x w len with "[//] Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "(%Hv & Hp & Hw)".
+    iSplit; first by rewrite -Hlen. by iApply ("Hrun" with "Hp Hw").
+  Qed.
+
+  Lemma collect_calls_at get splice size dec p x items n w len :
+    contents (arrays model) ListPayload w x = Some items ->
+    view ListItems w x = Some len -> length_Z len = Z.of_nat (length items) ->
+    container_size_spec view runtime receiver ListItems size -∗
+    read_position (arrays model) runtime receiver owned live address get (pop_index (length items) n) -∗
+    slice_set_spec model runtime receiver true splice -∗ decref_spec runtime owned release dec -∗
+    owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
+    pop_steps splice dec p (pop_post p x w (pop_index (length items) n)) get size (length items) n.
+  Proof.
+    iIntros (Hitems Hview Hlen) "#Hsize Hget Hsplice Hdec Htestable Hp Hw".
+    have Hmax : (Z.of_nat (length items) ≤ max_int ssize_t)%Z.
+    { rewrite -Hlen. exact (proj2 (ssize_range (length_ssize len))). }
+    iPoseProof (get_and_remove_at get splice dec p x items (pop_index (length items) n) w
+      Hitems Hmax with "Hget Hsplice Hdec Htestable") as "Hrun".
+    by iApply (size_then_get get splice size dec p x n w _ _ _ Hview Hlen
+      with "Hsize Hrun Hp Hw").
+  Qed.
 
   Lemma collect_calls get splice size dec p x items n w len :
     contents (arrays model) ListPayload w x = Some items ->
@@ -100,14 +168,9 @@ Section API.
     owned_test owned wp_if_precond -∗ receiver p x -∗ runtime w None -∗
     pop_steps splice dec p (pop_post p x w (pop_index (length items) n)) get size (length items) n.
   Proof.
-    iIntros (Hitems Hview Hlen) "#Hsize Hget Hsplice Hdec Htestable Hp Hw".
-    have Hmax : (Z.of_nat (length items) ≤ max_int ssize_t)%Z.
-    { rewrite -Hlen. exact (proj2 (ssize_range (length_ssize len))). }
-    iPoseProof (get_and_remove get splice dec p x items (pop_index (length items) n) w
-      Hitems Hmax with "Hget Hsplice Hdec Htestable") as "Hrun".
-    rewrite /pop_steps. case_decide; last by iApply ("Hrun" with "Hp Hw").
-    iPoseProof ("Hsize" $! p x w len with "[//] Hp Hw") as "H".
-    iApply (wp_wand with "H"). iIntros (v) "(%Hv & Hp & Hw)".
-    iSplit; first by rewrite -Hlen. by iApply ("Hrun" with "Hp Hw").
+    iIntros (Hitems Hview Hlen) "Hsize Hget".
+    iApply (collect_calls_at get splice size dec p x items n w len Hitems Hview Hlen
+      with "Hsize [Hget]").
+    by iApply specialize_read.
   Qed.
 End API.

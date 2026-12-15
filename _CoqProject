@@ -1117,6 +1117,7 @@ theories/Palladium/DynamicSound.v
 theories/Palladium/DynamicTrace.v
 theories/Palladium/EditBatch.v
 theories/Palladium/EditStorage.v
+theories/Palladium/ErrorMapping.v
 theories/Palladium/Examples.v
 theories/Palladium/ExceptionalJoin.v
 theories/Palladium/Execution.v
@@ -1622,11 +1623,16 @@ examples/list_pop/Examples.v
 examples/list_pop/Fetch.v
 examples/list_pop/Graph.v
 examples/list_pop/GraphExit.v
+examples/list_pop/Linked.v
+examples/list_pop/LinkedMethod.v
+examples/list_pop/LinkedMiss.v
+examples/list_pop/MappedMethod.v
 examples/list_pop/Method.v
 examples/list_pop/Normalize.v
 examples/list_pop/Operation.v
 examples/list_pop/Paired.v
 examples/list_pop/Proof.v
+examples/list_pop/ReadBounds.v
 examples/list_pop/Remove.v
 examples/list_pop/Shared.v
 examples/list_pop/Storage.v

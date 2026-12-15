@@ -9,11 +9,10 @@ From SnakeEyes.Examples.ListPop Require Import Operation.
    A successful read preserves its world. The update can therefore
    determine the selected identity from the same row. A failed
    update includes dropping the temporary with the error pending. *)
-Section Method.
-  Context {W Id Slot F : Type}.
-  Variable base : runtime_model W Id Slot F.
-  Variable model : slice_model W Id Id.
-  Variable release : Id -> option Id -> W -> W -> Prop.
+Section Selected.
+  Context {W Id E : Type}.
+  Variable model : slice_model W Id E.
+  Variable release : Id -> option E -> W -> W -> Prop.
   Local Notation position xs n := (pop_index (length xs) n).
   Local Notation payload w x := (contents (arrays model) ListPayload w x).
 
@@ -23,10 +22,6 @@ Section Method.
   Definition delete_selected (n : Z) x w out after :=
     ∃ xs y, payload w x = Some xs ∧ at_index xs (position xs n) = Some y ∧
       remove_at model release x (position xs n) y w out after.
-
-  Definition pop_method : runtime_model W Id Slot Z :=
-    RuntimeModel (maximum base) (lookup_length base) (missing_length base)
-      (invoke_length base) delete_selected read_selected (exception_instance base).
 
   Variable x : Id.
   Variable n : Z.
@@ -55,17 +50,46 @@ Section Method.
     have -> : y = z by congruence. done.
   Qed.
 
-  Lemma pop_trace_exact steps out after :
+  Lemma selected_trace steps out after :
     update_trace read remove w steps out after <->
-    update_run pop_method n n x w steps (result_status out)
-      ((after,result_channel out),pending_error out).
+    update_trace (read_selected n x) (λ _, delete_selected n x) w steps out after.
   Proof.
-    rewrite update_run_exact. split; apply update_trace_incl.
+    split; apply update_trace_incl.
     - intros r next Hr. by apply selected_read.
     - intros y mid Hget r next Hr. by apply (selected_delete y mid Hget).
     - intros r next Hr. by apply selected_read.
     - intros y mid Hget r next Hr. apply selected_read in Hget.
       by apply (selected_delete y mid Hget).
+  Qed.
+
+End Selected.
+
+Section Method.
+  Context {W Id Slot F : Type}.
+  Variable base : runtime_model W Id Slot F.
+  Variable model : slice_model W Id Id.
+  Variable release : Id -> option Id -> W -> W -> Prop.
+
+  Definition pop_method : runtime_model W Id Slot Z :=
+    RuntimeModel (maximum base) (lookup_length base) (missing_length base)
+      (invoke_length base) (delete_selected model release) (read_selected model)
+      (exception_instance base).
+
+  Variable x : Id.
+  Variable n : Z.
+  Variable w : W.
+  Variable items : list Id.
+  Hypothesis Hitems : contents (arrays model) ListPayload w x = Some items.
+  Local Notation i := (pop_index (length items) n).
+  Local Notation read := (read_at model x i).
+  Local Notation remove := (remove_at model release x i).
+
+  Lemma pop_trace_exact steps out after :
+    update_trace read remove w steps out after <->
+    update_run pop_method n n x w steps (result_status out)
+      ((after,result_channel out),pending_error out).
+  Proof.
+    rewrite update_run_exact. by apply selected_trace.
   Qed.
 
   Theorem pop_method_exact out after :
