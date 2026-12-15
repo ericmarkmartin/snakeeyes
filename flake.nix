@@ -23,17 +23,14 @@
       generateCode = source: pkgs.runCommand "Code.v" translationEnv ''
         bash ${./scripts/generate-length} ${source} "$out"
       '';
-      generateRuntime = script: name: pkgs.runCommand name (translationEnv // {
-        nativeBuildInputs = translationEnv.nativeBuildInputs ++ [ pkgs.xz ];
-      }) ''
-        bash ${script} ${pkgs.python313.src} "$out" ${./scripts/generate-length} ${name}
-      '';
-      runtimeSources = {
-        "IdentityCode.v" = ./scripts/generate-cpython;
-        "SizeCode.v" = ./scripts/generate-cpython-size;
-        "TruthCode.v" = ./scripts/generate-cpython-size;
-        "ProtocolCode.v" = ./scripts/generate-cpython-size;
-      };
+      generateRuntime = name:
+        let script = if name == "IdentityCode.v"
+              then ./scripts/generate-cpython else ./scripts/generate-cpython-size;
+        in pkgs.runCommand name (translationEnv // {
+          nativeBuildInputs = translationEnv.nativeBuildInputs ++ [ pkgs.xz ];
+        }) ''
+          bash ${script} ${pkgs.python313.src} "$out" ${./scripts/generate-length} ${name}
+        '';
       proofFiles = builtins.filter (pkgs.lib.hasSuffix ".v")
         (pkgs.lib.splitString "\n" (builtins.readFile ./_CoqProject));
       exampleDirs = map builtins.dirOf (builtins.filter (pkgs.lib.hasSuffix "/Code.v") proofFiles);
@@ -53,8 +50,8 @@
       installProof = path:
         let dir = builtins.dirOf path;
             file = builtins.baseNameOf path;
-            src = if dir == "implementations/cpython" && builtins.hasAttr file runtimeSources
-              then generateRuntime runtimeSources.${file} file
+            src = if dir == "implementations/cpython" && pkgs.lib.hasSuffix "Code.v" file
+              then generateRuntime file
               else if file == "Code.v"
               then generateCode (./. + "/${dir}/${builtins.baseNameOf dir}.c")
               else ./. + "/${path}";

@@ -5,10 +5,14 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
-    size|SizeCode.v)         module=size; source_file=abstract.c; target=SizeCode.v ;;
-    truth|TruthCode.v)       module=truth; source_file=object.c; target=TruthCode.v ;;
-    protocol|ProtocolCode.v) module=protocol; source_file=abstract.c; target=ProtocolCode.v ;;
-    *) echo "expected SizeCode.v, TruthCode.v or ProtocolCode.v" >&2; exit 2 ;;
+    size|SizeCode.v)           module=size; files=(abstract.c); target=SizeCode.v ;;
+    truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
+    protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
+    container|ContainerCode.v)
+        module=container
+        files=(listobject.c tupleobject.c bytesobject.c unicodeobject.c dictobject.c setobject.c bytearrayobject.c)
+        target=ContainerCode.v ;;
+    *) echo "unknown CPython module $module" >&2; exit 2 ;;
 esac
 output=${2:-implementations/cpython/$target}
 generate=${3:-$(dirname "$0")/generate-length}
@@ -17,11 +21,16 @@ trap 'rm -rf "$work"' EXIT
 root=Python-$(python3 -c 'import platform; print(platform.python_version())')
 include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
 
-tar -xf "$archive" -C "$work" --strip-components=1 "$root/Include" "$root/Objects/$source_file"
-cc -E -P -DNDEBUG -DPy_BUILD_CORE -I"$work/Include" -I"$work/Include/internal" \
-    -I"$include" "$work/Objects/$source_file" -o "$work/runtime.i"
+tar -xf "$archive" -C "$work" --strip-components=1 "$root/Include" "$root/Objects"
+(
+    cd "$work"
+    for file in "${files[@]}"; do
+        cc -E -P -DNDEBUG -DPy_BUILD_CORE -IInclude -IInclude/internal -I"$include" \
+            "Objects/$file" -o "$file.i"
+    done
+)
 
-python3 - "$work" "$include" "$module" <<'PY'
+python3 - "$work" "$include" "$module" "${files[@]}" <<'PY'
 from pathlib import Path
 import re
 import subprocess
@@ -30,7 +39,7 @@ import sys
 work = Path(sys.argv[1])
 include = sys.argv[2]
 module = sys.argv[3]
-source = (work / "runtime.i").read_text()
+sources = {name: (work / (name + ".i")).read_text() for name in sys.argv[4:]}
 
 # Keep a single ABI description for these slot readers. Only the fields
 # used in these bodies are exposed, with byte arrays for the gaps. This
@@ -41,6 +50,7 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
+        *([(24, "const char *", "tp_name")] if module == "container" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
         (104, "PySequenceMethods *", "tp_as_sequence"),
@@ -95,6 +105,19 @@ _Static_assert(_Generic((Py_ssize_t)0, long: 1, default: 0), "Py_ssize_t");
 _Static_assert(_Generic(&_Py_TrueStruct, PyLongObject *: 1, default: 0), "_Py_TrueStruct");
 _Static_assert(_Generic(&_Py_FalseStruct, PyLongObject *: 1, default: 0), "_Py_FalseStruct");
 _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneStruct");
+_Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
+_Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
+"""
+if module == "container":
+    layouts.extend([
+        ("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]),
+        ("PyDictObject", "dictionary", 48, [(16, "Py_ssize_t", "ma_used")]),
+        ("PySetObject", "setobject", 200, [(24, "Py_ssize_t", "used")]),
+        ("PyASCIIObject", "ascii", 40, [(16, "Py_ssize_t", "length")]),
+    ])
+    declarations += """
+typedef struct opaque_list PyListObject;
+typedef struct opaque_bytearray PyByteArrayObject;
 """
 for name, tag, _, _ in layouts:
     declarations += f"typedef struct {tag} {name};\n"
@@ -127,6 +150,23 @@ extern int PyType_IsSubtype(PyTypeObject *, PyTypeObject *);
 
 """
 
+if module == "container":
+    declarations += """
+extern PyTypeObject PySet_Type, PyFrozenSet_Type;
+extern PyObject *PyExc_TypeError;
+extern int PyErr_BadArgument(void);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+"""
+    checks += """
+_Static_assert(_Generic(&PySet_Type, PyTypeObject *: 1, default: 0), "PySet_Type");
+_Static_assert(_Generic(&PyFrozenSet_Type, PyTypeObject *: 1, default: 0), "PyFrozenSet_Type");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyErr_BadArgument, int (*)(void): 1, default: 0), "PyErr_BadArgument");
+_Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
+_Static_assert(_Generic(&PyErr_Format, PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
+"""
+
 # Check both the original runtime types and the reduced declarations.
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
@@ -135,31 +175,57 @@ for header in ["#include <Python.h>\n", declarations]:
                    text=True, check=True)
 
 
-def extract(text):
-    patterns = [r"static inline PyTypeObject\* Py_TYPE"]
+def extract(texts):
+    inline = [r"static inline PyTypeObject\* Py_TYPE"]
     if module == "size":
-        patterns.extend(r"Py_ssize_t\nPy" + kind + "_" + name
-                        for kind in ("Object", "Sequence", "Mapping")
-                        for name in ("Size", "Length"))
+        exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
+                                  for kind in ("Object", "Sequence", "Mapping")
+                                  for name in ("Size", "Length")]}
     elif module == "truth":
-        patterns.extend(r"int\n" + name for name in
-                        ("PyObject_IsTrue", "PyObject_Not", "PyCallable_Check"))
+        exports = {"object.c": [r"int\n" + name for name in
+                                ("PyObject_IsTrue", "PyObject_Not", "PyCallable_Check")]}
+    elif module == "protocol":
+        inline.extend([r"static inline int\n_PyIndex_Check", r"static inline int\nPyType_HasFeature",
+                       r"static inline int Py_IS_TYPE", r"static inline int PyObject_TypeCheck"])
+        exports = {"abstract.c": [r"int\n" + name for name in
+                                  ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
+                                   "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check")]}
     else:
-        patterns.extend([r"static inline int\n_PyIndex_Check", r"static inline int\nPyType_HasFeature",
-                         r"static inline int Py_IS_TYPE", r"static inline int PyObject_TypeCheck"])
-        patterns.extend(r"int\n" + name for name in
-                        ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
-                         "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check"))
-    functions = []
-    for signature in patterns:
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE",
+                       r"static inline Py_ssize_t Py_SIZE", r"static inline Py_ssize_t PyList_GET_SIZE",
+                       r"static inline Py_ssize_t PyByteArray_GET_SIZE", r"static inline Py_ssize_t PyUnicode_GET_LENGTH"])
+        exports = {
+            "listobject.c": [r"Py_ssize_t\nPyList_Size"],
+            "tupleobject.c": [r"Py_ssize_t\nPyTuple_Size"],
+            "bytesobject.c": [r"Py_ssize_t\nPyBytes_Size"],
+            "unicodeobject.c": [r"Py_ssize_t\nPyUnicode_GetLength"],
+            "dictobject.c": [r"Py_ssize_t\nPyDict_Size"],
+            "setobject.c": [r"static Py_ssize_t\nset_len", r"Py_ssize_t\nPySet_Size"],
+            "bytearrayobject.c": [r"Py_ssize_t\nPyByteArray_Size"],
+        }
+
+    def definition(text, signature):
         matches = re.findall("^" + signature + r"\([^\n]*?\)\s*\{\n.*?^\}$", text, re.M | re.S)
         if len(matches) != 1:
             raise SystemExit(f"expected one {signature} definition, found {len(matches)}")
-        functions.append(matches[0])
+        return matches[0]
+
+    functions = []
+    for signature in inline:
+        definitions = {definition(text, signature) for text in texts.values()}
+        if len(definitions) != 1:
+            raise SystemExit(f"inconsistent inline definitions of {signature}")
+        functions.append(definitions.pop())
+    for name, patterns in exports.items():
+        functions.extend(definition(texts[name], sig) for sig in patterns)
     return "\n".join(functions)
 
 
-functions = extract(source)
+def assembly(unit):
+    return subprocess.check_output(cc + ["-O2", "-S", "-o", "-", "-xc", "-"], input=unit, text=True)
+
+
+functions = extract(sources)
 if module == "size":
     # RefinedC has no expression form for a cast to void or a string literal.
     # Drop only the NDEBUG no-ops and name the diagnostic arrays. Keep the
@@ -179,6 +245,25 @@ if module == "size":
             raise SystemExit(f"unexpected {name} diagnostic")
         declarations += f"const char {name}[] = {literal};\n"
         functions = functions.replace(argument, "type_error(" + name + ",")
+
+if module == "container":
+    # Strip only NDEBUG assertion expressions. They can appear as the
+    # left operand of a comma expression inside a cast macro.
+    for noop, count in [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)]:
+        if functions.count(noop) != count:
+            raise SystemExit("unexpected container NDEBUG expansion")
+        functions = functions.replace(noop, "")
+    for name, literal in [
+        ("list_filename", '"Objects/listobject.c"'),
+        ("tuple_filename", '"Objects/tupleobject.c"'),
+        ("dict_filename", '"Objects/dictobject.c"'),
+        ("set_filename", '"Objects/setobject.c"'),
+        ("bytes_format", '"expected bytes, %.200s found"'),
+    ]:
+        if functions.count(literal) != 1:
+            raise SystemExit(f"unexpected {name} literal")
+        declarations += f"const char {name}[] = {literal};\n"
+        functions = functions.replace(literal, name)
 
 if module == "protocol":
     # RefinedC rejects mixed pointer and integer operands of && and ||.
@@ -205,18 +290,31 @@ if module == "protocol":
         raise SystemExit("unexpected iterator sentinel checks")
     functions = functions.replace("&_PyObject_NextNotImplemented", "_PyObject_NextNotImplemented")
 
-    def assembly(code):
-        return subprocess.check_output(cc + ["-O2", "-S", "-o", "-", "-xc", "-"],
-                                       input=declarations + code, text=True)
-
-    if assembly(original) != assembly(functions):
+    if assembly(declarations + original) != assembly(declarations + functions):
         raise SystemExit("explicit pointer tests changed native code")
 
 unit = work / "slots.c"
 unit.write_text(declarations + functions + "\n")
 subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
-if extract(subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)) != functions:
+reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
+if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "container":
+    # RefinedC indexes the prototype for every actual argument. The sole
+    # variadic call is in PyBytes_Size's wrong-family branch, which the
+    # proof excludes. For the frontend only, name the type of this argument.
+    # Real signatures, syntax and expansions were checked above.
+    original = unit.read_text()
+    prototype = "PyErr_Format(PyObject *, const char *, ...)"
+    use = """PyErr_Format(PyExc_TypeError,
+             bytes_format, Py_TYPE(((PyObject*)((op))))->tp_name);"""
+    if original.count(prototype) != 1 or original.count(use) != 1 or original.count("PyErr_Format") != 2:
+        raise SystemExit("unexpected PyErr_Format uses")
+    adapted = original.replace(prototype, "PyErr_Format(PyObject *, const char *, const char *, ...)")
+    if assembly(original) != assembly(adapted):
+        raise SystemExit("PyErr_Format declaration adaptation changed native code")
+    unit.write_text(adapted)
 PY
 
 bash "$generate" "$work/slots.c" "$output"
