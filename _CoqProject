@@ -1795,3 +1795,12 @@ implementations/cpython/RichCompareBool.v
 implementations/cpython/CompareClients.v
 implementations/cpython/CompareCounts.v
 implementations/cpython/CompareSearch.v
+implementations/cpython/RichDispatchCode.v
+implementations/cpython/RichFrame.v
+implementations/cpython/RichModel.v
+implementations/cpython/RichTypes.v
+implementations/cpython/RichProbe.v
+implementations/cpython/RichTables.v
+implementations/cpython/RichInvoke.v
+implementations/cpython/RichResult.v
+implementations/cpython/RichAttempt.v

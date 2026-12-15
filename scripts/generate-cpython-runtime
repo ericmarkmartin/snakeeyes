@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    richdispatch|RichDispatchCode.v) module=richdispatch; files=(object.c); target=RichDispatchCode.v ;;
     compare|CompareCode.v) module=compare; files=(object.c); target=CompareCode.v ;;
     getiter|GetIterCode.v) module=getiter; files=(abstract.c); target=GetIterCode.v ;;
     itersearch|IterSearchCode.v) module=itersearch; files=(abstract.c); target=IterSearchCode.v ;;
@@ -106,7 +107,7 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter") else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
@@ -117,6 +118,7 @@ layouts = [
         (128, "ternaryfunc", "tp_call"),
         (160, "PyBufferProcs *", "tp_as_buffer"),
         (168, "unsigned long", "tp_flags"),
+        *([(200, "richcmpfunc", "tp_richcompare")] if module == "richdispatch" else []),
         *([(216, "getiterfunc", "tp_iter")] if module == "getiter" else []),
         (224, "iternextfunc", "tp_iternext"),
         *([(264, "PyObject *", "tp_dict")] if module == "hash" else []),
@@ -265,6 +267,8 @@ typedef struct opaque_tuple PyTupleObject;
 typedef struct opaque_bytes PyBytesObject;
 typedef struct opaque_bytearray PyByteArrayObject;
 """
+if module == "richdispatch":
+    callbacks.append(("richcmpfunc", "PyObject *", "PyObject *, PyObject *, int"))
 if module == "getiter":
     callbacks.append(("getiterfunc", "PyObject *", "PyObject *"))
 for name, tag, _, _ in layouts:
@@ -998,6 +1002,27 @@ if module in ("promote", "indexed"):
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
 """
 
+if module == "richdispatch":
+    # Check the complete initializers before exposing both tables as
+    # external cells. The proof must supply the corresponding contents.
+    tables = [
+        "int _Py_SwappedOp[] = {4, 5, 2, 3, 0, 1};",
+        'static const char * const opstrings[] = {"<", "<=", "==", "!=", ">", ">="};',
+    ]
+    for table in tables:
+        if sources["object.c"].splitlines().count(table) != 1:
+            raise SystemExit("unexpected comparison table")
+    declarations += """
+typedef struct _ts PyThreadState;
+extern PyObject _Py_NotImplementedStruct;
+extern PyObject *PyExc_TypeError;
+extern int _Py_SwappedOp[6];
+extern const char * const opstrings[6];
+extern void Py_DECREF(PyObject *);
+extern PyObject *_Py_NewRef(PyObject *);
+extern PyObject *_PyErr_Format(PyThreadState *, PyObject *, const char *, ...);
+"""
+
 if module == "compare":
     declarations += """
 extern PyTypeObject PyBool_Type;
@@ -1166,7 +1191,7 @@ if module == "cfunctionnew":
 _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && METH_O == 8 &&
     METH_FASTCALL == 128 && METH_METHOD == 512, "method convention bits");
 """
-if module == "compare":
+if module in ("compare", "richdispatch"):
     native += """
 _Static_assert(Py_LT == 0 && Py_LE == 1 && Py_EQ == 2 && Py_NE == 3 &&
     Py_GT == 4 && Py_GE == 5, "comparison opcodes");
@@ -1337,6 +1362,9 @@ def extract(texts):
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
                                   r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
                                   r"int\nPyBuffer_IsContiguous"]}
+    elif module == "richdispatch":
+        inline.append(r"static inline int Py_IS_TYPE")
+        exports = {"object.c": [r"static PyObject \*\ndo_richcompare"]}
     elif module == "compare":
         inline.append(r"static inline int Py_IS_TYPE")
         exports = {"object.c": [r"PyObject \*\nPyObject_RichCompare",
@@ -1457,7 +1485,7 @@ def object_code(text):
     return obj.read_bytes()
 
 
-def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObject *"):
+def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObject *", expose=""):
     # Compare the original translation unit to the version with an
     # inline adapter. RefinedC sees an external fixed-arity function
     # whose behavior is a separate obligation of the linking proof.
@@ -1475,7 +1503,7 @@ def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObjec
     if not original.startswith(declarations):
         raise SystemExit("unexpected declaration block in adapter check")
     start = len(declarations)
-    if object_code(original) != object_code(adapted[:start] + wrapper + adapted[start:]):
+    if object_code(original + expose) != object_code(adapted[:start] + wrapper + adapted[start:] + expose):
         raise SystemExit(f"adapter for {target} changed native object code")
     unit.write_text(adapted[:start] + "extern " + signature + ";\n" + adapted[start:])
 
@@ -1486,6 +1514,7 @@ if module == "itersearch":
     # rules out the default arm by the three legal operation codes.
     if functions.count("__builtin_unreachable()") != 1:
         raise SystemExit("unexpected iterator search default branch")
+if module in ("itersearch", "richdispatch"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -1582,6 +1611,9 @@ diagnostics = {
         ("view_null", '"PyBuffer_FillInfo: view==NULL argument is obsolete"', 1),
         ("not_writable", '"Object is not writable."', 1),
         ("format_byte", '"B"', 1),
+    ],
+    "richdispatch": [
+        ("comparison_error", '"\'%s\' not supported between instances of \'%.100s\' and \'%.100s\'"', 1),
     ],
     "compare": [
         ("object_filename", '"Objects/object.c"', 1),
@@ -1712,6 +1744,64 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "richdispatch":
+    types = """
+#define CHECK_RICH(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_RICH(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_RICH(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_RICH(PyType_IsSubtype, int, PyTypeObject *, PyTypeObject *);
+CHECK_RICH(do_richcompare, PyObject *, PyThreadState *, PyObject *, PyObject *, int);
+CHECK_RICH(Py_DECREF, void, PyObject *);
+CHECK_RICH(_Py_NewRef, PyObject *, PyObject *);
+CHECK_RICH(_PyErr_Format, PyObject *, PyThreadState *, PyObject *, const char *, ...);
+_Static_assert(_Generic(&_Py_NotImplementedStruct, PyObject *: 1, default: 0), "NotImplemented");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&_Py_SwappedOp, int (*)[6]: 1, default: 0), "comparison swaps");
+_Static_assert(_Generic(&opstrings, const char * const (*)[6]: 1, default: 0), "opstrings");
+"""
+    for header in [sources["object.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # The native compiler would discard an unreferenced static helper.
+    expose = "\nPyObject *(*checked_cmp)(PyThreadState *, PyObject *, PyObject *, int) = do_richcompare;\n"
+    # Lift exactly the three assignments forbidden by RefinedC. Keep
+    # each load inside the preceding short-circuit guard, if present.
+    original = adapted = unit.read_text()
+    for obj, guard in [
+        ("w", """!Py_IS_TYPE(((PyObject*)((v))), (Py_TYPE(((PyObject*)((w)))))) &&
+        PyType_IsSubtype(Py_TYPE(((PyObject*)((w)))), Py_TYPE(((PyObject*)((v)))))"""),
+        ("v", ""),
+        ("w", "!checked_reverse_op"),
+    ]:
+        assignment = f"f = Py_TYPE(((PyObject*)(({obj}))))->tp_richcompare"
+        prefix = guard + " && " if guard else ""
+        if "\n" in guard:
+            prefix = guard + " &&\n        "
+        start = f"    if ({prefix}({assignment}) != ((void *)0)) {{\n"
+        if adapted.count(start) != 1:
+            raise SystemExit(f"unexpected richcompare assignment for {obj}")
+        tail = adapted.index(start) + len(start)
+        end = adapted.index("\n    }", tail)
+        body = adapted[tail:end]
+        if "{" in body or "}" in body or body.count("(*f)(") != 1:
+            raise SystemExit("unexpected richcompare callback block")
+        split = f"    {assignment};\n    if (f != ((void *)0)) {{\n" + body + "\n    }"
+        if guard:
+            indented = "\n".join("    " + line for line in split.splitlines())
+            split = f"    if ({guard}) {{\n" + indented + "\n    }"
+        adapted = adapted.replace(start + body + "\n    }", split)
+    if object_code(original + expose) != object_code(adapted + expose):
+        raise SystemExit("separating slot assignments changed native object code")
+    unit.write_text(adapted)
+    fixed_vararg_call(unit, "_PyErr_Format", """_PyErr_Format(tstate, PyExc_TypeError,
+                      comparison_error,
+                      opstrings[op],
+                      Py_TYPE(((PyObject*)((v))))->tp_name,
+                      Py_TYPE(((PyObject*)((w))))->tp_name)""",
+        "snakeeyes_comparison_error",
+        "PyThreadState *t, PyObject *exc, const char *fmt, const char *op, const char *v, const char *w",
+        "t, exc, fmt, op, v, w", expose=expose)
 
 if module == "compare":
     types = """
@@ -2817,7 +2907,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then
