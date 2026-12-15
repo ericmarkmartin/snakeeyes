@@ -1,9 +1,9 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Indexed Mutation.
-From SnakeEyes.Iris Require Import Contract CollectionCall WriteThenDelete KeyedThen.
+From SnakeEyes.Runtime Require Import Result Indexed Mutation Effects Length ContainerSize KeyedSize.
+From SnakeEyes.Iris Require Import Contract CollectionCall WriteThenDelete KeyedThen Keyed.
 Require SnakeEyes.Iris.Mutation.
 From SnakeEyes.CAPI Require Import Unary Binary Ternary Status Reference Binding Stack
-  Keyed CollectionCall Mutation.
+  Keyed CollectionCall Mutation Size ContainerSize KeyedSize Branch IntBranch.
 From SnakeEyes.Examples.Mutation Require Import Code.
 
 Section Clients.
@@ -327,3 +327,88 @@ Section Clients.
         iExists (Raised e),after. by iFrame.
   Qed.
 End Clients.
+
+Section Measure.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receive : loc -> O -> iProp Σ.
+  Variable view : container_view W O (max_int ssize_t).
+
+  (* Both generated bodies test the signed status before reading the
+     post-callback payload. Their success encodings can be different. *)
+  Lemma wp_change_size {A} (action : O -> O -> effect W A E) (encode : A -> Z)
+      (valid : W -> O -> O -> Prop) client update count p q x key w :
+    (∀ r, 0 <= encode r)%Z -> valid w x key -> measurable view SetEntries action x key w ->
+    fntbl_entry client (impl_client_set_add_size update count) -∗
+    keyed_spec runtime receive receive valid action (int_binding encode (key_expr update)) -∗
+    container_size_spec view runtime receive SetEntries count -∗
+    receive p x -∗ receive q key -∗ runtime w None -∗
+    WP call_pair client p q {{ measured_post runtime receive receive view SetEntries action p q x key w }}.
+  Proof.
+    iIntros (Hnonneg Hvalid Hview) "Hfn Hupdate Hcount Hp Hq Hw".
+    iPoseProof (wp_measure_calls runtime receive receive valid view SetEntries action encode
+      update count p q x key w Hvalid Hview with "Hupdate Hcount Hp Hq Hw") as "H".
+    iApply (wp_call (val_of_loc client) [val_of_loc p; val_of_loc q] with "Hfn").
+    - apply val_to_of_loc.
+    - do 2 (constructor; first apply val_of_loc_n_length). constructor.
+    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
+      inversion Hlayout as [|a ? first ? Ha Hfirst]; subst.
+      inversion Hfirst as [|b ? rest ? Hb Hend]; subst. inversion Hend; subst. simpl.
+      iDestruct "Hargs" as "(Ha & Hb & _)".
+      iExists (λ v, (a ↦|void*| ∗ b ↦|void*| ∗
+        measured_post runtime receive receive view SetEntries action p q x key w v)%I).
+      iSplitL "Ha Hb H"; last first.
+      { iIntros (v) "(Ha & Hb & Hv)". by iFrame. }
+      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+      iApply wp_left_operand. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+      iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+      iApply (wp_wand with "H"). iIntros (v) "H". iDestruct "H" as (out Hv) "H".
+      iApply (wp_int_lt _ _ _ _ 0); [exact Hv|apply (i2v_bool_Some false)|].
+      iNext. iApply wps_if; first apply i2v_bool_Some.
+      destruct out as [reply|e]; simpl.
+      + have Hcheck : ¬ (encode reply < 0)%Z by apply Z.nlt_ge, Hnonneg.
+        rewrite (bool_decide_false _ Hcheck). simpl.
+        do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+        wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+        iApply (wp_wand with "H"). iIntros (r) "Hr". iApply wps_return.
+        iFrame "Hb Hr". by iApply (forget_pointer with "Ha").
+      + iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind. iApply wp_operand.
+        iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
+        iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]. iNext.
+        iApply wps_return. iFrame "Hb H". by iApply (forget_pointer with "Ha").
+  Qed.
+
+  Variable tables : table_model W O E.
+  Local Notation count_spec := (container_size_spec view runtime receive SetEntries).
+  Local Notation measured action := (measured_post runtime receive receive view SetEntries action).
+
+  Lemma wp_add_size client update count p q x key w :
+    mutable_set tables w x -> measurable view SetEntries (add_key tables) x key w ->
+    fntbl_entry client (impl_client_set_add_size update count) -∗
+    set_add_spec runtime receive tables update -∗ count_spec count -∗
+    receive p x -∗ receive q key -∗ runtime w None -∗
+    WP call_pair client p q {{ measured (add_key tables) p q x key w }}.
+  Proof.
+    intros Hvalid Hview. rewrite set_add_spec_equiv.
+    exact (wp_change_size (add_key tables) status_code (λ w x _, mutable_set tables w x)
+      client update count p q x key w ltac:(by intros) Hvalid Hview).
+  Qed.
+
+  Lemma wp_discard_size client update count p q x key w :
+    mutable_set tables w x -> measurable view SetEntries (key_call tables DiscardKey) x key w ->
+    fntbl_entry client (impl_client_set_discard_size update count) -∗
+    key_spec runtime receive tables DiscardKey update -∗ count_spec count -∗
+    receive p x -∗ receive q key -∗ runtime w None -∗
+    WP call_pair client p q {{ measured (key_call tables DiscardKey) p q x key w }}.
+  Proof.
+    intros Hvalid Hview. rewrite key_spec_equiv.
+    exact (wp_change_size (key_call tables DiscardKey) bool_code
+      (λ w x _, mutable_set tables w x) client update count p q x key w
+      ltac:(by intros []) Hvalid Hview).
+  Qed.
+End Measure.

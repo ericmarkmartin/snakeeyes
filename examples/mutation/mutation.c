@@ -102,3 +102,18 @@ int client_set_add_contains(PyObject *receiver, PyObject *value)
         return -1;
     return PySet_Contains(receiver, value);
 }
+
+
+Py_ssize_t client_set_add_size(PyObject *receiver, PyObject *value)
+{
+    if (PySet_Add(receiver, value) < 0)
+        return -1;
+    return PySet_Size(receiver);
+}
+
+Py_ssize_t client_set_discard_size(PyObject *receiver, PyObject *value)
+{
+    if (PySet_Discard(receiver, value) < 0)
+        return -1;
+    return PySet_Size(receiver);
+}

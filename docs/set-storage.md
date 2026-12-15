@@ -78,3 +78,28 @@ to these pure reductions. Its WP proofs assume the C entry points
 implement the corresponding contracts. The logical execution proof
 uses a separate binding. A concrete C or Rust implementation would
 still have to justify its own representation and call boundary.
+
+
+## Counting after updates
+
+`Runtime/SetCount.v` reads the number of resident keys through the same
+bounded count conversion as tuples. A hit on insert preserves the
+count. A miss increases it by one. Discard decreases it only for a hit.
+The profile assumes that the resulting size fits in `Py_ssize_t`.
+`Iris/SetCount.v` implements the direct `PySet_Size` read, including for
+graphs with tombstones.
+
+`KeyedSize` composes a status-returning update with a direct payload
+read. The precondition requires a valid view after each successful
+update. On error the caller keeps the post-update world and pending
+exception, and the size routine is never invoked. `Iris/SetMeasure.v`
+realizes both compositions over the linear implementation.
+
+`examples/length/SetCount.v` proves the direct read on its generated
+client. `examples/mutation/Measure.v` verifies two-call C clients for
+add and discard. It also replays the callback trace where a successful
+insertion leaves zero residents, and the failed resize that leaves the
+fifth key linked. In the latter proof no assumption about a working
+size entry point is needed. Native tests include a set subclass with a
+throwing length override, a hash callback that inserts two other keys,
+and a callback error after those side effects.

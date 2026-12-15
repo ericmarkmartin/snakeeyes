@@ -13,6 +13,11 @@ for name in ("attr_set", "item_set", "dict_set", "attr_delete", "item_delete", "
     client.argtypes = [ctypes.py_object] * arity
     client.restype = ctypes.py_object if name in ("set_pop", "set_clear_pop") else ctypes.c_int
 
+for name in ("set_add_size", "set_discard_size"):
+    client = getattr(lib, "client_" + name)
+    client.argtypes = [ctypes.py_object, ctypes.py_object]
+    client.restype = ctypes.c_ssize_t
+
 
 class Target:
     pass
@@ -714,3 +719,52 @@ probe_events = []
 table = {Retired(6), Retired(1)}
 assert lib.client_set_clear_pop(table) == 5 and not table
 assert probe_events == [(1, ()), (6, (5,))]
+
+
+# Direct payload reads bypass the Python length override. An update
+# can still enter Python through a key before the read takes place.
+class MeasuredSet(set):
+    def __len__(self):
+        raise AssertionError("entered a length override")
+
+    def add(self, key):
+        raise AssertionError("entered an add override")
+
+    def discard(self, key):
+        raise AssertionError("entered a discard override")
+
+
+class EditingHash:
+    def __hash__(self):
+        probe_events.append("hash")
+        set.add(table, 12)
+        set.add(table, 13)
+        if probe_case == "error":
+            raise probe_error
+        return 7
+
+
+table = MeasuredSet()
+assert lib.client_set_add_size(table, 1) == 1
+assert lib.client_set_add_size(table, 1) == 1
+assert lib.client_set_discard_size(table, 1) == 0
+assert lib.client_set_discard_size(table, 1) == 0
+assert lib.client_set_add_size(table, 9) == 1
+
+for change in (lib.client_set_add_size, lib.client_set_discard_size):
+    for probe_case in ("edit", "error"):
+        table = MeasuredSet()
+        probe_events = []
+        item = EditingHash()
+        try:
+            size = change(table, item)
+        except KeyError as error:
+            assert probe_case == "error" and error is probe_error
+            error.__traceback__ = None
+            assert set.__len__(table) == 2
+        else:
+            assert probe_case == "edit"
+            inserted = change is lib.client_set_add_size
+            assert size == set.__len__(table) == 2 + inserted
+            assert any(k is item for k in table) == inserted
+        assert probe_events == ["hash"]

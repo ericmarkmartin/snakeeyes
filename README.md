@@ -87,6 +87,10 @@ roots remain live after cleanup. A [dictionary implementation](docs/dict-storage
 realizes assignment and deletion with colliding identity keys. A
 [dictionary client](docs/dict-take.md) holds the original result while
 a second hash callback can change the entry or raise.
+The [set implementation](docs/set-storage.md) handles collisions, growth,
+deletion and the transfer of a resident key to the caller. Two generated
+clients measure the set after an update, including a callback that
+leaves the set empty despite a successful insertion.
 
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a

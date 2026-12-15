@@ -243,6 +243,7 @@ theories/Runtime/IteratorCleanup.v
 theories/Runtime/IteratorDispatch.v
 theories/Runtime/IteratorObjects.v
 theories/Runtime/IteratorStorage.v
+theories/Runtime/KeyedSize.v
 theories/Runtime/LegacyTLS.v
 theories/Runtime/Length.v
 theories/Runtime/LengthConversion.v
@@ -347,6 +348,7 @@ theories/Runtime/SetAdd.v
 theories/Runtime/SetCells.v
 theories/Runtime/SetChoice.v
 theories/Runtime/SetCleanup.v
+theories/Runtime/SetCount.v
 theories/Runtime/SetGrowth.v
 theories/Runtime/SetInsertion.v
 theories/Runtime/SetLayout.v
@@ -569,6 +571,7 @@ theories/Iris/IteratorDispatch.v
 theories/Iris/IteratorNext.v
 theories/Iris/IteratorStorage.v
 theories/Iris/Keyed.v
+theories/Iris/KeyedSize.v
 theories/Iris/KeyedThen.v
 theories/Iris/LegacyTLS.v
 theories/Iris/LengthConversion.v
@@ -701,10 +704,12 @@ theories/Iris/SequenceMaterialization.v
 theories/Iris/SequenceProducts.v
 theories/Iris/SequenceStorage.v
 theories/Iris/SetAdd.v
+theories/Iris/SetCount.v
 theories/Iris/SetCycle.v
 theories/Iris/SetExample.v
 theories/Iris/SetExchange.v
 theories/Iris/SetInsertion.v
+theories/Iris/SetMeasure.v
 theories/Iris/SetQuery.v
 theories/Iris/SetRealization.v
 theories/Iris/SetRemoval.v
@@ -886,6 +891,7 @@ theories/CAPI/Integral.v
 theories/CAPI/Introspection.v
 theories/CAPI/Iteration.v
 theories/CAPI/Keyed.v
+theories/CAPI/KeyedSize.v
 theories/CAPI/LegacyTLS.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
@@ -1110,6 +1116,7 @@ examples/length/Code.v
 examples/length/Method.v
 examples/length/Proof.v
 examples/length/Registration.v
+examples/length/SetCount.v
 examples/locale_strings/Code.v
 examples/locale_strings/Proof.v
 examples/long_conversion/Code.v
@@ -1142,6 +1149,7 @@ examples/modules/Proof.v
 examples/mutation/Code.v
 examples/mutation/Dictionary.v
 examples/mutation/Installed.v
+examples/mutation/Measure.v
 examples/mutation/Membership.v
 examples/mutation/Proof.v
 examples/mutation/SetStorage.v
