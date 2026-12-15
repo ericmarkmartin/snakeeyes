@@ -285,6 +285,7 @@ theories/CAPI/Observation.v
 theories/CAPI/Operators.v
 theories/CAPI/Output.v
 theories/CAPI/PathConversion.v
+theories/CAPI/PointerArray.v
 theories/CAPI/Protocol.v
 theories/CAPI/Raise.v
 theories/CAPI/Recursion.v
