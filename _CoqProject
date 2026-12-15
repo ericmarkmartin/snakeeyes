@@ -1809,3 +1809,9 @@ implementations/cpython/RichTables.v
 implementations/cpython/RichInvoke.v
 implementations/cpython/RichResult.v
 implementations/cpython/RichAttempt.v
+implementations/cpython/RichBoolean.v
+implementations/cpython/RichError.v
+implementations/cpython/RichFallback.v
+implementations/cpython/RichOrder.v
+implementations/cpython/RichDispatch.v
+implementations/cpython/RichClients.v
