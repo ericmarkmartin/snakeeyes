@@ -1,8 +1,8 @@
 # A dictionary implementation over the object graph
 
-An identity-key fragment now has a second, fully logical implementation
-of `PyDict_SetItem` and `PyDict_DelItem`. The same API contract also
-accepts [reentrant Python keys and finalizers](dict-update.md).
+The identity-key fragment implements dictionary reads and writes in
+Iris over the authoritative object graph. The same API contracts accept
+[reentrant Python keys and finalizers](dict-update.md).
 The implementation here has a deliberately small domain.
 
 * Keys have stable identity equality and share one valid hash. Every
@@ -46,6 +46,39 @@ an Iris update, yielding a result and its postcondition.
 key and value. Replacing the value with the dictionary creates a cycle.
 The proof removes it, deletes again, observes the pending exception and
 clears the indicator. Four caller roots survive and one hole remains.
+
+## Borrowed and owned reads
+
+`Runtime/DictStorageLookup.v` proves that the same table search underlies
+`PyDict_Contains`, `PyDict_GetItem`, `PyDict_GetItemWithError`, and
+`PyDict_GetItemRef`. The two borrowed getters agree here because the
+identity probe cannot raise. [Reentrant probes](hash-probes.md) treat
+reporting and clearing an exception as separate effects.
+
+`Iris/DictStorageLookup.v` derives liveness of a borrowed value from the
+dictionary edges and the closed object heap. A borrow gives the client
+no additional root. `Iris/DictStorageReference.v` obtains an independent
+root on a strong hit before publishing the status and optional handle.
+A miss returns status zero and no handle. The implementation of
+`Py_XNewRef` uses the same root operation on a still valid borrow.
+`Iris/DictLookupRealization.v` and `Iris/RealizePublication.v` prove that
+these operations yield their promised results as Iris updates.
+
+The [take client](dict-take.md) performs a strong lookup and deletes the
+key on a hit. `Iris/DictStorageTake.v` proves that the returned root
+outlives that deletion. Its `install_promote_take` example first sets an
+entry, promotes a borrow, takes the same entry, and takes the missing key
+again. The caller retains the original value and two independently owned
+results. The key is absent and the exception indicator is clear.
+
+`examples/dictionary/Storage.v` and `examples/mutation/Membership.v`
+specialize the generated Caesium client proofs to this model. The native
+dictionary regression combines promotion and extraction behind a hole,
+including a value identical to the key and a dictionary containing itself.
+The regression checks both aliases in CPython's reference counts.
+The logical implementation and C client proofs use the same relations.
+A concrete C implementation would additionally need to justify its ABI
+representation and prove its entry points implement the contracts.
 
 ## A client that sets then deletes
 

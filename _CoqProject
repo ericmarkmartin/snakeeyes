@@ -177,6 +177,7 @@ theories/Runtime/DescriptorStorage.v
 theories/Runtime/Descriptors.v
 theories/Runtime/DictMerge.v
 theories/Runtime/DictStorage.v
+theories/Runtime/DictStorageLookup.v
 theories/Runtime/DictStorageUpdate.v
 theories/Runtime/DictTake.v
 theories/Runtime/DictUpdate.v
@@ -452,10 +453,14 @@ theories/Iris/DescriptorWrite.v
 theories/Iris/Descriptors.v
 theories/Iris/DictExample.v
 theories/Iris/DictExchange.v
+theories/Iris/DictLookupRealization.v
 theories/Iris/DictMerge.v
 theories/Iris/DictRealization.v
 theories/Iris/DictStorage.v
+theories/Iris/DictStorageLookup.v
 theories/Iris/DictStorageRead.v
+theories/Iris/DictStorageReference.v
+theories/Iris/DictStorageTake.v
 theories/Iris/DictStorageUpdate.v
 theories/Iris/DictTake.v
 theories/Iris/DictUpdate.v
@@ -496,6 +501,7 @@ theories/Iris/GraphBootstrap.v
 theories/Iris/GraphHandles.v
 theories/Iris/GraphIndicator.v
 theories/Iris/GraphRead.v
+theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
 theories/Iris/GraphTuple.v
 theories/Iris/Guarded.v
@@ -602,6 +608,8 @@ theories/Iris/Protocol.v
 theories/Iris/Publication.v
 theories/Iris/Raise.v
 theories/Iris/Realization.v
+theories/Iris/RealizeEffects.v
+theories/Iris/RealizePublication.v
 theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
@@ -931,6 +939,7 @@ examples/dict_walk/Proof.v
 examples/dictionary/Code.v
 examples/dictionary/Lookup.v
 examples/dictionary/Proof.v
+examples/dictionary/Storage.v
 examples/double_conversion/Code.v
 examples/double_conversion/Proof.v
 examples/embedding/Code.v
@@ -1026,6 +1035,7 @@ examples/modules/Proof.v
 examples/mutation/Code.v
 examples/mutation/Dictionary.v
 examples/mutation/Installed.v
+examples/mutation/Membership.v
 examples/mutation/Proof.v
 examples/mutation/Setters.v
 examples/mutation/Storage.v

@@ -251,3 +251,29 @@ for mode in ("first", "second", "removed"):
     else:
         assert events == ["hash", "equal", "hash", "cleared", "released"]
         assert mapping == {"finalizer": True}
+
+
+
+# Distinct identities with the same hash. Two owned reads outlive
+# deletion of a row, including when it refers back to the container.
+class Collision:
+    def __hash__(self):
+        return 17
+
+
+left, right = Collision(), Collision()
+mapping = {left: left, right: marker}
+del mapping[left]
+for value in (marker, right, mapping):
+    mapping[right] = value
+    before = sys.getrefcount(value)
+    assert lib.client_dict_get(mapping, right) == id(value)
+    assert lib.client_dict_checked(mapping, right) == id(value)
+    promoted = lib.client_dict_promote(mapping, right)
+    taken = lib.client_dict_take(mapping, right)
+    assert promoted == taken == id(value)
+    assert not mapping and lib.client_dict_take(mapping, right) is None
+    assert sys.getrefcount(value) == before + 1 - (value is right)
+    release(promoted)
+    release(taken)
+    assert sys.getrefcount(value) == before - 1 - (value is right)
