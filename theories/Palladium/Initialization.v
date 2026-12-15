@@ -35,13 +35,18 @@ Section Initial.
   Context (Σ : gFunctors) `{!invGpreS Σ, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
     !ghost_varG Σ (machine_state (sequence_state Id) Id)}.
 
-  Theorem sequence_adequacy body (φ : outcome Id -> Prop) :
+  Theorem sequence_state_adequacy body
+      (Q : object_names -> gname -> postcondition Σ (sequence_state Id) Id)
+      (φ : outcome Id -> machine_state (sequence_state Id) Id -> Prop) :
     heap_closed h -> object_at h x (sequence_record header phase) -> live h fault ->
     (∀ γ η δ, typed model γ δ objects (sequence_extra fault γ η)
-      (initial γ η x header family items (Some StoredLength)) body (observed φ)) ->
-    adequate (Λ := palladium model) NotStuck (Running [x] body) (start,None) (λ out _, φ out).
+      (initial γ η x header family items (Some StoredLength)) body (Q γ η)) ->
+    (∀ γ η after out,
+      graph_runtime objects γ id (sequence_extra fault γ η) after (pending_error out) -∗
+      Q γ η after out -∗ ⌜φ out (after,pending_error out)⌝) ->
+    adequate (Λ := palladium model) NotStuck (Running [x] body) (start,None) φ.
   Proof.
-    intros Hclosed Hx Hfault Htyped. apply (typed_adequacy model objects Σ).
+    intros Hclosed Hx Hfault Htyped Hpost. apply (typed_state_adequacy model objects Σ).
     iIntros (δ). iMod (bootstrap_graph h ∅ Hclosed) as (γ) "([Hs Hfacts] & _ & _)".
     { intros y Hy. multiset_solver. }
     iMod (root_acquire γ h ∅ x (ex_intro _ _ Hx) with "Hs") as "[Hs Hx]".
@@ -53,15 +58,28 @@ Section Initial.
       as (η) "[Ha Hrow]".
     iEval (rewrite big_sepM_singleton) in "Hrow".
     iModIntro. iExists γ, (sequence_extra fault γ η),
-      (initial γ η x header family items (Some StoredLength)), (observed φ).
+      (initial γ η x header family items (Some StoredLength)), (Q γ η).
     iSplit; first done. iSplit; first by iPureIntro; apply Htyped.
     iSplitL "Hx"; first by rewrite /list_roots big_sepL_singleton.
     iSplitL "Hs Hfault Ha".
     { rewrite state_store. iExists _. iFrame "Hfault".
       rewrite /sequence_store. iFrame "Hs Ha".
       iPureIntro. by apply initial_consistent. }
-    iSplitL "Hd Hrow"; last by iIntros (after out) "$".
+    iSplitL "Hd Hrow"; last first.
+    { iIntros (after out) "Hr HQ". by iApply (Hpost γ η after out with "Hr HQ"). }
     rewrite /evidence /initial big_sepL_singleton /= /sequence_type /published /payload_fact.
     iFrame "Hd Hrow". iPureIntro. by rewrite /slot_evidence /= lookup_singleton_eq.
+  Qed.
+
+  Theorem sequence_adequacy body (φ : outcome Id -> Prop) :
+    heap_closed h -> object_at h x (sequence_record header phase) -> live h fault ->
+    (∀ γ η δ, typed model γ δ objects (sequence_extra fault γ η)
+      (initial γ η x header family items (Some StoredLength)) body (observed φ)) ->
+    adequate (Λ := palladium model) NotStuck (Running [x] body) (start,None) (λ out _, φ out).
+  Proof.
+    intros Hclosed Hx Hfault Htyped.
+    eapply sequence_state_adequacy with (Q := λ _ _, observed φ);
+      [done|done|done|exact Htyped|].
+    by iIntros (γ η after out) "_ $".
   Qed.
 End Initial.

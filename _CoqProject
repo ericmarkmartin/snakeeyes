@@ -780,6 +780,7 @@ theories/Palladium/Resources.v
 theories/Palladium/Safety.v
 theories/Palladium/Scalars.v
 theories/Palladium/Sequences.v
+theories/Palladium/StateExamples.v
 theories/Palladium/Tactics.v
 theories/Palladium/Typing.v
 theories/CAPI/Array.v

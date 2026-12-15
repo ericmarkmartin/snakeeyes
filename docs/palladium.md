@@ -82,6 +82,26 @@ and inequality. [Tactics.v](../theories/Palladium/Tactics.v) provides
 `palladium_step` for structural instructions and `palladium_call` for
 applying a supplied callback rule.
 
+## What remains in the heap
+
+A program can prove a fact about the final machine state alongside
+its return value. [StateExamples.v](../theories/Palladium/StateExamples.v)
+returns the saved length 2 after each successful callback. The proofs
+also inspect the following facts after the local roots have been released.
+
+- The list at identity 3 now contains `[4, 4, 3]`. Its last entry is a
+  reference to itself. The corresponding graph node exists and all
+  entries are live.
+- The tuple still contains `[4, 4]`. Its subclass now dispatches through
+  the override that returns 7.
+- The failed callback leaves a pending exception at identity 5. That
+  object is live in the final heap.
+
+`program_state_adequacy` uses Iris's strong adequacy theorem and the two
+halves of the machine token to identify the actual final world.
+`typed_state_adequacy` lets the proof combine the final runtime resources
+and the program's postcondition to derive a statement about that world.
+
 ## Machine and proofs
 
 1. [Language.v](../theories/Palladium/Language.v) defines the instructions

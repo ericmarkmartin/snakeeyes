@@ -36,14 +36,14 @@ Section Measurements.
   Local Notation direct := (Some StoredLength).
   Local Notation start := (initial γ η).
   Local Notation both := (aliases γ η).
-  Implicit Types (zs : list Z) (φ : outcome Id -> Prop).
+  Implicit Types (zs : list Z) (Q : postcondition Σ (sequence_state Id) Id).
 
-  Lemma measure_append x header items zs tail φ :
+  Lemma measure_append x header items zs tail Q :
     (Z.of_nat (length (items ++ [x])) <= limit)%Z ->
     check (both x header ListPayload (items ++ [x]) direct)
-      (Z.of_nat (length (items ++ [x])) :: Z.of_nat (length items) :: zs) tail (observed φ) ->
+      (Z.of_nat (length (items ++ [x])) :: Z.of_nat (length items) :: zs) tail Q ->
     check (start x header ListPayload items direct) zs
-      (measure_twice AppendSelf tail) (observed φ).
+      (measure_twice AppendSelf tail) Q.
   Proof.
     intros Hbound Htail. palladium_step.
     eapply bind_known; [reflexivity|rewrite length_app in Hbound; lia|].
@@ -51,12 +51,12 @@ Section Measurements.
     eapply bind_known; [reflexivity|exact Hbound|exact Htail].
   Qed.
 
-  Lemma measure_override x header items zs tail φ n :
+  Lemma measure_override x header items zs tail Q n :
     (Z.of_nat (length items) <= limit)%Z -> (Z.of_nat n <= limit)%Z ->
     check (both x header TuplePayload items (Some (Override n)))
-      (Z.of_nat n :: Z.of_nat (length items) :: zs) tail (observed φ) ->
+      (Z.of_nat n :: Z.of_nat (length items) :: zs) tail Q ->
     check (start x header TuplePayload items direct) zs
-      (measure_twice (Install (Override n)) tail) (observed φ).
+      (measure_twice (Install (Override n)) tail) Q.
   Proof.
     intros Hbefore Hafter Htail. palladium_step.
     eapply bind_known; [reflexivity|exact Hbefore|].
