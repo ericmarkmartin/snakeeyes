@@ -20,6 +20,28 @@ handles arbitrary capacities given the memory API and a continuation for
 discharges these calls using the extracted `PyMem_Realloc` and
 `PyErr_NoMemory` bodies with the same `_PyRuntime`.
 
+## From the physical heap to the API
+
+[ListAppendApi.v](../implementations/cpython/ListAppendApi.v) proves
+`CAPI.Mutation.append_spec`. [ListClients.v](../implementations/cpython/ListClients.v)
+also gives the language-independent Iris contract specialized to the
+Caesium binding and links the generated `client_list_append` to CPython.
+The sequence model must allow a failed resize to preserve the sequence
+world and set the particular exception selected by the reserve.
+
+[ListRuntime.v](../implementations/cpython/ListRuntime.v) combines the
+sequence store with [list rows](../implementations/cpython/ListRows.v),
+physical count words and a separate exception reserve. Each published
+list has a corresponding physical header and pointer array. A private
+list must have an unfilled slot. Caller handles either carry a root
+or identify a resident object guaranteed live across the call.
+[The count transfer proof](../implementations/cpython/ListCounts.v)
+accounts for each occurrence of an incoming edge, including self-edges
+and repeated references. On success it converts the temporary retain to
+one additional graph edge and leaves the client's root multiset unchanged.
+The bound on an allocated byte range implies that even the largest
+represented list admits the signed length increment.
+
 ## Growth and rollback
 
 The receiver must have bit 25 of `tp_flags` set. A live reference count

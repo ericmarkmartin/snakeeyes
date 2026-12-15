@@ -2155,3 +2155,8 @@ implementations/cpython/VectorInvokeError.v
 implementations/cpython/ListSlotArray.v
 implementations/cpython/ListGet.v
 implementations/cpython/ListServices.v
+implementations/cpython/ListCounts.v
+implementations/cpython/ListRows.v
+implementations/cpython/ListRuntime.v
+implementations/cpython/ListAppendApi.v
+implementations/cpython/ListClients.v
