@@ -611,3 +611,5 @@ implementations/cpython/LongFinish.v
 implementations/cpython/LongLoop.v
 implementations/cpython/LongDispatch.v
 implementations/cpython/LongError.v
+implementations/cpython/LongCounts.v
+implementations/cpython/LongClients.v

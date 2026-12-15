@@ -509,6 +509,68 @@ of a matching call. The remaining code obligations concern the iterator
 slot and last-reference deallocation. The memory and function-table
 premises still apply.
 
+## Integer conversion
+
+[`wp_PyLong_AsSsize_t`](../implementations/cpython/LongError.v) proves
+[`as_ssize_spec`](../theories/CAPI/Integer.v) for the conversion in
+`Objects/longobject.c`. A live argument supplies the header for the null
+guard. Bit 24 of the class flags selects the integer family, including
+subclasses. The implementation reads a compact value directly or scans
+the 30-bit digits starting at the highest index.
+
+[LongFields.v](../implementations/cpython/LongFields.v) requires bounds,
+alignment and a readable fraction for each accessed word. This includes
+digits beyond the statically declared `ob_digit[1]`. The proof relates
+these words to the mathematical payload by
+[`long_encoding`](../implementations/cpython/LongValue.v).
+[LongLoop.v](../implementations/cpython/LongLoop.v) shows that each
+successful iteration extends the exact magnitude. An unsigned shift
+may discard high bits. In that case the C comparison detects the loss
+and the mathematical value is already out of range for either sign,
+regardless of the remaining digits.
+[LongFinish.v](../implementations/cpython/LongFinish.v) handles the
+asymmetry at the signed minimum. A magnitude of 2⁶³ succeeds exactly
+when the sign is negative.
+
+The proof reads the global exception-class pointer and passes the
+corresponding NUL-terminated diagnostic to `PyErr_SetString`. The latter
+is an external [error contract](../theories/CAPI/Errors.v). Its effect
+allows message decoding and exception construction to fail.
+[LongCounts.v](../implementations/cpython/LongCounts.v) places both
+diagnostics, the class flags and the digit arrays in the counted thread
+heap. It separates the diagnostic resources while the setter runs.
+[LongClients.v](../implementations/cpython/LongClients.v) links the
+[integer clients](../examples/integer/integer.c) to the conversion,
+`PyErr_Occurred` and `PyErr_Clear`. Clearing an exception can require
+last-reference deallocation. The successful `-1` probe
+`wp_linked_minus_one` needs neither a setter nor error globals. It reads
+an empty indicator even though the returned integer equals the C error
+sentinel.
+
+### Target-specific changes
+
+The [generator](../scripts/generate-cpython-runtime) checks the long
+object layout and digit width against CPython's internal headers.
+RefinedC cannot translate pre-decrement in the loop condition. The
+generator places the same signed decrement immediately before each
+test, including the final test at `-1`. It also folds the unsigned
+magnitude of `PY_SSIZE_T_MIN` to 2⁶³. It checks the constant against
+the headers and compares optimized native object files before and after
+each transformation.
+
+Both original sign helpers subtract in an unsigned type. For a negative
+integer the result is `UINT64_MAX`, whose conversion to the signed
+return type falls outside Caesium's cast rule. The translation retains
+the originals and adds `snakeeyes_compact_value` and
+`snakeeyes_digit_sign`. The function-table premises in
+[LongDispatch.v](../implementations/cpython/LongDispatch.v) bind the two
+helper calls to these specializations. They cast only the low two bits
+before subtracting. `digit_sign_native` proves equality under the pinned
+target's two's-complement narrowing convention. The generator compares
+optimized object files for standalone calls to the original and
+specialized helpers. This comparison is a check at the helper boundary,
+with the compiler and ABI still trusted.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the

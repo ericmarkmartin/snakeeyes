@@ -212,6 +212,11 @@ header and thread model. [Exception matching](implementations/cpython/GivenStop.
 reduces the class test to type flags and subtype data. The slot callback
 and last-reference deallocator remain explicit premises.
 
+[Signed integer conversion](implementations/cpython/LongClients.v) follows
+`PyLong_AsSsize_t` from the physical digits to the exception indicator.
+The successful `-1` case uses no error setter. The [proof notes](docs/cpython.md)
+describe the target-specific sign helper and loop transformations.
+
 The [exception indicator](implementations/cpython/Indicator.v) proof
 links `PyErr_Occurred` to the current thread's pending exception and its
 type. [Thread.v](implementations/cpython/Thread.v) checks the corresponding
