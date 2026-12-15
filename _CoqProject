@@ -801,6 +801,7 @@ theories/Palladium/Binding.v
 theories/Palladium/Bounds.v
 theories/Palladium/BranchExamples.v
 theories/Palladium/Callbacks.v
+theories/Palladium/Correspondence.v
 theories/Palladium/Counterexamples.v
 theories/Palladium/Examples.v
 theories/Palladium/Execution.v
@@ -812,7 +813,10 @@ theories/Palladium/ItemExamples.v
 theories/Palladium/Items.v
 theories/Palladium/Language.v
 theories/Palladium/Length.v
+theories/Palladium/Lowering.v
 theories/Palladium/Measurements.v
+theories/Palladium/Named.v
+theories/Palladium/NamedExamples.v
 theories/Palladium/Pending.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/Resources.v
@@ -822,6 +826,7 @@ theories/Palladium/Scalars.v
 theories/Palladium/Scope.v
 theories/Palladium/ScopeExamples.v
 theories/Palladium/Sequences.v
+theories/Palladium/Simulation.v
 theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v
 theories/Palladium/Tactics.v

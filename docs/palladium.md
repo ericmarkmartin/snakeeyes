@@ -19,6 +19,30 @@ contain the same object identity. Each local owns one root. The mutable
 payload permission stays with the original local until the callback
 needs it.
 
+## Lowering named operations
+
+The same computation can be written with names.
+
+```coq
+NCopy "y" "x" (NCall f "y" (NReturnLength "x"))
+```
+
+[Named.v](../theories/Palladium/Named.v) executes named instructions
+using two association lists. Object and scalar names are independent,
+and lookup finds the most recent binding.
+[Lowering.v](../theories/Palladium/Lowering.v) replaces names with
+stack indices. It rejects any unbound name, even in an unreachable
+branch. Successful lowering always passes `check_scope`.
+
+[Simulation.v](../theories/Palladium/Simulation.v) proves that the
+machines can match each other's steps, including the runtime's choice
+among multiple legal successors. [Correspondence.v](../theories/Palladium/Correspondence.v)
+preserves the step count, world and exception indicator in both
+directions. `lower_adequacy` transfers Iris safety and any final-state
+postcondition. [NamedExamples.v](../theories/Palladium/NamedExamples.v)
+computes the indexed code and applies the corresponding Iris proof
+for aliasing, shadowing, mutation, item retention and exception capture.
+
 ## What the examples prove
 
 [Examples.v](../theories/Palladium/Examples.v) initializes a closed object
