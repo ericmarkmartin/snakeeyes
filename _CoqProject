@@ -91,6 +91,7 @@
 -Q examples/thread_data SnakeEyes.Examples.ThreadData
 -Q examples/thread_local SnakeEyes.Examples.ThreadLocal
 -Q examples/thread_locks SnakeEyes.Examples.ThreadLocks
+-Q examples/thread_start SnakeEyes.Examples.ThreadStart
 -Q examples/traceback SnakeEyes.Examples.Traceback
 -Q examples/transform SnakeEyes.Examples.Transform
 -Q examples/truth SnakeEyes.Examples.Truth
@@ -230,6 +231,7 @@ theories/Runtime/ThreadData.v
 theories/Runtime/ThreadIdentity.v
 theories/Runtime/ThreadLocal.v
 theories/Runtime/ThreadLocks.v
+theories/Runtime/ThreadStart.v
 theories/Runtime/ThreadSwitch.v
 theories/Runtime/Threads.v
 theories/Runtime/TracePrinting.v
@@ -345,12 +347,14 @@ theories/Iris/SysOutput.v
 theories/Iris/Temporary.v
 theories/Iris/ThreadAPI.v
 theories/Iris/ThreadData.v
+theories/Iris/ThreadDispatch.v
 theories/Iris/ThreadExecution.v
 theories/Iris/ThreadHandoff.v
 theories/Iris/ThreadIdentity.v
 theories/Iris/ThreadLocal.v
 theories/Iris/ThreadLocks.v
 theories/Iris/ThreadRegistry.v
+theories/Iris/ThreadStart.v
 theories/Iris/Threads.v
 theories/Iris/Traceback.v
 theories/Iris/Truth.v
@@ -482,6 +486,7 @@ theories/CAPI/ThreadAPI.v
 theories/CAPI/ThreadData.v
 theories/CAPI/ThreadLocal.v
 theories/CAPI/ThreadLocks.v
+theories/CAPI/ThreadStart.v
 theories/CAPI/Traceback.v
 theories/CAPI/Truth.v
 theories/CAPI/TuplePack.v
@@ -682,6 +687,8 @@ examples/thread_local/Code.v
 examples/thread_local/Proof.v
 examples/thread_locks/Code.v
 examples/thread_locks/Proof.v
+examples/thread_start/Code.v
+examples/thread_start/Proof.v
 examples/traceback/Code.v
 examples/traceback/Proof.v
 examples/transform/Code.v

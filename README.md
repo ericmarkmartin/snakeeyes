@@ -128,6 +128,9 @@ the caller's share without granting access to the protected data.
 cell and invalidates old cells when a key is deleted and recreated.
 [Legacy TLS](docs/legacy-tls.md) uses the same rules with integer keys
 and covers a platform failure hidden by the void return of a clear.
+[Native worker launch](docs/thread-start.md) transfers a lock release
+to a callback on successful submission and leaves it with the caller on
+failure. Host thread creation and termination are binding assumptions.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
