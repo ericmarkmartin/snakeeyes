@@ -1050,6 +1050,8 @@ theories/Palladium/MethodChecks.v
 theories/Palladium/MethodEffect.v
 theories/Palladium/MethodExamples.v
 theories/Palladium/MethodInfer.v
+theories/Palladium/MethodItem.v
+theories/Palladium/MethodItemTrace.v
 theories/Palladium/MethodRules.v
 theories/Palladium/MethodSound.v
 theories/Palladium/MethodSwap.v
@@ -1085,6 +1087,7 @@ theories/Palladium/ReturnExamples.v
 theories/Palladium/ReturnObject.v
 theories/Palladium/ReturnResources.v
 theories/Palladium/ReturnSafety.v
+theories/Palladium/ReturnScalarCall.v
 theories/Palladium/ReturnSequences.v
 theories/Palladium/ReturnTyping.v
 theories/Palladium/Safety.v
@@ -1441,9 +1444,11 @@ examples/length/Paired.v
 examples/length/PairedBlock.v
 examples/length/PairedBody.v
 examples/length/PairedDispatch.v
+examples/length/PairedIndex.v
 examples/length/PairedMeasure.v
 examples/length/PairedMethod.v
 examples/length/PairedResize.v
+examples/length/PairedServices.v
 examples/length/PairedSpare.v
 examples/length/PairedStorage.v
 examples/length/Proof.v

@@ -228,6 +228,9 @@ root. [ActionUpdate.v](../theories/Palladium/ActionUpdate.v) and
 [ReturnResources.v](../theories/Palladium/ReturnResources.v) let the
 [typing rules](../theories/Palladium/ReturnCalls.v) reuse existing
 operation proofs while the channel is empty.
+[ReturnScalarCall.v](../theories/Palladium/ReturnScalarCall.v) does the
+same for `BindLength`. A method can change the receiver or raise while
+leaving this frame's result channel empty.
 [ReturnSafety.v](../theories/Palladium/ReturnSafety.v) proves that the
 returned object or pending exception is live in the final machine heap.
 
@@ -725,6 +728,29 @@ safety from initialized heaps for both examples and gives traces
 witnessing both failures above. These programs use their own method
 tables.
 
+### Reading the item just added
+
+Consider a list at identity 3 with two elements. The length method
+appends its receiver and then returns 7. Here is the body after
+installing that method through an alias.
+
+```text
+n = len(x)
+picked = payload_item(x, 2)
+return picked
+```
+
+Index 2 is out of bounds at entry. Learning that `n` is 7 would
+also be insufficient. [MethodItem.v](../theories/Palladium/MethodItem.v)
+uses the method's effect to recover a published row `[4, 4, 3]` on
+success. This proves the payload read selects the receiver itself. A
+failed append skips the read, preserving `[4, 4]` and exception 5.
+`method_item_safe` proves both paths safe from the initial graph when
+the length domain includes 7.
+[MethodItemTrace.v](../theories/Palladium/MethodItemTrace.v) gives
+terminating executions in six and three steps, respectively, counting
+the initial copy and installation.
+
 ### Checking method effects
 
 The single-receiver checker accepts an implementation-specific
@@ -941,9 +967,30 @@ and relocation. A failed call returns ownership of the original block.
 The remaining assumptions include the reallocator contract, an
 error-reporting call on failure and the initial field permissions.
 
+[PairedIndex.v](../examples/length/PairedIndex.v) connects the
+[post-append read](#reading-the-item-just-added) to the generated
+`client_item_after_len` and [CPython's indexed read](../implementations/cpython/ListGet.v).
+On success, `PyList_GetItem` reads entry 2 from the current array.
+The C result is a **borrowed** receiver pointer. The caller retains
+its existing root, the self-edge and the array permissions. Palladium
+publishes an **owned** result root. The comparison relates the
+identities and final lists and keeps these ownership conventions
+separate. Failure returns `NULL` before the read.
+
+[PairedServices.v](../examples/length/PairedServices.v) allocates the
+logical graph and uses [ListServices.v](../implementations/cpython/ListServices.v)
+for the length, stored size and indexed clients. The generated
+`PyMem_Realloc` delegates to the supplied allocator callback. If
+allocation fails, `PyErr_NoMemory` takes the first free exception or
+the interpreter's emergency object and sets the pending indicator.
+The proof requires the initial list, reserve, function table and
+allocator permissions. It relates logical error 5 to this failure
+path without encoding a C pointer as an integer identity.
+
 The [native fixture](../examples/length/inspect.c) registers this C
 slot on a list subclass. The [test](../examples/length/check_length.py)
-checks the slot result, the stored length and the resulting self-edges.
+checks the slot result, the stored length, the self-edges, the borrowed
+pointer and propagation of length and indexing errors.
 The proofs start after the method table has been installed.
 
 These comparisons require supplied C function entries, a connection

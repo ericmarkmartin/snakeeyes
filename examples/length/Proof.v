@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Length ContainerSize.
-From SnakeEyes.CAPI Require Import Size Unary Binary ContainerSize Stack Branch IntBranch.
+From SnakeEyes.Runtime Require Import Result Length ContainerSize Indexed.
+From SnakeEyes.CAPI Require Import Size Unary Binary ContainerSize Stack Branch IntBranch Indexed Array.
 From SnakeEyes.Examples.Length Require Import Code.
 
 Local Open Scope string_scope.
@@ -67,6 +67,26 @@ Section Client.
     - append_error.
   Qed.
 
+  (* PyObject_Size leaves an arbitrary successful length or a
+     failure sentinel. Both wrappers use the post-call receiver. *)
+  Local Ltac length_branch :=
+    let Ha := fresh "Ha" in let Hv := fresh "Hv" in
+    let out := fresh "out" in let n := fresh "n" in let Hn := fresh "Hn" in
+    iIntros "Hfn Hcalls";
+    iApply (wp_pointer_blocks "receiver" with "Hfn"); [done|done|done|];
+    iIntros (a Ha) "Ha"; rewrite /pointer_blocks;
+    iApply wps_goto; [rewrite lookup_fmap; reflexivity|];
+    iNext; rewrite /subst_stmt /subst_l /subst /=; wps_bind;
+    iApply wp_left_operand; iApply (wp_call_pointer _ _ _ _ Ha with "Ha"); iIntros "Ha";
+    iApply (wp_wand with "Hcalls"); iIntros (v) "H"; iDestruct "H" as (out Hv) "H";
+    iApply wp_right_operand; iApply (wp_cast_int _ _ (i2v 0 ssize_t) 0); [done|done|];
+    iNext; iApply (wp_int_lt _ _ _ _ 0); [exact Hv|done|];
+    iNext; iApply wps_if; [apply i2v_bool_Some|]; destruct out as [n|e]; simpl;
+    [(have Hn : ¬ (length_Z n < 0)%Z by apply Z.nlt_ge, length_nonnegative);
+      rewrite (bool_decide_false _ Hn); simpl;
+      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl])
+    |iApply wps_goto; [rewrite lookup_fmap; reflexivity|]; iNext; simpl].
+
   Lemma wp_client_list_size_after_len {E : Type} client size direct p Φ :
     fntbl_entry client (impl_client_list_size_after_len direct size) -∗
     WP call_ptr size p {{ v, ∃ out : api_result (length_value (max_int ssize_t)) E,
@@ -76,27 +96,32 @@ Section Client.
       | Raised _ => Φ (i2v (-1) ssize_t)
       end }} -∗ WP call_ptr client p {{ Φ }}.
   Proof.
-    iIntros "Hfn Hcalls".
-    iApply (wp_pointer_blocks "receiver" with "Hfn"); [done|done|done|].
-    iIntros (a Ha) "Ha". rewrite /pointer_blocks.
-    iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply wp_left_operand. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-    iApply (wp_wand with "Hcalls"). iIntros (v) "H". iDestruct "H" as (out Hv) "H".
-    iApply wp_right_operand. iApply (wp_cast_int _ _ (i2v 0 ssize_t) 0); [done|done|].
-    iNext. iApply (wp_int_lt _ _ _ _ 0); [exact Hv|done|].
-    iNext. iApply wps_if; first apply i2v_bool_Some. destruct out as [n|e]; simpl.
-    - have Hn : ¬ (length_Z n < 0)%Z by apply Z.nlt_ge, length_nonnegative.
-      rewrite (bool_decide_false _ Hn). simpl.
-      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
-      wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    length_branch.
+    - wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
       iApply (wp_wand with "H"). iIntros (u) "Hpost". iApply wps_return.
       iFrame "Hpost". by iApply (forget_pointer with "Ha").
-    - iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-      iNext. simpl. wps_bind. iApply wp_operand.
+    - wps_bind. iApply wp_operand.
       iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
       iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]. iNext.
       iApply wps_return. iFrame "H". by iApply (forget_pointer with "Ha").
+  Qed.
+
+  Lemma wp_client_item_after_len {E : Type} client size get p Φ :
+    fntbl_entry client (impl_client_item_after_len get size) -∗
+    WP call_ptr size p {{ v, ∃ out : api_result (length_value (max_int ssize_t)) E,
+      ⌜size_encoding v out⌝ ∗
+      match out with
+      | Returned _ => WP call_index get p (i2v 2 ssize_t) {{ Φ }}
+      | Raised _ => Φ (val_of_loc NULL_loc)
+      end }} -∗ WP call_ptr client p {{ Φ }}.
+  Proof.
+    length_branch.
+    - wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_cast_int _ _ (i2v 2 ssize_t) 2); [done|done|]. iNext.
+      iApply (wp_wand with "H"). iIntros (u) "Hpost". iApply wps_return.
+      iFrame "Hpost". by iApply (forget_pointer with "Ha").
+    - iApply wps_return. iFrame "H". by iApply (forget_pointer with "Ha").
   Qed.
 
   Lemma wp_client_length_alias client length p Φ :
@@ -308,3 +333,47 @@ Section ProtocolLengths.
       iApply (wp_forward_ptr with "Hclient"); iApply ("Hapi" with "Hp Hw").
   Qed.
 End ProtocolLengths.
+
+Section Item.
+  Context `{!refinedcG Σ}.
+  Context {W O Slot E : Type}.
+  Variable lookup : W -> O -> option Slot.
+  Variable missing : O -> W -> E -> W -> Prop.
+  Variable invoke : Slot -> O -> W -> api_result (length_value (max_int ssize_t)) E -> W -> Prop.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned_ref : loc -> O -> iProp Σ.
+  Variable live : W -> O -> Prop.
+  Variable address : W -> O -> loc.
+  Variable model : array_model W O E.
+  Local Notation run_size := (length_call (max_int ssize_t) lookup missing invoke).
+
+  (* The length need not equal the payload count. A subsequent
+     PyList_GetItem reads the row of the post-call world and may
+     raise its own index error. Success transfers a borrow only. *)
+  Theorem wp_item_after_len client size get p x w :
+    (∀ n mid, run_size x w (Returned n) mid -> is_Some (contents model ListPayload mid x)) ->
+    fntbl_entry client (impl_client_item_after_len get size) -∗
+    size_spec lookup missing invoke runtime receiver size -∗
+    array_read_spec model runtime receiver owned_ref live address ListBorrow get -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ∃ out mid, ⌜run_size x w out mid⌝ ∗
+      match out with
+      | Returned _ => ∃ items, ⌜contents model ListPayload mid x = Some items⌝ ∗
+          array_read_post model runtime receiver owned_ref live address ListBorrow p items x mid 2 v
+      | Raised e => ⌜v = val_of_loc NULL_loc⌝ ∗ receiver p x ∗ runtime mid (Some e)
+      end }}.
+  Proof.
+    iIntros (Hvalid) "Hclient Hsize #Hget Hp Hw".
+    iApply (wp_client_item_after_len (E := E) with "Hclient").
+    iEval (rewrite size_spec_equiv) in "Hsize".
+    iPoseProof ("Hsize" with "Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "H".
+    iDestruct "H" as (out Hv mid Hstep) "[Hp Hw]".
+    iExists out. iSplit; first done. destruct out as [n|e].
+    - destruct (Hvalid _ _ Hstep) as [items Hrow].
+      iPoseProof ("Hget" $! p (i2v 2 ssize_t) items x mid 2 with "[] [] Hp Hw") as "H"; try done.
+      iApply (wp_wand with "H"). iIntros (u) "H".
+      iExists (Returned n),mid. iSplit; first done. iExists items. by iFrame.
+    - iExists (Raised e),mid. by iFrame.
+  Qed.
+End Item.

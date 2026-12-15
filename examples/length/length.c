@@ -113,3 +113,13 @@ Py_ssize_t client_append_box_length(PyObject *receiver)
     }
     return 7;
 }
+
+/* Borrow the third element after an overloadable length operation.
+   A failing length must keep its exception and skip the read. */
+PyObject *client_item_after_len(PyObject *receiver)
+{
+    if (PyObject_Size(receiver) < 0) {
+        return NULL;
+    }
+    return PyList_GetItem(receiver, 2);
+}

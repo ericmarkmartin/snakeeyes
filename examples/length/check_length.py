@@ -166,3 +166,26 @@ assert obj[0] is obj[1] is item and obj[2] is obj
 assert lib.client_list_size_after_len(obj) == 4
 assert obj[2] is obj[3] is obj
 obj.clear()
+
+# This is a borrowed result. Keep its owning list alive and inspect
+# only the returned address.
+lib.client_item_after_len.argtypes = [ctypes.py_object]
+lib.client_item_after_len.restype = ctypes.c_void_p
+obj = AppendBox([item, item])
+assert lib.client_item_after_len(obj) == id(obj)
+assert list.__len__(obj) == 3 and obj[0] is obj[1] is item and obj[2] is obj
+obj.clear()
+
+try:
+    lib.client_item_after_len(FailingList([item, item]))
+except ValueError as error:
+    assert error is failure
+else:
+    raise AssertionError("an indexed read replaced the length error")
+
+try:
+    lib.client_item_after_len([item, item])
+except IndexError:
+    pass
+else:
+    raise AssertionError("the third element should be absent")
