@@ -2468,3 +2468,10 @@ implementations/cpython/ListBuilderSource.v
 implementations/cpython/ListBuilderTrack.v
 implementations/cpython/ListBuilderClients.v
 implementations/cpython/ListSliceCode.v
+implementations/cpython/ListSliceFrame.v
+implementations/cpython/ListSliceBody.v
+implementations/cpython/ListSliceBounds.v
+implementations/cpython/ListSliceDelta.v
+implementations/cpython/ListSliceDispatch.v
+implementations/cpython/ListSliceExit.v
+implementations/cpython/ListSliceStart.v
