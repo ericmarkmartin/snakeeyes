@@ -175,6 +175,11 @@ view keeps the backing storage on loan after the parent releases it.
 
 ## CPython implementation proofs
 
+[Buffer geometry](docs/cpython.md#buffer-geometry) links the stride,
+pointer and contiguity clients to the CPython implementations. One
+example follows a reversed row and reads the selected byte using a
+separate permission for the target.
+
 [Identity.v](implementations/cpython/Identity.v) verifies `Py_Is`,
 `Py_IsNone`, `Py_IsTrue` and `Py_IsFalse` from the pinned CPython source.
 The [linked proofs](docs/cpython.md) compose those bodies with the

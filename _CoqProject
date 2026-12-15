@@ -719,3 +719,8 @@ implementations/cpython/BufferTraversal.v
 implementations/cpython/BufferPointer.v
 implementations/cpython/ContiguousFrame.v
 implementations/cpython/ContiguousStep.v
+implementations/cpython/ContiguousLoop.v
+implementations/cpython/EffectiveAxes.v
+implementations/cpython/ContiguousOrder.v
+implementations/cpython/Contiguous.v
+implementations/cpython/GeometryClients.v

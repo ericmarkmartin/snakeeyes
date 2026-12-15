@@ -571,6 +571,47 @@ optimized object files for standalone calls to the original and
 specialized helpers. This comparison is a check at the helper boundary,
 with the compiler and ABI still trusted.
 
+## Buffer geometry
+
+[GeometryClients.v](../implementations/cpython/GeometryClients.v) links
+the [layout clients](../examples/buffer_layout/Proof.v) directly to
+three exports from `Objects/abstract.c`. Their API proofs require
+only the indicated CPython function-table entries. In particular,
+the signed-stride example reads the byte at `base - 2` using the
+translated pointer computation and a separate permission for the byte.
+
+* [BufferStrides.v](../implementations/cpython/BufferStrides.v) proves
+  `PyBuffer_FillContiguousStrides` in both traversal orders. Each
+  written stride is the product before multiplying by the current
+  dimension. The proof checks signed intermediate products, including
+  the product after the final write.
+* [BufferPointer.v](../implementations/cpython/BufferPointer.v) proves
+  `PyBuffer_GetPointer` for signed strides, including indirect paths.
+  A nonnegative suboffset triggers a pointer load and addition. The
+  path records bounds and read permissions across allocations. The
+  function restores those permissions and returns the target address.
+* [Contiguous.v](../implementations/cpython/Contiguous.v) proves
+  `PyBuffer_IsContiguous`, `_IsCContiguous` and `_IsFortranContiguous`.
+  The dispatcher rejects indirect layouts before testing order or
+  length. The helpers accept zero-length views. For nonzero views,
+  the total length bounds every intermediate product. Singleton axes
+  impose no stride check. With implicit strides the Fortran helper
+  counts axes larger than one. The proof bounds that count by the
+  loop index.
+
+[BufferColumns.v](../implementations/cpython/BufferColumns.v) gives
+temporary access to descriptor arrays and restores the descriptor on
+each read. This also handles a shape pointing at `len` and a stride
+pointing at `itemsize` without duplicating ownership.
+
+The `geometry` extraction checks all eleven `Py_buffer` fields,
+the 80-byte layout, and the exported prototypes against the pinned
+headers. It removes five disabled assertions and replaces the four
+character constants with verified ASCII codes. The generator compares
+optimized assembly before and after the character substitutions.
+The [buffer layout contracts](buffer-layout.md) describe the separate
+requirements on descriptor contents and caller memory.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
