@@ -41,11 +41,11 @@
         let name = builtins.baseNameOf dir;
             source = ./. + "/${dir}/${name}.c";
             adapter = ./. + "/${dir}/inspect.c";
-            test = ./. + "/${dir}/check_${name}.py";
+            testDir = ./. + "/${dir}";
         in ''
           cc -std=c11 -Werror=implicit-function-declaration -shared -fPIC $(python3-config --includes) \
             ${source} ${pkgs.lib.optionalString (builtins.pathExists adapter) "${adapter}"} -o ${name}.so
-          python3 ${test} ./${name}.so
+          python3 ${testDir}/check_${name}.py ./${name}.so
         '';
       installProof = path:
         let dir = builtins.dirOf path;

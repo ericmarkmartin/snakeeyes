@@ -28,6 +28,7 @@
 -Q examples/locale_strings SnakeEyes.Examples.LocaleStrings
 -Q examples/lookup SnakeEyes.Examples.Lookup
 -Q examples/memory SnakeEyes.Examples.Memory
+-Q examples/metadata SnakeEyes.Examples.Metadata
 -Q examples/modules SnakeEyes.Examples.Modules
 -Q examples/mutation SnakeEyes.Examples.Mutation
 -Q examples/names SnakeEyes.Examples.Names
@@ -89,6 +90,7 @@ theories/Runtime/Length.v
 theories/Runtime/LocaleStrings.v
 theories/Runtime/Lookup.v
 theories/Runtime/Memory.v
+theories/Runtime/Metadata.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
@@ -138,6 +140,7 @@ theories/Iris/GC.v
 theories/Iris/Iteration.v
 theories/Iris/LocaleStrings.v
 theories/Iris/Memory.v
+theories/Iris/Metadata.v
 theories/Iris/Modules.v
 theories/Iris/Number.v
 theories/Iris/ObjectCall.v
@@ -191,6 +194,7 @@ theories/CAPI/Iteration.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/Lookup.v
 theories/CAPI/Memory.v
+theories/CAPI/Metadata.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
@@ -282,6 +286,8 @@ examples/lookup/Code.v
 examples/lookup/Proof.v
 examples/memory/Code.v
 examples/memory/Proof.v
+examples/metadata/Code.v
+examples/metadata/Proof.v
 examples/modules/Code.v
 examples/modules/Proof.v
 examples/mutation/Code.v

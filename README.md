@@ -103,6 +103,10 @@ this C contract and the [generic size contract](theories/Iris/Size.v)
 specialized to Caesium. `wp_size_known_tuple` derives a length from a
 fractional tuple fact and evidence about its effective class slot.
 
+[Interpreter metadata](docs/metadata.md) gives read access to process
+strings and snapshots of the configured paths. The tests use both a
+fresh embedding process and the running interpreter.
+
 [File-like callbacks](docs/file-objects.md) use shared [sequencing
 and cleanup rules](theories/Runtime/Effects.v). The echo client releases
 the line it reads, including when a Python writer raises an exception.
