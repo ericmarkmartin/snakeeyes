@@ -115,14 +115,14 @@ Section Members.
       end.
 
   Definition store_small sign bits n :=
-    let cell := Number (MemberType.truncate sign bits n) in
+    let cell := Number (IntegerWidths.truncate sign bits n) in
     if fits sign bits n then save cell else warn_after cell Truncated.
 
   (* _PyNumber_Index is followed by a signed conversion for negative
      values and an unsigned one otherwise. The extracted integer is
      temporary and is gone before the store. *)
   Definition store_unsigned bits n :=
-    let cell := Number (MemberType.truncate false bits n) in
+    let cell := Number (IntegerWidths.truncate false bits n) in
     if (n <? -(long_max+1)) || (ulong_max <? n) then
         reject (raise_integer im OutsideRange)
     else if n <? 0 then warn_after cell NegativeUnsigned
@@ -251,7 +251,7 @@ Section Members.
 
   Lemma warned sign bits n w e after :
     fits sign bits n = false -> store_small sign bits n w (Raised e) after ->
-    exists mid, here mid = Some (Number (MemberType.truncate sign bits n)) /\
+    exists mid, here mid = Some (Number (IntegerWidths.truncate sign bits n)) /\
       warn m Truncated d mid (Raised e) after.
   Proof.
     intros Hfits. rewrite /store_small Hfits /warn_after chain_raised.

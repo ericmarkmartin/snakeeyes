@@ -230,6 +230,7 @@ theories/Runtime/ImportMetadata.v
 theories/Runtime/IndexDispatch.v
 theories/Runtime/Indexed.v
 theories/Runtime/Integer.v
+theories/Runtime/IntegerWidths.v
 theories/Runtime/Integral.v
 theories/Runtime/InterpreterShutdown.v
 theories/Runtime/Introspection.v
