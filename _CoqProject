@@ -72,6 +72,7 @@
 -Q examples/struct_sequence SnakeEyes.Examples.StructSequence
 -Q examples/syntax_location SnakeEyes.Examples.SyntaxLocation
 -Q examples/text SnakeEyes.Examples.Text
+-Q examples/thread_api SnakeEyes.Examples.ThreadAPI
 -Q examples/traceback SnakeEyes.Examples.Traceback
 -Q examples/transform SnakeEyes.Examples.Transform
 -Q examples/truth SnakeEyes.Examples.Truth
@@ -185,6 +186,7 @@ theories/Runtime/SurrogateEscape.v
 theories/Runtime/SyntaxLocation.v
 theories/Runtime/Text.v
 theories/Runtime/TextTransform.v
+theories/Runtime/ThreadAPI.v
 theories/Runtime/ThreadIdentity.v
 theories/Runtime/ThreadSwitch.v
 theories/Runtime/Threads.v
@@ -275,6 +277,7 @@ theories/Iris/StringMutation.v
 theories/Iris/StructSequence.v
 theories/Iris/SyntaxLocation.v
 theories/Iris/Temporary.v
+theories/Iris/ThreadAPI.v
 theories/Iris/ThreadExecution.v
 theories/Iris/ThreadHandoff.v
 theories/Iris/ThreadIdentity.v
@@ -386,6 +389,7 @@ theories/CAPI/SyntaxLocation.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
 theories/CAPI/TextTransform.v
+theories/CAPI/ThreadAPI.v
 theories/CAPI/Traceback.v
 theories/CAPI/Truth.v
 theories/CAPI/TypeInfo.v
@@ -543,6 +547,8 @@ examples/syntax_location/Code.v
 examples/syntax_location/Proof.v
 examples/text/Code.v
 examples/text/Proof.v
+examples/thread_api/Code.v
+examples/thread_api/Proof.v
 examples/traceback/Code.v
 examples/traceback/Proof.v
 examples/transform/Code.v

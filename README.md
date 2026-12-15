@@ -103,7 +103,9 @@ from pending and handled exceptions on each thread. A two-worker example
 hands off a shared lock and restores the saved exceptions on a changed heap.
 [Automatic thread states](docs/gilstate.md) cover nested GIL scopes and
 fresh native threads, including a destructor that reenters Python while
-an outer scope releases its state.
+an outer scope releases its state. [Thread-state clients](docs/thread-api.md)
+prove the allow-threads macro pair, attachment, swapping, and state
+queries using distinct resources for saved and running states.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
