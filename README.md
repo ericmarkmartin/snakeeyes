@@ -262,6 +262,10 @@ for a restricted class of arguments while other cases remain open.
   acquisition has a sequence fallback. A next call may yield an owned
   reference, exhaust the iterator with a clear indicator, or propagate an
   exception. Exhaustion includes clearing a `StopIteration` subclass.
+- [Iterator construction and sending](docs/iterators.md) cover
+  `PySeqIter_New`, `PyCallIter_New` and `PyIter_Send`. The
+  [C client](examples/send/Proof.v) keeps a final result, releases a
+  yielded item, and propagates an exception with a null result.
 - [Reference contracts](theories/CAPI/Reference.v) cover `Py_IncRef` and
   `Py_DecRef`, including null arguments. The [skip client](examples/iteration/Proof.v)
   advances an iterator, releases any yielded item and checks the exception
