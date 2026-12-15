@@ -482,6 +482,10 @@ Direct dictionary replacement needs evidence that the layout supports it.
 
 ### Modules
 
+[Static module definitions](docs/module-def.md) receive a process-wide
+index on first initialization. A client proves the index remains stable
+on a second call and reads it back through the public fields.
+
 [System dictionary clients](docs/sys-objects.md) cover get, set, options
 and warnings. They account for a finalizer replacing the options dictionary
 or repopulating the warning list while the operation is still running.
