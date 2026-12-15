@@ -72,9 +72,24 @@ Section Access.
     iApply ("Hk" with "[//] Ha"). iFrame "Hbounds Hrest". iExists v. by iFrame.
   Qed.
 
-  Theorem wp_size client acquire_api release_api h p x w :
+  (* The size clients ask only for PyBUF_SIMPLE. A concrete exporter
+     can discharge this precondition without handling other flags. *)
+  Definition simple_get_api (api : loc) : iProp Σ :=
+    (□ ∀ h p x w, receiver h x -∗ view_space p -∗ runtime w None -∗
+      WP get_call api (h,p,i2v 0 i32) {{ v, ∃ out,
+        ⌜val_to_Z v i32 = Some (encode_result (λ _, 0%Z) (-1) out).1⌝ ∗ receiver h x ∗
+        acquisition_post m runtime view_space (view_fields address start auxiliary)
+          ticket p x 0 w out }})%I.
+
+  Lemma get_simple api : get api -∗ simple_get_api api.
+  Proof.
+    iIntros "#Hget !>" (h p x w) "Hh Hp Hw".
+    by iApply ("Hget" $! h p (i2v 0 i32) x 0 w with "[] Hh Hp Hw").
+  Qed.
+
+  Theorem wp_size_simple client acquire_api release_api h p x w :
     fntbl_entry client (impl_client_size release_api acquire_api) -∗
-    get acquire_api -∗ drop release_api -∗
+    simple_get_api acquire_api -∗ drop release_api -∗
     receiver h x -∗ view_space p -∗ runtime w None -∗
     WP call_pair client h p {{ size_post m runtime receiver h p x w }}.
   Proof.
@@ -88,7 +103,7 @@ Section Access.
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
     iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb". iApply @wp_value. simpl.
     iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
-    iPoseProof ("Hget" $! h p (i2v 0 i32) x 0 w with "[] Hh Hp Hw") as "Hcall"; first done.
+    iPoseProof ("Hget" $! h p x w with "Hh Hp Hw") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "Hpost".
     iDestruct "Hpost" as (out Hz) "[Hh Hresult]".
     iDestruct "Hresult" as (mid Hfirst) "[Hw Hp]".
@@ -119,6 +134,18 @@ Section Access.
       iApply wps_return. iFrame "Ha Hb Ht Hh".
       iExists (Raised e), mid. iFrame. iPureIntro. split; last done. by apply size_failure.
   Qed.
+
+  Theorem wp_size client acquire_api release_api h p x w :
+    fntbl_entry client (impl_client_size release_api acquire_api) -∗
+    get acquire_api -∗ drop release_api -∗
+    receiver h x -∗ view_space p -∗ runtime w None -∗
+    WP call_pair client h p {{ size_post m runtime receiver h p x w }}.
+  Proof.
+    iIntros "Hfn Hget Hdrop Hh Hp Hw".
+    iPoseProof (get_simple with "Hget") as "Hget".
+    by iApply (wp_size_simple with "Hfn Hget Hdrop Hh Hp Hw").
+  Qed.
+
   (* An exporter with a known layout determines the client's result,
      even when release changes the length of the object afterwards. *)
   Corollary wp_known_size client get_api release_api h p x w base n ro :
@@ -142,10 +169,10 @@ Section Access.
   Qed.
   (* The entire descriptor can be local to the caller. Both paths
      return its 80 bytes to the generated function's stack frame. *)
-  Theorem wp_stack_size client helper get_api release_api h x w :
+  Theorem wp_stack_size_simple client helper get_api release_api h x w :
     fntbl_entry client (impl_client_stack_size helper) -∗
     fntbl_entry helper (impl_client_size release_api get_api) -∗
-    get get_api -∗ drop release_api -∗ receiver h x -∗ runtime w None -∗
+    simple_get_api get_api -∗ drop release_api -∗ receiver h x -∗ runtime w None -∗
     WP call_ptr client h {{ v,
       receiver h x ∗ ∃ out after,
         ⌜size_during_export m x w out after ∧ index_value v (encode_result id (-1) out).1⌝ ∗
@@ -158,11 +185,25 @@ Section Access.
     iNext. rewrite /subst_stmt /subst_l /subst /AddrOf /=.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha". iApply @wp_value.
-    iPoseProof (wp_size with "Hhelper Hget Hdrop Hh Hp Hw") as "Hcall".
+    iPoseProof (wp_size_simple with "Hhelper Hget Hdrop Hh Hp Hw") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "[Hh Hpost]".
     iDestruct "Hpost" as (out after Hok) "[Hw Hp]".
     iApply wps_return. iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
     iSplitL "Hp"; first by destruct out; [iApply reuse_view|].
     iFrame "Hh". iExists out,after. by iFrame.
+  Qed.
+
+  Theorem wp_stack_size client helper get_api release_api h x w :
+    fntbl_entry client (impl_client_stack_size helper) -∗
+    fntbl_entry helper (impl_client_size release_api get_api) -∗
+    get get_api -∗ drop release_api -∗ receiver h x -∗ runtime w None -∗
+    WP call_ptr client h {{ v,
+      receiver h x ∗ ∃ out after,
+        ⌜size_during_export m x w out after ∧ index_value v (encode_result id (-1) out).1⌝ ∗
+        runtime after (pending_error out) }}.
+  Proof.
+    iIntros "Hfn Hhelper Hget Hdrop Hh Hw".
+    iPoseProof (get_simple with "Hget") as "Hget".
+    by iApply (wp_stack_size_simple with "Hfn Hhelper Hget Hdrop Hh Hw").
   Qed.
 End Access.

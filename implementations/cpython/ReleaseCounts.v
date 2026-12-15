@@ -107,19 +107,25 @@ Section CountedRelease.
   (* The finalizer sees no outstanding roots or incoming references
      for x. It receives the zero count, all other objects' counts and
      the interpreter state, and can change the graph before returning. *)
-  Definition deallocate_last dealloc : iProp Σ :=
-    (□ ∀ x h roots err d, ⌜object_at h x d⌝ -∗
+  Definition final_step dealloc x h roots err d : iProp Σ :=
+    (⌜object_at h x d⌝ -∗
       ⌜x ∉ roots⌝ -∗ ⌜external_count outside h x = 0%nat⌝ -∗
       object_store γ h roots -∗ other_counts ptr outside h roots x -∗
       rest h err -∗ full_count (ptr x) 0 1 -∗
       WP call_ptr dealloc (ptr x)
         {{ _, ∃ after, ⌜finalize x err h after⌝ ∗ release_runtime after err }})%I.
 
-  Lemma counted_release dealloc :
-    deallocate_last dealloc -∗
-    release_counts release_runtime (counted_owned γ ptr) released dealloc.
+  Definition deallocate_last dealloc : iProp Σ :=
+    (□ ∀ x h roots err d, final_step dealloc x h roots err d)%I.
+
+  (* A caller dropping one known reference only needs a finalizer for
+     that object and state. A second live root rules out this case. *)
+  Lemma counted_release_one dealloc p x h err :
+    (∀ roots d, final_step dealloc x h roots err d) -∗
+    counted_owned γ ptr p x -∗ release_runtime h err -∗
+    can_release dealloc p (∃ after, ⌜released x err h after⌝ ∗ release_runtime after err).
   Proof.
-    iIntros "#Hfree !>" (p x h err Hnz) "[-> Hroot] Hw".
+    iIntros "Hfree [-> Hroot] Hw".
     iDestruct "Hw" as (roots) "(Hstore & Hcounts & Hupper & Hrest)".
     iDestruct (root_present with "Hstore Hroot") as %Hpresent.
     iDestruct (root_live with "Hstore Hroot") as %[d Hx].
@@ -142,7 +148,7 @@ Section CountedRelease.
       have Hnone : x ∉ remaining. { rewrite elem_of_multiplicity. lia. }
       iIntros "Hzero".
       iMod (root_release with "Hstore Hroot") as "Hstore".
-      iPoseProof ("Hfree" $! x h remaining err d with "[] [] [] Hstore Hothers Hrest Hzero")
+      iPoseProof ("Hfree" $! remaining d with "[] [] [] Hstore Hothers Hrest Hzero")
         as "Hcall"; try done.
       iApply (wp_wand with "Hcall"). iIntros (v) "Hafter".
       iDestruct "Hafter" as (after Hfin) "Hw". iExists after. iFrame.
@@ -167,6 +173,15 @@ Section CountedRelease.
         iExists remaining. by iFrame. }
       rewrite /release_next /m. destruct (immortal n); first done.
       rewrite decide_False; last done. by rewrite (Hwrite eq_refl).
+  Qed.
+
+  Lemma counted_release dealloc :
+    deallocate_last dealloc -∗
+    release_counts release_runtime (counted_owned γ ptr) released dealloc.
+  Proof.
+    iIntros "#Hfree !>" (p x h err _) "Hroot Hw".
+    iApply (counted_release_one with "[] Hroot Hw").
+    iIntros (roots d). by iApply "Hfree".
   Qed.
 
   Lemma wp_counted_release api xdec dec dealloc check :
