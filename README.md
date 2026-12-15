@@ -201,7 +201,10 @@ cover both method forwarding paths, the writable prefix, packed arguments
 and the high bit of the positional count.
 [Variadic calls](docs/variadic-calls.md) cover tuple expansion, object
 argument sentinels and the point at which a named method call takes
-ownership of transferred arguments. [Argument parsing](docs/parse-args.md)
+ownership of transferred arguments. With [nested formats](docs/variadic-calls.md#arguments-built-from-a-format),
+reservation depends on the number of top-level units. A reservation
+failure can leave all six transferred references with the caller.
+[Argument parsing](docs/parse-args.md)
 tracks borrowed tuple elements, promotion to a strong reference and the
 outputs written before a keyword error.
 [The single-object rules](docs/parse-args.md#single-object-formats) use
@@ -869,6 +872,8 @@ provenance evidence needed to recover a usable C pointer.
   of the length hint. [Failure rules](docs/array-failure.md) distinguish the
   last yield from the unread suffix. [Transferring roots](docs/array-transfer.md)
   accounts for each occurrence, including repeated items.
+  [Two conversions of one iterator](docs/graph-collection.md) can produce
+  a populated tuple followed by an empty list.
 - [Dictionary lookups](examples/dictionary/Proof.v) cover `PyDict_GetItem`,
   `PyDict_GetItemWithError` and `PyDict_GetItemRef`. A missing key and a
   `KeyError` from hashing are distinct in the checked variants. The strong

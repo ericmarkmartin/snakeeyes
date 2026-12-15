@@ -109,6 +109,7 @@
 -Q examples/sequence SnakeEyes.Examples.Sequence
 -Q examples/signals SnakeEyes.Examples.Signals
 -Q examples/slice_indices SnakeEyes.Examples.SliceIndices
+-Q examples/stack_call SnakeEyes.Examples.StackCall
 -Q examples/state SnakeEyes.Examples.State
 -Q examples/state_lifecycle SnakeEyes.Examples.StateLifecycle
 -Q examples/state_modules SnakeEyes.Examples.StateModules
@@ -516,6 +517,7 @@ theories/Runtime/SourceLine.v
 theories/Runtime/SparsePinned.v
 theories/Runtime/Ssize.v
 theories/Runtime/StackCall.v
+theories/Runtime/StackPlan.v
 theories/Runtime/State.v
 theories/Runtime/StateLifecycle.v
 theories/Runtime/StateModules.v
@@ -1321,6 +1323,7 @@ theories/CAPI/BuildCall.v
 theories/CAPI/BuildConverter.v
 theories/CAPI/BuildDispatch.v
 theories/CAPI/BuildFormat.v
+theories/CAPI/BuildHook.v
 theories/CAPI/BuildInput.v
 theories/CAPI/BuildLink.v
 theories/CAPI/BuildPlan.v
@@ -1461,6 +1464,8 @@ theories/CAPI/Slices.v
 theories/CAPI/SparsePinned.v
 theories/CAPI/Ssize.v
 theories/CAPI/Stack.v
+theories/CAPI/StackCall.v
+theories/CAPI/StackLink.v
 theories/CAPI/StackPair.v
 theories/CAPI/StackThree.v
 theories/CAPI/State.v
@@ -1846,6 +1851,10 @@ examples/signals/Code.v
 examples/signals/Proof.v
 examples/slice_indices/Code.v
 examples/slice_indices/Proof.v
+examples/stack_call/Callbacks.v
+examples/stack_call/Code.v
+examples/stack_call/Proof.v
+examples/stack_call/Six.v
 examples/state/Code.v
 examples/state/Proof.v
 examples/state_lifecycle/Code.v

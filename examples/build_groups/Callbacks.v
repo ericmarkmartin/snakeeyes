@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Indexed BuildValue BuildDrain BuildGroup
   BuildSequence BuildPlan BuildUnits BuildTrace.
-From SnakeEyes.CAPI Require Import Reference CString BuildInput BuildConverter BuildPlan.
+From SnakeEyes.CAPI Require Import Reference CString BuildInput BuildConverter BuildPlan BuildHook.
 From SnakeEyes.Examples.BuildGroups Require Import Code Proof.
 Local Open Scope list_scope.
 
@@ -12,9 +12,7 @@ Section Callbacks.
   Context `{!refinedcG Σ} {W E : Type}.
   Variable m : model W Z E.
   Variable log : W -> list Z.
-  Local Notation task := (effect W Z E).
   Local Notation result := (api_result Z E).
-  Local Notation event := (result * list Z)%type.
   Local Notation core := (BuildUnits.objects m).
   Local Notation replace := (replace_error m).
   Local Notation drop := (λ (x : Z) (_ : E), [-x]).
@@ -22,15 +20,8 @@ Section Callbacks.
   Local Notation prediction := (BuildTrace.failure drop quiet []).
   Variable watch : observer log drop quiet core replace.
 
-  Record hook := Hook {
-    code : loc;
-    data : loc;
-    body : task;
-    back : iProp Σ
-  }.
-  Variable a b c d : hook.
+  Variable a b c d : hook Σ W Z E.
 
-  Definition unit_of h : input Σ W Z E := Convert OCode (code h) (data h) (body h) (back h).
   Definition nested :=
     Block ListGroup (Arg (unit_of a)
       (Block TupleGroup (Arg (unit_of b) (Arg (unit_of c) EndPlan))
@@ -79,9 +70,8 @@ Section Callbacks.
   Variable receiver owned : loc -> Z -> iProp Σ.
 
   Definition spelling := [91;79;38;40;79;38;79;38;41;79;38;93].
-  Definition values := val_of_loc <$>
-    [code a;data a;code b;data b;code c;data c;code d;data d].
-  Definition ready h := converter runtime owned (code h) (data h) (body h) (back h).
+  Local Notation values := (BuildHook.values [a;b;c;d]).
+  Local Notation ready := (BuildHook.ready runtime owned).
 
   (* Every callback returns its own resources, even the callback run
      after the failure of the inner group. *)
