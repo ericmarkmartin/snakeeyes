@@ -115,6 +115,9 @@ reentrant cancellation and the distinction between queuing and delivery.
 [State lifetimes](docs/state-lifecycle.md) cover creating, clearing and
 deleting spare thread states and distinguish a raw interpreter from one
 that has initialized the dictionaries required for cleanup.
+[Native thread clients](docs/native-threads.md) distinguish Python state
+numbers, pthread identifiers and Linux thread IDs. They also check stack
+size changes and preservation of the earlier setting on failure.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
