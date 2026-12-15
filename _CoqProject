@@ -1650,3 +1650,8 @@ implementations/cpython/SearchFrame.v
 implementations/cpython/SearchDispatch.v
 implementations/cpython/SearchApi.v
 implementations/cpython/SearchClients.v
+implementations/cpython/IterSearchCode.v
+implementations/cpython/IterSearchFrame.v
+implementations/cpython/IterSearchCounter.v
+implementations/cpython/IterSearchAdvance.v
+implementations/cpython/IterSearchDecide.v

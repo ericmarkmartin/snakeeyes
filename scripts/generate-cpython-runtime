@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    itersearch|IterSearchCode.v) module=itersearch; files=(abstract.c); target=IterSearchCode.v ;;
     search|SearchCode.v) module=search; files=(abstract.c); target=SearchCode.v ;;
     hashslot|HashSlotCode.v) module=hashslot; files=(typeobject.c abstract.c object.c); target=HashSlotCode.v ;;
     hash|HashCode.v) module=hash; files=(object.c typeobject.c); target=HashCode.v ;;
@@ -991,6 +992,34 @@ if module in ("promote", "indexed"):
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
 """
 
+if module == "itersearch":
+    declarations += """
+typedef unsigned long size_t;
+extern void __builtin_unreachable(void);
+extern PyObject *PyExc_TypeError, *PyExc_OverflowError, *PyExc_ValueError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern int PyErr_ExceptionMatches(PyObject *);
+extern PyObject *PyErr_Occurred(void);
+extern PyObject *PyObject_GetIter(PyObject *);
+extern PyObject *PyIter_Next(PyObject *);
+extern int PyObject_RichCompareBool(PyObject *, PyObject *, int);
+extern void Py_DECREF(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyExc_OverflowError, PyObject **: 1, default: 0), "PyExc_OverflowError");
+_Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
+_Static_assert(_Generic(&PyErr_SetString, void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
+_Static_assert(_Generic(&PyErr_ExceptionMatches, int (*)(PyObject *): 1, default: 0), "PyErr_ExceptionMatches");
+_Static_assert(_Generic(&PyErr_Occurred, PyObject *(*)(void): 1, default: 0), "PyErr_Occurred");
+_Static_assert(_Generic(&PyObject_GetIter, PyObject *(*)(PyObject *): 1, default: 0), "PyObject_GetIter");
+_Static_assert(_Generic(&PyIter_Next, PyObject *(*)(PyObject *): 1, default: 0), "PyIter_Next");
+_Static_assert(_Generic(&PyObject_RichCompareBool, int (*)(PyObject *, PyObject *, int): 1, default: 0),
+               "PyObject_RichCompareBool");
+_Static_assert(_Generic(&Py_DECREF, void (*)(PyObject *): 1, default: 0), "Py_DECREF");
+"""
+
 if module == "search":
     declarations += "extern Py_ssize_t _PySequence_IterSearch(PyObject *, PyObject *, int);\n"
     checks += """
@@ -1096,7 +1125,12 @@ if module == "cfunctionnew":
 _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 && METH_O == 8 &&
     METH_FASTCALL == 128 && METH_METHOD == 512, "method convention bits");
 """
-if module == "search":
+if module == "itersearch":
+    native += """
+_Static_assert(Py_EQ == 2 && PY_SSIZE_T_MAX == 0x7fffffffffffffffL,
+    "iteration comparison and signed bound");
+"""
+if module in ("search", "itersearch"):
     native += "#include <internal/pycore_abstract.h>\n"
     native += """
 _Static_assert(PY_ITERSEARCH_COUNT == 1 && PY_ITERSEARCH_INDEX == 2 &&
@@ -1257,6 +1291,9 @@ def extract(texts):
         exports = {"abstract.c": [r"void\nPyBuffer_FillContiguousStrides", r"void\*\nPyBuffer_GetPointer",
                                   r"static int\n_IsCContiguous", r"static int\n_IsFortranContiguous",
                                   r"int\nPyBuffer_IsContiguous"]}
+    elif module == "itersearch":
+        inline = []
+        exports = {"abstract.c": [r"Py_ssize_t\n_PySequence_IterSearch"]}
     elif module == "search":
         exports = {"abstract.c": [r"Py_ssize_t\nPySequence_Count", r"int\nPySequence_Contains",
                                   r"int\nPySequence_In", r"Py_ssize_t\nPySequence_Index"]}
@@ -1390,6 +1427,15 @@ def fixed_vararg_call(unit, target, call, adapter, params, args, result="PyObjec
 
 
 functions = extract(sources)
+if module == "itersearch":
+    # Cerberus needs a declaration for this compiler builtin. The proof
+    # rules out the default arm by the three legal operation codes.
+    if functions.count("__builtin_unreachable()") != 1:
+        raise SystemExit("unexpected iterator search default branch")
+    # Keep C casts from closing the Rocq comment used for review.
+    review = functions.replace("*)", "* )").replace("(*", "( *")
+    (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
+                                    review + "\n*)\n")
 if module == "rawmemory":
     # RefinedC does not parse this parameter attribute. Py_UNUSED
     # suppresses a compiler warning and leaves the ABI unchanged.
@@ -1481,6 +1527,12 @@ diagnostics = {
         ("view_null", '"PyBuffer_FillInfo: view==NULL argument is obsolete"', 1),
         ("not_writable", '"Object is not writable."', 1),
         ("format_byte", '"B"', 1),
+    ],
+    "itersearch": [
+        ("iter_type_message", '"argument of type \'%.200s\' is not iterable"', 1),
+        ("count_overflow", '"count exceeds C integer size"', 1),
+        ("index_overflow", '"index exceeds C integer size"', 1),
+        ("index_missing", '"sequence.index(x): x not in sequence"', 1),
     ],
     "long": [
         ("long_filename", '"Objects/longobject.c"', 1),
@@ -1592,6 +1644,48 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "itersearch":
+    # Use the pinned interpreter's signed-overflow configuration for
+    # native comparison. Also compare with explicit wrap semantics below.
+    cc.append("-fno-strict-overflow")
+    types = """
+#define CHECK_ITER(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_ITER(null_error, PyObject *, void);
+CHECK_ITER(type_error, PyObject *, const char *, PyObject *);
+CHECK_ITER(_PySequence_IterSearch, Py_ssize_t, PyObject *, PyObject *, int);
+"""
+    for header in [sources["abstract.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+    init = "    n = wrapped = 0;"
+    if functions.count(init) != 1:
+        raise SystemExit("unexpected iterator search initialization")
+    normalized = functions.replace(init, "    wrapped = 0;\n    n = 0;")
+    if object_code(unit.read_text()) != object_code(declarations + normalized):
+        raise SystemExit("iterator search normalization changed native code")
+    # Caesium only allows a signed addition when the result fits.
+    # The separately named body updates the same bytes
+    # through the corresponding unsigned type in this single increment.
+    guard = """        if (operation == 2) {
+            if (n == 0x7fffffffffffffffL)
+                wrapped = 1;
+            ++n;
+        }"""
+    if normalized.count(guard) != 1 or normalized.count("++n;") != 2:
+        raise SystemExit("unexpected iterator search index increment")
+    adapted = normalized.replace(guard, guard.replace("++n;", "++*(size_t *)&n;"))
+    direct = object_code(declarations + normalized)
+    if direct != object_code(declarations + adapted):
+        raise SystemExit("iterator search unsigned view changed native code")
+    cc.append("-fwrapv")
+    if direct != object_code(declarations + normalized) or direct != object_code(declarations + adapted):
+        raise SystemExit("iterator search unsigned view changed native -fwrapv code")
+    if adapted.count("_PySequence_IterSearch(") != 1:
+        raise SystemExit("unexpected iterator search calls")
+    specialized = adapted.replace("_PySequence_IterSearch(", "snakeeyes_iter_search(")
+    unit.write_text(declarations + normalized + "\n" + specialized + "\n")
 
 if module == "search":
     types = """
@@ -2595,7 +2689,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash ]]; then
+if [[ $module == longhash || $module == itersearch ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then
