@@ -2193,3 +2193,4 @@ implementations/cpython/ListSlotUpdate.v
 implementations/cpython/ListReverse.v
 implementations/cpython/ListReverseApi.v
 implementations/cpython/ListReverseClients.v
+implementations/cpython/ListInsertCode.v
