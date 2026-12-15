@@ -84,19 +84,27 @@ Proof.
     by apply Hrun.
 Qed.
 
-Lemma exact_output n k w (base : collection_model world obj obj) :
+Lemma output_when f n k w (base : collection_model world obj obj) :
+  (exists y, (evaluate f n k w).1 = Returned y) ->
   exists y after,
-    evaluate Available n k w = (Returned y,after) /\
+    evaluate f n k w = (Returned y,after) /\
     Indexed.contents (arrays (observer base)) k after y = Some (input w) /\
     input after = [] /\ kept after = input w ++ retained w.
 Proof.
-  destruct (returns n k w) as [y Hrun].
-  have Hcall := evaluate_ok Available n Source k w.
-  destruct (evaluate Available n k w) as [out after]. simpl in Hrun. subst out.
+  intros [y Hrun].
+  have Hcall := evaluate_ok f n Source k w.
+  destruct (evaluate f n k w) as [out after]. simpl in Hrun. subst out.
   exists y,after. split; first done.
-  have Hrun : collect_iterator (ArrayClient.protocol Available n) k Source w (Returned y) after
+  have Hrun : collect_iterator (ArrayClient.protocol f n) k Source w (Returned y) after
     by apply Hcall.
   split; first exact (ArrayOrder.visible _ _ _ _ _ _ _ _ Hrun).
   have [Hout [Hempty Hret]] := ordered _ _ _ _ _ _ _ Hrun.
   split; first done. by rewrite /kept Hout Hret.
 Qed.
+
+Lemma exact_output n k w (base : collection_model world obj obj) :
+  exists y after,
+    evaluate Available n k w = (Returned y,after) /\
+    Indexed.contents (arrays (observer base)) k after y = Some (input w) /\
+    input after = [] /\ kept after = input w ++ retained w.
+Proof. apply output_when. apply returns. Qed.
