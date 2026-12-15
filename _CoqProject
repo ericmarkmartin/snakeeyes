@@ -1004,3 +1004,5 @@ implementations/cpython/CFunctionError.v
 implementations/cpython/CFunctionNew.v
 implementations/cpython/CFunctionNewClients.v
 implementations/cpython/LinkCounts.v
+implementations/cpython/CFunctionHeap.v
+implementations/cpython/CFunctionInstall.v
