@@ -23,21 +23,32 @@ def target_functions(manifest):
 def client_calls(directory):
     # Inspect source before macro expansion to retain aliases. Only client_*
     # bodies count, excluding registration routines and native test adapters.
-    code = (directory / f"{directory.name}.c").read_text()
-    proof = (directory / "Proof.v").read_text()
-    code = re.sub(r'/\*.*?\*/|//[^\n]*|"(?:[^"\\]|\\.)*"', " ", code, flags=re.S)
-    bodies = dict(re.findall(r"\b(client_\w+)\s*\([^;{}]*\)\s*\{(.*?)^\}", code, re.M | re.S))
-    referenced = set(re.findall(r"\bimpl_(client_\w+)\b", proof))
-    if not bodies or bodies.keys() != referenced:
-        raise SystemExit(f"{directory}: C/proof wrapper mismatch {sorted(bodies.keys() ^ referenced)}")
-    return set(re.findall(r"\b(Py\w+)\s*\)?\s*\(", "\n".join(bodies.values())))
+    source = directory / f"{directory.name}.c"
+    proof = directory / "Proof.v"
+    code = re.sub(r"""/\*.*?\*/|//[^\n]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'""",
+                  lambda m: " " + "\n" * m[0].count("\n"), source.read_text(), flags=re.S)
+    bodies = {m[1]: m for m in re.finditer(
+        r"\b(client_\w+)\s*\([^;{}]*\)\s*\{(.*?)^\}", code, re.M | re.S)}
+    references = {}
+    for line, text in enumerate(proof.read_text().splitlines(), 1):
+        for name in re.findall(r"\bimpl_(client_\w+)\b", text):
+            references.setdefault(name, line)
+    if not bodies or bodies.keys() != references.keys():
+        diff = sorted(bodies.keys() ^ references.keys())
+        raise SystemExit(f"{directory}: C/proof wrapper mismatch {diff}")
+    for name, body in bodies.items():
+        for call in re.finditer(r"\b(Py\w+)\s*\)?\s*\(", body[2]):
+            line = 1 + code.count("\n", 0, body.start(2) + call.start())
+            yield call[1], source, line, name, f"{proof}:{references[name]}"
+
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=os.environ.get("SNAKEEYES_ABI_MANIFEST"))
     parser.add_argument("--prefix", default="", help="restrict to names starting with this prefix")
-    parser.add_argument("--list", choices=["covered", "missing"])
+    parser.add_argument("--list", choices=["covered", "missing", "clients"],
+                        help="list names or show each C call and its first Proof.v reference")
     parser.add_argument("--require-complete", action="store_true",
                         help="fail if any selected target name is missing")
     args = parser.parse_args()
@@ -46,13 +57,18 @@ def main():
     available = target_functions(args.manifest)
     directories = [Path(line).parent for line in Path("_CoqProject").read_text().splitlines()
                    if line.endswith("/Code.v")]
-    used = set().union(*(client_calls(directory) for directory in directories))
+    calls = [call for directory in directories for call in client_calls(directory)]
+    used = {call[0] for call in calls}
     if used - available:
         raise SystemExit(f"Calls outside the target function manifest: {sorted(used - available)}")
     target = {name for name in available if name.startswith(args.prefix)}
     print(f"{len(target & used)}/{len(target)} function names in client examples, "
           f"{len(target - used)} remaining")
-    if args.list:
+    if args.list == "clients":
+        for symbol, source, line, wrapper, proof in sorted(calls):
+            if symbol in target:
+                print(symbol, f"{source}:{line}", wrapper, proof, sep="\t")
+    elif args.list:
         for name in sorted(target - used if args.list == "missing" else target & used):
             print(name)
     if args.require_complete and target - used:

@@ -59,19 +59,23 @@ requires a particular collector or object layout. The [tracing proof](docs/traci
 shows that a bounded traversal finds exactly the reachable objects
 and that pending weak-reference callbacks survive another sweep.
 [Cyclic finalizers](docs/finalizers.md) can resurrect an object and raise
-an exception while preserving the caller's pending error.
+an exception while preserving the caller's pending error. [Cyclic weak
+references](docs/cyclic-weakrefs.md) stay cleared through resurrection.
 
 [Sequence storage](theories/Iris/SequenceStorage.v) tracks unfilled
 positions until a list or tuple is ready for publication. A structural
 borrow prevents a concurrent change to the borrowed view. A caller
 can instead retain the item before mutation. `reverse_during_release`
 proves that this reference remains live through a list replacement
-whose cleanup reverses the list.
+whose cleanup reverses the list. The [tuple implementation](docs/tuple-implementation.md)
+realizes reads and promotion directly on the graph. [Sequence builders](docs/sequence-builders.md)
+keep incomplete payloads private until every slot is filled.
 
 [Sparse dictionaries](docs/storage.md) share the same graph and roots.
 `promote_aliases_then_delete` retains a key and value that point to the
 same object, then removes the entry through a distinct, equal key. Both
-roots remain live after cleanup.
+roots remain live after cleanup. A [dictionary implementation](docs/dict-storage.md)
+realizes assignment and deletion with colliding identity keys.
 
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a
@@ -89,7 +93,9 @@ to object roots. A metaclass can supply a different effective order.
 [Bound methods](docs/methods.md) keep the callable and any leading
 argument live. `implement_method_size` derives the shared size contract
 from descriptor binding, invocation, cleanup and conversion, including
-Python-defined `__len__` methods.
+Python-defined `__len__` methods. The [callback guide](docs/callbacks.md)
+traces a length call through the layers and links the rules for other
+Python methods, including reentrant lookup, comparison and cleanup.
 [Built-in functions](docs/c-functions.md) use [static method definitions](docs/method-definitions.md).
 One client retrieves a code pointer and its borrowed self, then calls
 a verified C callback that returns a fresh reference to its argument.
@@ -228,6 +234,13 @@ view keeps the backing storage on loan after the parent releases it.
 [Built-in function getters](docs/cpython-c-functions.md) link retrieved
 code and self pointers to a verified indirect call. The exact echo example
 uses the CPython retain helpers to create the returned reference.
+[Memory dispatch](docs/cpython-memory.md) covers all twelve allocation
+and release functions. [Object initialization](docs/cpython-init.md)
+connects raw storage, header writes and class edges. [GC allocation](docs/cpython-gc.md)
+tracks list links, scheduling and deallocation. [Recovery](docs/cpython-recovery.md)
+follows an allocation failure into CPython's reserved memory exceptions.
+These proofs depend on the stated library, allocator, atomic operation
+and initial heap contracts.
 
 [Buffer ownership](docs/cpython-buffer.md) links the stack-based size
 client to CPython's `PyObject_GetBuffer` and `PyBuffer_Release`. Release
@@ -272,7 +285,9 @@ queries in the protocol client. The linked proofs read concrete method
 fields and flags while preserving the incoming exception indicator.
 [Type proofs](implementations/cpython/Types.v) cover `PyType_GetFlags`
 and `PyType_IsSubtype`, including the method resolution order scan and
-the base chain used before the MRO exists.
+the base chain used before the MRO exists. [Type metadata](docs/cpython-type-info.md)
+connects per-instance storage, Stable ABI slot numbers and module lookups
+to the extracted accessors.
 [Container size proofs](implementations/cpython/Container.v) link seven
 typed size clients to the built-in payload readers. These proofs require
 a matching receiver family and access to its size field.
@@ -346,8 +361,12 @@ Run the inventory inside `nix develop`.
 ```sh
 python3 scripts/coverage.py
 python3 scripts/coverage.py --prefix PyNumber_ --list covered
+python3 scripts/coverage.py --prefix PyArg_ --list clients
 python3 scripts/coverage.py --list missing
 ```
+
+`--list clients` prints each C call site, its wrapper name and the first
+reference to the generated body in the corresponding `Proof.v`.
 
 The C clients cover all 704 public function names in the pinned manifest
 after excluding ABI-only entries and applying the target header's platform
