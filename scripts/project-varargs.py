@@ -1,8 +1,9 @@
 """Project a checked variadic call shape to a fixed Caesium import.
 
 Native clients always use the unmodified Python declarations. Only the
-front-end copy gets the generated declarations. Each (symbol, arity) pair
-has a distinct import and exactly one checked signature.
+front-end copy gets the generated declarations. Use arity selection for
+one signature per argument count, or named regions for a symbol that
+takes different types at the same arity.
 """
 import argparse
 from pathlib import Path
@@ -46,11 +47,12 @@ ALLOWED = {
     "PyObject **", "PyTypeObject *", "Py_buffer *", "int *", "long *",
     "unsigned char *", "short *", "unsigned short *", "unsigned int *",
     "unsigned long *", "long long *", "unsigned long long *",
-    "Py_ssize_t *", "const char **", "char **", "void **",
+    "Py_ssize_t *", "const char **", "char **", "void **", "wchar_t *", "const wchar_t *",
 }
 # The profile spelling avoids parentheses and commas inside a type.
 # Both the native _Generic and the projected prototype see this exact type.
 CONVERTER = "int (*)(PyObject *, void *)"
+BUILDER = "PyObject *(*)(void *)"
 MARK = "// snakeeyes-variadic "
 INCLUDE = "#include <Python.h>"
 
@@ -59,29 +61,46 @@ def project(code):
     if code.count(INCLUDE) != 1:
         raise ValueError("expected exactly one Python.h include")
     checks, declarations, dispatches, shapes = [], [], [], {}
-    for line in code.splitlines():
+    lines = code.splitlines(keepends=True)
+    header_line = code[:code.index(INCLUDE)].count("\n")
+    for number, raw in enumerate(lines):
+        line = raw.rstrip("\r\n")
         if MARK.strip() not in line:
             continue
-        match = re.fullmatch(re.escape(MARK) + r"(Py\w+)\(([^()]*)\)", line)
+        match = re.fullmatch(re.escape(MARK) + r"(Py\w+)\(([^()]*)\)(?: as ([a-z][a-z0-9_]*))?", line)
         if not match:
             raise ValueError(f"malformed variadic profile: {line}")
-        symbol, groups = match.groups()
+        symbol, groups, label = match.groups()
         if symbol not in PREFIXES:
             raise ValueError(f"unknown variadic symbol: {symbol}")
         result, *prefix = PREFIXES[symbol]
         extra = [ty.strip() for ty in groups.split(",")] if groups else []
-        converters = symbol in {"PyArg_Parse", "PyArg_ParseTuple", "PyArg_ParseTupleAndKeywords"}
-        if set(extra) - ALLOWED - ({"converter"} if converters else set()):
+        callbacks = {}
+        if symbol in {"PyArg_Parse", "PyArg_ParseTuple", "PyArg_ParseTupleAndKeywords"}:
+            callbacks["converter"] = CONVERTER
+        if symbol in {"Py_BuildValue", "PyObject_CallFunction", "PyObject_CallMethod", "PySys_Audit"}:
+            callbacks["builder"] = BUILDER
+        if set(extra) - ALLOWED - callbacks.keys():
             raise ValueError(f"{symbol}: unsupported variadic types: {extra}")
-        extra = [CONVERTER if ty == "converter" else ty for ty in extra]
+        extra = [callbacks.get(ty, ty) for ty in extra]
         formals = [f"a{i}" for i in range(len(prefix) + len(extra))]
         params = ", ".join(formals)
         arity = len(formals)
-        by_arity = shapes.setdefault(symbol, {})
-        if arity in by_arity:
-            raise ValueError(f"repeated {symbol} profile at arity {arity}")
+        cases = shapes.setdefault(symbol, {})
+        key = label if label is not None else arity
+        if any(type(k) is not type(key) for k in cases):
+            raise ValueError(f"{symbol}: choose named profiles or arity selection, not both")
+        if key in cases:
+            raise ValueError(f"repeated {symbol} profile {key}")
         profile = f"snakeeyes_va_{symbol}_{len(extra)}"
-        by_arity[arity] = profile
+        if label is not None:
+            if number <= header_line:
+                raise ValueError("a named profile must follow the Python.h include")
+            profile += "_" + label
+            # Each marker selects the callee until the next marker for
+            # this symbol. The native build sees only ordinary comments.
+            lines[number] = f"#undef {symbol}\n#define {symbol}(...) {profile}(__VA_ARGS__)\n"
+        cases[key] = profile
         checks.append(
             f"#ifdef {symbol}\n#error unexpected macro for {symbol}\n#endif\n"
             f"_Static_assert(_Generic(&{symbol}, {result} (*)({', '.join(prefix)}, ...): 1, "
@@ -99,6 +118,8 @@ def project(code):
     # All supported APIs take at least one fixed argument. A missing
     # profile selects an undeclared call and fails both C checks.
     for symbol, by_arity in shapes.items():
+        if all(isinstance(key, str) for key in by_arity):
+            continue
         highest = max(by_arity)
         selector = f"snakeeyes_select_{symbol}"
         slots = ", ".join(f"a{i}" for i in range(highest))
@@ -112,8 +133,10 @@ def project(code):
     if not shapes:
         raise ValueError("missing variadic profiles")
 
+    selected = "".join(lines)
+
     def inject(block):
-        return code.replace(INCLUDE, "\n".join([INCLUDE, *block]))
+        return selected.replace(INCLUDE, "\n".join([INCLUDE, *block]))
 
     return inject(checks + dispatches), inject(declarations + dispatches), inject(dispatches), shapes
 

@@ -4,8 +4,7 @@ A C call can supply more arguments than a variadic declaration lists.
 The pinned RefinedC frontend fails on such calls. In Caesium a particular
 function table entry also has one fixed arity, as shown by
 [`call_arity`](../theories/CAPI/Forward.v). The model therefore gives
-each checked combination of a function and an argument count a separate
-entry. The C client, Python headers and installed RefinedC remain unchanged
+each checked signature a separate entry. The C client, Python headers and installed RefinedC remain unchanged
 in the native build.
 
 ## Generating a client
@@ -40,6 +39,26 @@ preprocessed client tokens before and after this selection, reversing
 only the new callee names. It rejects unused profiles and calls that
 bypass the projection. [Regression checks](../scripts/check-varargs.py)
 cover all supported fixed prefixes and deliberately mismatched calls.
+
+### Several signatures with the same argument count
+
+When two extra arguments have different C types at the same position,
+the client can name a signature at the point it starts using it.
+
+```c
+// snakeeyes-variadic Py_BuildValue(long) as native_long
+PyObject *from_long(const char *fmt, long n) { return Py_BuildValue(fmt, n); }
+
+// snakeeyes-variadic Py_BuildValue(long long) as wider
+PyObject *from_ll(const char *fmt, long long n) { return Py_BuildValue(fmt, n); }
+```
+
+Each named region lasts until the next marker for that function. This
+keeps every import monomorphic and checks each extra expression against
+its selected signature, including equal-width types such as these.
+All markers for one function must use the same selection scheme.
+A call before the first named region fails the token comparison.
+For value-building calls, `builder` stands for `PyObject *(*)(void *)`.
 
 ## What the proof establishes
 

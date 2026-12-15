@@ -64,6 +64,29 @@ check(converter.replace("typedef int", "typedef long"), False)
 check(converter.replace("void *);", "PyObject **);"), False)
 check(converter.replace("void *ctx", "PyObject **ctx"), False)
 check(converter.replace("PyArg_ParseTuple", "Py_BuildValue"), False)
+regions = f"""{mark}Py_BuildValue(long) as native_long
+PyObject *wide(const char *fmt, long x) {{ return Py_BuildValue(fmt, x); }}
+{mark}Py_BuildValue(long long) as wider
+PyObject *wider(const char *fmt, long long x) {{ return Py_BuildValue(fmt, x); }}
+"""
+projected = check(regions)
+for name in ("native_long", "wider"):
+    assert f"snakeeyes_va_Py_BuildValue_1_{name}" in projected
+check(regions.replace("long long x", "long x"), False)
+check(regions.replace("as wider", "as native_long"), False)
+check(regions.replace(" as native_long", ""), False)
+check(regions.replace("Py_BuildValue(fmt, x)", "(Py_BuildValue)(fmt, x)", 1), False)
+check(regions + f"{mark}Py_BuildValue(int) as unused\n", False)
+check("void before(void) { Py_BuildValue(\"\"); }\n" + regions, False)
+builder = f"""{mark}Py_BuildValue(builder, void *)
+typedef PyObject *(*make)(void *);
+PyObject *invoke(const char *fmt, make fn, void *ctx)
+{{ return Py_BuildValue(fmt, fn, ctx); }}
+"""
+assert config["BUILDER"] in check(builder)
+check(builder.replace("typedef PyObject *", "typedef int"), False)
+check(builder.replace("void *);", "PyObject *);"), False)
+check(builder.replace("builder,", "converter,"), False)
 scalar = f"""{mark}PyArg_ParseTuple(unsigned char *, short *, unsigned long long *)
 int parse(PyObject *args, unsigned char *a, short *b, unsigned long long *c)
 {{ return PyArg_ParseTuple(args, "bhK", a, b, c); }}
@@ -97,4 +120,4 @@ check(cursor.replace("fmt, values", "fmt, 0"), False)
 check(cursor.replace("fmt, values", "values, values"), False)
 check(cursor.replace("Py_VaBuildValue", "Py_BuildValue"), False)
 check(cursor + "va_list saved;\n", False)
-print(f"checked {len(samples)} variadic prefixes, multi-arity projection and va_list forwarding")
+print(f"checked {len(samples)} variadic prefixes, named and multi-arity projections, va_list forwarding")
