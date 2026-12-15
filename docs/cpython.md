@@ -412,6 +412,14 @@ requires a way to obtain and return the relevant field permissions from
 the runtime. The generator removes disabled assertions and a compiler
 placement hint. It checks the source signatures before translation.
 
+[Raised.v](../implementations/cpython/Raised.v) connects
+`PyErr_GetRaisedException` and `PyErr_SetRaisedException` to writes
+of the same field. Taking the exception transfers the reference and
+clears the cell. Setting an exception consumes the new reference. The
+proof restores the thread's new state before calling `Py_XDECREF` on
+the old value. The release contract therefore runs with the replacement
+already visible to any finalizers.
+
 ## Iterator advancement
 
 [Next.v](../implementations/cpython/Next.v) proves the iterator contract

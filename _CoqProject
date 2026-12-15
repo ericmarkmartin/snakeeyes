@@ -474,3 +474,4 @@ implementations/cpython/Indicator.v
 implementations/cpython/NextError.v
 implementations/cpython/NextResult.v
 implementations/cpython/Next.v
+implementations/cpython/Raised.v
