@@ -95,3 +95,10 @@ int client_dict_put_remove(PyObject *receiver, PyObject *key, PyObject *value)
         return -1;
     return PyDict_DelItem(receiver, key);
 }
+
+int client_set_add_contains(PyObject *receiver, PyObject *value)
+{
+    if (PySet_Add(receiver, value))
+        return -1;
+    return PySet_Contains(receiver, value);
+}

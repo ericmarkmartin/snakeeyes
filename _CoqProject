@@ -188,6 +188,7 @@ theories/Runtime/Dictionary.v
 theories/Runtime/Dispatch.v
 theories/Runtime/DoubleConversion.v
 theories/Runtime/DoubleText.v
+theories/Runtime/EffectLoop.v
 theories/Runtime/EffectTrace.v
 theories/Runtime/Effects.v
 theories/Runtime/Embedding.v
@@ -333,6 +334,14 @@ theories/Runtime/SequenceDispatch.v
 theories/Runtime/SequenceIndex.v
 theories/Runtime/SequenceProducts.v
 theories/Runtime/SequenceStorage.v
+theories/Runtime/SetAdd.v
+theories/Runtime/SetCleanup.v
+theories/Runtime/SetGrowth.v
+theories/Runtime/SetInsertion.v
+theories/Runtime/SetLayout.v
+theories/Runtime/SetOverride.v
+theories/Runtime/SetRemoval.v
+theories/Runtime/SetRestart.v
 theories/Runtime/SetterOverride.v
 theories/Runtime/Signals.v
 theories/Runtime/SliceIndices.v
@@ -482,6 +491,7 @@ theories/Iris/Dictionary.v
 theories/Iris/DictionaryProbe.v
 theories/Iris/DictionaryState.v
 theories/Iris/DoubleConversion.v
+theories/Iris/EffectLoop.v
 theories/Iris/Effects.v
 theories/Iris/Embedding.v
 theories/Iris/EmbeddingStorage.v
@@ -543,6 +553,7 @@ theories/Iris/IteratorDispatch.v
 theories/Iris/IteratorNext.v
 theories/Iris/IteratorStorage.v
 theories/Iris/Keyed.v
+theories/Iris/KeyedThen.v
 theories/Iris/LegacyTLS.v
 theories/Iris/LengthConversion.v
 theories/Iris/Loan.v
@@ -667,6 +678,9 @@ theories/Iris/SequenceDispatch.v
 theories/Iris/SequenceMaterialization.v
 theories/Iris/SequenceProducts.v
 theories/Iris/SequenceStorage.v
+theories/Iris/SetAdd.v
+theories/Iris/SetInsertion.v
+theories/Iris/SetRemoval.v
 theories/Iris/SetterOverride.v
 theories/Iris/Signals.v
 theories/Iris/Size.v
@@ -1070,6 +1084,7 @@ examples/mutation/Dictionary.v
 examples/mutation/Installed.v
 examples/mutation/Membership.v
 examples/mutation/Proof.v
+examples/mutation/Sets.v
 examples/mutation/Setters.v
 examples/mutation/Storage.v
 examples/mutation/Tables.v

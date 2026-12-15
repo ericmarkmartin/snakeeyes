@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Mutation.
-From SnakeEyes.Iris Require Import Contract CollectionCall WriteThenDelete.
+From SnakeEyes.Iris Require Import Contract CollectionCall WriteThenDelete KeyedThen.
 Require SnakeEyes.Iris.Mutation.
 From SnakeEyes.CAPI Require Import Unary Binary Ternary Status Reference Binding Stack
   Keyed CollectionCall Mutation.
@@ -263,6 +263,67 @@ Section Clients.
         iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
         iDestruct "H" as "(Hp & Hk & Hq & H)". iDestruct "H" as (after Hout) "Hw".
         iFrame "Ha Hb Hc". rewrite /put_remove_post. iFrame "Hp Hk Hq".
+        iExists (Raised e),after. by iFrame.
+  Qed.
+
+  Definition add_contains := keyed_then (add_key tables) (key_call tables (ContainsKey SetTable)).
+  Definition add_contains_post p q x key w v :=
+    (receiver p x ∗ receiver q key ∗
+      integer_post runtime bool_code (add_contains x key w) v)%I.
+
+  Lemma wp_add_contains client put test p q x key w :
+    mutable_set tables w x ->
+    (∀ mid, add_key tables x key w (Returned tt) mid -> table_family tables SetTable mid x) ->
+    fntbl_entry client (impl_client_set_add_contains put test) -∗
+    set_add_spec runtime receiver tables put -∗ key_spec runtime receiver tables (ContainsKey SetTable) test -∗
+    receiver p x -∗ receiver q key -∗ runtime w None -∗
+    WP call_pair client p q {{ add_contains_post p q x key w }}.
+  Proof.
+    iIntros (Hvalid Hnext) "Hfn Hput Htest Hp Hq Hw".
+    iEval (rewrite set_add_spec_equiv) in "Hput".
+    iEval (rewrite key_spec_equiv) in "Htest".
+    iPoseProof (run_keyed_then runtime receiver receiver
+      (λ w x _, mutable_set tables w x) (λ w x _, table_family tables SetTable w x)
+      (add_key tables) (key_call tables (ContainsKey SetTable))
+      (int_binding status_code (key_expr put)) (int_binding bool_code (key_expr test))
+      p q x key w Hvalid ltac:(intros [] mid; apply Hnext)
+      with "Hput Htest Hp Hq Hw") as "H".
+    iApply (wp_call (val_of_loc client) [val_of_loc p; val_of_loc q] with "Hfn").
+    - apply val_to_of_loc.
+    - do 2 (constructor; first apply val_of_loc_n_length). constructor.
+    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
+      inversion Hlayout as [|a ? first ? Ha Hfirst]; subst.
+      inversion Hfirst as [|b ? rest ? Hb Hend]; subst. inversion Hend; subst. simpl.
+      iDestruct "Hargs" as "(Ha & Hb & _)".
+      iExists (λ v, (a ↦|void*| ∗ b ↦|void*| ∗ add_contains_post p q x key w v)%I).
+      iSplitL "Ha Hb H"; last first.
+      { iIntros (v) "(Ha & Hb & Hv)". by iFrame. }
+      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=.
+      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+      iApply (wp_wand with "H"). iIntros (v) "H". iDestruct "H" as (out Hz) "H".
+      iApply (wps_if _ _ _ _ _ _ _ _ Hz). destruct out as [[]|e]; simpl.
+      + do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+        wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+        iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+        iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+        iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+        iApply (wp_wand with "H"). iIntros (r) "H".
+        iDestruct "H" as (result Hstatus) "(Hp & Hq & H)".
+        iDestruct "H" as (after Hout) "Hw". iApply wps_return.
+        iFrame "Ha Hb". rewrite /add_contains_post. iFrame "Hp Hq".
+        iExists result, after. rewrite int_result_equiv. by iFrame.
+      + iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind. iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|].
+        iNext. iApply wps_return.
+        iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+        iDestruct "H" as "(Hp & Hq & H)". iDestruct "H" as (after Hout) "Hw".
+        iFrame "Ha Hb". rewrite /add_contains_post. iFrame "Hp Hq".
         iExists (Raised e),after. by iFrame.
   Qed.
 End Clients.

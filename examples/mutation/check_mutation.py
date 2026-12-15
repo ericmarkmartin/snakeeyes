@@ -5,7 +5,7 @@ import sys
 lib = ctypes.PyDLL(sys.argv[1])
 for name in ("attr_set", "item_set", "dict_set", "attr_delete", "item_delete", "dict_put_remove",
              "dict_delete", "list_append", "append_reverse", "list_reverse", "list_sort", "set_add",
-             "set_discard", "set_contains", "dict_contains", "set_clear", "set_pop", "set_clear_pop"):
+             "set_add_contains", "set_discard", "set_contains", "dict_contains", "set_clear", "set_pop", "set_clear_pop"):
     client = getattr(lib, "client_" + name)
     arity = 3 if name.endswith("_set") or name == "dict_put_remove" else 2
     if name in ("list_reverse", "list_sort", "set_clear", "set_pop", "set_clear_pop"):
@@ -584,3 +584,133 @@ else:
     raise AssertionError("missing second call error")
 assert probe_events == ["hash", ("clear", True), "hash"] and not table
 assert sys.getrefcount(value) == before
+
+
+
+# Insertion accepts true equality before rechecking the table.
+# In particular, successful insertion can leave an empty set.
+for probe_case in ("hit", "resize", "remove", "error"):
+    resident = ProbeKey()
+    table = {resident}
+    probe_events = []
+    before = sys.getrefcount(probe_key)
+    try:
+        status = lib.client_set_add(table, probe_key)
+    except KeyError as error:
+        assert probe_case == "error" and error is probe_error
+        error.__traceback__ = None
+    else:
+        assert probe_case != "error" and status == 0
+    assert probe_events == ["hash", "equal"]
+    assert sys.getrefcount(probe_key) == before
+    if probe_case in ("hit", "resize"):
+        assert len(table) == 1 and next(iter(table)) is resident
+    else:
+        assert not table
+
+probe_case = "remove"
+table = {FinalizingProbeKey()}
+probe_events = []
+assert lib.client_set_add(table, probe_key) == 0
+assert probe_events == ["hash", "equal", "release", "hash"]
+assert next(iter(table)) is probe_key
+
+
+class AddQuery:
+    def __hash__(self):
+        probe_events.append("hash")
+        return 0
+
+
+class KeepProbing:
+    def __hash__(self):
+        return 0
+
+    def __eq__(self, other):
+        assert other is adding
+        probe_events.append("equal")
+        if probe_case == "stale":
+            table.remove(self)
+        elif probe_events.count("equal") == 1:
+            table.add(8)
+        return False
+
+
+adding = AddQuery()
+probe_case = "stale"
+table = {KeepProbing()}
+probe_events = []
+assert lib.client_set_add(table, adding) == 0
+assert probe_events == ["hash", "equal"]
+assert len(table) == 1 and next(iter(table)) is adding
+
+# An earlier tombstone can become occupied during equality. The saved
+# slot then fails validation even though the resident is unchanged.
+probe_case = "filled"
+resident = KeepProbing()
+table = {8, resident}
+table.remove(8)
+probe_events = []
+assert lib.client_set_add(table, adding) == 0
+assert probe_events == ["hash", "equal", "equal"]
+assert len(table) == 3 and 8 in table and any(x is adding for x in table)
+
+
+# The second C call sees the actual table left by successful insertion.
+# A failure in either call propagates through the shared -1 sentinel.
+for probe_case in ("hit", "remove", "error"):
+    resident = ProbeKey()
+    table = {resident}
+    probe_events = []
+    try:
+        status = lib.client_set_add_contains(table, probe_key)
+    except KeyError as error:
+        assert probe_case == "error" and error is probe_error
+        error.__traceback__ = None
+        assert probe_events == ["hash", "equal"]
+    else:
+        assert probe_case != "error" and status == (probe_case == "hit")
+        assert probe_events == (["hash", "equal", "hash", "equal"] if status
+                                else ["hash", "equal", "hash"])
+
+
+class SecondHash:
+    def __hash__(self):
+        probe_events.append("hash")
+        if len(probe_events) == 2:
+            raise probe_error
+        return 5
+
+
+table = set()
+probe_events = []
+second = SecondHash()
+try:
+    lib.client_set_add_contains(table, second)
+except KeyError as error:
+    assert error is probe_error
+    error.__traceback__ = None
+else:
+    raise AssertionError("lost second hash failure")
+assert probe_events == ["hash", "hash"] and next(iter(table)) is second
+
+
+# Clear detaches the old table before releasing either key. A callback
+# can refill the new table without modifying the original release order.
+class Retired:
+    def __init__(self, h):
+        self.h = h
+
+    def __hash__(self):
+        return self.h
+
+    def __del__(self):
+        probe_events.append((self.h, tuple(table)))
+        if self.h == 1:
+            table.add(5)
+
+
+probe_events = []
+table = {Retired(6), Retired(1)}
+assert lib.client_set_clear_pop(table) == 5 and not table
+assert probe_events == [(1, ()), (6, (5,))]

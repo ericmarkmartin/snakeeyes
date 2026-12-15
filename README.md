@@ -702,6 +702,9 @@ provenance evidence needed to recover a usable C pointer.
   [The model](theories/Runtime/Mutation.v) allows effects on failure. A
   successful sort gives a permutation of the input. Discarding a key can
   release a resident object distinct from the equal search key.
+  [Set insertion and removal](docs/set-insertion.md) explain how a
+  successful add can leave the set empty and a failed resize can leave
+  a new key in the set.
 - [Collection clients](examples/collections/Proof.v) cover dictionary creation,
   copying and clearing, keys, values and items for dictionaries and mappings,
   sequence conversion to lists and tuples, `PyList_AsTuple`, `PySet_New` and
