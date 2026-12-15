@@ -886,3 +886,5 @@ implementations/cpython/BytesHeap.v
 implementations/cpython/BytesAccess.v
 implementations/cpython/BufferValidFill.v
 implementations/cpython/BytesSimple.v
+implementations/cpython/BytesOwner.v
+implementations/cpython/BytesClients.v
