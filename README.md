@@ -110,6 +110,12 @@ uses against the pinned CPython headers. [The proof notes](docs/cpython.md)
 explain the source adaptations and the remaining assumptions about
 callbacks, diagnostics and linking.
 
+[Truth dispatch](implementations/cpython/Truth.v) covers `PyObject_IsTrue`
+and `PyObject_Not`. After the singleton checks and `nb_bool`, it tries
+mapping length before sequence length, the reverse of size dispatch.
+[`PyCallable_Check`](implementations/cpython/Callable.v) reads the type's
+call slot without invoking it.
+
 ## Length client example
 
 [examples/length](examples/length) contains the C program, native tests,

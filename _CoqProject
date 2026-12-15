@@ -207,3 +207,5 @@ implementations/cpython/Size.v
 implementations/cpython/TruthCode.v
 implementations/cpython/TruthOps.v
 implementations/cpython/Callable.v
+implementations/cpython/TruthDispatch.v
+implementations/cpython/Truth.v

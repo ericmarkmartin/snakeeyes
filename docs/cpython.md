@@ -1,7 +1,7 @@
 # CPython implementation proofs
 
-SnakeEyes checks the exported identity and size functions from the
-pinned CPython source and links them to the generated C clients. These
+SnakeEyes checks exported identity, size, truth and callability functions
+from the pinned CPython source and links them to the generated C clients. These
 proofs concern calls in an initialized interpreter. The trusted boundary
 includes preprocessing, source extraction, the C frontend and the target
 ABI. Rocq checks the resulting Caesium programs in Iris.
@@ -116,10 +116,11 @@ on the selected path. They preserve that memory.
 
 ### From Objects/abstract.c to Caesium
 
-The [size generator](../scripts/generate-cpython-size) preprocesses
+The [slot generator](../scripts/generate-cpython-size) preprocesses
 `Objects/abstract.c` under the same core configuration as the identity
-generator. Its reduced declarations keep the five accessed fields and
-use byte arrays for the other members. The C compiler checks sizes,
+generator. Its reduced declarations keep the
+fields needed by the selected routines and use byte arrays for unused
+parts of the structs. The C compiler checks sizes,
 alignment, field types and offsets against both the internal headers
 and the reduced declarations. The Rocq lemma `size_layouts` checks sizes
 and offsets in the generated terms.
@@ -130,15 +131,44 @@ assertions under `NDEBUG`. It also names the diagnostic string arrays
 and retains their C initializers. The proof checks the chosen array
 address. Initializing its bytes is a linking obligation.
 
+## Truth and callability
+
+[TruthDispatch.v](../implementations/cpython/TruthDispatch.v) verifies
+the `PyObject_IsTrue` body from `Objects/object.c`. It first compares
+the receiver with `True`, `False` and `None`. Otherwise it checks
+`nb_bool`, then `mp_length`, then `sq_length`. In particular the order
+of the two length slots is reversed relative to `PyObject_Size`.
+Without a selected slot the result is true.
+
+[Truth.v](../implementations/cpython/Truth.v) proves `forwards_truth`
+for this dispatcher, then applies the language-independent
+`implement_truth` rule. `truth_heap` connects the current addresses and
+method fields to the effective abstract slot. `truth_handlers` requires
+each handler's contract only when selected. A singleton fast path
+implements a constant action. A boolean callback must return 0, 1 or
+the error code -1, and a length callback must satisfy the usual length
+encoding. The proof covers lengths above `INT_MAX` because positive
+lengths are normalized before the cast to `int`.
+
+[TruthOps.v](../implementations/cpython/TruthOps.v) verifies that
+`PyObject_Not` negates successful results and propagates errors.
+`wp_linked_truth` proves the C contract for both
+[clients](../examples/truth/truth.c).
+[Callable.v](../implementations/cpython/Callable.v) verifies the
+`PyCallable_Check` export and its [client](../examples/protocol/protocol.c).
+It reads `tp_call` without invoking it, preserving the incoming
+exception indicator. Its heap premise relates that field to the
+`CallSlot` capability.
+
+The slot generator imports these preprocessed bodies unchanged. The
+`truth_layouts` lemma checks the generated offsets and sizes against the
+same values checked by the C compiler.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
-generated code locally, run the following commands.
-
-```sh
-nix develop -c scripts/generate-cpython
-nix develop -c scripts/generate-cpython-size
-```
+generated code locally, run `nix develop -c scripts/generate-examples`.
+This regenerates both runtime modules and C clients.
 
 The dev shell sets `SNAKEEYES_CPYTHON_SOURCE` to the pinned archive.
 Other functions emitted from headers are outside the scope of these
