@@ -1,0 +1,160 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Result Text Codecs StringBuffers.
+From SnakeEyes.Iris Require Import Contract.
+From SnakeEyes.CAPI Require Import Unary Binary Ternary Forward StringBuffers.
+From SnakeEyes.Examples.StringBuffers Require Import Code.
+
+Section Clients.
+  Context `{!refinedcG Σ}.
+  Context {W O E : Type}.
+  Variable model : buffer_model W O loc E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver exclusive : loc -> O -> iProp Σ.
+
+  Lemma wp_bytes client api :
+    fntbl_entry client (impl_client_bytes api) -∗
+    bytes_api model runtime receiver api -∗ bytes_api model runtime receiver client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p x w) "Hp Hw".
+    iApply (wp_forward_ptr with "Hfn"). iApply ("Hapi" with "Hp Hw").
+  Qed.
+
+  Lemma wp_array client api :
+    fntbl_entry client (impl_client_array api) -∗
+    array_api model runtime receiver api -∗ array_api model runtime receiver client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p x w data err Hdata) "Hp Hw".
+    iApply (wp_forward_ptr with "Hfn"). iApply ("Hapi" with "[//] Hp Hw").
+  Qed.
+
+  Lemma wp_mutable_array client api :
+    fntbl_entry client (impl_client_array api) -∗
+    mutable_api model runtime exclusive api -∗ mutable_api model runtime exclusive client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p x w data err Hdata) "Hp Hw".
+    iApply (wp_forward_ptr with "Hfn"). iApply ("Hapi" with "[//] Hp Hw").
+  Qed.
+
+  Lemma wp_utf8 client api :
+    fntbl_entry client (impl_client_utf8 api) -∗
+    utf8_api model runtime receiver api -∗ utf8_api model runtime receiver client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p q saved x w) "Hp Hq Hw".
+    iApply (wp_forward [("receiver", PtrOp); ("length", PtrOp)]
+      client api [val_of_loc p; val_of_loc q] with "Hfn"); [check_forwarder|check_arguments|].
+    iApply ("Hapi" with "Hp Hq Hw").
+  Qed.
+
+  Lemma wp_bytes_size client api :
+    fntbl_entry client (impl_client_bytes_size api) -∗
+    bytes_size_api model runtime receiver api -∗ bytes_size_api model runtime receiver client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h p q old saved x w) "Hh Hp Hq Hw".
+    iApply (wp_forward [("receiver", PtrOp); ("data", PtrOp); ("length", PtrOp)]
+      client api [val_of_loc h; val_of_loc p; val_of_loc q] with "Hfn");
+      [check_forwarder|check_arguments|].
+    iApply ("Hapi" with "Hh Hp Hq Hw").
+  Qed.
+
+  Definition size_post h x w v :=
+    (receiver h x ∗ ∃ out after, ⌜utf8_view model x w out after⌝ ∗
+      ⌜val_to_Z v ssize_t = Some (encoded_size out)⌝ ∗ runtime after (pending_error out))%I.
+
+  (* The size slot is initialized on both paths, including the -1
+     stored by PyUnicode_AsUTF8AndSize on an encoding error. *)
+  Lemma wp_utf8_size client api h x w :
+    fntbl_entry client (impl_client_utf8_size api) -∗
+    utf8_api model runtime receiver api -∗ receiver h x -∗ runtime w None -∗
+    WP call_ptr client h {{ size_post h x w }}.
+  Proof.
+    iIntros "Hfn #Hapi Hh Hw".
+    iApply (wp_call (val_of_loc client) [val_of_loc h] with "Hfn").
+    - apply val_to_of_loc.
+    - constructor; [apply val_of_loc_n_length|constructor].
+    - iNext. iIntros (params locals Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_cons_inv_r with "Hlocals") as (q rest ->) "[Hq Hrest]".
+      iDestruct (big_sepL2_nil_inv_r with "Hrest") as %->.
+      inversion Hlayout as [|p ? t1 ? Hp H1]; subst. inversion H1; subst.
+      simpl. iDestruct "Hargs" as "[Hp _]".
+      iExists (λ v, (p ↦|void*| ∗ q ↦|it_layout ssize_t| ∗ size_post h x w v)%I).
+      iSplitL "Hp Hq Hh Hw"; last first.
+      { iIntros (v) "(Hp & Hq & Hv)". by iFrame. }
+      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+      iNext. rewrite /subst_stmt /subst_l /subst /AddrOf /=.
+      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_deref with "Hp"); [by right|apply val_to_of_loc|exact Hp|apply val_of_loc_n_length|].
+      iNext. iIntros (st) "Hp". rewrite mem_cast_id_loc.
+      iApply @wp_value. iDestruct "Hq" as (old Hold Hq) "Hq".
+      iPoseProof ("Hapi" $! h q (Some old) x w with "Hh [Hq] Hw") as "Hcall"; first by iFrame.
+      iApply (wp_wand with "Hcall"). iIntros (ptr) "[Hh H]".
+      iDestruct "H" as (out after H) "[Hq Hloan]".
+      iDestruct (restore_borrow with "Hloan") as "Hw".
+      iDestruct "Hq" as (v [_ Hv]) "Hq". unfold SliceIndices.index_value in Hv.
+      have Hsize := val_to_Z_length _ _ _ Hv.
+      iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+      wps_bind. iApply (wp_deref with "Hq"); [by right|apply val_to_of_loc|exact Hq|exact Hsize|].
+      iNext. iIntros (st2) "Hq". rewrite (mem_cast_id_int _ _ _ Hv). iApply wps_return.
+      iSplitL "Hp". { iExists (val_of_loc h). iFrame. eauto using val_of_loc_n_length. }
+      iSplitL "Hq". { iExists v. by iFrame. }
+      iFrame "Hh". iExists out, after. by iFrame.
+  Qed.
+
+  Local Lemma wp_operand op ot (inner : expr) (Φ : val -> iProp Σ) :
+    WP inner {{ v, WP UnOp op ot (Val v) {{ Φ }} }} -∗ WP UnOp op ot inner {{ Φ }}.
+  Proof.
+    iIntros "H". rewrite /wp/wp_expr_wp.
+    have -> : coerce_rtexpr (UnOp op ot inner) =
+      fill [ExprCtx (UnOpCtx op ot)] (coerce_rtexpr inner) by done.
+    iApply wp_bind. by iApply "H".
+  Qed.
+
+  Lemma wp_first client api p x data w err :
+    buffer (codecs model) ByteArray w x = Some data ->
+    fntbl_entry client (impl_client_first api) -∗ array_api model runtime receiver api -∗
+    receiver p x -∗ runtime w err -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v u8 = Some (hd 0 data)⌝ ∗ receiver p x ∗ runtime w err }}.
+  Proof.
+    iIntros (Hdata) "Hfn #Hapi Hp Hw".
+    iApply (wp_unary with "Hfn"). iIntros (arg blocks Harg) "Harg".
+    rewrite /subst_stmt /subst_l /subst /LValue /=.
+    wps_bind. wp_bind. iApply wp_operand. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg"); [by right|apply val_to_of_loc|exact Harg|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
+    iPoseProof ("Hapi" $! p x w data err with "[//] Hp Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "[Hp H]".
+    iDestruct "H" as (k Hview) "Hread".
+    iDestruct (read_first with "Hread") as (b frac [Hv Hfirst]) "[Hb Hclose]".
+    iApply (wp_cast_loc _ _ k); first done. iNext.
+    iApply (wp_deref with "Hb"); [by right|exact Hv|by apply has_layout_loc_1|done|].
+    iNext. iIntros (st2) "Hb".
+    have Hbyte : val_to_Z [MByte b None] u8 = Some (byte_val b) by done.
+    rewrite (mem_cast_id_int _ _ _ Hbyte). iApply wps_return.
+    iSplitL "Harg". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
+    iFrame "Hp". iSplit; first by rewrite -Hfirst. iApply ("Hclose" with "Hb").
+  Qed.
+
+  Lemma wp_zero_first client api p x c data w err :
+    buffer (codecs model) ByteArray w x = Some (c :: data) ->
+    fntbl_entry client (impl_client_zero_first api) -∗ mutable_api model runtime exclusive api -∗
+    exclusive p x -∗ runtime w err -∗
+    WP call_ptr client p {{ _, exclusive p x ∗ ∃ after, runtime after err ∗
+      ⌜buffer (codecs model) ByteArray after x = Some (0 :: data)⌝ }}.
+  Proof.
+    iIntros (Hdata) "Hfn #Hapi Hp Hw".
+    iApply (wp_unary with "Hfn"). iIntros (arg blocks Harg) "Harg".
+    rewrite /subst_stmt /subst_l /subst /LValue /=.
+    wps_bind. iApply (wp_cast_int _ _ (i2v 0 u8) 0); [done|done|]. iNext.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg"); [by right|apply val_to_of_loc|exact Harg|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
+    iPoseProof ("Hapi" $! p x w (c :: data) err with "[] Hp Hw") as "Hcall"; first done.
+    iApply (wp_wand with "Hcall"). iIntros (v) "H".
+    iDestruct "H" as (k Hview) "Hwrite".
+    iDestruct (write_first with "Hwrite") as "(%Hv & Hb & Hclose)".
+    iApply wps_assign; [by right|exact Hv|]. iModIntro. iFrame "Hb". iSplit; first done.
+    iNext. iIntros "Hz". iMod ("Hclose" with "Hz") as (after Hafter) "[Hp Hw]".
+    iModIntro. iApply wps_return.
+    iSplitL "Harg". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
+    iFrame "Hp". iExists after. iFrame. iPureIntro. exact (proj1 (proj2 (proj2 Hafter))).
+  Qed.
+End Clients.

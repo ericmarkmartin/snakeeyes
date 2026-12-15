@@ -486,6 +486,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
   and UTF-32 encoding. Other codecs, custom handlers and their effects
   come from the runtime binding.
+- [String buffer loans](docs/string-buffers.md) cover bytes, bytearrays
+  and cached UTF-8. The C proofs include a byte load, a store through
+  an exclusive loan and an output length read on both API outcomes.
 - [String mutation](docs/string-mutation.md) tracks the strong reference
   in an output slot. The append and resize rules distinguish clearing a
   slot on failure from preserving it, and keep uninitialized positions
