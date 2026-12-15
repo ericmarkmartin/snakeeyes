@@ -430,6 +430,12 @@ the helper proofs for iteration. The premises include a class test
 against `StopIteration`, access to the pending exception reference
 and its class, and the release of that reference.
 
+[ThreadCounts.v](../implementations/cpython/ThreadCounts.v) discharges
+the three thread and indicator access rules with a shared count model.
+The pending exception contributes a root. Moving it between the thread's
+cell and a C caller transfers that root without changing the physical
+count. The root also proves the instance is live for the type lookup.
+
 ## Iterator advancement
 
 [Next.v](../implementations/cpython/Next.v) proves the iterator contract
