@@ -145,6 +145,11 @@ the base chain used before the MRO exists.
 [Container size proofs](implementations/cpython/Container.v) link seven
 typed size clients to the built-in payload readers. These proofs require
 a matching receiver family and access to its size field.
+[Indexed clients](implementations/cpython/IndexedClients.v) link list and
+tuple reads to CPython. For negative list indices the implementation
+proof requires a separate unsigned-cast helper contract.
+[Reference increments](implementations/cpython/Increment.v) check both
+the ordinary increment and the no-store path for a saturated count.
 
 ## Length client example
 

@@ -330,6 +330,34 @@ runtime allocation. It loads the exception type and calls the setter
 with the expected message. Linking the globals and supplying the
 `PyErr_SetString` and `PyErr_SetObject` contracts remain obligations.
 
+[IndexStrong.v](../implementations/cpython/IndexStrong.v) checks the
+`PyList_GetItemRef` body, including its null path. The success branch
+requires the retain helper to supply ownership.
+[IndexedClients.v](../implementations/cpython/IndexedClients.v) links the
+generated API functions to the existing C clients. `wp_cpython_list_client`
+uses the generated `valid_index` for borrowed and strong reads, including
+past-the-end indices. `wp_cpython_read_client` allows all signed indices
+with the helper assumption described above. The tuple promotion client
+uses a separate `Py_XNewRef` contract.
+
+## Incrementing references
+
+The generator selects CPython's two-word `ob_refcnt_split` union view.
+It checks the offset, word type, alignment and little-endian target
+against the headers. It removes the GCC always-inline attribute and a
+disabled statistics statement after comparing optimized native assembly.
+
+[Increment.v](../implementations/cpython/Increment.v) proves that
+`Py_INCREF` increments the low 32-bit word up to `UINT32_MAX`. At that
+value the unsigned addition wraps to zero in a local variable and the
+function skips the store. A fraction of the word suffices in that case.
+For a smaller count the proof requires write access. This is a property
+of the pinned CPython build. The logical ownership protocol is independent
+of the width and encoding of its reference counts.
+[ReferenceWrappers.v](../implementations/cpython/ReferenceWrappers.v)
+checks the null check, pointer preservation and call forwarding in the
+inline and exported wrappers.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
