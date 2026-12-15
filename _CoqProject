@@ -62,6 +62,7 @@
 -Q examples/modules SnakeEyes.Examples.Modules
 -Q examples/mutation SnakeEyes.Examples.Mutation
 -Q examples/names SnakeEyes.Examples.Names
+-Q examples/native_signals SnakeEyes.Examples.NativeSignals
 -Q examples/native_threads SnakeEyes.Examples.NativeThreads
 -Q examples/number SnakeEyes.Examples.Number
 -Q examples/object_init SnakeEyes.Examples.ObjectInit
@@ -198,6 +199,7 @@ theories/Runtime/ModuleFunctions.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
+theories/Runtime/NativeSignals.v
 theories/Runtime/NativeThreads.v
 theories/Runtime/Number.v
 theories/Runtime/OSPrint.v
@@ -333,6 +335,7 @@ theories/Iris/ModuleCreation.v
 theories/Iris/ModuleDef.v
 theories/Iris/ModuleFunctions.v
 theories/Iris/Modules.v
+theories/Iris/NativeSignals.v
 theories/Iris/NativeThreads.v
 theories/Iris/Number.v
 theories/Iris/OSPrint.v
@@ -469,6 +472,7 @@ theories/CAPI/ModuleFunctions.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
+theories/CAPI/NativeSignals.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
@@ -662,6 +666,8 @@ examples/mutation/Code.v
 examples/mutation/Proof.v
 examples/names/Code.v
 examples/names/Proof.v
+examples/native_signals/Code.v
+examples/native_signals/Proof.v
 examples/native_threads/Code.v
 examples/native_threads/Proof.v
 examples/number/Code.v

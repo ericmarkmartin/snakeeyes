@@ -398,6 +398,8 @@ for a restricted class of arguments while other cases remain open.
 - [Signal delivery](docs/signals.md) distinguishes a simulated interrupt
   from invoking a handler. The clients consume a pending SIGINT or check
   signals and propagate a callback error.
+- [Native signal dispositions](docs/native-signals.md) explain why restoring
+  a handler address can still change its flags and blocked signal set.
 - [Compilation](docs/compilation.md) proves a client can compile and run an
   expression, releasing the temporary code object on both evaluation paths.
 - [Evaluation](docs/evaluation.md) covers code objects, argument vectors,
