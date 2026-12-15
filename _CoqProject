@@ -23,6 +23,7 @@
 -Q examples/number SnakeEyes.Examples.Number
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/protocol SnakeEyes.Examples.Protocol
+-Q examples/registry SnakeEyes.Examples.Registry
 -Q examples/representation SnakeEyes.Examples.Representation
 -Q examples/search SnakeEyes.Examples.Search
 -Q examples/sequence SnakeEyes.Examples.Sequence
@@ -35,6 +36,7 @@
 theories/Runtime/Attributes.v
 theories/Runtime/Calls.v
 theories/Runtime/CodecErrors.v
+theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
 theories/Runtime/Collections.v
 theories/Runtime/Constants.v
@@ -76,6 +78,7 @@ theories/Iris/Allocation.v
 theories/Iris/Attributes.v
 theories/Iris/Calls.v
 theories/Iris/CodecErrors.v
+theories/Iris/CodecRegistry.v
 theories/Iris/ContextManager.v
 theories/Iris/Contract.v
 theories/Iris/Iteration.v
@@ -93,6 +96,7 @@ theories/CAPI/Branch.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
 theories/CAPI/CodecErrors.v
+theories/CAPI/CodecRegistry.v
 theories/CAPI/Codecs.v
 theories/CAPI/Collections.v
 theories/CAPI/Constants.v
@@ -180,6 +184,8 @@ examples/operators/Code.v
 examples/operators/Proof.v
 examples/protocol/Code.v
 examples/protocol/Proof.v
+examples/registry/Code.v
+examples/registry/Proof.v
 examples/representation/Code.v
 examples/representation/Proof.v
 examples/search/Code.v

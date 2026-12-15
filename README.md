@@ -451,6 +451,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
   and UTF-32 encoding. Other codecs, custom handlers and their effects
   come from the runtime binding.
+- [Codec registry contracts](docs/codec-registry.md) model search, cache
+  invalidation, registration and conversion. The [install client](examples/registry/Proof.v)
+  checks the registration status before looking up the new handler.
 - [Built-in codec error handlers](docs/codec-errors.md) reuse the clipped
   positions of Unicode exceptions. The [composed proof](examples/codec_errors/Proof.v)
   checks that setting a decode error's end and calling the ignore handler
