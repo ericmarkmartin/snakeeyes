@@ -2521,3 +2521,11 @@ implementations/cpython/MemMoveForward.v
 implementations/cpython/MemMoveBackward.v
 implementations/cpython/MemMoveApi.v
 implementations/cpython/ListLength.v
+implementations/cpython/ListRegion.v
+implementations/cpython/ListMove.v
+implementations/cpython/ListSliceMove.v
+implementations/cpython/ListSliceTail.v
+implementations/cpython/ListAllocation.v
+implementations/cpython/ListSliceReload.v
+implementations/cpython/ListSliceDrop.v
+implementations/cpython/ListSliceRollback.v
