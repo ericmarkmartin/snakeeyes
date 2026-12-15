@@ -201,8 +201,8 @@ The second case removes a self-edge. The receiver and item are aliases
 throughout the clear. On a failed read the program skips both the
 callback and publication. The success and failure paths have explicit
 terminating traces of four steps and one step respectively.
-These object-return proofs use semantic typing directly. The executable
-refinement checker below covers scalar programs.
+The proof uses semantic typing directly. The linked checker below can
+also derive the object and caller judgments automatically.
 
 ## Passing the return value to a second frame
 
@@ -239,6 +239,16 @@ bypasses every possible caller body.
 bounded completion for both machines.
 [FrameBounds.v](../theories/Palladium/FrameBounds.v) gives the round
 trip a budget of ten steps including delivery.
+
+[NamedFrames.v](../theories/Palladium/NamedFrames.v) lowers the two
+named bodies independently. The caller can name its argument `x`
+even if the callee used `list` and `item`. Either callee name is
+unbound in the caller. [Lockstep.v](../theories/Palladium/Lockstep.v)
+provides the shared proof that lowering preserves results, step counts
+and states in both directions.
+[FrameNameExamples.v](../theories/Palladium/FrameNameExamples.v)
+lifts the self-edge round trip, including its ten-step bound, to
+named code.
 
 ## Capturing a failed call
 
@@ -322,11 +332,403 @@ analysis into a derivation of `typed_regs`.
 and the inferred result for the named program from a suitable initial
 heap. `check_value_sound` gives the exact scalar when the check succeeds.
 
-The checker covers copies, callbacks, scalar measurements and branches,
-and length, constant and scalar returns. A reachable item load, handler
-or explicit raise still needs a manual proof.
+The scalar checker covers copies, callbacks, scalar measurements and
+branches, and length, constant and scalar returns. In a scalar body a
+reachable item load, handler or explicit raise still needs a manual proof.
 [Unreachable.v](../theories/Palladium/Unreachable.v) permits any
 well-scoped continuation after an unconditionally raising call.
+
+### Checking the object and scalar frames together
+
+[FrameAnalysis.v](../theories/Palladium/FrameAnalysis.v) computes a
+summary of the object-valued callee and analyzes the scalar caller
+using that summary. Each local and each known payload entry carries
+a Boolean. A true bit proves that the identity is the tracked receiver.
+A false bit leaves identity open. The checker follows copies, raw
+payload reads, callbacks and `ReturnObject`. A callback that mutates
+the tracked object requires proof that its operand is an alias.
+
+| Callee result | What the caller can use |
+| --- | --- |
+| Known alias of the receiver | Its latest published payload and slot facts |
+| Object with unknown identity | A root, inspection, and a bounded or exceptional length |
+| Always raises | No continuation runs |
+
+A possible exception passes through to the combined report.
+[FrameAnalysisExamples.v](../theories/Palladium/FrameAnalysisExamples.v)
+includes the following query.
+
+```coq
+Compute (frame_report TrackUpdates receiver_items
+  (append_and_override TryAppendSelf) named_length).
+```
+
+The callee appends the list to itself, loads the new last item, installs
+an override through that alias and returns the list. If appending
+succeeds the caller measures 7. A failed append skips the caller.
+The computed report admits both outcomes and rejects a guarantee of 7
+on every run. Using `AppendSelf` proves exactly 7. With `ForgetWrites`
+the checker cannot establish the new alias and declines the update.
+
+[FrameFacts.v](../theories/Palladium/FrameFacts.v) relates alias bits
+to concrete identities. [ObjectAnalysis.v](../theories/Palladium/ObjectAnalysis.v)
+and [ObjectSound.v](../theories/Palladium/ObjectSound.v) reuse the
+primitive read and callback proofs. They keep the single payload
+permission with the original receiver while each loaded item gets
+its own root. [FrameSound.v](../theories/Palladium/FrameSound.v)
+constructs a linked typing derivation for every accepted pair.
+[FrameAnalysisSafety.v](../theories/Palladium/FrameAnalysisSafety.v)
+proves the result and safety of both named frames from an initialized
+heap. Its general theorem requires evidence for any supplied alias bits.
+The exact-value theorem derives the bits from the actual initial list.
+
+### Distinguishing receiver, item and class identities
+
+[Identity.v](../theories/Palladium/Identity.v) supplies a callback
+profile with two captured receivers. Both are distinct, rooted and
+published at entry. `RequireIdentity Second` succeeds when its operand
+has the second receiver's identity. A mismatch raises the reserved
+exception, which `TryCall` captures in a fresh local. This is an explicit
+guard protocol. It invokes no Python equality method.
+
+[PairAnalysis.v](../theories/Palladium/PairAnalysis.v) tracks both
+receivers' counts and slots. A read from a cell with no known aliases
+introduces a fresh symbolic origin. The item could be either receiver
+or an unrelated object. Copying preserves the origin. A guard refines
+every copy. Distinct origins can still denote the same identity.
+[IdentityFacts.v](../theories/Palladium/IdentityFacts.v) proves those
+rules, including the new local introduced by a failed guard.
+
+[PairExamples.v](../theories/Palladium/PairExamples.v) starts with
+lists `a` and `b` of lengths 2 and 1. One program loads `candidate`
+from `a`, copies it to `alias`, then tests `candidate` against `b`.
+On a match it appends through `alias` and returns the new length of
+`b`. On a mismatch it returns the length of `a`. The checker proves
+2 in either case. It rejects the unguarded write. A second test
+of the alias can use a prior mismatch to rule out a branch.
+
+The class comparison gives the following results when a caller saves
+`len(a)`, installs an override returning 7 through `b`, then reads
+`len(a)` again.
+
+| Receiver classes | Saved scalar | Fresh scalar |
+| --- | --- | --- |
+| Shared class | 2 | 7 |
+| Different classes | 2 | 2 |
+
+[PairFacts.v](../theories/Palladium/PairFacts.v) separates the effects
+on each object's payload and the class slots.
+[PairOperations.v](../theories/Palladium/PairOperations.v) and
+[PairSound.v](../theories/Palladium/PairSound.v) prove the analysis
+sound in Iris. [PairBootstrap.v](../theories/Palladium/PairBootstrap.v)
+derives the initial class comparison from the actual headers and
+establishes named-program safety with the inferred result. This
+profile tracks copies, item reads, identity guards, callbacks,
+scalar measurements, zero tests and returns.
+
+### Editing a list with another object
+
+[ListEdits.v](../theories/Palladium/ListEdits.v) supplies four
+operations on published lists. `AppendFrom Second` appends the second
+receiver to the target list. Insertion adjusts a negative index once
+and clips to the range from zero through the current length.
+Replacement requires an existing cell at a raw nonnegative index.
+Reversal changes the order in place. These operations assume a
+successful allocation when needed and deferred deallocation. They
+can run without calling a user finalizer during the update.
+
+[EditStorage.v](../theories/Palladium/EditStorage.v) proves the
+storage update. Replacement takes a temporary root for the new item
+and releases the root for the displaced item. The calculation also
+works when both items have the same identity.
+[PairEdits.v](../theories/Palladium/PairEdits.v) connects this proof to
+the checker. [PairEditExamples.v](../theories/Palladium/PairEditExamples.v)
+loads an item, copies it, checks its identity, replaces its old cell
+and clears the source list. The copy remains usable for another write.
+
+[EditBatch.v](../theories/Palladium/EditBatch.v) checks the resulting
+order as well. `edit_program_safe` proves safety for any finite batch
+of these operations starting with two published lists using stored
+lengths. The functional evaluator predicts the exit, both ordered
+payloads and the corresponding heap records. If replacement fails,
+all earlier changes remain and subsequent edits are skipped.
+The examples cover cross references, self references, equal-value
+replacement and a failed edit after an append.
+
+### Remembering aliases across list edits
+
+[CellAliases.v](../theories/Palladium/CellAliases.v) records only
+cells the checker has read or written. Each entry pairs a current
+payload index with a local counted from the oldest argument. New
+locals leave that offset unchanged. A second read uses the current
+facts about the original local, including the result of any intervening
+identity test. An append of `b` followed by a read of the appended
+cell establishes the alias immediately.
+
+[CellFacts.v](../theories/Palladium/CellFacts.v) proves that each
+entry relates equal object identities. [CellEdits.v](../theories/Palladium/CellEdits.v)
+proves the rules for updating the sparse entries. An insertion shifts
+later indices. Reversal moves entries to their mirrored indices.
+Replacement changes one cell and preserves all previously loaded
+locals. Clearing removes every entry for that list.
+When the checker lacks a count needed to compute a new position,
+it discards the corresponding facts.
+
+[CellExamples.v](../theories/Palladium/CellExamples.v) proves several
+cases. After reversing a two-item list, a guard on the old first
+object justifies a write through a fresh read of index 1. The checker
+rejects the same write through a fresh read of index 0. Another
+program replaces a cell holding `b` with `a`, appends once through
+the old local and once through the reloaded cell, and returns a
+length. The final lengths are 3 for `a` and 2 for `b`.
+
+### Extending a list and replacing a slice
+
+[ListTransfer.v](../theories/Palladium/ListTransfer.v) adds two
+operations on published list storage. `ExtendFrom Second` appends
+every item of the second receiver. `AssignSlice i j source` replaces
+a clipped range with the source contents or deletes the range
+when the source is absent. Either receiver can provide a list
+or tuple as the source. The destination must be a list. Both
+lookups use the same pre-call state, so extending a list with
+itself copies the original row once.
+
+These are direct storage operations with allocation assumed to
+succeed. They use [payload slice bounds](../theories/Runtime/Slices.v),
+which clip negative values to zero and treat a reversed range
+as an insertion. [TransferStorage.v](../theories/Palladium/TransferStorage.v)
+roots each removed occurrence during the update. A separate lemma
+returns those roots under the deferred-collection assumption.
+[PairTransfers.v](../theories/Palladium/PairTransfers.v) uses this
+proof and preserves the other receiver's permission.
+
+[TransferCells.v](../theories/Palladium/TransferCells.v) and
+[TransferFacts.v](../theories/Palladium/TransferFacts.v) verify the
+checker update. It retains facts about the prefix, copies aliases
+from the source and shifts the remaining suffix. The
+[examples](../theories/Palladium/TransferExamples.v) use a copied
+alias after clearing its source, mutate through the second copy of
+a self-extension, and prove that extending a two-item list with a
+two-item tuple leaves the tuple length at 2 and the list length at 4.
+
+### Recovering from a failed callback
+
+The paired checker accepts `TryCall` on hooks and edits. It analyzes
+the successful continuation with the updated world. An ordinary failed
+edit or hook preserves the payloads and class slots. The handler
+starts with the old facts, a new exception local and a clear indicator.
+The
+[ordinary callback rules](../theories/Palladium/CaughtEffects.v)
+establish both continuations in Iris.
+
+[Integration examples](../theories/Palladium/CaughtExamples.v) start
+a possible append on a two-item list. Both the successful and failed
+first steps are possible from the same machine state. Retrying once
+with a guaranteed append in the handler proves a final length of 3.
+Returning the length directly on either path proves the interval
+from 2 to 3 with no pending exception. Another handler uses the
+identity established by an earlier completed write.
+
+[Captured exception facts](../theories/Palladium/CaughtFacts.v) follow
+the exception local and its copies. The checker rejects an attempt
+to raise an arbitrary receiver. `reraise_after_cleanup` proves that a
+saved error can be raised after a second callback, whether that
+callback succeeds or its error is caught. This profile uses a single
+reserved exception object for both failures.
+
+### When a callback raises after changing the list
+
+`MayRaiseAfter f` delegates to operation `f`. After `f` succeeds, the
+callback may return normally or signal an exception. If `f` itself
+failed, that error is propagated. In either failure case the handler
+receives the same reserved exception.
+
+[ExceptionalJoin.v](../theories/Palladium/ExceptionalJoin.v) gives
+one proof of the handler for each feasible set of resources.
+`TyCases` in [Typing.v](../theories/Palladium/Typing.v) requires both
+proofs to use the same code and the same local identities. The running
+program has no flag to tell it which case occurred.
+[CallbackTiming.v](../theories/Palladium/CallbackTiming.v) connects
+the alternatives to the checker.
+
+[TimingExamples.v](../theories/Palladium/TimingExamples.v) compares
+two ways of trying an append, starting at length 2. The handler
+always appends once more on failure.
+
+| First call | Normal | Early failure | Late failure |
+| --- | --- | --- | --- |
+| `TryAppendSelf` | 3 | 3 | Impossible |
+| `MayRaiseAfter TryAppendSelf` | 3 | 3 | 4 |
+
+`retry_callback_safe` proves safety and the interval from 3 to 4.
+Two four-step executions reach the endpoints from the same state.
+`no_single_retry_value` uses both executions to rule out a proof
+of any constant result. A separate example installs a length override
+before raising. The handler sees the new slot through a second
+receiver when the objects share a class.
+
+### Supplying a verified callback body
+
+[CallbackRefinement.v](../theories/Palladium/CallbackRefinement.v)
+preserves a typing derivation when a caller replaces its callback
+table. Every implementation must be enabled wherever the original
+action was enabled. Every possible implementation result and
+successor world there must satisfy the original relation. The
+implementation may resolve an abstract choice.
+
+[CallbackScript.v](../theories/Palladium/CallbackScript.v) builds a
+callee from a finite sequence of named primitive calls on one argument.
+It requires progress after **every** successful prefix, so an
+implementation cannot hide a stuck path behind a successful trace.
+`script_adequate` proves safety of the callee, and `script_action_exact`
+relates its machine executions to the sequence of primitive outcomes.
+The first failure propagates. The return constant 0 stands for unit.
+
+[ImplementedCalls.v](../theories/Palladium/ImplementedCalls.v)
+instantiates the callback table for `MayRaiseAfter`. The callee
+invokes only primitive hooks. For the append example the emitted body
+is equivalent to the following named operations.
+
+```text
+try_append_self(x)
+may_fail(x)
+return 0
+```
+
+[CallbackExamples.v](../theories/Palladium/CallbackExamples.v)
+exhibits an early error in one step, a late error in two and a normal
+return in three. `retry_under_both_implementations` checks the caller
+under this body and a shorter body that omits the second call.
+The enclosing machine still counts the completed invocation as one
+step. The callee proof counts its own steps independently.
+This composition does not interleave caller and callee instructions.
+
+### Refining a known implementation
+
+[ResolveLabels.v](../theories/Palladium/ResolveLabels.v) maps the
+caller's callback names to proof obligations. The checker runs on
+those labels and [ResolvedPair.v](../theories/Palladium/ResolvedPair.v)
+retains the original name lookup and lowering. `typed_resolved`
+transfers the derivation back to the **original** code and callback
+table. Every selected label needs an implementation proof.
+[HookLabels.v](../theories/Palladium/HookLabels.v) supplies one for
+each of the callback bodies above.
+
+[KnownCallbacks.v](../theories/Palladium/KnownCallbacks.v) proves
+an exact result for the direct-return implementation. The same
+caller previously had the interval from 3 to 4. Knowing the second
+call is absent rules out late failure, so the return is exactly 3.
+A concrete late-error trace refutes that stronger specification for
+the other implementation. The `external_retry_exact` example calls
+`TryGrow` and `Grow` from a separate label type. Their implementation
+table supplies the effects needed to prove the result.
+
+### Executing a length method
+
+[SlotProgram.v](../theories/Palladium/SlotProgram.v) gives the selected
+length slot its own named code. It copies the receiver, calls a
+primitive through that alias and returns either the stored length or
+a constant override. The stored case delegates to the primitive
+sequence model. [NamedEvaluation.v](../theories/Palladium/NamedEvaluation.v)
+proves that these three instructions run safely and that every
+completed execution has the stated result and final world.
+
+The method returns a scalar before the runtime checks its sign and
+upper bound. An override of 7 on a two-element tuple returns 7 even
+if the runtime limit is 6. In that case the caller sees an exception.
+The example uses one reserved error object for conversion failures.
+Converting arbitrary objects through `__index__` remains outside this
+profile.
+
+[SlotBinding.v](../theories/Palladium/SlotBinding.v) installs the body
+and proves equivalence with the shared Iris length contract. The proof
+uses the effective slot in the current world. If the slot is absent
+there is no body invocation.
+[SlotExamples.v](../theories/Palladium/SlotExamples.v) combines this
+implementation with a named callback body, preserving the checked
+result of the retry program.
+
+### A length method can change the receiver
+
+[MethodEffect.v](../theories/Palladium/MethodEffect.v) gives a method
+one callback followed by a scalar return. The runtime captures the
+selected method before the callback. An exception from the callback
+skips the return instruction. If the callback succeeds, scalar
+conversion runs in its **new** world.
+[MethodRules.v](../theories/Palladium/MethodRules.v) carries the
+callback's Iris resources through both outcomes. A conversion error
+installs a pending root after the callback has finished.
+
+[MethodAppend.v](../theories/Palladium/MethodAppend.v) instantiates
+the shared size contract for a list with an override that attempts to
+append the receiver to itself. The runtime temporarily takes the full
+list permission. It returns a permission describing the current list.
+When the override returns a raw `-1`, two executions produce the same
+exception.
+
+| Callback outcome | Length method | Caller sees | Final list |
+| --- | --- | --- | --- |
+| Resize failed | Propagated exception | `Raised 5` | `[4, 4]` |
+| Resize succeeded | Returned `-1` | `Raised 5` | `[4, 4, 3]` |
+
+[MethodSwap.v](../theories/Palladium/MethodSwap.v) gives a tuple
+subclass a method that installs the stored-length slot on its own
+class. The selected method finishes with 7. A second call through an
+alias reads 2 from the new slot. The saved scalar remains 7.
+[MethodExamples.v](../theories/Palladium/MethodExamples.v) proves
+safety from initialized heaps for both examples and gives traces
+witnessing both failures above. These programs use their own method
+tables.
+
+### Checking method effects
+
+The single-receiver checker accepts an implementation-specific
+analysis for length. A successful analysis reports both the result
+interval and what the caller now knows about the receiver.
+`read_correct` in [InferSound.v](../theories/Palladium/InferSound.v)
+requires a typing proof that returns the updated permissions.
+The primitive model preserves those permissions unchanged.
+
+[MethodInfer.v](../theories/Palladium/MethodInfer.v) checks a
+registered method by applying the callback's effects before
+examining its scalar result. It rejects an unknown effective slot,
+since an unseen implementation could require a list or change its
+payload. [MethodSound.v](../theories/Palladium/MethodSound.v)
+proves soundness for the table supplied to the checker.
+
+[MethodChecks.v](../theories/Palladium/MethodChecks.v) derives the two
+results of the self-replacing method by computation. Another program
+calls a method through one alias and reads the stored length through
+the other. The inferred result is 2 for a preserving callback, 3 for
+an unconditional append and either 3 or an exception for a fallible
+append. A counterexample shows why the safety theorem must mention
+which method table the checker used.
+
+### When the effective method is unknown
+
+[DynamicMethods.v](../theories/Palladium/DynamicMethods.v) handles a
+finite table of registered methods. `inspect_table` checks each
+possible method and a fallback covering every unchanged primitive
+slot or a missing slot. For a known slot it checks just that entry.
+Each method gets its own analysis of the client's continuation with
+the method's new payload, slot and result facts. The exit reports
+are joined after checking the branches. Repeated unknown calls can
+therefore multiply the number of paths.
+[DynamicSound.v](../theories/Palladium/DynamicSound.v) uses
+`TyCases` to split the Iris evidence according to the current class
+map and proves the resulting report sound for the initialized machine.
+
+In [DynamicChecks.v](../theories/Palladium/DynamicChecks.v) a callback
+can replace the length slot of a two-item list. One method clears
+the list and returns 0. The other appends the list to itself and
+returns 1. The client calls through an alias and reinstates stored
+length. If the saved answer was zero it returns 2. Otherwise it
+measures again. The checker proves a return of **2 or 3**, or an
+exception. The branch that measures again excludes the empty list.
+[DynamicTrace.v](../theories/Palladium/DynamicTrace.v) gives runs
+for each possible exit. It also shows how omitting the append case
+would incorrectly exclude 3. The finite table interface proves
+coverage automatically.
 
 ## Sharing a local's permission
 
@@ -409,6 +811,69 @@ that implementation for the final length read. It assumes the append
 contract, including restoration of the current field and graph. On
 resize failure it proves the size field still holds 2.
 
+[PairedBody.v](../examples/length/PairedBody.v) connects the same
+dispatcher to an execution of the named length method.
+`wp_length_body` relates the C result to the conversion of the named
+method's raw result. `wp_paired_body` applies it to both routes for
+the generated `box_length` slot. The comparison exhibits separate
+three-step named executions of the caller and method. The C dispatcher
+continues to call the generated C implementation.
+
+[PairedMethod.v](../examples/length/PairedMethod.v) verifies an
+effectful generated C slot, `client_append_box_length`. The slot
+passes the same receiver twice to `PyList_Append`. On success it
+returns 7. On failure it propagates the sentinel and pending error.
+`wp_paired_method` matches both paths to the named caller and length
+method, including the changed graph. The proof lends the method table
+and object header to the append operation while it runs.
+
+[PairedMeasure.v](../examples/length/PairedMeasure.v) continues with
+the generated `client_list_size_after_len` wrapper. The proof follows
+CPython's size dispatcher and C slot, tests the sentinel, and on
+success executes the extracted `PyList_Size` and its helpers. The
+direct read checks the list flag and reads the updated `ob_size`.
+It returns 3 for a list that started with two items. A failed append
+skips the read and leaves the field at 2. The assumed append contract
+must update the physical size and logical list together.
+
+[MethodLoan.v](../examples/length/MethodLoan.v) gives a second way to
+connect a concrete append implementation. It only requires the append
+call on the selected receiver, and passes it the dispatch fields.
+The implementation supplies its own postcondition for each world.
+The direct read can consume the final size permission, so a proof can
+retain stronger array and capacity facts without recovering write
+access to `ob_size`.
+[MethodGraph.v](../examples/length/MethodGraph.v) adds the logical
+update at this boundary. A successful append creates a self-edge.
+A failed append keeps the two items and acquires a root for the
+pending error. Both proofs preserve the original receiver root.
+
+[PairedSpare.v](../examples/length/PairedSpare.v) discharges this
+append obligation with [CPython's extracted
+implementation](../implementations/cpython/ListAppend.v) when capacity
+exceeds two. The first two cells point to a common item and the third
+is writable. The proof follows the saturating low-word increment,
+stores the receiver pointer in that third cell, and updates the size.
+The two clients return 7 and 3 respectively. Both preserve the original
+array address, capacity and first two cells. The initial field and
+graph assertions are assumptions. These local proofs do not construct
+an entire CPython heap or relate every physical count to logical roots.
+
+[PairedResize.v](../examples/length/PairedResize.v) starts with a
+full two-cell array. Success grows capacity to eight, stores the
+receiver through the returned array pointer and yields the same 7
+or 3 as before. On failure the extracted code rolls back the temporary
+reference and returns −1. The proof preserves the old header and
+records the pending exception. A temporary increment can reach the
+immortality threshold, so the physical low word follows
+`rollback_count`. The theorem is parameterized by a resizing contract
+that provides the array cell or reports allocation failure.
+
+The [native fixture](../examples/length/inspect.c) registers this C
+slot on a list subclass. The [test](../examples/length/check_length.py)
+checks the slot result, the stored length and the resulting self-edges.
+The proofs start after the method table has been installed.
+
 These comparisons require supplied C function entries, a connection
 between the pointer and the logical receiver, and permission to read the
 relevant fields. The append example needs two handle permissions for
@@ -468,8 +933,10 @@ that save and return a measurement each have a budget of five steps.
 The base machine models one synchronous frame. The composition above
 links two frames with a fresh caller and a single object argument.
 A callback step summarizes a completed invocation through its relation.
-The machine has no Python source parser, callback body interpreter,
-thread interleaving within an operation or ABI-specific value layout.
+A finite named callback body can supply that relation using the
+separate proof above. The machine has no Python source parser,
+recursive call stack, thread interleaving within an operation or
+ABI-specific value layout.
 The examples use deferred collection and a single reserved error
 object. The instruction bound counts each callback or length action
 as a single completed step.

@@ -889,6 +889,7 @@ theories/Palladium/FrameBounds.v
 theories/Palladium/FrameEmbedding.v
 theories/Palladium/FrameExamples.v
 theories/Palladium/FrameLink.v
+theories/Palladium/FrameNameExamples.v
 theories/Palladium/FrameSafety.v
 theories/Palladium/FrameSequences.v
 theories/Palladium/FrameSweep.v
@@ -905,10 +906,12 @@ theories/Palladium/ItemExamples.v
 theories/Palladium/Items.v
 theories/Palladium/Language.v
 theories/Palladium/Length.v
+theories/Palladium/Lockstep.v
 theories/Palladium/Lowering.v
 theories/Palladium/Measurements.v
 theories/Palladium/Named.v
 theories/Palladium/NamedExamples.v
+theories/Palladium/NamedFrames.v
 theories/Palladium/ObservedLength.v
 theories/Palladium/Pending.v
 theories/Palladium/Refinement.v
