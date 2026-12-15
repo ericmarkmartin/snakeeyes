@@ -386,6 +386,11 @@ testing. A borrowed constant remains live until interpreter finalization.
 [wp_promote_constant](examples/constants/Proof.v) proves that composing
 `Py_GetConstantBorrowed` with `Py_XNewRef` satisfies the strong getter
 contract, including the null return and pending exception for an invalid ID.
+The [CPython proofs](implementations/cpython/ConstantClients.v) link both
+getters to their clients. For valid IDs the truth-by-identity client reads
+the interpreter table and follows the call through `Py_IsTrue` to `Py_Is`.
+The [count model](docs/reference-counts.md) explains why obtaining a
+strong reference from an immortal constant leaves the count unchanged.
 
 ### Numeric dispatch and conversions
 

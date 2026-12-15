@@ -430,3 +430,8 @@ implementations/cpython/Promote.v
 implementations/cpython/Headers.v
 implementations/cpython/PromoteClients.v
 implementations/cpython/ConstantCode.v
+implementations/cpython/CountedIdentity.v
+implementations/cpython/ConstantTable.v
+implementations/cpython/Constant.v
+implementations/cpython/ConstantCounts.v
+implementations/cpython/ConstantClients.v

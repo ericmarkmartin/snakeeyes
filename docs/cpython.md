@@ -65,6 +65,25 @@ compares the definitions after a second preprocessing pass. The same
 [RefinedC pipeline](../scripts/generate-length) used for clients then
 produces `implementations/cpython/IdentityCode.v`.
 
+## Constant getters
+
+[ConstantTable.v](../implementations/cpython/ConstantTable.v) proves the
+unsigned bounds test and table access for the ten Python 3.13 IDs.
+[Constant.v](../implementations/cpython/Constant.v) verifies
+`Py_GetConstant` and `Py_GetConstantBorrowed`. On an out-of-range ID,
+the error helper must accept the diagnostic filename and line from
+`Objects/object.c` and set an exception.
+
+The generator checks the pinned table's element type, extent, alignment
+and identifier values. Cerberus rejects the pointer casts in the static
+initializer, so the reduced unit declares the table as an external array.
+These theorems assume the contents after interpreter initialization.
+[ConstantClients.v](../implementations/cpython/ConstantClients.v) proves
+the strong, borrowed and promoted clients using
+[the same header ownership](reference-counts.md) as the release proof.
+For a valid ID, testing for `True` requires no error helper and preserves
+an existing pending exception.
+
 ## Size and length
 
 The [size proofs](../implementations/cpython/Size.v) cover the following

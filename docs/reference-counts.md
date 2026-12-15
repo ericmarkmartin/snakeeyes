@@ -103,3 +103,27 @@ adds the physical `ob_type` fields to the count representation. A class
 projection identifies each such link with the logical class of its
 receiver. The header access proves the nonnull case, so the client does
 not require a contract for the null-input error path.
+
+## Identity and constant returns
+
+[CountedIdentity.v](../implementations/cpython/CountedIdentity.v) reuses
+the release headers for `Py_Is`. The exclusive upper word rules out two
+distinct live objects at the same address. Even a fractional low word
+suffices to show that an allocation is still alive.
+
+[ConstantCounts.v](../implementations/cpython/ConstantCounts.v) models one
+initialized interpreter. Each permitted world projects to a heap where
+all ten constants are live. Their addresses remain fixed. Alongside the
+release headers, `initialized_table` supplies the ten table entries and a
+fractional share of each constant's saturated low word. This is a stronger
+hypothesis than the runtime's high-bit immortality test. The two shares
+must agree, so the retain update can issue a new root without writing
+memory. The borrowed interpretation of the same getter issues no root.
+
+[ConstantClients.v](../implementations/cpython/ConstantClients.v) links
+the generated getter, borrow and promotion clients. Invalid IDs require
+a contract for `_PyErr_BadInternalCall` with the exact source filename
+and line number. For valid IDs, `wp_counted_constant_true` follows
+`Py_GetConstantBorrowed`, `Py_GetConstant`, `Py_IsTrue` and `Py_Is`
+without any error-helper contract. The table and the count shares are
+preconditions. These proofs start after `_Py_GetConstant_Init`.
