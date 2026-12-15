@@ -360,7 +360,9 @@ inline and exported wrappers.
 [Retain.v](../implementations/cpython/Retain.v) derives the public
 `Py_IncRef`, `Py_NewRef` and `Py_XNewRef` contracts and the internal
 list retain step given access to a live object's count and an ownership
-update after the physical increment.
+update after the physical increment. The [count representation](reference-counts.md)
+discharges those requirements given the object store and its physical
+reference counts.
 
 ## Running the checks
 

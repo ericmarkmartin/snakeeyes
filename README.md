@@ -154,6 +154,10 @@ tuple reads to CPython. For negative list indices the implementation
 proof requires a separate unsigned-cast helper contract.
 [Reference increments](implementations/cpython/Increment.v) check both
 the ordinary increment and the no-store path for a saturated count.
+[Reference counts](docs/reference-counts.md) connect these memory
+operations to graph edges and client roots. Four clients use the
+checked increment to acquire ownership, including tuple promotion
+and strong list reads.
 
 ## Length client example
 
