@@ -316,6 +316,7 @@ theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
 theories/Runtime/ParseArgs.v
+theories/Runtime/ParseChoice.v
 theories/Runtime/ParseConverters.v
 theories/Runtime/ParseEncoded.v
 theories/Runtime/ParseGuards.v
@@ -677,6 +678,7 @@ theories/Iris/OptionalPublication.v
 theories/Iris/Ownership.v
 theories/Iris/PackedCall.v
 theories/Iris/ParseArgs.v
+theories/Iris/ParseChoice.v
 theories/Iris/ParseConverters.v
 theories/Iris/ParseEncoded.v
 theories/Iris/ParseGuards.v
@@ -969,6 +971,7 @@ theories/CAPI/Operators.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
 theories/CAPI/ParseArgs.v
+theories/CAPI/ParseChoice.v
 theories/CAPI/ParseConverters.v
 theories/CAPI/ParseEncoded.v
 theories/CAPI/ParseGuards.v
