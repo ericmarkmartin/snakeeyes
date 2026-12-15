@@ -77,6 +77,7 @@
 -Q examples/slice_indices SnakeEyes.Examples.SliceIndices
 -Q examples/state SnakeEyes.Examples.State
 -Q examples/state_lifecycle SnakeEyes.Examples.StateLifecycle
+-Q examples/state_modules SnakeEyes.Examples.StateModules
 -Q examples/stateful SnakeEyes.Examples.Stateful
 -Q examples/string_buffers SnakeEyes.Examples.StringBuffers
 -Q examples/string_mutation SnakeEyes.Examples.StringMutation
@@ -211,6 +212,7 @@ theories/Runtime/SourceLine.v
 theories/Runtime/Ssize.v
 theories/Runtime/State.v
 theories/Runtime/StateLifecycle.v
+theories/Runtime/StateModules.v
 theories/Runtime/StatefulDecode.v
 theories/Runtime/StringBuffers.v
 theories/Runtime/StringFormat.v
@@ -329,6 +331,7 @@ theories/Iris/Signals.v
 theories/Iris/Size.v
 theories/Iris/SliceIndices.v
 theories/Iris/StateLifecycle.v
+theories/Iris/StateModules.v
 theories/Iris/StateRegistry.v
 theories/Iris/StatefulDecode.v
 theories/Iris/StaticStorage.v
@@ -462,6 +465,7 @@ theories/CAPI/Stack.v
 theories/CAPI/StackPair.v
 theories/CAPI/State.v
 theories/CAPI/StateLifecycle.v
+theories/CAPI/StateModules.v
 theories/CAPI/StatefulDecode.v
 theories/CAPI/Status.v
 theories/CAPI/StringBuffers.v
@@ -650,6 +654,8 @@ examples/state/Code.v
 examples/state/Proof.v
 examples/state_lifecycle/Code.v
 examples/state_lifecycle/Proof.v
+examples/state_modules/Code.v
+examples/state_modules/Proof.v
 examples/stateful/Code.v
 examples/stateful/Proof.v
 examples/string_buffers/Code.v
