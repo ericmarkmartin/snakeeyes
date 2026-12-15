@@ -7,6 +7,7 @@
 -Q examples/buffer_access SnakeEyes.Examples.BufferAccess
 -Q examples/buffer_copy SnakeEyes.Examples.BufferCopy
 -Q examples/buffer_layout SnakeEyes.Examples.BufferLayout
+-Q examples/build_converter SnakeEyes.Examples.BuildConverter
 -Q examples/build_scalar SnakeEyes.Examples.BuildScalar
 -Q examples/build_strings SnakeEyes.Examples.BuildStrings
 -Q examples/build_value SnakeEyes.Examples.BuildValue
@@ -566,6 +567,7 @@ theories/Iris/BufferAccess.v
 theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
 theories/Iris/BufferLayout.v
+theories/Iris/BuildConverter.v
 theories/Iris/BuildInput.v
 theories/Iris/BuildScalar.v
 theories/Iris/BuildStrings.v
@@ -1209,6 +1211,7 @@ theories/CAPI/BufferAccess.v
 theories/CAPI/BufferCopy.v
 theories/CAPI/BufferField.v
 theories/CAPI/BufferLayout.v
+theories/CAPI/BuildConverter.v
 theories/CAPI/BuildInput.v
 theories/CAPI/BuildScalar.v
 theories/CAPI/BuildStrings.v
@@ -1410,6 +1413,8 @@ examples/buffer_copy/Code.v
 examples/buffer_copy/Proof.v
 examples/buffer_layout/Code.v
 examples/buffer_layout/Proof.v
+examples/build_converter/Code.v
+examples/build_converter/Proof.v
 examples/build_scalar/Code.v
 examples/build_scalar/Proof.v
 examples/build_strings/Code.v

@@ -98,5 +98,28 @@ reuse the same typed inputs for `Py_VaBuildValue`. The native tests
 call the wrapper twice with the same cursor, including a null string
 followed by a count.
 
-These scalar and string contracts each cover one top-level unit. Nested
-groups, converters and null arguments inside groups are separate cases.
+## Converters
+
+For a single `O&` unit the caller supplies a function with type
+`PyObject *(*)(void *)` and a context pointer. The
+[pinned implementation](https://github.com/python/cpython/blob/v3.13.15/Python/modsupport.c#L426-L438)
+also handles `S&` and `N&` this way. In particular, `N&` does not
+imply a transfer of a reference to the context.
+
+The [Iris rule](../theories/Iris/BuildConverter.v) takes a proof of one
+call with this context. The caller can lend, consume or update resources
+in the callback. The theorem `preserve_reference` transfers the callback's
+owned result to the outer call. The upper layer requires a well-behaved
+callback to infer a new reference or a pending exception. The
+[C binding](../theories/CAPI/BuildConverter.v) also exposes the exact
+value returned.
+
+The [generated client](../examples/build_converter/Proof.v) supplies a
+function pointer to a second generated function that calls `Py_NewRef`.
+The proof recovers the caller's original reference and a new one with
+the same address. A [native observer](../examples/build_converter/inspect.c)
+counts invocations, including a failure on the second use of one copied
+cursor. Mutations of the context survive a failed call.
+
+The scalar, string and converter contracts each cover one top-level
+unit. Nested groups and null arguments inside groups are separate cases.
