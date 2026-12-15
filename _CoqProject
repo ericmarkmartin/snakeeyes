@@ -117,6 +117,7 @@ theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
+theories/Runtime/CFunctions.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
 theories/Runtime/CharMap.v
@@ -174,6 +175,7 @@ theories/Runtime/Lookup.v
 theories/Runtime/Memory.v
 theories/Runtime/MemoryViews.v
 theories/Runtime/Metadata.v
+theories/Runtime/MethodDef.v
 theories/Runtime/Methods.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
@@ -323,6 +325,7 @@ theories/Iris/SliceIndices.v
 theories/Iris/StateLifecycle.v
 theories/Iris/StateRegistry.v
 theories/Iris/StatefulDecode.v
+theories/Iris/StaticStorage.v
 theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
 theories/Iris/StructSequence.v
@@ -415,6 +418,7 @@ theories/CAPI/Lookup.v
 theories/CAPI/Memory.v
 theories/CAPI/MemoryViews.v
 theories/CAPI/Metadata.v
+theories/CAPI/MethodDef.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
