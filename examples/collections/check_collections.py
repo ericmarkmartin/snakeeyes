@@ -502,3 +502,275 @@ def check_cached_sources(make, cls, measure):
 
 check_cached_sources(lib.client_set_new, set, lib.client_set_new_size)
 check_cached_sources(lib.client_frozen_new, frozenset, lib.client_frozen_new_size)
+
+
+
+def check_cache_query(check, cls, kind, mode):
+    # A changed hash can defeat the identity shortcut. Only the query
+    # invokes the key, including when the source is an exact dictionary.
+    events = []
+    armed = False
+
+    class Key(LookupError):
+        def __hash__(self):
+            if not armed:
+                return 7
+            events.append("hash")
+            if mode in ("clear", "fail") and cls is set:
+                [owner] = [ref for ref in gc.get_referrers(self)
+                           if type(ref) is set and ref is not src and len(ref) == 1
+                           and next(iter(ref)) is self]
+                owner.clear()
+                events.append("cleared")
+            if mode == "fail":
+                raise self
+            return 17 if mode == "changed" else 7
+
+        def __eq__(self, other):
+            raise AssertionError("compared identical objects")
+
+    key = Key()
+    src = {key: 1} if kind is dict else kind([key])
+    before = sys.getrefcount(key)
+    armed = True
+    try:
+        result = check(id(src), key)
+    except Key as error:
+        assert mode == "fail" and error is key
+        error.__traceback__ = None
+    else:
+        assert mode != "fail"
+        assert result == int(mode == "match" or (mode == "clear" and cls is frozenset))
+    assert events == (["hash", "cleared"] if mode in ("clear", "fail") and cls is set
+                      else ["hash"])
+    assert len(src) == 1 and next(iter(src)) is key
+    assert sys.getrefcount(key) == before
+
+
+for check, cls in [(lib.client_set_new_contains, set), (lib.client_frozen_new_contains, frozenset)]:
+    for kind in (set, frozenset, dict):
+        for mode in ("match", "changed", "clear", "fail"):
+            check_cache_query(check, cls, kind, mode)
+
+
+
+def check_dictionary_reentry(make, cls, mode, measured):
+    # The candidate only has a dictionary edge on entry. set_add_entry
+    # must hold it across the resident's comparison even if the comparison
+    # removes that edge and every unvisited key from the source.
+    events = []
+    armed = False
+
+    class Key(LookupError):
+        def __hash__(self):
+            if armed:
+                raise AssertionError("rehashed a stored dictionary key")
+            return 7
+
+        def __eq__(self, other):
+            if not armed:
+                return False
+            assert self is first() and other is second()
+            events.append("compare")
+            src.clear()
+            assert not src and suffix() is None
+            events.append("clear")
+            if mode == "fail":
+                raise other
+            return mode == "equal"
+
+    removed = object()
+    src = {removed: None}
+    src[Key("resident")] = src
+    src[Key("candidate")] = None
+    src[Key("suffix")] = None
+    del src[removed]
+    first, second, suffix = map(weakref.ref, src)
+    armed = True
+    try:
+        result = make(id(src))
+    except Key as error:
+        assert mode == "fail" and error is second()
+        error.__traceback__ = None
+    else:
+        assert mode != "fail"
+        count = 1 if mode == "equal" else 2
+        if measured:
+            assert result == count
+        else:
+            assert type(result) is cls and len(result) == count
+            expected = [first()] if count == 1 else [first(), second()]
+            assert {id(key) for key in result} == {id(key) for key in expected}
+            del result, expected
+    assert not src and events == ["compare", "clear"]
+    assert first() is second() is suffix() is None
+
+
+for make, measure, cls in [
+        (lib.client_set_new, lib.client_set_new_size, set),
+        (lib.client_frozen_new, lib.client_frozen_new_size, frozenset),
+]:
+    for mode in ("distinct", "equal", "fail"):
+        check_dictionary_reentry(make, cls, mode, False)
+        check_dictionary_reentry(measure, cls, mode, True)
+
+
+
+for query, cls in [(lib.client_set_new_contains, set), (lib.client_frozen_new_contains, frozenset)]:
+    check_dictionary_reentry(lambda ptr: query(ptr, UnreachableProbe()), cls, "fail", False)
+
+
+
+# Shallow copies preserve both live entry order and references to the source.
+source = lib.client_dict_new()
+assert type(source) is dict and not source
+marker, first = object(), object()
+source[first] = marker
+source["hole"] = None
+source["self"] = source
+del source["hole"]
+refs = sys.getrefcount(source), sys.getrefcount(marker)
+duplicate = lib.client_dict_copy(source)
+assert type(duplicate) is dict and duplicate is not source
+assert tuple(duplicate) == (first, "self")
+assert duplicate[first] is marker and duplicate["self"] is source
+assert (sys.getrefcount(source), sys.getrefcount(marker)) == (refs[0] + 1, refs[1] + 1)
+del source["self"]
+del duplicate[first]
+assert duplicate["self"] is source and duplicate["self"][first] is marker
+assert (sys.getrefcount(source), sys.getrefcount(marker)) == refs
+del source
+assert duplicate["self"][first] is marker
+del duplicate
+
+
+# CPython 3.13.15 goes through dict_merge for a nonempty combined table
+# with a custom iteration slot. A direct row copy would miss both callbacks.
+events = []
+
+
+class AlternateCopy(dict):
+    def __iter__(self):
+        raise AssertionError("the iteration slot is checked but never called")
+
+    def keys(self):
+        events.append("keys")
+        self.clear()
+        return ["synthetic"]
+
+    def __getitem__(self, key):
+        events.append(key)
+        return marker
+
+
+alternate = AlternateCopy(original=42)
+assert lib.client_dict_copy(alternate) == {"synthetic": marker}
+assert not alternate and events == ["keys", "synthetic"]
+
+
+
+# Even an exact dict can re-enter comparison on the sparse merge path.
+comparison_error = LookupError("copy collision")
+
+
+class CopyKey:
+    reject = False
+
+    def __hash__(self):
+        return 1
+
+    def __eq__(self, other):
+        if self.reject:
+            raise comparison_error
+        return self is other
+
+
+a, b = CopyKey(), CopyKey()
+sparse = {a: 1, b: 2, **dict.fromkeys(range(30))}
+for key in range(30):
+    del sparse[key]
+a.reject = True
+try:
+    lib.client_dict_copy(sparse)
+except LookupError as error:
+    assert error is comparison_error
+else:
+    raise AssertionError("sparse copy ignored a failing equality callback")
+
+
+# Ordered snapshots keep their own references. An items list alone
+# retains the original source and keys through its two tuple records.
+class SnapshotDict(dict):
+    pass
+
+
+class SnapshotKey:
+    pass
+
+
+def check_snapshots(prefix, cls):
+    source = cls()
+    first, last, marker = SnapshotKey(), SnapshotKey(), SnapshotKey()
+    source[first] = marker
+    source[None] = None
+    source[last] = source
+    del source[None]
+    refs = tuple(weakref.ref(obj) for obj in (first, marker, last))
+    weak_source = weakref.ref(source) if cls is SnapshotDict else None
+    keys = getattr(lib, f"client_{prefix}_keys")(source)
+    values = getattr(lib, f"client_{prefix}_values")(source)
+    items = getattr(lib, f"client_{prefix}_items")(source)
+    assert all(type(snapshot) is list for snapshot in (keys, values, items))
+    assert keys == [first, last] and values[0] is marker and values[1] is source
+    assert len(items) == 2 and all(type(pair) is tuple for pair in items)
+    assert items[0][0] is first and items[0][1] is marker
+    assert items[1][0] is last and items[1][1] is source
+    source.clear()
+    del keys, values, source, first, marker, last
+    assert items[0][0] is refs[0]() and items[0][1] is refs[1]()
+    assert items[1][0] is refs[2]() and not items[1][1]
+    if weak_source is not None:
+        assert items[1][1] is weak_source()
+    del items
+    assert all(ref() is None for ref in refs)
+    assert weak_source is None or weak_source() is None
+
+
+check_snapshots("dict", dict)
+check_snapshots("dict", SnapshotDict)
+check_snapshots("mapping", dict)
+
+
+class OverrideItems(dict):
+    def items(self):
+        return self.custom
+
+
+class ListResult(list):
+    pass
+
+
+custom = OverrideItems(original=1)
+custom.custom = [custom]
+assert lib.client_mapping_items(custom) is custom.custom
+assert lib.client_dict_items(custom) == [("original", 1)]
+custom.custom = ListResult([custom])
+projected = lib.client_mapping_items(custom)
+assert type(projected) is list and projected is not custom.custom and projected[0] is custom
+del custom.custom, projected
+
+
+def failing_items():
+    yield marker
+    custom.clear()
+    raise failure
+
+
+custom.custom = failing_items()
+try:
+    lib.client_mapping_items(custom)
+except LookupError as error:
+    assert error is failure and not custom
+    error.__traceback__ = None
+else:
+    raise AssertionError("lost the projection iterator's exception")

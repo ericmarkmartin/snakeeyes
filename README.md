@@ -106,7 +106,10 @@ keep incomplete payloads private until every slot is filled.
 [Sparse dictionaries](docs/storage.md) share the same graph and roots.
 `promote_aliases_then_delete` retains a key and value that point to the
 same object, then removes the entry through a distinct, equal key. Both
-roots remain live after cleanup. A [dictionary implementation](docs/dict-storage.md)
+roots remain live after cleanup. [Creation and shallow copies](docs/dictionary-factory.md)
+use a bounded allocator. [Keys, values and items](docs/dictionary-projections.md)
+produce ordered snapshots, including a fresh pair for each item.
+A [dictionary implementation](docs/dict-storage.md)
 realizes assignment and deletion with colliding identity keys. A
 [dictionary client](docs/dict-take.md) holds the original result while
 a second hash callback can change the entry or raise.
