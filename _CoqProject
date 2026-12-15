@@ -25,6 +25,7 @@
 -Q examples/indexed SnakeEyes.Examples.Indexed
 -Q examples/integer SnakeEyes.Examples.Integer
 -Q examples/integral SnakeEyes.Examples.Integral
+-Q examples/introspection SnakeEyes.Examples.Introspection
 -Q examples/iteration SnakeEyes.Examples.Iteration
 -Q examples/length SnakeEyes.Examples.Length
 -Q examples/locale_strings SnakeEyes.Examples.LocaleStrings
@@ -64,6 +65,7 @@
 -Q examples/warnings SnakeEyes.Examples.Warnings
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 -Q examples/wide_text SnakeEyes.Examples.WideText
+theories/Runtime/Alias.v
 theories/Runtime/AsciiConversion.v
 theories/Runtime/Attributes.v
 theories/Runtime/BufferExports.v
@@ -100,6 +102,7 @@ theories/Runtime/GC.v
 theories/Runtime/Indexed.v
 theories/Runtime/Integer.v
 theories/Runtime/Integral.v
+theories/Runtime/Introspection.v
 theories/Runtime/Iteration.v
 theories/Runtime/IteratorObjects.v
 theories/Runtime/IteratorStorage.v
@@ -117,6 +120,7 @@ theories/Runtime/Names.v
 theories/Runtime/Number.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/Objects.v
+theories/Runtime/OnError.v
 theories/Runtime/Operators.v
 theories/Runtime/PathConversion.v
 theories/Runtime/Protocol.v
@@ -176,6 +180,7 @@ theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/FileObjects.v
 theories/Iris/GC.v
+theories/Iris/Introspection.v
 theories/Iris/Iteration.v
 theories/Iris/IteratorStorage.v
 theories/Iris/LocaleStrings.v
@@ -246,6 +251,7 @@ theories/CAPI/GC.v
 theories/CAPI/Indexed.v
 theories/CAPI/Integer.v
 theories/CAPI/Integral.v
+theories/CAPI/Introspection.v
 theories/CAPI/Iteration.v
 theories/CAPI/LocaleStrings.v
 theories/CAPI/LongConversion.v
@@ -346,6 +352,8 @@ examples/integer/Code.v
 examples/integer/Proof.v
 examples/integral/Code.v
 examples/integral/Proof.v
+examples/introspection/Code.v
+examples/introspection/Proof.v
 examples/iteration/Code.v
 examples/iteration/Proof.v
 examples/length/Code.v

@@ -666,6 +666,10 @@ taking a `PyType_Spec` and the readiness protocol.
 cache invalidation and extension layout. One client promotes a borrowed
 module and another reads the first byte of a class's private data.
 
+[Introspection](docs/introspection.md) covers directory lookup and
+sorting, generic aliases, and the diagnostic name and description of a
+callable. One client reads the first byte of a borrowed suffix.
+
 [Call clients](examples/calls/Proof.v) cover `PyObject_CallNoArgs`,
 `PyObject_CallObject` and `PyObject_Call`. The invocation relation admits
 Python or native callbacks. Given evidence about a selected callback,
