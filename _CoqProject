@@ -416,6 +416,7 @@ theories/Iris/SysArgv.v
 theories/Iris/SysObjects.v
 theories/Iris/SysOutput.v
 theories/Iris/Temporary.v
+theories/Iris/TextTransform.v
 theories/Iris/ThreadAPI.v
 theories/Iris/ThreadBootstrap.v
 theories/Iris/ThreadData.v

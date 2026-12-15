@@ -30,11 +30,37 @@ Section Client.
   (* The two paths expose exactly the continuation of run_temporary.
      A failed first call returns null. A failed second call still
      releases the temporary while preserving the exception. *)
-  Definition temporary_start (invoke drop : loc) (Φ : val -> iProp Σ) v : iProp Σ :=
+  Definition temporary_steps (invoke : loc -> expr) (drop : loc) (Φ : val -> iProp Σ) v : iProp Σ :=
     ((⌜pointer_value v None⌝ ∗ ∀ z, ⌜pointer_value z None⌝ -∗ Φ z) ∨
       (∃ h, ⌜pointer_value v (Some h)⌝ ∗ wp_if_precond h ∗
-        WP call_ptr invoke h {{ r, ⌜∃ value, pointer_value r value⌝ ∗
+        WP invoke h {{ r, ⌜∃ value, pointer_value r value⌝ ∗
           WP Call (Val drop) [Val v] {{ _, Φ r }} }}))%I.
+
+  Definition temporary_start (invoke drop : loc) :=
+    temporary_steps (call_ptr invoke) drop.
+
+  Definition temporary_test (invoke : loc -> expr) (drop : loc) (Φ : val -> iProp Σ) v : iProp Σ :=
+    (∃ h, ⌜val_to_loc v = Some h⌝ ∗ wp_if_precond h ∗
+      ((⌜h = NULL_loc⌝ ∗ ∀ z, ⌜val_to_loc z = Some NULL_loc⌝ -∗ Φ z) ∨
+       (⌜h.2 <> 0⌝ ∗ WP invoke h {{ r,
+         ⌜∃ k, val_to_loc r = Some k⌝ ∗ WP call_ptr drop h {{ _, Φ r }} }})))%I.
+
+  (* Recover the C pointer layouts needed to store, test and release
+     the temporary. A null return may be forwarded as-is or rebuilt. *)
+  Lemma test_temporary invoke drop Φ Ψ v :
+    temporary_steps invoke drop Φ v -∗ (∀ r, Φ r -∗ Ψ r) -∗
+    temporary_test invoke drop Ψ v.
+  Proof.
+    iIntros "H Hpost". iDestruct "H" as "[[%Hz Hnull]|H]".
+    - iExists NULL_loc. iSplit; first done. iSplitR; first iApply wp_if_precond_null.
+      iLeft. iSplit; first done. iIntros (z Hz'). iApply "Hpost". by iApply "Hnull".
+    - iDestruct "H" as (h [Hz Hnz]) "[Ht H]".
+      iExists h. iFrame "Ht". iSplit; first done. iRight. iSplit; first done.
+      destruct (val_of_to_loc _ _ Hz) as [->|[_ ->]]; last done.
+      iApply (wp_wand with "H"). iIntros (r) "[%Hr H]". iSplit.
+      + iPureIntro. destruct Hr as [[k|] Hr]; [exists k; exact (proj1 Hr)|by exists NULL_loc].
+      + iApply (wp_wand with "H"). iIntros (u) "H". by iApply "Hpost".
+  Qed.
 
   Lemma wp_with_temporary client make invoke drop p Φ :
     fntbl_entry client (with_temporary make invoke drop) -∗
@@ -59,19 +85,7 @@ Section Client.
       iApply (wp_call_pointer with "Hs"); first done. iIntros "Hs".
       iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs".
       iApply (wp_wand with "Hstart"). iIntros (z) "H".
-      iAssert (∃ h, ⌜val_to_loc z = Some h⌝ ∗ wp_if_precond h ∗
-        ((⌜h = NULL_loc⌝ ∗ Φ (val_of_loc NULL_loc)) ∨
-         (⌜h.2 <> 0⌝ ∗ WP call_ptr invoke h {{ r,
-           ⌜∃ k, val_to_loc r = Some k⌝ ∗ WP call_ptr drop h {{ _, Φ r }} }})))%I
-        with "[H]" as "H".
-      { iDestruct "H" as "[[%Hz Hnull]|H]".
-        - iExists NULL_loc. iSplit; first done. iSplitR; first iApply wp_if_precond_null.
-          iLeft. iSplit; first done. iApply "Hnull". iPureIntro. apply val_to_of_loc.
-        - iDestruct "H" as (h [Hz Hnz]) "[Ht H]".
-          iExists h. iFrame "Ht". iSplit; first done. iRight. iSplit; first done.
-          destruct (val_of_to_loc _ _ Hz) as [->|[_ ->]]; last done.
-          iApply (wp_wand with "H"). iIntros (r) "[%Hr $]".
-          iPureIntro. destruct Hr as [[k|] Hr]; [exists k; exact (proj1 Hr)|by exists NULL_loc]. }
+      iDestruct (test_temporary (call_ptr invoke) drop Φ Φ z with "H []") as "H"; first by auto.
       iDestruct "H" as (h Hz) "[Htest H]".
       have Hwidth : has_layout_val z void* by apply val_to_loc_length; eauto.
       have Hcast : mem_cast_id z PtrOp by intros st'; rewrite /mem_cast /= Hz.
@@ -82,7 +96,8 @@ Section Client.
       + rewrite bool_decide_false; last by intros H; apply H.
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. iApply wps_return. iFrame "Hs Hv Hnull". iExists z. by iFrame.
+        iNext. iApply wps_return. iFrame "Hs Hv". iSplitL "Hc"; first by iExists z; iFrame.
+        iApply "Hnull". iPureIntro. apply val_to_of_loc.
       + rewrite bool_decide_true; last by intros ->.
         destruct (val_of_to_loc _ _ Hz) as [->|[_ ->]]; last done.
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }

@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Text TextTransform.
-From SnakeEyes.CAPI Require Import Binary Indexed Ternary Forward Reference Output Text TextTransform.
+From SnakeEyes.Iris Require Import Temporary.
+From SnakeEyes.CAPI Require Import Binary Indexed Ternary Forward Reference Output Text Stack TextTransform.
 From SnakeEyes.Examples.Transform Require Import Code.
 
 Definition split_client dir :=
@@ -86,57 +87,9 @@ Section Clients.
   Qed.
   Variable release : O -> option E -> W -> W -> Prop.
 
-  (* The caller can test and temporarily lend a strong reference. The
-     loan has to be returned before the reference can be dropped. *)
-  Definition lend : iProp Σ :=
-    (□ ∀ p x, owned_ref p x -∗ wp_if_precond p ∗ receiver p x ∗
-      (receiver p x -∗ owned_ref p x))%I.
-
-  Local Lemma test_parts out w v :
-    lend -∗ new_ref_result runtime owned_ref out w v -∗
-    ∃ p, ⌜val_to_loc v = Some p⌝ ∗ wp_if_precond p ∗ runtime w (pending out) ∗
-      match out with
-      | Returned parts => ⌜p.2 ≠ 0⌝ ∗ receiver p parts ∗ (receiver p parts -∗ owned_ref p parts)
-      | Raised _ => ⌜p = NULL_loc⌝
-      end.
-  Proof.
-    iIntros "#Hlend Hout". destruct out as [parts|e].
-    - iDestruct "Hout" as "[Href Hw]". iDestruct "Href" as (p [Hv Hnz]) "Howned".
-      iDestruct ("Hlend" with "Howned") as "(Htest & Hp & Hback)".
-      iExists p. simpl. by iFrame.
-    - iDestruct "Hout" as "[%Hv Hw]". iExists NULL_loc.
-      iSplit; first done. iSplitL ""; first iApply wp_if_precond_null. by iFrame.
-  Qed.
-
-  Local Definition returned_object (out : api_result O E) :=
-    match out with Returned obj => Some obj | Raised _ => None end.
-
-  Local Lemma result_parts out w v :
-    new_ref_result runtime owned_ref out w v ⊣⊢
-    optional_ref owned_ref (returned_object out) v ∗ runtime w (pending out).
-  Proof. destruct out; done. Qed.
-
-  Local Lemma ref_layout obj v :
-    optional_ref owned_ref obj v -∗ ⌜has_layout_val v void* /\ mem_cast_id v PtrOp⌝.
-  Proof.
-    destruct obj.
-    - iIntros "H". iDestruct "H" as (p [Hv _]) "_". iPureIntro. eauto using ptr_layout.
-    - iIntros "%Hv". iPureIntro. eauto using ptr_layout.
-  Qed.
-
-  Definition rejoin_action y sep limit s w out after :=
-    exists first mid,
-      split_call model FromLeft (Some y) (Some sep) limit s w first mid /\
-      match first with
-      | Raised e => out = Raised e /\ after = mid
-      | Returned parts => exists built,
-          join_call model (Some sep) parts mid out built /\
-          release parts (pending out) built after
-      end.
-
-  Definition rejoin_post p q x y sep limit s w v : iProp Σ :=
-    (receiver p x ∗ live_argument receiver q (Some y) ∗
-      object_post runtime owned_ref (rejoin_action y sep limit s w) v)%I.
+  Definition lend := object_loan receiver owned_ref wp_if_precond.
+  Definition rejoin_action := Runtime.TextTransform.rejoin_action model release FromLeft.
+  Definition rejoin_post := rejoin_result model runtime receiver owned_ref release FromLeft.
 
   Lemma wp_rejoin client join split dec p q i x y s sep limit w :
     val_to_Z i ssize_t = Some limit -> string_view tm w y sep ->
@@ -148,6 +101,8 @@ Section Clients.
     WP Call (Val client) [Val p; Val q; Val i] {{ rejoin_post p q x y sep limit s w }}.
   Proof.
     iIntros (Hi Hsep) "Hfn #Hsplit #Hjoin #Hdec #Hlend Hp Hq Hw".
+    iPoseProof (wp_rejoin_calls model runtime receiver owned_ref release FromLeft
+      join split dec p q i x y s sep limit w Hi Hsep with "Hsplit Hjoin Hdec Hlend Hp Hq Hw") as "H".
     have Hlen := val_to_Z_length _ _ _ Hi.
     iApply (wp_call (val_of_loc client) [val_of_loc p; val_of_loc q; i] with "Hfn").
     - apply val_to_of_loc.
@@ -160,98 +115,54 @@ Section Clients.
       inversion Hlayout as [|a ? t1 ? Ha H1]; subst. inversion H1 as [|b ? t2 ? Hb H2]; subst.
       inversion H2 as [|k ? t3 ? Hk H3]; subst. inversion H3; subst. simpl.
       iDestruct "Hargs" as "(Ha & Hb & Hk & _)".
-      iDestruct (heap_mapsto_layout_has_layout with "Hslot") as %Hslot.
-      iDestruct (heap_mapsto_layout_has_layout with "Hres") as %Hres.
       iExists (λ v, ((a ↦|void*| ∗ b ↦|void*| ∗ k ↦|it_layout ssize_t|) ∗
         res ↦|void*| ∗ slot ↦|void*| ∗ rejoin_post p q x y sep limit s w v)%I).
-      iSplitL "Ha Hb Hk Hres Hslot Hp Hq Hw"; last first.
+      iSplitL "Ha Hb Hk Hres Hslot H"; last first.
       { iIntros (v) "((Ha & Hb & Hk) & Hres & Hslot & Hv)". by iFrame. }
       iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
       iNext. rewrite /subst_stmt /subst_l /subst /=.
       wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-      iApply (wp_deref with "Ha");
-        [by right|apply val_to_of_loc|exact Ha|apply val_of_loc_n_length|].
-      iNext. iIntros (st1) "Ha". rewrite mem_cast_id_loc.
-      iApply (wp_deref with "Hb");
-        [by right|apply val_to_of_loc|exact Hb|apply val_of_loc_n_length|].
-      iNext. iIntros (st2) "Hb". rewrite mem_cast_id_loc.
-      iApply (wp_deref with "Hk"); [by right|apply val_to_of_loc|exact Hk|exact Hlen|].
-      iNext. iIntros (st3) "Hk". rewrite (mem_cast_id_int _ _ _ Hi).
-      iPoseProof ("Hsplit" $! p q i x (Some y) s (Some sep) limit w with "[] [] Hp Hq Hw")
-        as "Hcall"; try done.
-      iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & Hq & Hpost)".
-      iDestruct "Hpost" as (first mid Hsplit) "Hout".
-      iDestruct (test_parts with "Hlend Hout") as (r Hv) "(Htest & Hw & Hr)".
-      destruct (ptr_layout _ _ Hv) as [Hptr Hcast].
-      iApply wps_assign; [by right|apply val_to_of_loc|].
-      iModIntro. iFrame "Hslot". iSplit; first done. iNext. iIntros "Hslot". iModIntro.
+      iApply (wp_ptr_local with "Ha"); first done. iIntros "Ha".
+      iApply (wp_ptr_local with "Hb"); first done. iIntros "Hb".
+      iApply (wp_int_local _ _ _ limit with "Hk"); [done|done|]. iIntros "Hk".
+      iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+      iDestruct (forget_int _ _ _ _ Hk Hi with "Hk") as "Hk".
+      iApply (wp_wand with "H"). iIntros (v) "H".
+      iDestruct "H" as (r Hv) "[Htest H]". destruct (ptr_layout _ _ Hv) as [Hptr Hcast].
+      iApply (wps_store _ _ _ PtrOp _ _ Hptr with "Hslot"). iIntros (Hslot) "Hslot".
       wps_bind. iApply (wp_deref with "Hslot"); [by right|apply val_to_of_loc|exact Hslot|exact Hptr|].
-      iNext. iIntros (st4) "Hslot". rewrite Hcast.
-      iApply (wps_if_ptr with "Htest"); first done.
-      destruct first as [parts|e].
-      + iDestruct "Hr" as "(%Hnz & Hr & Hback)". rewrite bool_decide_true; last by intros ->.
-        destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
-        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. simpl. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-        iApply (wp_deref with "Hb");
-          [by right|apply val_to_of_loc|exact Hb|apply val_of_loc_n_length|].
-        iNext. iIntros (st5) "Hb". rewrite mem_cast_id_loc.
-        iApply (wp_deref with "Hslot"); [by right|apply val_to_of_loc|exact Hslot|exact Hptr|].
-        iNext. iIntros (st6) "Hslot". rewrite mem_cast_id_loc.
-        iPoseProof ("Hjoin" $! q r (Some y) parts (Some sep) mid with "[] Hq Hr Hw") as "Hcall";
-          first by iPureIntro; exact (proj1 Hsplit).
-        iApply (wp_wand with "Hcall"). iIntros (u) "(Hq & Hr & Hpost)".
-        iDestruct "Hpost" as (out built Hjoin) "Hout".
-        rewrite result_parts. iDestruct "Hout" as "[Href Hw]".
-        iDestruct (ref_layout with "Href") as %[Hu Hucast].
-        iApply wps_assign; [by right|apply val_to_of_loc|].
-        iModIntro. iFrame "Hres". iSplit; first done. iNext. iIntros "Hres". iModIntro.
-        wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-        iApply (wp_deref with "Hslot"); [by right|apply val_to_of_loc|exact Hslot|exact Hptr|].
-        iNext. iIntros (st7) "Hslot". rewrite mem_cast_id_loc.
-        iPoseProof ("Hdec" $! (val_of_loc r) (Some parts) built (pending out) with "[Hr Hback] Hw")
-          as "Hcall".
-        { iExists r. iSplit; first done. iApply ("Hback" with "Hr"). }
-        iApply (wp_wand with "Hcall"). iIntros (ignored) "Hafter".
-        iDestruct "Hafter" as (after Hrelease) "Hw".
-        iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-        wps_bind. iApply (wp_deref with "Hres"); [by right|apply val_to_of_loc|exact Hres|exact Hu|].
-        iNext. iIntros (st8) "Hres". rewrite Hucast. iApply wps_return.
-        iSplitL "Ha Hb Hk".
-        { iSplitL "Ha". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
-          iSplitL "Hb". { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
-          iExists i. by iFrame. }
-        iSplitL "Hres". { iExists u. by iFrame. }
-        iSplitL "Hslot". { iExists (val_of_loc r). by iFrame. }
-        iFrame "Hp Hq". iExists out, after. iSplit.
-        { iPureIntro. exists (Returned parts), mid. split; first done. exists built. done. }
-        rewrite result_parts. iFrame.
-      + iDestruct "Hr" as %->. rewrite bool_decide_false; last by intros H; apply H.
+      iNext. iIntros (st) "Hslot". rewrite Hcast. iApply (wps_if_ptr with "Htest"); first done.
+      iDestruct "H" as "[[-> Hnull]|[%Hnz Hjoincall]]".
+      + rewrite bool_decide_false; last by intros H; apply H.
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. simpl. wps_bind.
         iApply (wp_deref with "Hslot"); [by right|apply val_to_of_loc|exact Hslot|exact Hptr|].
-        iNext. iIntros (st5) "Hslot". rewrite Hcast. iApply wps_return.
-        iSplitL "Ha Hb Hk".
-        { iSplitL "Ha". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
-          iSplitL "Hb". { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
-          iExists i. by iFrame. }
-        iFrame "Hres". iSplitL "Hslot". { iExists v. by iFrame. }
-        iFrame "Hp Hq". iExists (Raised e), mid. iSplit.
-        { iPureIntro. exists (Raised e), mid. done. }
-        by iFrame.
+        iNext. iIntros (st') "Hslot". rewrite Hcast. iApply wps_return.
+        iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+        iFrame "Ha Hb Hk Hres". iSplitL "Hslot"; first by iExists v; iFrame.
+        by iApply "Hnull".
+      + rewrite bool_decide_true; last by intros ->.
+        destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
+        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+        iApply (wp_ptr_local with "Hb"); first done. iIntros "Hb".
+        iApply (wp_ptr_local with "Hslot"); first done. iIntros "Hslot".
+        iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+        iApply (wp_wand with "Hjoincall"). iIntros (u) "[%Hu Hdrop]".
+        destruct Hu as [obj Hu]. destruct (ptr_layout _ _ Hu) as [Hwidth Hucast].
+        iApply (wps_store _ _ _ PtrOp _ _ Hwidth with "Hres"). iIntros (Hres) "Hres".
+        wps_bind. iApply (wp_call_pointer with "Hslot"); first done. iIntros "Hslot".
+        iDestruct (forget_pointer _ _ Hslot with "Hslot") as "Hslot".
+        iApply (wp_wand with "Hdrop"). iIntros (ignored) "Hpost".
+        iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+        wps_bind. iApply (wp_deref with "Hres"); [by right|apply val_to_of_loc|exact Hres|exact Hwidth|].
+        iNext. iIntros (st') "Hres". rewrite Hucast. iApply wps_return.
+        iFrame "Ha Hb Hk Hslot Hpost". iExists u. by iFrame.
   Qed.
 
-  Definition yields_text (s : text) (out : api_result O E) after :=
-    match out with Returned result => string_view tm after result s | Raised _ => True end.
-
-  (* The returned string has its own reference. A binding can discharge
-     this law from immutability and liveness across the list release. *)
-  Definition release_preserves_joined :=
-    forall parts sep mid result built after s,
-      join_call model (Some sep) parts mid (Returned result) built ->
-      string_view tm built result s -> release parts None built after ->
-      string_view tm after result s.
+  Definition yields_text := Runtime.TextTransform.yields_text model.
+  Definition release_preserves_joined := Runtime.TextTransform.release_preserves_joined model release.
 
   Corollary wp_rejoin_text client join split dec p q i x y s sep limit w :
     release_preserves_joined ->
@@ -269,10 +180,7 @@ Section Clients.
       with "Hfn Hsplit Hjoin Hdec Hlend Hp Hq Hw") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "($ & $ & Hpost)".
     iDestruct "Hpost" as (out after Haction) "Hout".
-    iExists out, after. iFrame. iPureIntro. destruct out as [obj|e]; last done.
-    destruct Haction as [[parts|ex] [mid [Hs Hj]]]; last by destruct Hj as [Hbad _].
-    destruct Hj as [built [Hj Hr]].
-    eapply Hstable; [exact Hj|eapply split_join; eassumption|exact Hr].
+    iExists out, after. iFrame. iPureIntro. eapply Runtime.TextTransform.rejoin_text; eassumption.
   Qed.
 
   Corollary wp_percent_string client api p q fmt arg s w :
@@ -285,9 +193,7 @@ Section Clients.
   Proof.
     iIntros (Hs Hx Htuple) "Hfn Hapi Hp Hq Hw".
     iPoseProof (wp_percent with "Hfn Hapi") as "#Hclient".
-    iApply (wp_wand with "(Hclient Hp Hq Hw)"). iIntros (v) "($ & $ & Hpost)".
-    iDestruct "Hpost" as (out after Haction) "Hout".
-    iExists out, after. iFrame. iPureIntro. destruct out; last done.
-    eapply percent_exact; eassumption.
+    by iApply (wp_percent_string_call model runtime receiver owned_ref client
+      p q fmt arg s w Hs Hx Htuple with "Hclient Hp Hq Hw").
   Qed.
 End Clients.

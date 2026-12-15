@@ -523,3 +523,41 @@ Section CallbackTransforms.
     rewrite Htable, Hpolicy in Hdata. exists data. auto.
   Qed.
 End CallbackTransforms.
+
+Section Composition.
+  Context {W O E : Type}.
+  Variable model : transform_model W O E.
+  Variable release : O -> option E -> W -> W -> Prop.
+  Let tm := text_ops model.
+
+  Definition rejoin_action dir y sep limit s :=
+    Effects.chain (split_call model dir (Some y) (Some sep) limit s)
+      (fun parts => Effects.cleanup release parts (join_call model (Some sep) parts)).
+
+  Definition yields_text (s : text) (out : api_result O E) after :=
+    match out with Returned result => string_view tm after result s | Raised _ => True end.
+
+  (* The caller keeps the joined string alive while releasing the
+     temporary list. An implementation supplies stability of that view. *)
+  Definition release_preserves_joined :=
+    forall parts sep mid result built after s,
+      join_call model (Some sep) parts mid (Returned result) built ->
+      string_view tm built result s -> release parts None built after ->
+      string_view tm after result s.
+
+  Lemma rejoin_text dir y sep limit s w out after :
+    release_preserves_joined -> rejoin_action dir y sep limit s w out after ->
+    yields_text s out after.
+  Proof.
+    intros Hstable Haction. destruct out as [result|e]; [|exact I].
+    apply Effects.chain_returned in Haction.
+    destruct Haction as [parts [mid [Hsplit [built [Hjoin Hrelease]]]]].
+    eapply Hstable; [exact Hjoin|eapply split_join; eassumption|exact Hrelease].
+  Qed.
+
+  Lemma percent_string fmt arg s w out after :
+    string_view tm w arg s -> exact_string tm w arg = true ->
+    contents (arrays model) TuplePayload w arg = None ->
+    percent_format model fmt arg [37;115] w out after -> yields_text s out after.
+  Proof. destruct out; intros; [eapply percent_exact; eassumption|exact I]. Qed.
+End Composition.
