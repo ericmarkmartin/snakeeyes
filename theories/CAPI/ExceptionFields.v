@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Errors ExceptionFields.
-From SnakeEyes.CAPI Require Import Unary Binary Reference Status.
+From SnakeEyes.CAPI Require Import Unary Binary Reference Status CString.
 
 Section Fields.
   Context `{!refinedcG Σ}.
@@ -12,11 +12,7 @@ Section Fields.
   (* A const char * loan includes the terminator. Return the fraction to
      recover the runtime before a call that could invalidate the pointer. *)
   Definition borrowed_name w err cls v : iProp Σ :=
-    (∃ (ptr : loc) (bytes : list byte) (q : Qp),
-      ⌜val_to_loc v = Some ptr /\ ptr.2 <> 0 /\ (q < 1)%Qp /\
-        byte_val <$> bytes = type_name model w cls /\ byte0 ∉ bytes⌝ ∗
-      let data := (fun b => MByte b None) <$> (bytes ++ [byte0]) in
-      ptr ↦{q} data ∗ (ptr ↦{q} data -∗ runtime w err))%I.
+    terminated_loan (runtime w err) (λ bytes, byte0 ∉ bytes) (type_name model w cls) v.
 
   Definition name_spec (api : loc) : iProp Σ :=
     (□ ∀ p cls w err, ⌜class_valid (view model) w cls⌝ -∗ receiver p cls -∗ runtime w err -∗

@@ -295,6 +295,14 @@ precedence and instance storage. The [write and read client](examples/attributes
 distinguishes a fresh store from replacement that may invoke a finalizer.
 Direct dictionary replacement needs evidence that the layout supports it.
 
+### Modules
+
+[Module clients](docs/modules.md) cover construction, metadata,
+dictionary borrows, private pointers, adding values and setting
+documentation. [`wp_add_owned`](examples/modules/Proof.v) derives the
+`PyModule_Add` ownership contract from the legacy `PyModule_AddObject`
+by calling `Py_DecRef` only when the insertion fails.
+
 ### Constants and identity
 
 The [constant clients](examples/constants/Proof.v) cover all ten Python 3.13
