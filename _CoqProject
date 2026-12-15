@@ -1844,3 +1844,6 @@ implementations/cpython/RichDispatch.v
 implementations/cpython/RichClients.v
 implementations/cpython/RichCounts.v
 implementations/cpython/RichHierarchy.v
+implementations/cpython/RichSlotCode.v
+implementations/cpython/VectorUnboundFrame.v
+implementations/cpython/VectorUnbound.v

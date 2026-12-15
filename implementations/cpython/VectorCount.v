@@ -22,8 +22,7 @@ Section Count.
 
   (* Evaluate the unmodified 8 * sizeof(size_t) - 1, including
      integer promotions and the conversion back to size_t. *)
-  Definition count_mask :=
-    UnOp NotIntOp (IntOp u64)
+  Definition vector_offset_expr :=
     (BinOp ShlOp (IntOp u64) (IntOp u64)
       (UnOp (CastOp (IntOp u64)) (IntOp i32) (i2v 1 i32))
       (UnOp (CastOp (IntOp u64)) (IntOp size_t)
@@ -33,10 +32,10 @@ Section Count.
             (i2v (it_layout u64).(ly_size) size_t))
           (UnOp (CastOp (IntOp size_t)) (IntOp i32) (i2v 1 i32))))).
 
-  Lemma wp_count_mask (Φ : val -> iProp Σ) :
-    Φ (i2v (Z.ones 63) u64) -∗ WP count_mask {{ Φ }}.
+  Lemma wp_vector_offset (Φ : val -> iProp Σ) :
+    (∀ v, ⌜val_to_Z v u64 = Some offset_bit⌝ -∗ Φ v) -∗ WP vector_offset_expr {{ Φ }}.
   Proof.
-    iIntros "HΦ". rewrite /count_mask. iApply wp_operand. iApply wp_left_operand.
+    iIntros "HΦ". rewrite /vector_offset_expr. iApply wp_left_operand.
     iApply (wp_cast_int _ _ (i2v 1 u64) 1); [done|done|]. iNext.
     iApply wp_right_operand. iApply wp_operand. iApply wp_left_operand. wp_bind.
     iApply (wp_cast_int _ _ (i2v 8 u64) 8); [done|done|]. iNext.
@@ -47,7 +46,16 @@ Section Count.
     iIntros (b Hb). iNext.
     iApply (wp_integer_cast _ _ 63); [by eapply val_to_of_Z|done|]. iIntros (shift Hshift).
     iApply (wp_int_arithop _ _ _ _ 1 63 offset_bit); [done|done|done|done|].
-    iIntros (offset Hoffset). iNext. iApply wp_offset_complement; [by eapply val_to_of_Z|].
+    iIntros (offset Hoffset). iNext. iApply "HΦ". iPureIntro. by eapply val_to_of_Z.
+  Qed.
+
+  Definition count_mask := UnOp NotIntOp (IntOp u64) vector_offset_expr.
+
+  Lemma wp_count_mask (Φ : val -> iProp Σ) :
+    Φ (i2v (Z.ones 63) u64) -∗ WP count_mask {{ Φ }}.
+  Proof.
+    iIntros "HΦ". rewrite /count_mask. iApply wp_operand. iApply wp_vector_offset.
+    iIntros (offset Hoffset). iApply wp_offset_complement; [done|].
     by iNext.
   Qed.
 
