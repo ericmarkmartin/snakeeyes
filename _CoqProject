@@ -303,6 +303,7 @@ theories/Runtime/GILState.v
 theories/Runtime/GraphCollection.v
 theories/Runtime/GraphCollectionAPI.v
 theories/Runtime/GraphCollectionExample.v
+theories/Runtime/GraphCopy.v
 theories/Runtime/GraphCursor.v
 theories/Runtime/GraphExtension.v
 theories/Runtime/GraphIndex.v
@@ -312,6 +313,7 @@ theories/Runtime/GraphListEdit.v
 theories/Runtime/GraphListExchange.v
 theories/Runtime/GraphListRelease.v
 theories/Runtime/GraphProxy.v
+theories/Runtime/GraphSlice.v
 theories/Runtime/GraphSplice.v
 theories/Runtime/GraphTransfer.v
 theories/Runtime/GraphTuple.v
@@ -804,6 +806,7 @@ theories/Iris/GraphCollection.v
 theories/Iris/GraphCollectionAPI.v
 theories/Iris/GraphCollectionDrop.v
 theories/Iris/GraphCollectionExample.v
+theories/Iris/GraphCopy.v
 theories/Iris/GraphCursor.v
 theories/Iris/GraphDrain.v
 theories/Iris/GraphExtension.v
@@ -828,6 +831,8 @@ theories/Iris/GraphReentry.v
 theories/Iris/GraphRemainder.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
+theories/Iris/GraphSlice.v
+theories/Iris/GraphSliceExample.v
 theories/Iris/GraphSnapshot.v
 theories/Iris/GraphSplice.v
 theories/Iris/GraphTransfer.v
@@ -1952,6 +1957,7 @@ examples/sequence/Fast.v
 examples/sequence/Products.v
 examples/sequence/Proof.v
 examples/sequence/Repeated.v
+examples/sequence/SliceRead.v
 examples/sequence/Splice.v
 examples/signals/Code.v
 examples/signals/Proof.v

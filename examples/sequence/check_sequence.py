@@ -95,7 +95,7 @@ whole = tuples(pair, -1, sys.maxsize)
 assert whole is pair and sys.getrefcount(pair) == count + 1
 del whole
 assert sys.getrefcount(pair) == count
-assert tuples(pair, 3, 1) == ()
+assert tuples(pair, 2, 1) == ()
 assert concrete(xs, -2, -1) == [] and abstract(xs, -2, -1) == [1]
 assert delete(xs, -2, -1) == 0 and xs == [1, 3, 3]
 ys = [8, 9]
@@ -332,3 +332,48 @@ def check_splice_reentry():
 
 
 check_splice_reentry()
+
+
+# Concrete slicing reads the stored fields even when a subclass
+# overrides the corresponding Python-level operations.
+class Stored:
+    def __getitem__(self, key):
+        raise AssertionError("custom subscript")
+
+    def __iter__(self):
+        raise AssertionError("custom iterator")
+
+    def __len__(self):
+        raise AssertionError("custom length")
+
+
+class ListRow(Stored, list):
+    pass
+
+
+class TupleRow(Stored, tuple):
+    pass
+
+
+marker = object()
+payload = ListRow([marker, marker, object()])
+initial = sys.getrefcount(marker)
+copy = concrete(payload, -3, 2)
+assert type(copy) is list and copy[0] is marker and copy[1] is marker
+assert sys.getrefcount(marker) == initial + 2
+payload[0] = object()
+assert copy[0] is marker and sys.getrefcount(marker) == initial + 1
+del copy
+assert sys.getrefcount(marker) == initial - 1
+blank = concrete(payload, 2, 1)
+assert blank == [] and concrete(payload, 2, 1) is not blank
+
+source = TupleRow((marker, marker, object()))
+initial = sys.getrefcount(marker)
+copy = tuples(source, -1, sys.maxsize)
+assert type(copy) is tuple and copy is not source
+assert copy[0] is marker and copy[1] is marker
+assert sys.getrefcount(marker) == initial + 2
+assert tuples(source, 2, 1) is tuples(copy, 1, 1)
+del copy
+assert sys.getrefcount(marker) == initial
