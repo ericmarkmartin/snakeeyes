@@ -255,3 +255,80 @@ def check_fast_acquisition(fast):
 
 check_fast_acquisition(fast)
 check_fast_acquisition(fast_twice)
+
+
+def check_splice_reentry():
+    """The source runs before clipping. Cleanup sees the installed list."""
+    target, events = [], []
+    marker = object()
+
+    class Source:
+        fail = False
+
+        def __iter__(self):
+            target.append(self)
+            events.append(("append", len(target)))
+            if self.fail:
+                raise MemoryError("source stopped")
+            yield self
+
+    class Watch:
+        def __del__(self):
+            events.append(("drop", len(target)))
+            target.append(target[0])
+
+    source = Source()
+    target[:] = [Watch(), marker]
+    assert splice(target, 0, 2, id(source)) == 0
+    assert events == [("append", 3), ("drop", 2)]
+    assert target == [source, source, source]
+
+    events.clear()
+    target[:] = [marker, marker]
+    assert splice(target, 2, 3, id(source)) == 0
+    assert events == [("append", 3)]
+    assert target == [marker, marker, source]
+
+    events.clear()
+    source.fail = True
+    target[:] = [marker, marker]
+    try:
+        splice(target, 0, 2, id(source))
+    except MemoryError as error:
+        assert str(error) == "source stopped"
+    else:
+        raise AssertionError("expected conversion failure")
+    assert target == [marker, marker, source] and events == [("append", 3)]
+
+    # The second removed occurrence still prevents finalization while
+    # the first one is dropped.
+    events.clear()
+    target[:] = [Watch()] * 2 + [marker]
+    assert splice(target, 0, 2, None) == 0
+    assert events == [("drop", 1)] and target == [marker, marker]
+
+    class Numbered:
+        def __init__(self, number):
+            self.number = number
+
+        def __del__(self):
+            events.append((self.number, len(target)))
+            target.append(self.number)
+
+    for size in (8, 9, 12):
+        events.clear()
+        target[:] = [Numbered(i) for i in range(size)] + [marker]
+        assert splice(target, -sys.maxsize - 1, size, None) == 0
+        assert events == [(i, size - i) for i in reversed(range(size))]
+        assert target == [marker] + list(reversed(range(size)))
+
+    # Deleting the whole row also installs the empty shape first.
+    events.clear()
+    target[:] = [Numbered(i) for i in range(10)]
+    assert splice(target, -sys.maxsize - 1, sys.maxsize, None) == 0
+    assert events == [(i, 9 - i) for i in reversed(range(10))]
+    assert target == list(reversed(range(10)))
+    target.clear()
+
+
+check_splice_reentry()

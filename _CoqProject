@@ -310,6 +310,7 @@ theories/Runtime/GraphListEdit.v
 theories/Runtime/GraphListExchange.v
 theories/Runtime/GraphListRelease.v
 theories/Runtime/GraphProxy.v
+theories/Runtime/GraphSplice.v
 theories/Runtime/GraphTransfer.v
 theories/Runtime/GraphTuple.v
 theories/Runtime/Guarded.v
@@ -483,6 +484,7 @@ theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/RequiredItem.v
 theories/Runtime/Result.v
+theories/Runtime/RootDrain.v
 theories/Runtime/ScalarOrder.v
 theories/Runtime/Search.v
 theories/Runtime/Send.v
@@ -496,6 +498,7 @@ theories/Runtime/SequenceIterator.v
 theories/Runtime/SequenceIteratorExample.v
 theories/Runtime/SequenceProducts.v
 theories/Runtime/SequenceSnapshot.v
+theories/Runtime/SequenceSplice.v
 theories/Runtime/SequenceStorage.v
 theories/Runtime/SetAdd.v
 theories/Runtime/SetCells.v
@@ -525,6 +528,9 @@ theories/Runtime/SnapshotIndex.v
 theories/Runtime/SnapshotRetirement.v
 theories/Runtime/SourceLine.v
 theories/Runtime/SparsePinned.v
+theories/Runtime/SpliceExecution.v
+theories/Runtime/SpliceIterator.v
+theories/Runtime/SplicePreparation.v
 theories/Runtime/Ssize.v
 theories/Runtime/StackCall.v
 theories/Runtime/StackPlan.v
@@ -788,6 +794,7 @@ theories/Iris/GraphCollectionAPI.v
 theories/Iris/GraphCollectionDrop.v
 theories/Iris/GraphCollectionExample.v
 theories/Iris/GraphCursor.v
+theories/Iris/GraphDrain.v
 theories/Iris/GraphExtension.v
 theories/Iris/GraphHandles.v
 theories/Iris/GraphIndex.v
@@ -811,6 +818,7 @@ theories/Iris/GraphRemainder.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
 theories/Iris/GraphSnapshot.v
+theories/Iris/GraphSplice.v
 theories/Iris/GraphTransfer.v
 theories/Iris/GraphTransition.v
 theories/Iris/GraphTuple.v
@@ -1050,6 +1058,7 @@ theories/Iris/SequenceIteratorLink.v
 theories/Iris/SequenceMaterialization.v
 theories/Iris/SequenceProducts.v
 theories/Iris/SequenceSnapshot.v
+theories/Iris/SequenceSplice.v
 theories/Iris/SequenceStorage.v
 theories/Iris/SetAdd.v
 theories/Iris/SetCount.v
@@ -1078,6 +1087,11 @@ theories/Iris/Slices.v
 theories/Iris/SnapshotIndex.v
 theories/Iris/SnapshotRetirement.v
 theories/Iris/SnapshotRetirementExample.v
+theories/Iris/SpliceClient.v
+theories/Iris/SpliceExample.v
+theories/Iris/SpliceExecution.v
+theories/Iris/SpliceIterator.v
+theories/Iris/SplicePreparation.v
 theories/Iris/StackApply.v
 theories/Iris/StackCall.v
 theories/Iris/StackMethod.v
@@ -1913,6 +1927,7 @@ examples/sequence/Fast.v
 examples/sequence/Products.v
 examples/sequence/Proof.v
 examples/sequence/Repeated.v
+examples/sequence/Splice.v
 examples/signals/Code.v
 examples/signals/Proof.v
 examples/slice_indices/Code.v
