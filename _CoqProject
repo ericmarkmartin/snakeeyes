@@ -600,3 +600,6 @@ implementations/cpython/LongHelpers.v
 implementations/cpython/LongWord.v
 implementations/cpython/LongFrame.v
 implementations/cpython/LongFinish.v
+implementations/cpython/LongLoop.v
+implementations/cpython/LongDispatch.v
+implementations/cpython/LongError.v
