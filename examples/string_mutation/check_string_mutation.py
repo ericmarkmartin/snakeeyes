@@ -1,0 +1,164 @@
+"""Exercise reference transfer, checked writes, resizing and interning."""
+import ctypes as c
+import sys
+
+lib = c.PyDLL(sys.argv[1])
+obj, ptr, size = c.py_object, c.c_void_p, c.c_ssize_t
+slot = c.POINTER(ptr)
+
+
+def bind(name, *args, result=None):
+    fn = getattr(lib, name)
+    fn.argtypes = args
+    fn.restype = result
+    return fn
+
+
+def fails(cls, fn, *args):
+    try:
+        fn(*args)
+    except cls:
+        return
+    raise AssertionError((cls, fn, args))
+
+
+inc, dec = c.pythonapi.Py_IncRef, c.pythonapi.Py_DecRef
+inc.argtypes = dec.argtypes = [ptr]
+inc.restype = dec.restype = None
+
+
+def owned(x):
+    inc(id(x))
+    return ptr(id(x))
+
+
+def take(p):
+    assert p.value
+    value = c.cast(p, obj).value
+    dec(p.value)
+    p.value = None
+    return value
+
+
+append = bind("client_append", slot, ptr)
+append_del = bind("client_append_del", slot, ptr)
+append_copy = bind("client_append_copy", slot, ptr)
+concat = bind("client_concat", slot, ptr)
+concat_del = bind("client_concat_del", slot, ptr)
+intern = bind("client_intern", slot)
+resize = bind("client_resize", slot, size, result=c.c_int)
+write = bind("client_write", obj, size, c.c_uint32, result=c.c_int)
+array_concat = bind("client_array_concat", obj, obj, result=obj)
+array_resize = bind("client_array_resize", obj, size, result=c.c_int)
+grow = bind("test_grow", c.c_uint32, result=obj)
+unique_concat = bind("test_unique_concat", obj, result=obj)
+pending = bind("test_pending", slot, c.c_int)
+
+
+class Piece(str):
+    pass
+
+
+rhs = Piece("b\0🐍")
+for fn in (append, append_del, append_copy):
+    count = sys.getrefcount(rhs)
+    for left in ("A", "", rhs):
+        p = owned(left)
+        fn(c.byref(p), owned(rhs) if fn is append_del else id(rhs))
+        joined = take(p)
+        assert joined == left + rhs
+        if left == "":
+            assert joined is rhs
+        del joined
+    del left
+    assert sys.getrefcount(rhs) == count
+    p = owned(rhs)
+    empty = ""
+    fn(c.byref(p), owned(empty) if fn is append_del else id(empty))
+    assert take(p) is rhs
+    bad = object()
+    initial = sys.getrefcount(bad)
+    p = owned(rhs)
+    fails(SystemError, fn, c.byref(p), owned(bad) if fn is append_del else id(bad))
+    assert p.value is None
+    assert sys.getrefcount(bad) == initial
+    assert sys.getrefcount(rhs) == count
+
+for fn in (append, append_del):
+    p = ptr()
+    fails(SystemError, fn, c.byref(p), None)
+    p = owned(rhs)
+    fails(SystemError, fn, c.byref(p), None)
+    assert p.value is None
+
+for code, initial in enumerate((b"left", "left")):
+    p = owned(initial)
+    fails(ValueError, pending, c.byref(p), code)
+    assert p.value is None
+
+buf = bytearray(b"\0xy")
+for fn in (concat, concat_del):
+    count = sys.getrefcount(buf)
+    p = ptr()
+    fn(c.byref(p), owned(buf) if fn is concat_del else id(buf))
+    assert p.value is None
+    p = owned(b"a")
+    fn(c.byref(p), None)
+    assert p.value is None
+    p = owned(b"a")
+    fn(c.byref(p), owned(buf) if fn is concat_del else id(buf))
+    assert take(p) == b"a\0xy"
+    assert sys.getrefcount(buf) == count
+    p = owned(buf)
+    bad = object()
+    fails(TypeError, fn, c.byref(p), owned(bad) if fn is concat_del else id(bad))
+    assert p.value is None
+    assert sys.getrefcount(buf) == count
+
+assert unique_concat(buf) == b"ab\0xy"
+fails(TypeError, unique_concat, object())
+assert array_concat(memoryview(b"b"), buf) == bytearray(b"b\0xy")
+fails(TypeError, array_concat, buf, object())
+fails(TypeError, array_concat, memoryview(b"abcd")[::2], buf)
+buf.append(0)  # no stale buffer exports, even on failure
+
+
+class ChangesLeft:
+    def __buffer__(self, flags):
+        buf[0] = 65
+        return memoryview(b"def")
+
+
+assert array_concat(buf, ChangesLeft()) == b"Axy\0def"
+with memoryview(buf):
+    assert array_resize(buf, len(buf)) == 0
+    fails(BufferError, array_resize, buf, 1)
+assert array_resize(buf, 2) == 0 and buf == b"Ax"
+assert array_resize(buf, 20) == 0 and len(buf) == 20
+assert array_resize(buf, 2) == 0 and buf == b"Ax"
+
+canonical = sys.intern("".join(["snakeeyes", " shared", " text"]))
+duplicate = canonical.encode().decode()
+assert duplicate is not canonical
+p = owned(duplicate)
+intern(c.byref(p))
+assert take(p) is canonical
+p = owned(rhs)
+intern(c.byref(p))
+assert take(p) is rhs
+
+p = owned(canonical)
+fails(SystemError, resize, c.byref(p), -1)
+assert p.value == id(canonical)
+assert resize(c.byref(p), len(canonical)) == 0 and p.value == id(canonical)
+assert resize(c.byref(p), 6) == 0 and take(p) == "snakee"
+p = owned(canonical)
+assert resize(c.byref(p), 0) == 0 and take(p) == ""
+fails(IndexError, write, canonical, -1, 65)
+fails(IndexError, write, canonical, len(canonical), 65)
+fails(SystemError, write, canonical, 0, 65)
+fails(TypeError, write, rhs, 0, 65)
+assert grow(ord("c")) == "abc"
+assert grow(0) == "ab\0"
+fails(ValueError, grow, 128)
+fails(ValueError, grow, 0x110000)

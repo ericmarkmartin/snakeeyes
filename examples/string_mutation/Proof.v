@@ -1,0 +1,122 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Result Text Codecs StringMutation.
+From SnakeEyes.Iris Require Import Contract.
+From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Reference StringMutation.
+From SnakeEyes.Examples.StringMutation Require Import Code.
+
+Definition append_client kind mode :=
+  match kind, mode with
+  | Unicode, Keep => impl_client_append
+  | Unicode, Consume => impl_client_append_del
+  | ByteSequence, Keep => impl_client_concat
+  | ByteSequence, Consume => impl_client_concat_del
+  end.
+
+Definition resize_client kind :=
+  match kind with Characters => impl_client_resize | MutableBytes => impl_client_array_resize end.
+
+Section Clients.
+  Context `{!refinedcG Σ}.
+  Context {W O E : Type}.
+  Variable model : mutation_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned_ref : loc -> O -> iProp Σ.
+  Variable building : storage -> loc -> O -> cells -> iProp Σ.
+
+  Lemma wp_append kind mode client api :
+    fntbl_entry client (append_client kind mode api) -∗
+    append_api model runtime receiver owned_ref kind mode api -∗
+    append_api model runtime receiver owned_ref kind mode client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p q left right w err Hok) "Hp Hq Hw".
+    have Hbody : append_client kind mode api = impl_client_append api by destruct kind, mode; done.
+    rewrite Hbody. iApply (wp_forward_void [("receiver", PtrOp); ("value", PtrOp)] client api
+      [val_of_loc p; val_of_loc q] with "Hfn"); [check_forwarder|check_arguments|].
+    iApply ("Hapi" with "[//] Hp Hq Hw").
+  Qed.
+
+  (* Retain the right operand before handing a strong reference to
+     AppendAndDel. The caller gets its original operand back on both paths. *)
+  Lemma wp_append_copy client add retain p q x y a b w :
+    payload (strings (codecs model)) w x = Some a ->
+    payload (strings (codecs model)) w y = Some b ->
+    fntbl_entry client (impl_client_append_copy add retain) -∗
+    append_api model runtime receiver owned_ref Unicode Consume add -∗
+    newref_spec runtime receiver owned_ref retain -∗
+    strong_slot owned_ref p (Some x) -∗ live_argument receiver q (Some y) -∗ runtime w None -∗
+    WP call_pair client p q {{ _, live_argument receiver q (Some y) ∗ ∃ result next after,
+      strong_slot owned_ref p result ∗ runtime after next ∗
+      ⌜append model (max_int ssize_t) Unicode Consume (Some x) (Some y) w None result next after⌝ ∗
+      ⌜match result with
+       | Some z => next = None /\ string_view (strings (codecs model)) after z (a ++ b)
+       | None => is_Some next
+       end⌝ }}.
+  Proof.
+    iIntros (Hx Hy) "Hfn #Hadd #Hretain Hp Hq Hw".
+    iApply (wp_pair with "Hfn"). iIntros (first second blocks Hfirst Hsecond) "Hfirst Hsecond".
+    rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Hfirst");
+      [by right|apply val_to_of_loc|exact Hfirst|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Hfirst". rewrite mem_cast_id_loc.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Hsecond");
+      [by right|apply val_to_of_loc|exact Hsecond|apply val_of_loc_n_length|].
+    iNext. iIntros (st') "Hsecond". rewrite mem_cast_id_loc.
+    iApply (wp_wand with "(Hretain Hq Hw)"). iIntros (v) "(%Hv & Hq & Href & Hw)".
+    iDestruct "Hq" as "[%Hnz Hq]".
+    destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
+    iPoseProof ("Hadd" $! p q (Some x) (Some y) w None with "[] Hp Href Hw") as "Hcall";
+      first by auto.
+    iApply (wp_wand with "Hcall"). iIntros (ignored) "[_ H]".
+    iDestruct "H" as (result next after H) "[Hp Hw]".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
+    iSplitL "Hfirst". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
+    iSplitL "Hsecond". { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
+    iSplitL "Hq". { by iFrame. } iExists result, next, after. iFrame. iSplit; first done.
+    iPureIntro. destruct result as [z|].
+    - eapply appended_text; eassumption.
+    - eapply append_failed. exact H.
+  Qed.
+
+  Lemma wp_intern client api :
+    fntbl_entry client (impl_client_intern api) -∗
+    intern_api model runtime owned_ref api -∗ intern_api model runtime owned_ref client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p x s w Hx) "Hp Hw".
+    iApply (wp_forward_void [("receiver", PtrOp)] client api [val_of_loc p] with "Hfn");
+      [check_forwarder|check_arguments|].
+    iApply ("Hapi" with "[//] Hp Hw").
+  Qed.
+
+  Lemma wp_concat client api :
+    fntbl_entry client (impl_client_array_concat api) -∗
+    concat_api model runtime receiver owned_ref api -∗
+    concat_api model runtime receiver owned_ref client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" ([p q] args w) "Ha Hw".
+    iApply (wp_forward_pair with "Hfn"). iApply ("Hapi" with "Ha Hw").
+  Qed.
+
+  Lemma wp_resize kind client api :
+    fntbl_entry client (resize_client kind api) -∗
+    resize_api model runtime owned_ref building kind api -∗
+    resize_api model runtime owned_ref building kind client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p v x old n w Hi Hn Hx) "Hp Hw".
+    have Hbody : resize_client kind api = impl_client_resize api by destruct kind; done.
+    rewrite Hbody. iApply (wp_forward_int ssize_t _ _ _ _ n with "Hfn"); first done.
+    iApply ("Hapi" with "[//] [//] [//] Hp Hw").
+  Qed.
+
+  Lemma wp_write client api :
+    fntbl_entry client (impl_client_write api) -∗ write_api model runtime owned_ref building api -∗
+    write_api model runtime owned_ref building client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p v c x old i ch w Hi Hc Hx) "Hp Hw".
+    iPoseProof ("Hapi" $! p v c x old i ch w with "[//] [//] [//] Hp Hw") as "Hcall".
+    unfold size_value in Hi. unfold code_value in Hc.
+    iApply (wp_forward [("receiver", PtrOp); ("index", IntOp ssize_t); ("ch", IntOp u32)]
+      client api [val_of_loc p; v; c] with "Hfn Hcall"); [check_forwarder|check_arguments].
+  Qed.
+End Clients.

@@ -472,6 +472,10 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   default ASCII, Latin-1 and UTF-8 conversions and little-endian UTF-16
   and UTF-32 encoding. Other codecs, custom handlers and their effects
   come from the runtime binding.
+- [String mutation](docs/string-mutation.md) tracks the strong reference
+  in an output slot. The append and resize rules distinguish clearing a
+  slot on failure from preserving it, and keep uninitialized positions
+  distinct from NULs.
 - [Character maps and encoded objects](docs/charmap.md) cover map
   inversion, lookup and encoding, including the Latin-1 fallback.
   A composed client borrows the default encoding name and decodes
