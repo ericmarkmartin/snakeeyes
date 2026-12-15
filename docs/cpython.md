@@ -1,6 +1,6 @@
 # CPython implementation proofs
 
-SnakeEyes checks exported identity, size, truth and callability functions
+SnakeEyes checks exported identity, size, truth and protocol functions
 from the pinned CPython source and links them to the generated C clients. These
 proofs concern calls in an initialized interpreter. The trusted boundary
 includes preprocessing, source extraction, the C frontend and the target
@@ -163,6 +163,54 @@ exception indicator. Its heap premise relates that field to the
 The slot generator imports these preprocessed bodies unchanged. The
 `truth_layouts` lemma checks the generated offsets and sizes against the
 same values checked by the C compiler.
+
+## Structural protocol checks
+
+[Protocol.v](../implementations/cpython/Protocol.v) covers all eight
+[structural queries](../theories/Runtime/Protocol.v). The theorem
+`wp_protocol_export` proves their [C contracts](../theories/CAPI/Protocol.v)
+and `wp_linked_protocol` links them to the generated
+[C clients](../examples/protocol/protocol.c). A check returns 0 or 1 and
+restores the current state, including any pending exception. It does
+not invoke any of the observed slots.
+
+| Export | Implementation and selection rule |
+| --- | --- |
+| `PyCallable_Check` | [Callability](../implementations/cpython/Callable.v) reads `tp_call` |
+| `PyMapping_Check` | [Mapping](../implementations/cpython/TableChecks.v) tests `mp_subscript` |
+| `PyIndex_Check` | [Index](../implementations/cpython/TableChecks.v) calls `_PyIndex_Check` and tests `nb_index` |
+| `PyObject_CheckBuffer` | [Buffer](../implementations/cpython/TableChecks.v) tests `bf_getbuffer` |
+| `PyIter_Check` | [Iterator](../implementations/cpython/IteratorChecks.v) rejects both NULL and the runtime stub in `tp_iternext` |
+| `PyAIter_Check` | [Async iterator](../implementations/cpython/IteratorChecks.v) applies the same exclusions to `am_anext` |
+| `PySequence_Check` | [Sequence](../implementations/cpython/SequenceCheck.v) excludes dictionary subclasses before testing `sq_item` |
+| `PyNumber_Check` | [Number](../implementations/cpython/NumberCheck.v) checks the numeric table and tries `nb_index`, `nb_int`, `nb_float`, then complex membership |
+
+The [shared proof rules](../implementations/cpython/Probe.v) establish
+the exact boolean results of short-circuit tests. The heap supplies
+fractional access to the fields used by the selected check and relates
+them to the corresponding abstract capabilities. Iterator checks use
+the linked address of `_PyObject_NextNotImplemented`. The sequence proof
+checks the inline `PyType_HasFeature` body, the shift `1UL << 29` and
+the bitwise test of `tp_flags`. Dictionary subclasses need no sequence
+table permissions.
+
+The number proof requires that an absent numeric table rules out both
+conversion slots and membership in the complex family. The final
+type test is needed only when all three slots are empty.
+[TypeChecks.v](../implementations/cpython/TypeChecks.v) verifies
+`PyObject_TypeCheck` and `Py_IS_TYPE` using live type pointers. When
+their addresses differ, `PyType_IsSubtype` must return the indicated
+membership result and preserve its resources.
+
+The slot generator imports the seven additional probes from
+`Objects/abstract.c` with helper bodies from the core headers.
+The frontend requires explicit null comparisons in eight mixed
+pointer and integer conditions. It also requires the iterator sentinel
+as a function designator without the address-of operator. The generator
+checks the exact spelling and count of each edit and requires identical
+native assembly for the extracted and adapted bodies under `cc -O2`.
+This is a regression check. The proofs start from the generated
+Caesium terms.
 
 ## Running the checks
 

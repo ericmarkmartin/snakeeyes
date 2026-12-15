@@ -236,3 +236,10 @@ implementations/cpython/Callable.v
 implementations/cpython/TruthDispatch.v
 implementations/cpython/Truth.v
 implementations/cpython/ProtocolCode.v
+implementations/cpython/Probe.v
+implementations/cpython/TableChecks.v
+implementations/cpython/IteratorChecks.v
+implementations/cpython/SequenceCheck.v
+implementations/cpython/TypeChecks.v
+implementations/cpython/NumberCheck.v
+implementations/cpython/Protocol.v

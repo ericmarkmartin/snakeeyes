@@ -119,8 +119,10 @@ callbacks, diagnostics and linking.
 [Truth dispatch](implementations/cpython/Truth.v) covers `PyObject_IsTrue`
 and `PyObject_Not`. After the singleton checks and `nb_bool`, it tries
 mapping length before sequence length, the reverse of size dispatch.
-[`PyCallable_Check`](implementations/cpython/Callable.v) reads the type's
-call slot without invoking it.
+[Structural checks](implementations/cpython/Protocol.v) cover all eight
+queries in the protocol client. The linked proofs read concrete method
+fields and flags while preserving the incoming exception indicator.
+The numeric check still assumes the subtype test used in its fallback.
 
 ## Length client example
 
