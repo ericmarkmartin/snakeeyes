@@ -118,6 +118,9 @@ that has initialized the dictionaries required for cleanup.
 [Native thread clients](docs/native-threads.md) distinguish Python state
 numbers, pthread identifiers and Linux thread IDs. They also check stack
 size changes and preservation of the earlier setting on failure.
+[Lock ownership](docs/thread-locks.md) supports a protected Iris
+proposition and a transferable release token. A failed attempt returns
+the caller's share without granting access to the protected data.
 
 [Synchronous context managers](docs/context-managers.md) use these
 resources to retain a bound `__exit__` before calling `__enter__`. The
