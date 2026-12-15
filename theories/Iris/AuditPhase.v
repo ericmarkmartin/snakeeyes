@@ -1,7 +1,7 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Exception Text Audit.
-From SnakeEyes.Iris Require Import Contract Effects Bind Methods LengthConversion Reference BuildJob.
+From SnakeEyes.Iris Require Import Contract Effects Bind Methods LengthConversion Reference BuildJob RootedCleanup.
 
 (* Test whether there is work before taking the old exception or
    spending any converter inputs. The tracing flag is captured here,
@@ -53,12 +53,11 @@ Section Phase.
   Proof.
     iIntros "#Hsend #Hdrop Hprepare Hname Hw".
     iPoseProof (run_effect_frame with "Hname (Hprepare Hw)") as "H".
-    iApply (run_chain with "H").
+    iApply (run_then_drop with "Hdrop H").
     - by iIntros (e after _) "[$ [$ _]]".
     - iIntros (x mid _) "(Hname & Hback & Hx) Hw".
-      iApply (run_cleanup with "(Hsend Hname Hx Hw)").
-      iIntros (out done _) "[Hname Hx] Hw". iApply (run_wand with "(Hdrop Hx Hw)").
-      iIntros (_) "H". iDestruct "H" as (after Hr) "Hw". iExists after. by iFrame.
+      iApply (run_effect_wand with "(Hsend Hname Hx Hw)").
+      by iIntros (out done _) "[Hname Hx]"; iFrame.
   Qed.
 
   Definition exit (out : status) :=

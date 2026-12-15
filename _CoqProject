@@ -626,11 +626,15 @@ theories/Iris/AttributeProbe.v
 theories/Iris/AttributeWrite.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
+theories/Iris/AuditDispatch.v
+theories/Iris/AuditHook.v
+theories/Iris/AuditInstall.v
 theories/Iris/AuditLink.v
 theories/Iris/AuditNative.v
 theories/Iris/AuditPhase.v
 theories/Iris/AuditPlan.v
 theories/Iris/AuditPrepare.v
+theories/Iris/AuditPython.v
 theories/Iris/Bind.v
 theories/Iris/BoundedEffect.v
 theories/Iris/BoundedLoop.v
@@ -1045,6 +1049,7 @@ theories/Iris/ResurrectionCycle.v
 theories/Iris/ReuseInput.v
 theories/Iris/RootExchange.v
 theories/Iris/RootList.v
+theories/Iris/RootedCleanup.v
 theories/Iris/RootedOperation.v
 theories/Iris/RootedSlot.v
 theories/Iris/RootedTest.v

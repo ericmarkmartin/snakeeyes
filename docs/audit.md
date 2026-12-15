@@ -77,6 +77,24 @@ tuple. `vector_hook` supplies the ordinary vectorcall implementation of
 this callback. The tracing state is restored before releasing a failing
 hook. An error skips all subsequent hooks.
 
+The [Iris implementation](../theories/Iris/AuditInstall.v) derives
+the notification premise in the phase proof from smaller services.
+It reads each [native chain entry](../theories/Iris/AuditNative.v) in
+the current world. Its [interpreter loop](../theories/Iris/AuditPython.v)
+keeps the event name, argument tuple and iterator live across each
+callback. The [hook proof](../theories/Iris/AuditHook.v) releases the
+temporary attribute value even if testing its truth fails.
+[Event dispatch](../theories/Iris/AuditDispatch.v) releases the iterator
+before the decoded name, and the event phase releases the arguments last.
+
+Both loops use the [guarded loop rule](../theories/Iris/GuardedLoop.v).
+A back edge must make progress in a concrete implementation. The rule
+proves partial correctness even when a hook keeps adding more hooks.
+The service assumptions include access to the hook list across name
+decoding, an iterator permission, callback contracts, tracing operations
+and reference releases. They do not establish termination or verify
+CPython's thread state layout.
+
 The native tests exercise no-listener behavior, argument identity,
 singleton packing, appending hooks during dispatch, truth and attribute
 failures, tracing and pending errors. `embed.c` checks both empty forms

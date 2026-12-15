@@ -1,7 +1,7 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Indexed Audit AuditPlan.
-From SnakeEyes.Iris Require Import Contract Effects Bind Methods LengthConversion BuildJob.
+From SnakeEyes.Iris Require Import Contract Effects Bind Methods LengthConversion BuildJob RootedCleanup.
 
 (* Py_VaBuildValue returns an owned object. Inspect that object in the
    post-conversion world. For a tuple the root goes straight to the
@@ -49,9 +49,7 @@ Section Prepare.
     iApply (run_wand with "(Htest Hx Hw)"). iIntros (ok) "(-> & Hx & Hw)".
     rewrite /is_tuple /wrap. destruct (contents (tuple_ops m) TuplePayload w x).
     - iExists w. by iFrame.
-    - iApply (run_cleanup with "(Hpack Hx Hw)").
-      iIntros (out mid _) "[Hx Hr] Hw". iApply (run_wand with "(Hdrop Hx Hw)").
-      iIntros (_) "H". iDestruct "H" as (after Hrelease) "Hw". iExists after. by iFrame.
+    - by iApply (run_and_drop with "Hdrop (Hpack Hx Hw)").
   Qed.
 
   Definition prepare_code (has_args : bool) (body : program Σ result) :=
