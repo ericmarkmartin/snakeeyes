@@ -432,6 +432,9 @@ Direct dictionary replacement needs evidence that the layout supports it.
 
 ### Modules
 
+[Import cache](docs/import-cache.md) covers module lookup, revalidation
+after callbacks and a client that adds a module only on a clean miss.
+
 [Module clients](docs/modules.md) cover construction, metadata,
 dictionary borrows, private pointers, adding values and setting
 documentation. [`wp_add_owned`](examples/modules/Proof.v) derives the
