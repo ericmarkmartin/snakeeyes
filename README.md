@@ -182,6 +182,10 @@ those generated function bodies.
 - [`wp_client_class_length`](examples/length/Method.v) derives the selected
   Python method from the object and class records. An instance attribute
   named `__len__` does not change that selection.
+- [Registration](examples/length/Registration.v) verifies the write of
+  `box_length` into the slot array and the call to `PyType_FromSpec`.
+  With a preserved slot, querying the new type yields a callback
+  returning seven.
 - `wp_client_selected_box` shows that dispatch to the example's C length
   slot returns seven and preserves the original world. The lookup premise
   concerns the handler selected at this call. The Python heap type is mutable.
@@ -194,8 +198,8 @@ respectively. Both invoke the generated `box_length` body and return seven.
 The source-to-Caesium translation trusts the pinned RefinedC frontend and
 Cerberus's C model. The generation script selects Cerberus's POSIX headers
 and the x86-64 Linux definitions of `UCHAR_MAX`, `intmax_t`, and `uintmax_t`.
-CPython type registration, construction of the method tables and full
-runtime refinement remain open.
+CPython's implementation of type creation, the construction of the
+physical method tables and full runtime refinement remain open.
 
 ## Stable ABI coverage
 
@@ -593,6 +597,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   gives the clipped resume position on success.
 
 ### Calls, comparison and type information
+
+[Type construction](docs/type-spec.md) models all four constructors
+taking a `PyType_Spec` and the readiness protocol.
 
 [Type queries](docs/type-info.md) cover slots, associated modules,
 cache invalidation and extension layout. One client promotes a borrowed
