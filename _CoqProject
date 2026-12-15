@@ -267,3 +267,4 @@ implementations/cpython/FeatureSizes.v
 implementations/cpython/SetSize.v
 implementations/cpython/Container.v
 implementations/cpython/BuiltinLength.v
+implementations/cpython/TypeCode.v

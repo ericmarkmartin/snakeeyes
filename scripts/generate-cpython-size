@@ -8,6 +8,7 @@ case "$module" in
     size|SizeCode.v)           module=size; files=(abstract.c); target=SizeCode.v ;;
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
+    type|TypeCode.v)           module=type; files=(typeobject.c); target=TypeCode.v ;;
     container|ContainerCode.v)
         module=container
         files=(listobject.c tupleobject.c bytesobject.c unicodeobject.c dictobject.c setobject.c bytearrayobject.c)
@@ -59,6 +60,8 @@ layouts = [
         (160, "PyBufferProcs *", "tp_as_buffer"),
         (168, "unsigned long", "tp_flags"),
         (224, "iternextfunc", "tp_iternext"),
+        *([(256, "PyTypeObject *", "tp_base"),
+           (344, "PyObject *", "tp_mro")] if module == "type" else []),
     ]),
     ("PyNumberMethods", "number", 288, [
         (72, "inquiry", "nb_bool"),
@@ -108,9 +111,10 @@ _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneSt
 _Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
 _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
 """
+if module in ("container", "type"):
+    layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module == "container":
     layouts.extend([
-        ("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]),
         ("PyDictObject", "dictionary", 48, [(16, "Py_ssize_t", "ma_used")]),
         ("PySetObject", "setobject", 200, [(24, "Py_ssize_t", "used")]),
         ("PyASCIIObject", "ascii", 40, [(16, "Py_ssize_t", "length")]),
@@ -169,6 +173,21 @@ _Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1,
 _Static_assert(_Generic(&PyErr_Format, PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
+if module == "type":
+    declarations += """
+typedef struct tupleobject {
+    unsigned char pad0[24];
+    PyObject *ob_item[1];
+} PyTupleObject;
+extern PyTypeObject PyBaseObject_Type;
+"""
+    checks += """
+LAYOUT(PyTupleObject, 32);
+_Static_assert(offsetof(PyTupleObject, ob_item) == 24, "PyTupleObject.ob_item");
+_Static_assert(_Generic(&((PyTupleObject *)0)->ob_item, PyObject *(*)[1]: 1, default: 0), "ob_item");
+_Static_assert(_Generic(&PyBaseObject_Type, PyTypeObject *: 1, default: 0), "PyBaseObject_Type");
+"""
+
 # Check both the original runtime types and the reduced declarations.
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
@@ -192,6 +211,10 @@ def extract(texts):
         exports = {"abstract.c": [r"int\n" + name for name in
                                   ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
                                    "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check")]}
+    elif module == "type":
+        inline.extend([r"static inline Py_ssize_t Py_SIZE", r"static inline Py_ssize_t PyTuple_GET_SIZE"])
+        exports = {"typeobject.c": [r"static int\ntype_is_subtype_base_chain", r"static int\nis_subtype_with_mro",
+                                    r"int\nPyType_IsSubtype", r"unsigned long\nPyType_GetFlags"]}
     else:
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE",
                        r"static inline Py_ssize_t Py_SIZE", r"static inline Py_ssize_t PyList_GET_SIZE",
@@ -247,6 +270,12 @@ if module == "size":
             raise SystemExit(f"unexpected {name} diagnostic")
         declarations += f"const char {name}[] = {literal};\n"
         functions = functions.replace(argument, "type_error(" + name + ",")
+
+if module == "type":
+    for noop, count in [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)]:
+        if functions.count(noop) != count:
+            raise SystemExit("unexpected type NDEBUG expansion")
+        functions = functions.replace(noop, "")
 
 if module == "container":
     # Strip only NDEBUG assertion expressions. They can appear as the
