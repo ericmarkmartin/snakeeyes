@@ -6,7 +6,11 @@ is separate from `sys.modules`. Its indices come from the shared
 [module definition model](module-def.md). The binding requires the
 current interpreter and GIL and lends the definition's index and slots
 pointer. The `lend_header` rule recovers the initialized header after the
-operation, using the index in the resulting world.
+operation, using the index in the resulting world. The more general
+`lend_view` allows the slots pointer to live in immutable published
+storage. The client chooses exclusive or published access before the
+call and recovers the same mode afterward. `concrete_fields` gives the
+original exclusive contract.
 
 A non-null slots pointer identifies a multi-phase definition even when
 the array has only the terminator. Lookup then returns NULL. Both
