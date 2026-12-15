@@ -212,6 +212,9 @@ theories/Runtime/DictTransfer.v
 theories/Runtime/DictUpdate.v
 theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
+theories/Runtime/DictionaryClear.v
+theories/Runtime/DictionaryClearExample.v
+theories/Runtime/DictionaryRefill.v
 theories/Runtime/Dispatch.v
 theories/Runtime/DoubleConversion.v
 theories/Runtime/DoubleText.v
@@ -545,6 +548,7 @@ theories/Iris/CharMap.v
 theories/Iris/CheckOverride.v
 theories/Iris/ClassLookup.v
 theories/Iris/ClassSubscript.v
+theories/Iris/ClearCall.v
 theories/Iris/CodecErrors.v
 theories/Iris/CodecRegistry.v
 theories/Iris/Codecs.v
@@ -575,6 +579,7 @@ theories/Iris/ContextScope.v
 theories/Iris/Contract.v
 theories/Iris/Conversion.v
 theories/Iris/CountedGraph.v
+theories/Iris/CurrentProjection.v
 theories/Iris/CursorClient.v
 theories/Iris/CursorCount.v
 theories/Iris/CursorEntry.v
@@ -610,9 +615,12 @@ theories/Iris/DictUpdate.v
 theories/Iris/DictWalk.v
 theories/Iris/Dictionary.v
 theories/Iris/DictionaryBootstrap.v
+theories/Iris/DictionaryClear.v
+theories/Iris/DictionaryClearExample.v
 theories/Iris/DictionaryCount.v
 theories/Iris/DictionaryDispatch.v
 theories/Iris/DictionaryProbe.v
+theories/Iris/DictionaryRefill.v
 theories/Iris/DictionaryState.v
 theories/Iris/DoubleConversion.v
 theories/Iris/EffectLoop.v
@@ -1320,6 +1328,7 @@ examples/codecs/Code.v
 examples/codecs/Proof.v
 examples/collections/Cached.v
 examples/collections/Callbacks.v
+examples/collections/Clear.v
 examples/collections/Code.v
 examples/collections/Collision.v
 examples/collections/Computed.v

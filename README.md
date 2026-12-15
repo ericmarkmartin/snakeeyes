@@ -109,6 +109,8 @@ same object, then removes the entry through a distinct, equal key. Both
 roots remain live after cleanup. [Creation and shallow copies](docs/dictionary-factory.md)
 use a bounded allocator. [Keys, values and items](docs/dictionary-projections.md)
 produce ordered snapshots, including a fresh pair for each item.
+[Clearing a dictionary](docs/dictionary-clear.md) can run a finalizer
+that repopulates it. The next snapshot observes the new entry.
 A [dictionary implementation](docs/dict-storage.md)
 realizes assignment and deletion with colliding identity keys. A
 [dictionary client](docs/dict-take.md) holds the original result while

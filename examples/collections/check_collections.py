@@ -774,3 +774,40 @@ except LookupError as error:
     error.__traceback__ = None
 else:
     raise AssertionError("lost the projection iterator's exception")
+
+
+
+def check_resurrection(clear):
+    # In a combined table the old key then value are released in row order.
+    source = {}
+    seen = []
+
+    class Reenter:
+        def __init__(self, name):
+            self.name = name
+
+        def __del__(self):
+            seen.append((self.name, tuple(k.name for k in source)))
+            if not source:
+                source[self] = self
+
+    source[None] = None
+    source[object()] = Reenter("value")
+    source[Reenter("key")] = source
+    del source[None]
+    result = clear(source)
+    assert seen == [("value", ()), ("key", ("value",))]
+    assert len(source) == 1
+    if result is None:
+        result = list(source)
+    assert len(result) == 1 and result[0].name == "value"
+    assert source[result[0]] is result[0]
+    ref = weakref.ref(result[0])
+    del result
+    assert ref() is not None
+    source.clear()
+    assert ref() is None and len(seen) == 2
+
+
+check_resurrection(lib.client_dict_clear)
+check_resurrection(lib.client_clear_keys)
