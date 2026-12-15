@@ -124,7 +124,11 @@ at every step. On insertion failure, the iterator, current key and
 partially built set are released in order with the exception pending.
 [Set and dictionary sources](docs/merge-set.md) can reuse cached hashes
 when constructing a new set. The direct dictionary proof requires the
-saved hashes to be distinct.
+saved hashes to be distinct. [Colliding keys](docs/dict-transfer.md)
+can call equality, which can [clear the source](docs/dict-collision.md)
+while the constructor is still reading it.
+[A later search](docs/cached-lookup.md) uses the query's current hash.
+If the hash changed, even the identical object can miss.
 [Membership clients](docs/set-membership.md) query and release the
 temporary, including when equality changes the table during the search.
 

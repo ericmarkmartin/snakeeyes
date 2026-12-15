@@ -157,6 +157,8 @@ theories/Runtime/ByteEscape.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
 theories/Runtime/CFunctions.v
+theories/Runtime/CachedLookup.v
+theories/Runtime/CachedMembership.v
 theories/Runtime/CachedSet.v
 theories/Runtime/CachedSource.v
 theories/Runtime/CallDispatch.v
@@ -172,6 +174,9 @@ theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
 theories/Runtime/Collection.v
 theories/Runtime/Collections.v
+theories/Runtime/CollisionCount.v
+theories/Runtime/CollisionFactory.v
+theories/Runtime/CollisionTrace.v
 theories/Runtime/Comparison.v
 theories/Runtime/ComparisonTrace.v
 theories/Runtime/Compilation.v
@@ -189,11 +194,14 @@ theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DescriptorDefs.v
 theories/Runtime/DescriptorStorage.v
 theories/Runtime/Descriptors.v
+theories/Runtime/DictCollision.v
+theories/Runtime/DictInsertion.v
 theories/Runtime/DictMerge.v
 theories/Runtime/DictStorage.v
 theories/Runtime/DictStorageLookup.v
 theories/Runtime/DictStorageUpdate.v
 theories/Runtime/DictTake.v
+theories/Runtime/DictTransfer.v
 theories/Runtime/DictUpdate.v
 theories/Runtime/DictWalk.v
 theories/Runtime/Dictionary.v
@@ -231,11 +239,13 @@ theories/Runtime/FrozenImports.v
 theories/Runtime/FunctionStorage.v
 theories/Runtime/GC.v
 theories/Runtime/GILState.v
+theories/Runtime/GraphTransfer.v
 theories/Runtime/GraphTuple.v
 theories/Runtime/Guarded.v
 theories/Runtime/HashInteger.v
 theories/Runtime/HashOverride.v
 theories/Runtime/HashProbe.v
+theories/Runtime/HashReentry.v
 theories/Runtime/HookOverride.v
 theories/Runtime/IdentityTable.v
 theories/Runtime/ImportCache.v
@@ -353,6 +363,7 @@ theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
 theories/Runtime/PendingCalls.v
 theories/Runtime/PendingSignals.v
+theories/Runtime/PopulateSet.v
 theories/Runtime/Preconfiguration.v
 theories/Runtime/PreparedSlot.v
 theories/Runtime/ProbeOrder.v
@@ -479,6 +490,7 @@ theories/Iris/AttributeProbe.v
 theories/Iris/AttributeWrite.v
 theories/Iris/Attributes.v
 theories/Iris/Audit.v
+theories/Iris/BoundedEffect.v
 theories/Iris/BoundedLoop.v
 theories/Iris/BufferAccess.v
 theories/Iris/BufferCopy.v
@@ -497,6 +509,9 @@ theories/Iris/ByteEscape.v
 theories/Iris/C3.v
 theories/Iris/C3Types.v
 theories/Iris/CFunctions.v
+theories/Iris/CachedExample.v
+theories/Iris/CachedLookup.v
+theories/Iris/CachedMembership.v
 theories/Iris/CachedSet.v
 theories/Iris/CachedSource.v
 theories/Iris/CallDispatch.v
@@ -514,6 +529,10 @@ theories/Iris/Codecs.v
 theories/Iris/Collection.v
 theories/Iris/CollectionCall.v
 theories/Iris/Collections.v
+theories/Iris/CollisionExample.v
+theories/Iris/CollisionFactory.v
+theories/Iris/CollisionRun.v
+theories/Iris/CollisionStorage.v
 theories/Iris/Comparison.v
 theories/Iris/ComparisonDispatch.v
 theories/Iris/ComparisonResult.v
@@ -538,8 +557,10 @@ theories/Iris/CyclicWeakrefs.v
 theories/Iris/DescriptorStorage.v
 theories/Iris/DescriptorWrite.v
 theories/Iris/Descriptors.v
+theories/Iris/DictCollision.v
 theories/Iris/DictExample.v
 theories/Iris/DictExchange.v
+theories/Iris/DictInsertion.v
 theories/Iris/DictLookupRealization.v
 theories/Iris/DictMerge.v
 theories/Iris/DictRealization.v
@@ -550,6 +571,7 @@ theories/Iris/DictStorageReference.v
 theories/Iris/DictStorageTake.v
 theories/Iris/DictStorageUpdate.v
 theories/Iris/DictTake.v
+theories/Iris/DictTransfer.v
 theories/Iris/DictUpdate.v
 theories/Iris/DictWalk.v
 theories/Iris/Dictionary.v
@@ -596,11 +618,13 @@ theories/Iris/GraphIndicator.v
 theories/Iris/GraphRead.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
+theories/Iris/GraphTransfer.v
 theories/Iris/GraphTransition.v
 theories/Iris/GraphTuple.v
 theories/Iris/Guarded.v
 theories/Iris/HashInteger.v
 theories/Iris/HashProbe.v
+theories/Iris/HashReentry.v
 theories/Iris/HookOverride.v
 theories/Iris/ImportCache.v
 theories/Iris/ImportExecution.v
@@ -733,6 +757,7 @@ theories/Iris/PathConversion.v
 theories/Iris/PathHooks.v
 theories/Iris/PendingCalls.v
 theories/Iris/PendingStorage.v
+theories/Iris/PopulateSet.v
 theories/Iris/Preconfiguration.v
 theories/Iris/PreparedSlot.v
 theories/Iris/ProbeStorage.v
@@ -780,6 +805,7 @@ theories/Iris/SetFactory.v
 theories/Iris/SetFamily.v
 theories/Iris/SetFold.v
 theories/Iris/SetInsertion.v
+theories/Iris/SetKnownHash.v
 theories/Iris/SetMeasure.v
 theories/Iris/SetMembership.v
 theories/Iris/SetMembershipExample.v
@@ -1225,8 +1251,11 @@ examples/codec_errors/Code.v
 examples/codec_errors/Proof.v
 examples/codecs/Code.v
 examples/codecs/Proof.v
+examples/collections/Cached.v
 examples/collections/Callbacks.v
 examples/collections/Code.v
+examples/collections/Collision.v
+examples/collections/Dictionary.v
 examples/collections/Iterable.v
 examples/collections/Merge.v
 examples/collections/Proof.v
