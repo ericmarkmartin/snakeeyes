@@ -432,3 +432,73 @@ for make, cls, measure, check in [
     mapping = DictSource(a=1)
     assert make(id(storage)) == {1, 2}
     assert make(id(mapping)) == {"override"}
+
+
+
+def check_cached_sources(make, cls, measure):
+    # Collisions require no comparisons when copying an existing set.
+    armed = False
+    events = []
+    failure = LookupError("unexpected comparison")
+
+    class Cached:
+        def __init__(self, code):
+            self.code = code
+
+        def __hash__(self):
+            if armed:
+                raise AssertionError("rehashed a stored key")
+            return self.code
+
+        def __eq__(self, other):
+            if armed:
+                events.append((self, other))
+                raise failure
+            return False
+
+    class FrozenSource(frozenset):
+        def __iter__(self):
+            raise AssertionError("read a frozen set through __iter__")
+
+    keys = [Cached(37) for _ in range(9)]
+    direct = SetSource(keys[:3])
+    holes = SetSource(keys)
+    holes.remove(keys[1])
+    holes.remove(keys[5])
+    frozen = FrozenSource(keys)
+    stored = {key: value for value, key in enumerate(keys[:2])}
+    distinct = [Cached(i) for i in range(12)]
+    mapping = {key: object() for key in distinct}
+    del mapping[distinct[3]], mapping[distinct[8]]
+
+    armed = True
+    for src, live in [
+        (direct, keys[:3]),
+        (holes, [key for i, key in enumerate(keys) if i not in (1, 5)]),
+        (frozen, keys),
+        (mapping, list(mapping)),
+    ]:
+        before = [sys.getrefcount(key) for key in live]
+        result = make(id(src))
+        assert type(result) is cls and result is not src
+        assert {id(key) for key in result} == {id(key) for key in live}
+        assert [sys.getrefcount(key) for key in live] == [n + 1 for n in before]
+        del result
+        assert measure(id(src)) == len(live)
+        assert [sys.getrefcount(key) for key in live] == before
+        assert not events
+
+    # The exact-dictionary shortcut transfers cached hashes but still
+    # compares colliding keys. This lies outside the collision-free case.
+    try:
+        make(id(stored))
+    except LookupError as error:
+        assert error is failure and len(events) == 1
+        resident, candidate = events[0]
+        assert resident is keys[0] and candidate is keys[1]
+    else:
+        raise AssertionError("lost exact-dictionary comparison failure")
+
+
+check_cached_sources(lib.client_set_new, set, lib.client_set_new_size)
+check_cached_sources(lib.client_frozen_new, frozenset, lib.client_frozen_new_size)

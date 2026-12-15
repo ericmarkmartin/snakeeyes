@@ -116,6 +116,9 @@ independently while building a private mutable or frozen set.
 [Construction from an iterable](docs/iterable-set.md) allows a callback
 at every step. On insertion failure, the iterator, current key and
 partially built set are released in order with the exception pending.
+[Set and dictionary sources](docs/merge-set.md) can reuse cached hashes
+when constructing a new set. The direct dictionary proof requires the
+saved hashes to be distinct.
 [Membership clients](docs/set-membership.md) query and release the
 temporary, including when equality changes the table during the search.
 

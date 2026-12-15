@@ -157,6 +157,8 @@ theories/Runtime/ByteEscape.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
 theories/Runtime/CFunctions.v
+theories/Runtime/CachedSet.v
+theories/Runtime/CachedSource.v
 theories/Runtime/CallDispatch.v
 theories/Runtime/CallFrame.v
 theories/Runtime/Calls.v
@@ -284,6 +286,8 @@ theories/Runtime/Members.v
 theories/Runtime/MembershipTrace.v
 theories/Runtime/Memory.v
 theories/Runtime/MemoryViews.v
+theories/Runtime/MergeCount.v
+theories/Runtime/MergeSet.v
 theories/Runtime/Metadata.v
 theories/Runtime/MethodArithmetic.v
 theories/Runtime/MethodChange.v
@@ -490,6 +494,8 @@ theories/Iris/ByteEscape.v
 theories/Iris/C3.v
 theories/Iris/C3Types.v
 theories/Iris/CFunctions.v
+theories/Iris/CachedSet.v
+theories/Iris/CachedSource.v
 theories/Iris/CallDispatch.v
 theories/Iris/CallFrame.v
 theories/Iris/Calls.v
@@ -656,6 +662,10 @@ theories/Iris/Members.v
 theories/Iris/Memory.v
 theories/Iris/MemoryViewStorage.v
 theories/Iris/MemoryViews.v
+theories/Iris/MergeCount.v
+theories/Iris/MergeDictionary.v
+theories/Iris/MergeExample.v
+theories/Iris/MergeSet.v
 theories/Iris/Metadata.v
 theories/Iris/MethodArithmetic.v
 theories/Iris/MethodChange.v
@@ -1148,6 +1158,7 @@ examples/codecs/Proof.v
 examples/collections/Callbacks.v
 examples/collections/Code.v
 examples/collections/Iterable.v
+examples/collections/Merge.v
 examples/collections/Proof.v
 examples/collections/SetFactory.v
 examples/collections/SetMembership.v
