@@ -1476,3 +1476,11 @@ implementations/cpython/TypeExtent.v
 implementations/cpython/TypeData.v
 implementations/cpython/TypeDataProfile.v
 implementations/cpython/TypeModuleByDef.v
+implementations/cpython/TypeDictionary.v
+implementations/cpython/HashDispatch.v
+implementations/cpython/HashApi.v
+implementations/cpython/HashProfile.v
+implementations/cpython/HashClients.v
+implementations/cpython/HashSlotCode.v
+implementations/cpython/MethodCall.v
+implementations/cpython/ReferenceTemps.v

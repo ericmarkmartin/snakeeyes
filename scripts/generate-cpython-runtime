@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    hashslot|HashSlotCode.v) module=hashslot; files=(typeobject.c abstract.c object.c); target=HashSlotCode.v ;;
     hash|HashCode.v) module=hash; files=(object.c typeobject.c); target=HashCode.v ;;
     modules|ModuleCode.v) module=modules; files=(moduleobject.c); target=ModuleCode.v ;;
     typemodule|TypeModuleCode.v) module=typemodule; files=(typeobject.c); target=TypeModuleCode.v ;;
@@ -107,12 +108,13 @@ layouts = [
         (96, "PyNumberMethods *", "tp_as_number"),
         (104, "PySequenceMethods *", "tp_as_sequence"),
         (112, "PyMappingMethods *", "tp_as_mapping"),
-        *([(120, "hashfunc", "tp_hash")] if module == "hash" else []),
+        *([(120, "hashfunc", "tp_hash")] if module in ("hash", "hashslot") else []),
         (128, "ternaryfunc", "tp_call"),
         (160, "PyBufferProcs *", "tp_as_buffer"),
         (168, "unsigned long", "tp_flags"),
         (224, "iternextfunc", "tp_iternext"),
         *([(264, "PyObject *", "tp_dict")] if module == "hash" else []),
+        *([(272, "descrgetfunc", "tp_descr_get")] if module == "hashslot" else []),
         *([(304, "allocfunc", "tp_alloc")] if module == "generic" else []),
         *([(328, "inquiry", "tp_is_gc")] if module == "gcobserve" else []),
         *([(256, "PyTypeObject *", "tp_base")] if module in ("type", "typedata") else []),
@@ -176,12 +178,15 @@ if module in ("cfunction", "cfunctionnew"):
         (32, "PyObject *", "m_module"), (40, "PyObject *", "m_weakreflist"),
         (48, "vectorcallfunc", "vectorcall"),
     ]))
-if module == "hash":
+if module in ("hash", "hashslot"):
     declarations += """
 typedef Py_ssize_t Py_hash_t;
 typedef struct _is PyInterpreterState;
 """
     callbacks.append(("hashfunc", "Py_hash_t", "PyObject *"))
+if module == "hashslot":
+    callbacks.append(("descrgetfunc", "PyObject *", "PyObject *, PyObject *, PyObject *"))
+if module == "hash":
     layouts.append(("managed_static_type_state", "managed_type", 48, [(24, "PyObject *", "tp_dict")]))
 if module in ("typemodule", "modules"):
     declarations += "typedef struct PyModuleDef PyModuleDef;\n"
@@ -835,6 +840,28 @@ _Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1,
 _Static_assert(_Generic(&PyErr_Format, PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
+if module == "hashslot":
+    declarations += """
+extern PyObject *PyExc_TypeError;
+extern PyTypeObject PyLong_Type;
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern int _PyType_HasFeature(PyTypeObject *, unsigned long);
+extern PyObject *_PyType_LookupRef(PyTypeObject *, PyObject *);
+extern PyObject *PyObject_CallOneArg(PyObject *, PyObject *);
+extern PyObject *_PyObject_CallNoArgs(PyObject *);
+extern void Py_DECREF(PyObject *);
+extern Py_hash_t PyObject_HashNotImplemented(PyObject *);
+extern void PyErr_SetString(PyObject *, const char *);
+extern Py_ssize_t PyLong_AsSsize_t(PyObject *);
+extern PyObject *PyErr_Occurred(void);
+extern void PyErr_Clear(void);
+"""
+    checks += """
+_Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+_Static_assert(_Generic(&PyLong_Type, PyTypeObject *: 1, default: 0), "PyLong_Type");
+"""
+
 if module == "hash":
     declarations += """
 extern PyObject *PyExc_TypeError;
@@ -975,7 +1002,17 @@ if module == "memoryerror":
         ("RuntimeStatic", "statics", 74560, 0, "singletons"),
         ("RuntimeSingletons", "singletons", 74560, 74456, "tuple_empty"),
     ]
-if module in ("indexed", "memoryerror"):
+if module == "hashslot":
+    runtime_path = [
+        ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
+        ("RuntimeStatic", "statics", 74560, 0, "singletons"),
+        ("RuntimeSingletons", "singletons", 74560, 20712, "strings"),
+        ("RuntimeStrings", "strings", 53728, 1184, "identifiers"),
+        ("RuntimeIdentifiers", "identifiers", 38208, 3808, "_py___hash__"),
+        ("RuntimeHashName", "hash_name", 56, 0, "_ascii"),
+        ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
+    ]
+if module in ("indexed", "memoryerror", "hashslot"):
     leaf, leaf_size = ("PyTupleObject", 32) if module == "memoryerror" else ("PyObject", 16)
     child, child_size = leaf, leaf_size
     for ty, tag, size, offset, field in reversed(runtime_path):
@@ -1039,7 +1076,12 @@ if module == "constant":
     for index, name in enumerate(["NONE", "FALSE", "TRUE", "ELLIPSIS", "NOT_IMPLEMENTED",
                                   "ZERO", "ONE", "EMPTY_STR", "EMPTY_BYTES", "EMPTY_TUPLE"]):
         native += f'_Static_assert(Py_CONSTANT_{name} == {index}, "Py_CONSTANT_{name}");\n'
-if module in ("indexed", "memory", "memoryerror"):
+if module == "hashslot":
+    native += """
+_Static_assert(Py_TPFLAGS_METHOD_DESCRIPTOR == (1UL << 17) &&
+    Py_TPFLAGS_LONG_SUBCLASS == (1UL << 24), "method and integer flags");
+"""
+if module in ("indexed", "memory", "memoryerror", "hashslot"):
     native += "#include <internal/pycore_runtime.h>\n"
 for header in [native, declarations]:
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + checks,
@@ -1067,6 +1109,10 @@ def extract(texts):
             for prefix in prefixes
             for operation in ("Malloc", "Calloc", "Realloc", "Free")
         ]}
+    elif module == "hashslot":
+        exports = {"typeobject.c": [r"static PyObject \*\nlookup_maybe_method",
+                                    r"static PyObject\*\ncall_unbound_noarg",
+                                    r"static Py_hash_t\nslot_tp_hash"]}
     elif module == "hash":
         inline.append(r"static inline int\n_PyType_IsReady")
         exports = {
@@ -1364,6 +1410,7 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "hashslot": [("hash_type_error", '"__hash__ method should return an integer"', 1)],
     "hash": [("unhashable_type", '"unhashable type: \'%.200s\'"', 1)],
     "modules": [("module_filename", '"Objects/moduleobject.c"', 1)],
     "typemodule": [
@@ -1671,6 +1718,57 @@ _Static_assert(_Generic(&gc_alloc,
     for header in [sources["Python/gc.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
                        text=True, check=True)
+
+if module == "hashslot":
+    types = """
+#define CHECK_SLOT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_SLOT(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_SLOT(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_SLOT(_PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_SLOT(_PyType_LookupRef, PyObject *, PyTypeObject *, PyObject *);
+CHECK_SLOT(lookup_maybe_method, PyObject *, PyObject *, PyObject *, int *);
+CHECK_SLOT(PyObject_CallOneArg, PyObject *, PyObject *, PyObject *);
+CHECK_SLOT(_PyObject_CallNoArgs, PyObject *, PyObject *);
+CHECK_SLOT(call_unbound_noarg, PyObject *, int, PyObject *, PyObject *);
+CHECK_SLOT(Py_DECREF, void, PyObject *);
+CHECK_SLOT(PyObject_HashNotImplemented, Py_hash_t, PyObject *);
+CHECK_SLOT(PyErr_SetString, void, PyObject *, const char *);
+CHECK_SLOT(PyLong_AsSsize_t, Py_ssize_t, PyObject *);
+CHECK_SLOT(PyErr_Occurred, PyObject *, void);
+CHECK_SLOT(PyErr_Clear, void, void);
+CHECK_SLOT(slot_tp_hash, Py_hash_t, PyObject *);
+"""
+    original = unit.read_text()
+    for header in [sources["typeobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # Reuse the ProtocolCode and GCNewCode translations, including
+    # their projected type layouts, for the two feature helpers.
+    for name in ("PyType_HasFeature", "_PyType_HasFeature"):
+        pattern = r"^static inline int\n" + name + r"\([^;{}]*?\)\s*\{\n.*?^\}$"
+        definitions = [re.findall(pattern, text, re.M | re.S) for text in sources.values()]
+        if any(len(items) != 1 or items != definitions[0] for items in definitions):
+            raise SystemExit(f"inconsistent {name} bodies")
+    # Spell out the types inferred by Py_CLEAR and Py_SETREF on two
+    # PyObject * locals. Preserve each pointer load, store and release.
+    adapted = original
+    for decl in ("PyObject *func, *res;", "PyObject *res = _PyType_LookupRef("):
+        if adapted.count(decl) != 1:
+            raise SystemExit("unexpected slot_tp_hash local type")
+    for local in ("func", "res"):
+        inferred = f"__typeof__({local})"
+        if adapted.count(inferred) != 2:
+            raise SystemExit(f"unexpected {local} temporaries")
+        adapted = adapted.replace(inferred, "PyObject *")
+    guard = "h == -1 && PyErr_Occurred()"
+    if adapted.count(guard) != 1:
+        raise SystemExit("unexpected slot_tp_hash overflow guard")
+    adapted = adapted.replace(guard, guard + " != ((void *)0)")
+    # Retain the static entry point so this comparison tests the bodies.
+    expose = "\nPy_hash_t checked_hash(PyObject *x) { return slot_tp_hash(x); }\n"
+    if object_code(original + expose) != object_code(adapted + expose):
+        raise SystemExit("explicit slot_tp_hash types and guard changed native code")
+    unit.write_text(adapted)
 
 if module == "hash":
     types = """

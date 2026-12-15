@@ -285,6 +285,9 @@ callbacks, diagnostics and linking.
 [Truth dispatch](implementations/cpython/Truth.v) covers `PyObject_IsTrue`
 and `PyObject_Not`. After the singleton checks and `nb_bool`, it tries
 mapping length before sequence length, the reverse of size dispatch.
+[Hash dispatch](docs/cpython-hash.md) verifies the slot test, optional
+type preparation, second lookup and unhashable diagnostic. Preparation
+and custom slots have explicit contracts.
 [Structural checks](implementations/cpython/Protocol.v) cover all eight
 queries in the protocol client. The linked proofs read concrete method
 fields and flags while preserving the incoming exception indicator.
