@@ -867,3 +867,142 @@ for convert in (lib.client_sequence_tuple, lib.client_sequence_list):
     events.clear()
     result = convert(special)
     assert events == ["iter", "len"] and len(result) == 1 and result[0] is special
+
+
+# __length_hint__ is an internal step of these Stable ABI functions.
+# The iterator may be a separate object with entirely different slots.
+def check_hints(convert):
+    log = []
+    item = object()
+
+    class Cursor:
+        done = False
+
+        def __iter__(self):
+            return self
+
+        def __length_hint__(self):
+            raise AssertionError("estimated the iterator instead of the source")
+
+        def __next__(self):
+            log.append("next")
+            if self.done:
+                raise StopIteration
+            self.done = True
+            return item
+
+    class Source:
+        def __iter__(self):
+            log.append("iter")
+            return Cursor()
+
+    class Number(int):
+        def __index__(self):
+            raise AssertionError("reconverted an int subclass")
+
+        def __del__(self):
+            log.append("drop number")
+
+    class Bound:
+        def __call__(self):
+            log.append("call")
+            return Number(0)
+
+        def __del__(self):
+            log.append("drop bound")
+
+    class Descriptor:
+        def __get__(self, instance, owner):
+            assert isinstance(instance, Source)
+            log.append("lookup")
+            return Bound()
+
+    class Fallback(Source):
+        def __len__(self):
+            log.append("len")
+            type(self).__length_hint__ = Descriptor()
+            raise TypeError("retry")
+
+    def succeed(source, order):
+        log.clear()
+        result = convert(source)
+        assert len(result) == 1 and result[0] is item
+        assert log == ["iter", *order, "next", "next"], log
+
+    def fail(source, exc, order):
+        log.clear()
+        try:
+            convert(source)
+        except exc:
+            assert log == ["iter", *order], log
+        else:
+            raise AssertionError(f"expected {exc}")
+
+    succeed(Source(), [])
+    succeed(Fallback(), ["len", "lookup", "call", "drop bound", "drop number"])
+
+    class Primary(Source):
+        __length_hint__ = Descriptor()
+
+        def __len__(self):
+            log.append("len")
+            return 4
+
+    class Broken(Primary):
+        def __len__(self):
+            log.append("len")
+            raise LookupError
+
+    class LookupFault(Source):
+        @property
+        def __length_hint__(self):
+            log.append("lookup")
+            raise TypeError("descriptor")
+
+    class Answer(Source):
+        def __init__(self, value):
+            self.value = value
+
+        def __length_hint__(self):
+            log.append("call")
+            if isinstance(self.value, type):
+                raise self.value
+            return self.value
+
+    class IndexOnly:
+        def __index__(self):
+            raise AssertionError("used __index__ on a non-integer hint")
+
+    succeed(Primary(), ["len"])
+    fail(Broken(), LookupError, ["len"])
+    fail(LookupFault(), TypeError, ["lookup"])
+    for ignored in (TypeError, NotImplemented, True, False, 0, 8):
+        succeed(Answer(ignored), ["call"])
+    for value, expected in (
+        (IndexOnly(), TypeError),
+        (LookupError, LookupError),
+        (-1, ValueError),
+        (-sys.maxsize - 1, ValueError),
+        (-sys.maxsize - 2, OverflowError),
+        (sys.maxsize + 1, OverflowError),
+    ):
+        fail(Answer(value), expected, ["call"])
+
+    class Alias(Source):
+        @property
+        def __length_hint__(self):
+            log.append("lookup")
+            return self
+
+        def __call__(self):
+            log.append("call")
+            return self
+
+    source = Alias()
+    before = sys.getrefcount(source)
+    fail(source, TypeError, ["lookup", "call"])
+    assert sys.getrefcount(source) == before
+
+
+check_hints(lib.client_sequence_list)
+check_hints(lib.client_sequence_tuple)

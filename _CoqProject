@@ -220,6 +220,7 @@ theories/Runtime/Dispatch.v
 theories/Runtime/DoubleConversion.v
 theories/Runtime/DoubleText.v
 theories/Runtime/EffectLoop.v
+theories/Runtime/EffectProgram.v
 theories/Runtime/EffectTrace.v
 theories/Runtime/Effects.v
 theories/Runtime/Embedding.v
@@ -261,6 +262,9 @@ theories/Runtime/HashInteger.v
 theories/Runtime/HashOverride.v
 theories/Runtime/HashProbe.v
 theories/Runtime/HashReentry.v
+theories/Runtime/HintExample.v
+theories/Runtime/HintProgram.v
+theories/Runtime/HintTrace.v
 theories/Runtime/HookOverride.v
 theories/Runtime/IdentityTable.v
 theories/Runtime/ImportCache.v
@@ -294,6 +298,7 @@ theories/Runtime/LegacyTLS.v
 theories/Runtime/Length.v
 theories/Runtime/LengthConversion.v
 theories/Runtime/LengthEvents.v
+theories/Runtime/LengthHint.v
 theories/Runtime/LinearAdd.v
 theories/Runtime/LinearRemoval.v
 theories/Runtime/LinearSearch.v
@@ -681,6 +686,9 @@ theories/Iris/Guarded.v
 theories/Iris/HashInteger.v
 theories/Iris/HashProbe.v
 theories/Iris/HashReentry.v
+theories/Iris/HintExample.v
+theories/Iris/HintProgram.v
+theories/Iris/HintResult.v
 theories/Iris/HookOverride.v
 theories/Iris/ImportCache.v
 theories/Iris/ImportExecution.v
@@ -718,6 +726,7 @@ theories/Iris/KeywordScan.v
 theories/Iris/KeywordScenario.v
 theories/Iris/LegacyTLS.v
 theories/Iris/LengthConversion.v
+theories/Iris/LengthHint.v
 theories/Iris/LinearAdd.v
 theories/Iris/LinearRemoval.v
 theories/Iris/Loan.v
@@ -828,6 +837,7 @@ theories/Iris/PopulateSet.v
 theories/Iris/Preconfiguration.v
 theories/Iris/PreparedSlot.v
 theories/Iris/ProbeStorage.v
+theories/Iris/ProgramCall.v
 theories/Iris/ProgramRun.v
 theories/Iris/Protocol.v
 theories/Iris/ProxyCallback.v
@@ -844,6 +854,7 @@ theories/Iris/Raise.v
 theories/Iris/Realization.v
 theories/Iris/RealizeEffects.v
 theories/Iris/RealizeFilter.v
+theories/Iris/RealizeHint.v
 theories/Iris/RealizeLookup.v
 theories/Iris/RealizeOwned.v
 theories/Iris/RealizePublication.v

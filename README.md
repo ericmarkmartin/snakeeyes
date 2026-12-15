@@ -105,6 +105,8 @@ keep incomplete payloads private until every slot is filled.
 [Sequence conversions](docs/sequence-conversion.md) distinguish a fresh
 snapshot from an extra reference to the same exact tuple. An iterable
 subclass can call user code while the conversion runs.
+[Length hints](docs/length-hints.md) can affect the initial allocation
+after the iterator is acquired. An estimate of zero still allows items.
 
 [Sparse dictionaries](docs/storage.md) share the same graph and roots.
 `promote_aliases_then_delete` retains a key and value that point to the
