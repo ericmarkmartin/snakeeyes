@@ -142,12 +142,16 @@
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Alias.v
 theories/Runtime/ArithmeticSlots.v
+theories/Runtime/ArrayAvailable.v
 theories/Runtime/ArrayCapacity.v
 theories/Runtime/ArrayClient.v
 theories/Runtime/ArrayDrain.v
 theories/Runtime/ArrayDrainExample.v
 theories/Runtime/ArrayEnd.v
+theories/Runtime/ArrayEvaluation.v
+theories/Runtime/ArrayExecution.v
 theories/Runtime/ArrayInvariant.v
+theories/Runtime/ArrayOrder.v
 theories/Runtime/ArrayProgram.v
 theories/Runtime/ArrayResize.v
 theories/Runtime/ArrayReuse.v
@@ -564,6 +568,7 @@ theories/Iris/ArrayClient.v
 theories/Iris/ArrayDrain.v
 theories/Iris/ArrayDrainExample.v
 theories/Iris/ArrayEnd.v
+theories/Iris/ArrayExecution.v
 theories/Iris/ArrayProgram.v
 theories/Iris/ArrayReuse.v
 theories/Iris/ArraySource.v
@@ -1488,6 +1493,7 @@ examples/collections/Conversion.v
 examples/collections/Dictionary.v
 examples/collections/Drain.v
 examples/collections/Factory.v
+examples/collections/Finite.v
 examples/collections/Iterable.v
 examples/collections/Iteration.v
 examples/collections/Merge.v

@@ -40,3 +40,42 @@ its own representation and linking proof.
 branch proof to the generic collection contract for a known source.
 The same caller drains a tuple, releases the snapshot and then builds
 an empty list from the exhausted input.
+
+## Total evaluator and arbitrary finite inputs
+
+`Runtime.ArrayEvaluation` turns an array worker into a total Rocq
+function when each successful transfer strictly decreases a natural
+number rank. The rank is measured after the initial allocation. A
+successful next step must decrease it, so one extra step suffices for
+exhaustion or failure. The option returned by the bounded evaluator is
+eliminated by a proof. No timeout or fallback appears as a runtime
+exception.
+
+`Runtime.ArrayExecution` instantiates this result for the
+[finite source](array-source.md). The rank is the number of unconsumed
+occurrences. The bound is independent of the initial length estimate,
+the number of capacity changes and the number of distinct objects in
+the input. For any failure mode, estimate, array kind and starting
+world, `executed` gives both directions of the equivalence between
+`collect_iterator` and the computed answer. This includes the release
+of a partial list after an error.
+
+`ArrayOrder.ordered` proves that successful execution preserves every
+occurrence in order, exhausts the input and preserves previously
+retained objects. `ArrayAvailable.exact_output` proves success for
+arbitrary finite inputs when reads and resizing are available. This
+is the mathematical allocator profile with unbounded natural
+capacities. A target with finite allocation or representability limits
+must account for those limits in its own allocator.
+
+`Iris.ArrayExecution.construct` initializes a reserved object graph
+and executes the collection service. It gives the source and result
+handles, the updated world, and one root per installed occurrence.
+Aliasing an identity does not merge its roots. This fixture uses one
+snapshot and reserved identities. It makes no global freshness claim.
+
+`examples/collections/Finite.v` derives the generated C client proofs
+for both `PySequence_List` and `PySequence_Tuple`. The proofs assume
+the corresponding C API contract. `wp_finite` computes the success or
+exception result. `wp_ordered` gives a new reference with the original
+input contents when the storage and iteration services succeed.
