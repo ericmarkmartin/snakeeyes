@@ -9,6 +9,7 @@ case "$module" in
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
+    listreverse|ListReverseCode.v) module=listreverse; files=(listobject.c); target=ListReverseCode.v ;;
     listappend|ListAppendCode.v) module=listappend; files=(listobject.c); target=ListAppendCode.v ;;
     recursion|RecursionCode.v) module=recursion; files=(Python/ceval.c); target=RecursionCode.v ;;
     builtinvector|BuiltinVectorCode.v) module=builtinvector; files=(methodobject.c); target=BuiltinVectorCode.v ;;
@@ -263,9 +264,9 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "listappend"):
+if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
-if module == "listappend":
+if module in ("listappend", "listreverse"):
     layouts.append(("PyListObject", "listobject", 40, [
         (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
     ]))
@@ -1204,6 +1205,9 @@ _Static_assert(_Generic(&_PySequence_IterSearch,
     Py_ssize_t (*)(PyObject *, PyObject *, int): 1, default: 0), "_PySequence_IterSearch");
 """
 
+if module == "listreverse":
+    declarations += "extern void _PyErr_BadInternalCall(const char *, int);\n"
+
 if module == "listappend":
     declarations += """
 typedef unsigned long size_t;
@@ -1295,7 +1299,7 @@ if module in ("indexed", "memoryerror", "hashslot"):
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
-if module == "listappend":
+if module in ("listappend", "listreverse"):
     native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
 if module == "hash":
     native += "#include <internal/pycore_typeobject.h>\n"
@@ -1592,6 +1596,9 @@ def extract(texts):
         exports = {"abstract.c": [r"int\n" + name for name in
                                   ("PyIndex_Check", "PyMapping_Check", "PySequence_Check",
                                    "PyObject_CheckBuffer", "PyNumber_Check", "PyIter_Check", "PyAIter_Check")]}
+    elif module == "listreverse":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE"])
+        exports = {"listobject.c": [r"static void\nreverse_slice", r"int\nPyList_Reverse"]}
     elif module == "listappend":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE",
                        r"static inline void Py_SET_SIZE", r"static inline void\nPyList_SET_ITEM",
@@ -1735,6 +1742,7 @@ noops = {
     "size": [("        ((void) (0));\n", 3)],
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
+    "listreverse": [("    ((void) (0));\n", 3)],
     "listappend": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 10), ("((void) (0)), ", 1)],
     "indexed": [("    ((void) (0));\n", 2), ("((void) (0)), ", 1)],
 }
@@ -1846,6 +1854,7 @@ diagnostics = {
         ("set_filename", '"Objects/setobject.c"', 1),
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
+    "listreverse": [("list_filename", '"Objects/listobject.c"', 1)],
     "listappend": [("list_filename", '"Objects/listobject.c"', 1)],
     "indexed": [
         ("tuple_filename", '"Objects/tupleobject.c"', 1),
@@ -1857,6 +1866,8 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "listreverse" and functions.count("_PyErr_BadInternalCall(" + literal + ", 3192)") != 1:
+        raise SystemExit("unexpected list reverse diagnostic")
     if module == "listappend" and functions.count("_PyErr_BadInternalCall(" + literal + ", 546)") != 1:
         raise SystemExit("unexpected list append diagnostic")
     if module == "typeslot" and functions.count("_PyErr_BadInternalCall(" + literal + ", 4934)") != 1:
@@ -1942,6 +1953,39 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "listreverse":
+    types = """
+#define CHECK_REVERSE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_REVERSE(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_REVERSE(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_REVERSE(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_REVERSE(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_REVERSE(reverse_slice, void, PyObject **, PyObject **);
+CHECK_REVERSE(PyList_Reverse, int, PyObject *);
+"""
+    for header in [sources["listobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+    # RefinedC's statement decrement invokes usual arithmetic conversion
+    # on a pointer. Both results are discarded, and hi is a local variable.
+    original = unit.read_text()
+    before = """    --hi;
+    while (lo < hi) {
+        PyObject *t = *lo;
+        *lo = *hi;
+        *hi = t;
+        ++lo;
+        --hi;
+    }"""
+    if original.count(before) != 1 or original.count("--hi") != 2:
+        raise SystemExit("unexpected reverse_slice decrements")
+    adapted = original.replace(before, before.replace("--hi;", "hi = hi - 1;"))
+    probe = "\nvoid expose_reverse(PyObject **lo, PyObject **hi) { reverse_slice(lo, hi); }\n"
+    if object_code(original + probe) != object_code(adapted + probe):
+        raise SystemExit("reverse_slice expansion changes the optimized object")
+    unit.write_text(adapted)
 
 if module == "listappend":
     types = """
