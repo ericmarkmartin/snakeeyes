@@ -157,6 +157,7 @@ theories/Runtime/ContainerSize.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
 theories/Runtime/CopyData.v
+theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DescriptorDefs.v
 theories/Runtime/DescriptorStorage.v
 theories/Runtime/Descriptors.v
@@ -218,6 +219,7 @@ theories/Runtime/Memory.v
 theories/Runtime/MemoryViews.v
 theories/Runtime/Metadata.v
 theories/Runtime/MethodDef.v
+theories/Runtime/MethodTruth.v
 theories/Runtime/Methods.v
 theories/Runtime/ModuleCreation.v
 theories/Runtime/ModuleDef.v
@@ -330,6 +332,9 @@ theories/Iris/Collection.v
 theories/Iris/Compilation.v
 theories/Iris/ContextManager.v
 theories/Iris/Contract.v
+theories/Iris/CyclicFinalization.v
+theories/Iris/CyclicNotifications.v
+theories/Iris/CyclicWeakrefs.v
 theories/Iris/DescriptorStorage.v
 theories/Iris/Descriptors.v
 theories/Iris/DictMerge.v
@@ -384,6 +389,7 @@ theories/Iris/Memory.v
 theories/Iris/MemoryViewStorage.v
 theories/Iris/MemoryViews.v
 theories/Iris/Metadata.v
+theories/Iris/MethodTruth.v
 theories/Iris/Methods.v
 theories/Iris/ModuleCreation.v
 theories/Iris/ModuleDef.v
@@ -466,6 +472,7 @@ theories/Iris/VectorCall.v
 theories/Iris/VectorPrefix.v
 theories/Iris/Warnings.v
 theories/Iris/WeakCleanup.v
+theories/Iris/WeakResurrection.v
 theories/Iris/WeakStorage.v
 theories/Iris/WeakTracing.v
 theories/Iris/WideText.v
