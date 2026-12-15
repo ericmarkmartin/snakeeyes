@@ -30,6 +30,7 @@
 -Q examples/representation SnakeEyes.Examples.Representation
 -Q examples/search SnakeEyes.Examples.Search
 -Q examples/sequence SnakeEyes.Examples.Sequence
+-Q examples/slice_indices SnakeEyes.Examples.SliceIndices
 -Q examples/state SnakeEyes.Examples.State
 -Q examples/stateful SnakeEyes.Examples.Stateful
 -Q examples/string_mutation SnakeEyes.Examples.StringMutation
@@ -75,6 +76,7 @@ theories/Runtime/Representation.v
 theories/Runtime/Result.v
 theories/Runtime/Search.v
 theories/Runtime/Sequence.v
+theories/Runtime/SliceIndices.v
 theories/Runtime/Slices.v
 theories/Runtime/Ssize.v
 theories/Runtime/State.v
@@ -102,6 +104,7 @@ theories/Iris/ObjectCall.v
 theories/Iris/Ownership.v
 theories/Iris/Reference.v
 theories/Iris/Size.v
+theories/Iris/SliceIndices.v
 theories/Iris/StatefulDecode.v
 theories/Iris/StringMutation.v
 theories/Iris/Truth.v
@@ -147,6 +150,7 @@ theories/CAPI/Representation.v
 theories/CAPI/Search.v
 theories/CAPI/Sequence.v
 theories/CAPI/Size.v
+theories/CAPI/SliceIndices.v
 theories/CAPI/Slices.v
 theories/CAPI/State.v
 theories/CAPI/StatefulDecode.v
@@ -220,6 +224,8 @@ examples/search/Code.v
 examples/search/Proof.v
 examples/sequence/Code.v
 examples/sequence/Proof.v
+examples/slice_indices/Code.v
+examples/slice_indices/Proof.v
 examples/state/Code.v
 examples/state/Proof.v
 examples/stateful/Code.v

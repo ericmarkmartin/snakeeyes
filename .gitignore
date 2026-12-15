@@ -8,6 +8,7 @@
 .*.aux
 /examples/*/Code.v
 .lia.cache
+.nia.cache
 /Makefile.rocq
 /Makefile.rocq.conf
 /.Makefile.rocq.d

@@ -432,6 +432,13 @@ of the original, removed, inserted and resulting segments. The model
 records the commit before releasing removed items. `PySlice_New` stores
 components without requiring them to be valid indices yet.
 
+[Index normalization](docs/slice-indices.md) covers `PySlice_Unpack`,
+`PySlice_AdjustIndices`, `PySlice_GetIndicesEx` and `PySlice_GetIndices`.
+The [proofs](examples/slice_indices/Proof.v) track which output slots
+are initialized on each exit. They bound the selected indices and count
+for either stride direction. The legacy getter can report success with
+an exception pending when an input overflows.
+
 ### Object representation
 
 The [representation clients](examples/representation/Proof.v) exercise
