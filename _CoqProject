@@ -919,3 +919,5 @@ implementations/cpython/BytesSimple.v
 implementations/cpython/BytesOwner.v
 implementations/cpython/BytesClients.v
 implementations/cpython/CFunctionCode.v
+implementations/cpython/CFunctionFields.v
+implementations/cpython/CFunctionCheck.v
