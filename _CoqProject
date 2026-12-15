@@ -246,6 +246,7 @@ theories/Runtime/SysOutput.v
 theories/Runtime/Text.v
 theories/Runtime/TextTransform.v
 theories/Runtime/ThreadAPI.v
+theories/Runtime/ThreadBootstrap.v
 theories/Runtime/ThreadData.v
 theories/Runtime/ThreadIdentity.v
 theories/Runtime/ThreadLocal.v
@@ -377,6 +378,7 @@ theories/Iris/SysObjects.v
 theories/Iris/SysOutput.v
 theories/Iris/Temporary.v
 theories/Iris/ThreadAPI.v
+theories/Iris/ThreadBootstrap.v
 theories/Iris/ThreadData.v
 theories/Iris/ThreadDispatch.v
 theories/Iris/ThreadExecution.v
