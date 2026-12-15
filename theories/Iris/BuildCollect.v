@@ -30,9 +30,12 @@ Section Collect.
     (□ ∀ r n w e, private r n -∗ runtime w (Some e) -∗
       run abort (r,e) (λ _, ∃ after, ⌜cancel r e w after⌝ ∗
         runtime after (Some e)))%I.
+  (* A linear permission, such as the reference to the callable, is
+     kept while processing jobs. Only completion may use it. *)
+  Variable guard : iProp Σ.
   Definition complete_spec :=
-    (□ ∀ r w, private r 0 -∗ runtime w None -∗
-      run_effect runtime (complete r) tt (done r) w (λ out _, success_refs hold out))%I.
+    (□ ∀ r w, private r 0 -∗ guard -∗ runtime w None -∗
+      run_effect runtime (complete r) tt (done r) w (λ out _, guard ∗ success_refs hold out))%I.
 
   Fixpoint collect_ops (jobs : list step) (r : R) : program Σ result :=
     match jobs with
@@ -51,22 +54,22 @@ Section Collect.
   Theorem run_collect jobs r w :
     BuildDrain.spec m replace runtime hold raised svc -∗
     write_spec -∗ cancel_spec -∗ complete_spec -∗ prepared runtime hold jobs -∗
-    private r (length jobs) -∗ runtime w None -∗
+    private r (length jobs) -∗ guard -∗ runtime w None -∗
     run_effect runtime (collect_code jobs r) tt (collect m replace write cancel done (action <$> jobs) r) w
-      (λ out _, returned jobs ∗ success_refs hold out).
+      (λ out _, (returned jobs ∗ guard) ∗ success_refs hold out).
   Proof.
     iIntros "#Hsvc #Hpush #Habort #Hdone".
-    iInduction jobs as [|j more] "IH" forall (r w); iIntros "Hjobs Hr Hw".
-    - iApply (run_wand with "(Hdone Hr Hw)"). iIntros (out) "H".
-      iDestruct "H" as (after Hd) "[Hx Hw]".
+    iInduction jobs as [|j more] "IH" forall (r w); iIntros "Hjobs Hr Hg Hw".
+    - iApply (run_wand with "(Hdone Hr Hg Hw)"). iIntros (out) "H".
+      iDestruct "H" as (after Hd) "[[Hg Hx] Hw]".
       iExists after. iSplit; first done. by rewrite /returned /=; iFrame.
     - iDestruct "Hjobs" as "[Hj Hmore]".
       iApply (run_wand with "(Hj Hw)"). iIntros (out) "H".
       iDestruct "H" as (mid Hjob) "[[Hback Hx] Hw]". destruct out as [x|err].
       + iApply (run_wand with "(Hpush Hr Hx Hw)"). iIntros (next) "H".
         iDestruct "H" as (written Hwrite) "[Hr Hw]".
-        iApply (run_wand with "(IH Hmore Hr Hw)"). iIntros (out) "H".
-        iDestruct "H" as (after Htail) "[[Hrest Hresult] Hw]".
+        iApply (run_wand with "(IH Hmore Hr Hg Hw)"). iIntros (out) "H".
+        iDestruct "H" as (after Htail) "[[[Hrest Hg] Hresult] Hw]".
         iExists after. iFrame. iPureIntro. exists (Returned x),mid.
         split; first done. by exists next,written.
       + iPoseProof (run_discard m replace runtime hold raised svc more err mid

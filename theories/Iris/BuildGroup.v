@@ -68,10 +68,11 @@ Section Group.
       (λ out _, returned jobs ∗ success_refs hold out).
   Proof.
     iIntros "#Hsvc (_ & #Hpush & #Hpub & #Habort) Hjobs Hr Hw".
-    iApply (run_collect m replace (store ops) (cancel ops) (publication ops)
+    iPoseProof (run_collect m replace (store ops) (cancel ops) (publication ops)
       runtime hold raised private svc (push impl) (abandon impl) publication_code
-      jobs r w with "Hsvc Hpush Habort [] Hjobs Hr Hw").
-    iIntros "!>" (cursor world) "Hr Hw".
+      emp jobs r w with "Hsvc Hpush Habort [] Hjobs Hr [//] Hw") as "H"; last first.
+    { iApply (run_effect_wand with "H"). by iIntros (o a _) "[[$ _] $]". }
+    iIntros "!>" (cursor world) "Hr _ Hw".
     iApply (run_wand with "(Hpub Hr Hw)"). iIntros (x) "H".
     iDestruct "H" as (after Hd) "[Hx Hw]".
     iExists after. iSplit; first by iPureIntro; exists x. by iFrame.

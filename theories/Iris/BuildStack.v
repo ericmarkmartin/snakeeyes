@@ -39,17 +39,18 @@ Section Stack.
   Qed.
 
   Definition stack_ops (steps : list step) := collect_ops svc push abort complete steps [].
+  Variable guard : iProp Σ.
   Definition stacked (jobs : list task) :=
-    Job (stack m replace apply_to (action <$> jobs)) (stack_ops (code <$> jobs)) (returned jobs).
+    Job (stack m replace apply_to (action <$> jobs)) (stack_ops (code <$> jobs)) (returned jobs ∗ guard).
 
   Theorem prepare_stack jobs :
-    drain -∗ complete_spec apply_to runtime hold private complete -∗
-    prepared runtime hold jobs -∗ ready runtime hold (stacked jobs).
+    drain -∗ complete_spec apply_to runtime hold private complete guard -∗
+    prepared runtime hold jobs -∗ guard -∗ ready runtime hold (stacked jobs).
   Proof.
-    iIntros "#Hsvc #Hdone Hjobs" (w) "Hw".
+    iIntros "#Hsvc #Hdone Hjobs Hg" (w) "Hw".
     iPoseProof "Hsvc" as "(_ & _ & _ & #Hdrop)".
     iApply (run_collect m replace append (dispose m) apply_to runtime hold raised private
-      svc push abort complete jobs [] w with "Hsvc [] [] Hdone Hjobs [] Hw").
+      svc push abort complete guard jobs [] w with "Hsvc [] [] Hdone Hjobs [] Hg Hw").
     - iApply push_ready.
     - by iApply abort_ready.
     - by rewrite /private big_sepL_nil.

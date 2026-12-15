@@ -60,16 +60,20 @@ Section Operations.
 
   (* Lookup and the preflight callability check precede argument
      conversion. The boolean records whether transfers took place. *)
-  Definition named x key how args (used : bool) : effect W Id E :=
+  Definition named_with x key (start : Id -> bool -> effect W Id E)
+      (used : bool) : effect W Id E :=
     λ w out after, exists found mid, read_name (names m) Attribute x key w found mid /\
     match found with
     | Raised e => used = false /\ out = Raised e /\ after = mid
     | Returned f => exists last,
         (match route mid f with
          | NotCallable => used = false /\ reject (not_callable m f) mid out last
-         | _ => used = true /\ formatted f how args mid out last
+         | _ => start f used mid out last
          end) /\ drop f (pending out) last after
     end.
+
+  Definition named x key how args :=
+    named_with x key (λ f used w out after, used = true /\ formatted f how args w out after).
 
   Lemma objects_method_entry x name xs :
     method_objects x name xs = perform v MethodEntry name (VectorArgs (x :: xs) []).
