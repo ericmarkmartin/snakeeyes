@@ -1801,6 +1801,7 @@ implementations/cpython/IndexedCode.v
 implementations/cpython/IndexBounds.v
 implementations/cpython/IndexFields.v
 implementations/cpython/IndexError.v
+implementations/cpython/IndexLoans.v
 implementations/cpython/IndexRead.v
 implementations/cpython/IndexBorrow.v
 implementations/cpython/IndexStrong.v
@@ -2331,3 +2332,7 @@ implementations/cpython/ListRetain.v
 implementations/cpython/ListSetApi.v
 implementations/cpython/ListSetClients.v
 implementations/cpython/ListNewCode.v
+implementations/cpython/IndexReadApi.v
+implementations/cpython/ListReadLoans.v
+implementations/cpython/ListReadApi.v
+implementations/cpython/ListReadClients.v

@@ -1,8 +1,8 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Indexed.
 From SnakeEyes.CAPI Require Import Indexed Reference.
-From SnakeEyes.CPython Require Import Fields FeatureSizes Probe IndexedCode
-  IndexBounds IndexFields IndexError.
+From SnakeEyes.CPython Require Import Fields Probe SizeDispatch SequenceCheck FeatureSizes IndexedCode
+  IndexBounds IndexFields IndexLoans IndexError.
 
 Local Open Scope string_scope.
 
@@ -68,11 +68,82 @@ Section Read.
   Variable address : W -> O -> loc.
   Local Notation heap := (array_heap model runtime receiver live address).
 
+  Local Notation loans := (array_loans model runtime receiver live address).
+
   Definition array_checks env : iProp Σ :=
     (fntbl_entry (idx_type env) impl_Py_TYPE ∗
       fntbl_entry (idx_feature env) impl_PyType_HasFeature ∗
       fntbl_entry (idx_size env) impl_Py_SIZE)%I.
 
+  Lemma wps_array_check_loan kind env a p o w items blocks Φ :
+    has_layout_loc a void* -> contents model kind w o = Some items ->
+    array_checks env -∗ loans kind -∗ receiver p o -∗ runtime w None -∗ a ↦ val_of_loc p -∗
+    (receiver p o -∗ runtime w None -∗ a ↦ val_of_loc p -∗
+      WPs Goto "#6" {{ blocks, Φ }}) -∗
+    WPs check_array kind env a {{ blocks, Φ }}.
+  Proof.
+    iIntros (Ha Hitems) "(#Htype & #Hfeature & _) #Hheap Hp Hw Ha Hnext".
+    iDestruct ("Hheap" $! p o w items 0%Z with "[] Hp Hw") as "[Hloan _]"; first done.
+    iDestruct "Hloan" as (t flags Hflag) "(Htypeptr & Hflags & Hclose)".
+    iPoseProof (read_receiver_type _ a p t Ha with "Htype") as "#Hget".
+    iPoseProof (read_feature_bit _ _ _ t flags (index_bit kind)
+      ltac:(by destruct kind) ltac:(by destruct kind) ltac:(by destruct kind)
+      with "Hfeature Hget") as "#Hread".
+    rewrite /check_array. wps_bind.
+    iPoseProof (flag_negate with "Hread") as "#Hneg".
+    iApply ("Hneg" with "[$Ha $Htypeptr $Hflags]"). iIntros (v Hv) "((Ha & Htypeptr) & Hflags)".
+    iDestruct ("Hclose" with "Htypeptr Hflags") as "[Hp Hw]".
+    rewrite Hflag in Hv. iApply wps_if; first exact Hv. by iApply ("Hnext" with "Hp Hw Ha").
+  Qed.
+
+  Lemma wps_bounds_check_loan kind env a b join miss hit p iv i o w items blocks Φ :
+    has_layout_loc a void* -> has_layout_loc b (it_layout ssize_t) ->
+    val_to_Z iv ssize_t = Some i -> contents model kind w o = Some items ->
+    array_checks env -∗ index_guard kind (idx_valid env) i -∗ loans kind -∗
+    receiver p o -∗ runtime w None -∗ a ↦ val_of_loc p -∗ b ↦ iv -∗
+    (receiver p o -∗ runtime w None -∗ a ↦ val_of_loc p -∗ b ↦ iv -∗
+      WPs Goto (if at_index items i is Some _ then hit else miss) {{ blocks, Φ }}) -∗
+    WPs check_bounds kind env a b join miss hit {{ blocks, Φ }}.
+  Proof.
+    iIntros (Ha Hb Hi Hitems) "(_ & _ & #Hsize) Hvalid #Hheap Hp Hw Ha Hb Hnext".
+    iDestruct ("Hheap" $! p o w items i with "[] Hp Hw") as "[_ [Hloan _]]"; first done.
+    iDestruct "Hloan" as (size) "(Hlen & Hread_size & Hclose)".
+    iPoseProof ("Hread_size" with "Hsize") as "#Hread_size".
+    iPoseProof (read_bounds_with size kind _ _ a b p iv i (Z.of_nat (length items))
+      Ha Hb Hi (Nat2Z.is_nonneg _) with "Hread_size Hvalid") as "#Hread".
+    rewrite /check_bounds. wps_bind.
+    iApply ("Hread" with "[$Hb $Ha $Hlen]"). iIntros (v Hv) "(Hb & Ha & Hlen)".
+    iDestruct ("Hclose" with "Hlen") as "[Hp Hw]".
+    iApply wps_if; first exact Hv.
+    have Hnone := at_index_none items i.
+    destruct (at_index items i), (in_range i (Z.of_nat (length items)));
+      try by iApply ("Hnext" with "Hp Hw Ha Hb").
+    all: naive_solver.
+  Qed.
+
+  Lemma wp_array_item_loan kind a b p iv i o w items x (Φ : val -> iProp Σ) :
+    has_layout_loc a void* -> has_layout_loc b (it_layout ssize_t) ->
+    val_to_Z iv ssize_t = Some i -> contents model kind w o = Some items ->
+    at_index items i = Some x ->
+    loans kind -∗ receiver p o -∗ runtime w None -∗ a ↦ val_of_loc p -∗ b ↦ iv -∗
+    (⌜borrowed live address w (Some x) (val_of_loc (address w x))⌝ -∗
+      loc_in_bounds (address w x) 0 -∗
+      receiver p o -∗ runtime w None -∗ a ↦ val_of_loc p -∗ b ↦ iv -∗
+      Φ (val_of_loc (address w x))) -∗
+    WP item_expr kind a b {{ Φ }}.
+  Proof.
+    iIntros (Ha Hb Hi Hitems Hx) "#Hheap Hp Hw Ha Hb HΦ".
+    iDestruct ("Hheap" $! p o w items i with "[] Hp Hw") as "[_ [_ Hloan]]"; first done.
+    iDestruct ("Hloan" $! x with "[]") as "(%Hlive & #Hbounds & Hcell)"; first done.
+    iDestruct "Hcell" as (cell) "(Hentry & Hread & Hclose)".
+    iPoseProof ("Hread" $! a b iv with "[] [] []") as "#Hread"; try done.
+    iApply ("Hread" with "[$Ha $Hb $Hentry]"). iIntros "(Ha & Hb & Hentry)".
+    iDestruct ("Hclose" with "Hentry") as "[Hp Hw]".
+    iApply ("HΦ" with "[] Hbounds Hp Hw Ha Hb").
+    iPureIntro. rewrite /borrowed val_to_of_loc. naive_solver.
+  Qed.
+
+  (* Existing proofs using the read-only array projection. *)
   Lemma wps_array_check kind env a p o w items blocks Φ :
     has_layout_loc a void* -> contents model kind w o = Some items ->
     array_checks env -∗ heap kind -∗ receiver p o -∗ runtime w None -∗ a ↦ val_of_loc p -∗
@@ -80,16 +151,9 @@ Section Read.
       WPs Goto "#6" {{ blocks, Φ }}) -∗
     WPs check_array kind env a {{ blocks, Φ }}.
   Proof.
-    iIntros (Ha Hitems) "(#Htype & #Hfeature & _) #Hheap Hp Hw Ha Hnext".
-    iDestruct ("Hheap" $! p o w items 0%Z with "[] Hp Hw") as "[[Hfamily Hrest] Hclose]";
-      first done.
-    iPoseProof (read_lacks_feature _ _ (index_bit kind) p a
-      ltac:(by destruct kind) ltac:(by destruct kind) ltac:(by destruct kind) Ha
-      with "Htype Hfeature") as "#Hread".
-    rewrite /check_array. wps_bind.
-    iApply ("Hread" with "[$Ha $Hfamily]"). iIntros (v Hv) "[Ha Hfamily]".
-    iDestruct ("Hclose" with "[$Hfamily $Hrest]") as "[Hp Hw]".
-    iApply wps_if; first exact Hv. by iApply ("Hnext" with "Hp Hw Ha").
+    iIntros (Ha Hitems) "Hchecks Hheap".
+    iApply (wps_array_check_loan kind env a p o w items blocks Φ Ha Hitems
+      with "Hchecks [Hheap]"). by iApply (array_heap_loans with "Hheap").
   Qed.
 
   Lemma wps_bounds_check kind env a b join miss hit p iv i o w items blocks Φ :
@@ -101,19 +165,9 @@ Section Read.
       WPs Goto (if at_index items i is Some _ then hit else miss) {{ blocks, Φ }}) -∗
     WPs check_bounds kind env a b join miss hit {{ blocks, Φ }}.
   Proof.
-    iIntros (Ha Hb Hi Hitems) "(_ & _ & #Hsize) Hvalid #Hheap Hp Hw Ha Hb Hnext".
-    iDestruct ("Hheap" $! p o w items i with "[] Hp Hw") as "[(Hfamily & Hlen & Hentry) Hclose]";
-      first done.
-    iPoseProof (read_bounds kind _ _ a b p iv i (Z.of_nat (length items))
-      Ha Hb Hi (Nat2Z.is_nonneg _) with "Hsize Hvalid") as "#Hread".
-    rewrite /check_bounds. wps_bind.
-    iApply ("Hread" with "[$Hb $Ha $Hlen]"). iIntros (v Hv) "(Hb & Ha & Hlen)".
-    iDestruct ("Hclose" with "[$Hfamily $Hlen $Hentry]") as "[Hp Hw]".
-    iApply wps_if; first exact Hv.
-    have Hnone := at_index_none items i.
-    destruct (at_index items i), (in_range i (Z.of_nat (length items)));
-      try by iApply ("Hnext" with "Hp Hw Ha Hb").
-    all: naive_solver.
+    iIntros (Ha Hb Hi Hitems) "Hchecks Hvalid Hheap".
+    iApply (wps_bounds_check_loan kind env a b join miss hit p iv i o w items blocks Φ
+      Ha Hb Hi Hitems with "Hchecks Hvalid [Hheap]"). by iApply (array_heap_loans with "Hheap").
   Qed.
 
   Lemma wp_array_item kind a b p iv i o w items x (Φ : val -> iProp Σ) :
@@ -127,14 +181,8 @@ Section Read.
       Φ (val_of_loc (address w x))) -∗
     WP item_expr kind a b {{ Φ }}.
   Proof.
-    iIntros (Ha Hb Hi Hitems Hx) "#Hheap Hp Hw Ha Hb HΦ".
-    iDestruct ("Hheap" $! p o w items i with "[] Hp Hw") as "[Hfields Hclose]"; first done.
-    rewrite /array_fields Hx.
-    iDestruct "Hfields" as "(Hfamily & Hlen & %Hlive & #Hbounds & Hentry)".
-    iPoseProof (read_item_expr kind a b p iv i (address w x) Ha Hb Hi) as "#Hread".
-    iApply ("Hread" with "[$Ha $Hb $Hentry]"). iIntros "(Ha & Hb & Hentry)".
-    iDestruct ("Hclose" with "[$Hfamily $Hlen $Hbounds $Hentry]") as "[Hp Hw]"; first done.
-    iApply ("HΦ" with "[] Hbounds Hp Hw Ha Hb").
-    iPureIntro. rewrite /borrowed val_to_of_loc. naive_solver.
+    iIntros (Ha Hb Hi Hitems Hx) "Hheap".
+    iApply (wp_array_item_loan kind a b p iv i o w items x Φ Ha Hb Hi Hitems Hx
+      with "[Hheap]"). by iApply (array_heap_loans with "Hheap").
   Qed.
 End Read.

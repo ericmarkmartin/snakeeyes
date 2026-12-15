@@ -96,6 +96,31 @@ The [spare](../examples/length/PairedSpare.v) and
 inside a dynamically dispatched length slot. A full two-item list asks
 for eight slots, or 64 bytes, before the slot can publish length three.
 
+## Borrowed and owned reads
+
+[wp_list_read](../implementations/cpython/ListReadApi.v) covers
+`PyList_GetItem` and `PyList_GetItemRef` with the same runtime as list
+mutation. [ListReadClients.v](../implementations/cpython/ListReadClients.v)
+links both generated callers and gives the Iris binding. The borrowed
+case returns a pointer valid in the current world. The owned case calls
+the extracted `_Py_NewRef` and `Py_INCREF` and produces a root backed
+by the updated count. Both calls preserve the allocation and its write
+permissions. The caller can use the list for subsequent mutations.
+
+[IndexLoans.v](../implementations/cpython/IndexLoans.v) separates each
+inspection of the type, size or element from its physical representation.
+The read-only array projection satisfies this interface. A mutable list
+instead [lends](../implementations/cpython/ListReadLoans.v) a full
+size cell or the occupied prefix of its writable allocation. Restoring
+the exact permissions after each load lets the error path hand the
+entire runtime to the setter.
+
+The original `valid_index` body suffices on nonnegative indices.
+The all-signed result uses the same unsigned specialization as replacement.
+The [read error obligations](../implementations/cpython/IndexError.v)
+cover access to the exception cell, the message inside `_PyRuntime`
+and the effect of `PyErr_SetObject`.
+
 ## Insertion
 
 [wp_PyList_Insert](../implementations/cpython/ListInsertApi.v) proves

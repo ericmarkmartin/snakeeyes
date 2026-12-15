@@ -1,7 +1,7 @@
 From Stdlib Require Import List Lia.
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Indexed.
-From SnakeEyes.CAPI Require Import Stack.
+From SnakeEyes.CAPI Require Import Stack Unary.
 From SnakeEyes.CPython Require Import TruthOps Probe Payload FeatureSizes IndexedCode.
 
 Local Open Scope string_scope.
@@ -143,16 +143,15 @@ Section Bounds.
     iApply ("HΦ" with "[] Hb"). by rewrite i2v_bool_Some.
   Qed.
 
-  Lemma read_past_end b iv i size a p n :
+  Lemma read_past_end_with (S : iProp Σ) b iv i size a p n :
     has_layout_loc a void* -> has_layout_loc b (it_layout ssize_t) ->
     val_to_Z iv ssize_t = Some i ->
-    fntbl_entry size impl_Py_SIZE -∗
-    reads_flag (b ↦ iv ∗ a ↦ val_of_loc p ∗ var_size p n)
+    reads_size S (call_ptr size p) n -∗
+    reads_flag (b ↦ iv ∗ a ↦ val_of_loc p ∗ S)
       (past_end b size a) (bool_decide (i >= n)).
   Proof.
     intros Ha Hb Hi. iIntros "#Hsize !>" (Φ) "(Hb & Ha & Hlen) HΦ".
-    iPoseProof (read_Py_SIZE _ p n with "Hsize") as "#Hread".
-    iPoseProof (read_size_call a p _ _ _ Ha with "Hread") as "#Hcall".
+    iPoseProof (read_size_call a p _ _ _ Ha with "Hsize") as "#Hcall".
     rewrite /past_end. wp_bind.
     iApply (wp_int_local _ _ _ _ _ Hb Hi with "Hb"). iIntros "Hb". wp_bind.
     iApply ("Hcall" with "[$Ha $Hlen]"). iIntros (nv Hn) "[Ha Hlen]".
@@ -160,16 +159,28 @@ Section Bounds.
     iApply ("HΦ" with "[] [$Hb $Ha $Hlen]"). by rewrite i2v_bool_Some.
   Qed.
 
+  Lemma read_past_end b iv i size a p n :
+    has_layout_loc a void* -> has_layout_loc b (it_layout ssize_t) ->
+    val_to_Z iv ssize_t = Some i ->
+    fntbl_entry size impl_Py_SIZE -∗
+    reads_flag (b ↦ iv ∗ a ↦ val_of_loc p ∗ var_size p n)
+      (past_end b size a) (bool_decide (i >= n)).
+  Proof.
+    iIntros (Ha Hb Hi) "Hsize".
+    iApply (read_past_end_with _ _ _ _ _ _ _ _ Ha Hb Hi with "[Hsize]").
+    by iApply (read_Py_SIZE with "Hsize").
+  Qed.
+
   (* The list ABI only depends on this internal helper. A nonnegative
      index can link to the actual translated helper via the lemma above. *)
   Definition index_guard kind valid i : iProp Σ :=
     match kind with ListPayload => valid_index_at valid i | TuplePayload => True end%I.
 
-  Lemma read_bounds kind valid size a b p iv i n :
+  Lemma read_bounds_with (S : iProp Σ) kind valid size a b p iv i n :
     has_layout_loc a void* -> has_layout_loc b (it_layout ssize_t) ->
     val_to_Z iv ssize_t = Some i -> 0 <= n ->
-    fntbl_entry size impl_Py_SIZE -∗ index_guard kind valid i -∗
-    reads_flag (b ↦ iv ∗ a ↦ val_of_loc p ∗ var_size p n)
+    reads_size S (call_ptr size p) n -∗ index_guard kind valid i -∗
+    reads_flag (b ↦ iv ∗ a ↦ val_of_loc p ∗ S)
       (out_of_bounds kind valid size a b) (negb (in_range i n)).
   Proof.
     intros Ha Hb Hi Hn. iIntros "#Hsize Hguard". destruct kind.
@@ -177,8 +188,7 @@ Section Bounds.
       iIntros "!>" (Φ) "(Hb & Ha & Hlen) HΦ".
       iApply wp_call_bind. iApply @wp_value. simpl.
       iApply (wp_int_local _ _ _ _ _ Hb Hi with "Hb"). iIntros "Hb".
-      iPoseProof (read_Py_SIZE _ p n with "Hsize") as "#Hsize_read".
-      iPoseProof (read_size_call a p _ _ _ Ha with "Hsize_read") as "#Hcall".
+      iPoseProof (read_size_call a p _ _ _ Ha with "Hsize") as "#Hcall".
       iApply ("Hcall" with "[$Ha $Hlen]"). iIntros (nv Hnv) "[Ha Hlen]".
       iPoseProof ("Hguard" $! iv nv n with "[] [] []") as "#Hvalid"; try done.
       iApply ("Hvalid" with "[]"); first done. iIntros (v Hv) "_".
@@ -188,6 +198,18 @@ Section Bounds.
       iApply (flag_or with "[] []").
       + iPoseProof (read_negative_index _ _ _ Hb Hi) as "#Hnegative".
         iApply (flag_access with "[] Hnegative"). iIntros "!> [$ H]". iIntros "Hb". iFrame.
-      + by iApply (read_past_end _ _ _ _ _ _ _ Ha Hb Hi with "Hsize").
+      + by iApply (read_past_end_with _ _ _ _ _ _ _ _ Ha Hb Hi with "Hsize").
+  Qed.
+
+  Lemma read_bounds kind valid size a b p iv i n :
+    has_layout_loc a void* -> has_layout_loc b (it_layout ssize_t) ->
+    val_to_Z iv ssize_t = Some i -> 0 <= n ->
+    fntbl_entry size impl_Py_SIZE -∗ index_guard kind valid i -∗
+    reads_flag (b ↦ iv ∗ a ↦ val_of_loc p ∗ var_size p n)
+      (out_of_bounds kind valid size a b) (negb (in_range i n)).
+  Proof.
+    iIntros (Ha Hb Hi Hn) "Hsize Hguard".
+    iApply (read_bounds_with _ _ _ _ _ _ _ _ _ _ Ha Hb Hi Hn with "[Hsize] Hguard").
+    by iApply (read_Py_SIZE with "Hsize").
   Qed.
 End Bounds.

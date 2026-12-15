@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Indexed.
 From SnakeEyes.CAPI Require Import Unary Indexed Reference Array.
 From SnakeEyes.CPython Require Import Fields IndexedCode
-  IndexBounds IndexFields IndexError IndexRead IndexBorrow.
+  IndexBounds IndexFields IndexLoans IndexError IndexRead IndexBorrow.
 
 Local Open Scope string_scope.
 
@@ -15,6 +15,7 @@ Section ListRetain.
   Variable live : W -> O -> Prop.
   Variable address : W -> O -> loc.
 
+  Local Notation loans := (array_loans model runtime receiver live address).
   Local Notation heap := (array_heap model runtime receiver live address).
   Local Notation post := (array_read_post model runtime receiver owned_ref live address).
   Local Notation deps := (index_dependencies model runtime receiver live address).
@@ -38,10 +39,10 @@ Section ListRetain.
     WP UnOp (CastOp PtrOp) PtrOp e {{ Φ }}.
   Proof. iIntros "He". wp_bind. done. Qed.
 
-  Lemma wp_list_get_item_ref env p iv i o w items :
+  Lemma wp_list_get_item_ref_loan env p iv i o w items :
     val_to_Z iv ssize_t = Some i -> contents model ListPayload w o = Some items ->
     fntbl_entry (idx_get_ref env) (list_ref_body env) -∗ array_checks env -∗
-    valid_index_at (idx_valid env) i -∗ retain_item (idx_retain env) -∗ heap ListPayload -∗
+    valid_index_at (idx_valid env) i -∗ retain_item (idx_retain env) -∗ loans ListPayload -∗
     receiver p o -∗ runtime w None -∗
     WP call_index (idx_get_ref env) p iv
       {{ v, receiver p o ∗ runtime w None ∗ retained w (at_index items i) v }}.
@@ -50,7 +51,7 @@ Section ListRetain.
     iApply (wp_index_frame _ _ _ _ i with "Hfn"); try done.
     iIntros (a b Ha Hb) "Ha Hb".
     iApply wps_goto; [by rewrite /index_blocks lookup_fmap /=|iNext].
-    iApply (wps_bounds_check _ _ _ _ _ ListPayload env a b "#1" "#2" "#3" p iv i o w items _ _
+    iApply (wps_bounds_check_loan _ _ _ _ _ ListPayload env a b "#1" "#2" "#3" p iv i o w items _ _
       Ha Hb Hi Hitems with "Hchecks Hvalid Hheap Hp Hw Ha Hb").
     iIntros "Hp Hw Ha Hb". destruct (at_index items i) as [x|] eqn:Hx.
     - iApply wps_goto; [by rewrite /index_blocks lookup_fmap /=|iNext].
@@ -58,7 +59,7 @@ Section ListRetain.
       rewrite /subst_stmt /subst_l /subst /=. wps_bind.
       iApply wp_call_bind. iApply @wp_value. simpl.
       iApply wp_cast_operand.
-      iApply (wp_array_item _ _ _ _ _ ListPayload a b p iv i o w items x _
+      iApply (wp_array_item_loan _ _ _ _ _ ListPayload a b p iv i o w items x _
         Ha Hb Hi Hitems Hx with "Hheap Hp Hw Ha Hb").
       iIntros (Hlive) "#Hbounds Hp Hw Ha Hb".
       iApply wp_cast_loc; first apply val_to_of_loc. iNext.
@@ -71,6 +72,20 @@ Section ListRetain.
       iApply wps_return.
       iDestruct (forget_index _ _ _ _ _ Ha Hb Hi with "Ha Hb") as "[Ha Hb]".
       iFrame "Ha Hb Hp Hw". done.
+  Qed.
+
+  Lemma wp_list_get_item_ref env p iv i o w items :
+    val_to_Z iv ssize_t = Some i -> contents model ListPayload w o = Some items ->
+    fntbl_entry (idx_get_ref env) (list_ref_body env) -∗ array_checks env -∗
+    valid_index_at (idx_valid env) i -∗ retain_item (idx_retain env) -∗ heap ListPayload -∗
+    receiver p o -∗ runtime w None -∗
+    WP call_index (idx_get_ref env) p iv
+      {{ v, receiver p o ∗ runtime w None ∗ retained w (at_index items i) v }}.
+  Proof.
+    iIntros (Hi Hitems) "Hfn Hchecks Hvalid Hretain Hheap".
+    iApply (wp_list_get_item_ref_loan env p iv i o w items Hi Hitems
+      with "Hfn Hchecks Hvalid Hretain [Hheap]").
+    by iApply (array_heap_loans with "Hheap").
   Qed.
 
   Local Lemma wp_test_null (Φ : val -> iProp Σ) :
@@ -163,18 +178,20 @@ Section ListRetain.
     (deps ListPayload env ∗ fntbl_entry (idx_get_ref env) (list_ref_body env) ∗
       retain_item (idx_retain env))%I.
 
-  Lemma wp_strong_at env api p iv items o w i :
+  Lemma wp_strong_at_loan env api p iv items o w i :
     val_to_Z iv ssize_t = Some i -> contents model ListPayload w o = Some items ->
-    fntbl_entry api (strong_body env) -∗ strong_dependencies env -∗
+    fntbl_entry api (strong_body env) -∗ array_checks env -∗ loans ListPayload -∗
+    index_globals runtime ListPayload env -∗ index_setter model runtime ListPayload env -∗
+    fntbl_entry (idx_get_ref env) (list_ref_body env) -∗ retain_item (idx_retain env) -∗
     valid_index_at (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
     WP call_index api p iv {{ post ListStrong p items o w i }}.
   Proof.
-    iIntros (Hi Hitems) "Hfn ((#Hchecks & #Hheap & #Hglobals & #Hsetter) & #Href & #Hretain)
+    iIntros (Hi Hitems) "Hfn #Hchecks #Hheap #Hglobals #Hsetter #Href #Hretain
       #Hvalid Hp Hw".
     iApply (wp_strong_frame _ _ _ _ i with "Hfn"); first done.
     iIntros (a b m Ha Hb) "Ha Hb Hm".
     iApply wps_goto; [by rewrite /strong_blocks lookup_fmap /=|iNext].
-    iApply (wps_array_check _ _ _ _ _ ListPayload env a p o w items _ _ Ha Hitems
+    iApply (wps_array_check_loan _ _ _ _ _ ListPayload env a p o w items _ _ Ha Hitems
       with "Hchecks Hheap Hp Hw Ha"). iIntros "Hp Hw Ha".
     iApply wps_goto; [by rewrite /strong_blocks lookup_fmap /=|iNext].
     iApply wps_goto; [by rewrite /strong_blocks lookup_fmap /=|iNext].
@@ -184,12 +201,24 @@ Section ListRetain.
     iPoseProof (read_cast with "Hlocal") as "#Hcast".
     iApply ("Hcast" with "Ha"). iIntros "Ha".
     iApply (wp_int_local _ _ _ _ _ Hb Hi with "Hb"). iIntros "Hb".
-    iPoseProof (wp_list_get_item_ref env p iv i o w items Hi Hitems
+    iPoseProof (wp_list_get_item_ref_loan env p iv i o w items Hi Hitems
       with "Href Hchecks Hvalid Hretain Hheap Hp Hw") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & Hw & Hitem)".
     iDestruct (forget_index _ _ _ _ _ Ha Hb Hi with "Ha Hb") as "[Ha Hb]".
     by iApply (wps_strong_result env a b m p items o w i v
       with "Hglobals Hsetter Hp Hw Hitem Ha Hb Hm").
+  Qed.
+
+  Lemma wp_strong_at env api p iv items o w i :
+    val_to_Z iv ssize_t = Some i -> contents model ListPayload w o = Some items ->
+    fntbl_entry api (strong_body env) -∗ strong_dependencies env -∗
+    valid_index_at (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
+    WP call_index api p iv {{ post ListStrong p items o w i }}.
+  Proof.
+    iIntros (Hi Hitems) "Hfn ((Hchecks & Hheap & Hglobals & Hsetter) & Href & Hretain)".
+    iApply (wp_strong_at_loan env api p iv items o w i Hi Hitems
+      with "Hfn Hchecks [Hheap] Hglobals Hsetter Href Hretain").
+    by iApply (array_heap_loans with "Hheap").
   Qed.
 
   Lemma wp_PyList_GetItemRef env api :

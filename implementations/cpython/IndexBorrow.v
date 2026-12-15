@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed.
 From SnakeEyes.CAPI Require Import Indexed Reference Array.
 From SnakeEyes.CPython Require Import Fields IndexedCode
-  IndexBounds IndexFields IndexError IndexRead.
+  IndexBounds IndexFields IndexLoans IndexError IndexRead.
 
 Local Open Scope string_scope.
 
@@ -31,6 +31,7 @@ Section Borrow.
   Variable live : W -> O -> Prop.
   Variable address : W -> O -> loc.
 
+  Local Notation loans := (array_loans model runtime receiver live address).
   Local Notation heap := (array_heap model runtime receiver live address).
   Local Notation post := (array_read_post model runtime receiver owned_ref live address).
   Local Notation spec := (array_read_spec model runtime receiver owned_ref live address).
@@ -62,25 +63,26 @@ Section Borrow.
     iExists (address w x). iFrame "Href". iPureIntro. by destruct Hlive as [_ Hlive].
   Qed.
 
-  Lemma wp_borrow_at kind env api p iv items o w i :
+  Lemma wp_borrow_at_loan kind env api p iv items o w i :
     val_to_Z iv ssize_t = Some i -> contents model kind w o = Some items ->
-    fntbl_entry api (borrow_body kind env) -∗ index_dependencies kind env -∗
+    fntbl_entry api (borrow_body kind env) -∗ array_checks env -∗ loans kind -∗
+    index_globals runtime kind env -∗ index_setter model runtime kind env -∗
     index_guard kind (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
     WP call_index api p iv {{ post (borrowed_access kind) p items o w i }}.
   Proof.
-    iIntros (Hi Hitems) "Hfn (#Hchecks & #Hheap & #Hglobals & #Hsetter) Hvalid Hp Hw".
+    iIntros (Hi Hitems) "Hfn #Hchecks #Hheap #Hglobals #Hsetter Hvalid Hp Hw".
     iApply (wp_index_frame _ _ _ _ i with "Hfn"); [by destruct kind|by destruct kind|by destruct kind|done|].
     iIntros (a b Ha Hb) "Ha Hb".
     destruct (borrowed_paths kind env a b) as (H0 & H6 & H1 & H3 & H4 & H2).
     iApply wps_goto; [exact H0|iNext].
-    iApply (wps_array_check _ _ _ _ _ kind env a p o w items _ _ Ha Hitems
+    iApply (wps_array_check_loan _ _ _ _ _ kind env a p o w items _ _ Ha Hitems
       with "Hchecks Hheap Hp Hw Ha"). iIntros "Hp Hw Ha".
     iApply wps_goto; [exact H6|iNext]. iApply wps_goto; [exact H1|iNext].
-    iApply (wps_bounds_check _ _ _ _ _ kind env a b _ _ _ p iv i o w items _ _
+    iApply (wps_bounds_check_loan _ _ _ _ _ kind env a b _ _ _ p iv i o w items _ _
       Ha Hb Hi Hitems with "Hchecks Hvalid Hheap Hp Hw Ha Hb").
     iIntros "Hp Hw Ha Hb". destruct (at_index items i) as [x|] eqn:Hx.
     - iApply wps_goto; [exact H4|iNext]. iApply wps_goto; [exact H2|iNext].
-      wps_bind. iApply (wp_array_item _ _ _ _ _ kind a b p iv i o w items x _
+      wps_bind. iApply (wp_array_item_loan _ _ _ _ _ kind a b p iv i o w items x _
         Ha Hb Hi Hitems Hx with "Hheap Hp Hw Ha Hb").
       iIntros (Hlive) "_ Hp Hw Ha Hb". iApply wps_return.
       iDestruct (forget_index _ _ _ _ _ Ha Hb Hi with "Ha Hb") as "[Ha Hb]".
@@ -90,6 +92,18 @@ Section Borrow.
       iApply (wps_index_error _ _ _ _ _ _ _ with "Hglobals Hsetter Hw").
       iIntros "Herr". iDestruct (forget_index _ _ _ _ _ Ha Hb Hi with "Ha Hb") as "[Ha Hb]".
       iFrame "Ha Hb". by iApply (read_miss _ _ _ _ _ _ Hx with "Hp Herr").
+  Qed.
+
+  Lemma wp_borrow_at kind env api p iv items o w i :
+    val_to_Z iv ssize_t = Some i -> contents model kind w o = Some items ->
+    fntbl_entry api (borrow_body kind env) -∗ index_dependencies kind env -∗
+    index_guard kind (idx_valid env) i -∗ receiver p o -∗ runtime w None -∗
+    WP call_index api p iv {{ post (borrowed_access kind) p items o w i }}.
+  Proof.
+    iIntros (Hi Hitems) "Hfn (Hchecks & Hheap & Hglobals & Hsetter)".
+    iApply (wp_borrow_at_loan kind env api p iv items o w i Hi Hitems
+      with "Hfn Hchecks [Hheap] Hglobals Hsetter").
+    by iApply (array_heap_loans with "Hheap").
   Qed.
 
   Lemma wp_PyTuple_GetItem env api :
