@@ -1693,3 +1693,7 @@ implementations/cpython/IterSearchLoop.v
 implementations/cpython/IterSearchDiagnose.v
 implementations/cpython/IterSearchApi.v
 implementations/cpython/IterSearchClients.v
+implementations/cpython/IterSearchCounts.v
+implementations/cpython/IterSearchErrors.v
+implementations/cpython/IterSearchSupport.v
+implementations/cpython/IterSearchHeap.v

@@ -307,6 +307,11 @@ uses against the pinned CPython headers. [The proof notes](docs/cpython.md)
 explain the source adaptations and the remaining assumptions about
 callbacks, diagnostics and linking.
 
+[Sequence search](docs/cpython-search.md) follows public membership,
+count and index calls through the iterator loop. One generated client
+first asks a membership slot, then counts by iteration. A separate
+index proof uses an explicit adaptation of the wrapping increment.
+
 [Truth dispatch](implementations/cpython/Truth.v) covers `PyObject_IsTrue`
 and `PyObject_Not`. After the singleton checks and `nb_bool`, it tries
 mapping length before sequence length, the reverse of size dispatch.
