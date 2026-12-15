@@ -1036,6 +1036,9 @@ theories/Iris/Size.v
 theories/Iris/SliceIndices.v
 theories/Iris/Slices.v
 theories/Iris/StackApply.v
+theories/Iris/StackCall.v
+theories/Iris/StackMethod.v
+theories/Iris/StackPlan.v
 theories/Iris/StackReserve.v
 theories/Iris/State.v
 theories/Iris/StateLifecycle.v
