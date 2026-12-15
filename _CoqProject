@@ -45,6 +45,7 @@
 -Q examples/search SnakeEyes.Examples.Search
 -Q examples/send SnakeEyes.Examples.Send
 -Q examples/sequence SnakeEyes.Examples.Sequence
+-Q examples/signals SnakeEyes.Examples.Signals
 -Q examples/slice_indices SnakeEyes.Examples.SliceIndices
 -Q examples/state SnakeEyes.Examples.State
 -Q examples/stateful SnakeEyes.Examples.Stateful
@@ -119,6 +120,7 @@ theories/Runtime/Search.v
 theories/Runtime/Send.v
 theories/Runtime/Sequence.v
 theories/Runtime/SequenceStorage.v
+theories/Runtime/Signals.v
 theories/Runtime/SliceIndices.v
 theories/Runtime/Slices.v
 theories/Runtime/Ssize.v
@@ -174,6 +176,7 @@ theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/Send.v
 theories/Iris/SequenceStorage.v
+theories/Iris/Signals.v
 theories/Iris/Size.v
 theories/Iris/SliceIndices.v
 theories/Iris/StatefulDecode.v
@@ -242,6 +245,7 @@ theories/CAPI/Representation.v
 theories/CAPI/Search.v
 theories/CAPI/Send.v
 theories/CAPI/Sequence.v
+theories/CAPI/Signals.v
 theories/CAPI/Size.v
 theories/CAPI/SliceIndices.v
 theories/CAPI/Slices.v
@@ -354,6 +358,8 @@ examples/send/Code.v
 examples/send/Proof.v
 examples/sequence/Code.v
 examples/sequence/Proof.v
+examples/signals/Code.v
+examples/signals/Proof.v
 examples/slice_indices/Code.v
 examples/slice_indices/Proof.v
 examples/state/Code.v

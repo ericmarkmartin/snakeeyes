@@ -288,6 +288,9 @@ for a restricted class of arguments while other cases remain open.
 - [Reporting errno](docs/errno-errors.md) covers the four
   `PyErr_SetFromErrno` variants. A client overflows `PyOS_strtol`, uses
   the resulting `ERANGE` and captures the exception as a strong reference.
+- [Signal delivery](docs/signals.md) distinguishes a simulated interrupt
+  from invoking a handler. The clients consume a pending SIGINT or check
+  signals and propagate a callback error.
 - [Exception state](examples/state/Proof.v) separates the pending indicator
   from the handled exception visible to `sys.exception()`. Getting the
   handled exception supplies an optional strong reference. Setting it
