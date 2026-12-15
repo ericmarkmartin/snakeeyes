@@ -7,7 +7,7 @@ import weakref
 lib = c.PyDLL(sys.argv[1])
 for name in ("dict_keys", "dict_values", "dict_items", "dict_copy", "dict_clear", "clear_keys",
              "mapping_keys", "mapping_values", "mapping_items", "dict_new",
-             "list_tuple", "sequence_tuple", "sequence_list"):
+             "list_tuple", "sequence_tuple", "sequence_list", "remaining_list"):
     fn = getattr(lib, "client_" + name)
     fn.argtypes = [] if name == "dict_new" else [c.py_object]
     fn.restype = None if name == "dict_clear" else c.py_object
@@ -1173,3 +1173,48 @@ def check_method_conversion(name):
 
 for projection_name in ("keys", "values", "items"):
     check_method_conversion(projection_name)
+
+
+def check_remaining_list():
+    token = object()
+    items = [token, token]
+    count = sys.getrefcount(token)
+    assert lib.client_remaining_list(iter(items)) == []
+    assert sys.getrefcount(token) == count
+    again = lib.client_remaining_list(items)
+    assert again == items and again is not items
+    assert sys.getrefcount(token) == count + 2
+    del again
+    assert sys.getrefcount(token) == count
+
+    class Captured:
+        def __del__(self):
+            events.append("release")
+
+    class Source:
+        def __iter__(self):
+            events.append("acquire")
+            if len(events) == fail_on:
+                raise problem
+            if len(events) == 1:
+                held = Captured()
+                self.previous = weakref.ref(held)
+                return iter([held])
+            assert self.previous() is not None
+            return iter([token])
+
+    for fail_on in (None, 1, 2):
+        events = []
+        problem = LookupError("cannot open iterator")
+        try:
+            result = lib.client_remaining_list(Source())
+        except LookupError as error:
+            assert fail_on is not None and error is problem
+            error.__traceback__ = None
+        else:
+            assert fail_on is None and result == [token]
+        expected = ["acquire"] if fail_on == 1 else ["acquire", "acquire", "release"]
+        assert events == expected, events
+
+
+check_remaining_list()

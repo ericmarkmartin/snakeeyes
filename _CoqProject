@@ -297,6 +297,9 @@ theories/Runtime/FrozenImports.v
 theories/Runtime/FunctionStorage.v
 theories/Runtime/GC.v
 theories/Runtime/GILState.v
+theories/Runtime/GraphCollection.v
+theories/Runtime/GraphCollectionAPI.v
+theories/Runtime/GraphCollectionExample.v
 theories/Runtime/GraphCursor.v
 theories/Runtime/GraphExtension.v
 theories/Runtime/GraphKeywords.v
@@ -464,6 +467,7 @@ theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
 theories/Runtime/ReflectedComparison.v
 theories/Runtime/RelativeNames.v
+theories/Runtime/Remainder.v
 theories/Runtime/RenderASCII.v
 theories/Runtime/RenderOverride.v
 theories/Runtime/Reporting.v
@@ -767,6 +771,10 @@ theories/Iris/GILRegistration.v
 theories/Iris/GILScopes.v
 theories/Iris/GILState.v
 theories/Iris/GraphBootstrap.v
+theories/Iris/GraphCollection.v
+theories/Iris/GraphCollectionAPI.v
+theories/Iris/GraphCollectionDrop.v
+theories/Iris/GraphCollectionExample.v
 theories/Iris/GraphCursor.v
 theories/Iris/GraphExtension.v
 theories/Iris/GraphHandles.v
@@ -774,6 +782,7 @@ theories/Iris/GraphIndicator.v
 theories/Iris/GraphKeywords.v
 theories/Iris/GraphProxy.v
 theories/Iris/GraphRead.v
+theories/Iris/GraphRemainder.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
 theories/Iris/GraphTransfer.v
@@ -977,6 +986,7 @@ theories/Iris/Recursion.v
 theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
 theories/Iris/ReleaseAll.v
+theories/Iris/Remainder.v
 theories/Iris/RenderASCII.v
 theories/Iris/RenderBytes.v
 theories/Iris/RenderFormat.v
@@ -1562,12 +1572,14 @@ examples/collections/Drain.v
 examples/collections/Factory.v
 examples/collections/Failures.v
 examples/collections/Finite.v
+examples/collections/Graph.v
 examples/collections/Iterable.v
 examples/collections/Iteration.v
 examples/collections/Merge.v
 examples/collections/MethodOutput.v
 examples/collections/Projection.v
 examples/collections/Proof.v
+examples/collections/Remainder.v
 examples/collections/SetFactory.v
 examples/collections/SetMembership.v
 examples/collections/TupleSet.v

@@ -166,3 +166,37 @@ Section Clients.
       release bool_code client make check drop p q input key w Hready).
   Qed.
 End Clients.
+
+
+From SnakeEyes.Runtime Require Import Remainder.
+From SnakeEyes.Iris Require Import ReuseInput Remainder.
+From SnakeEyes.CAPI Require Import WithTemporary.
+
+Section Remainder.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable m : collection_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Variable release : O -> option E -> W -> W -> Prop.
+
+  Lemma wp_remaining_client client make use drop p x w :
+    fntbl_entry client (impl_client_remaining_list use make drop) -∗
+    collect_spec m runtime receiver owned SequenceTuple make -∗
+    collect_spec m runtime receiver owned SequenceList use -∗
+    decref_spec runtime owned release drop -∗ owned_test owned wp_if_precond -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗ object_post runtime owned
+      (remaining m release x w) v }}.
+  Proof.
+    rewrite !collect_spec_equiv.
+    iIntros "Hfn Htuple Hlist Hdrop Htest Hp Hw".
+    iPoseProof (sequence_unary m runtime receiver TuplePayload _ with "Htuple") as "Htuple".
+    iPoseProof (sequence_unary m runtime receiver ListPayload _ with "Hlist") as "Hlist".
+    have Hbody : impl_client_remaining_list use make drop =
+      with_temporary_using OriginalInput make use drop by reflexivity.
+    iEval (rewrite Hbody) in "Hfn".
+    by iApply (wp_reuse_input runtime receiver owned release
+      (collect_call m SequenceTuple) (collect_call m SequenceList)
+      client make use drop p x w with "Hfn Htuple Hlist Hdrop Htest Hp Hw").
+  Qed.
+End Remainder.

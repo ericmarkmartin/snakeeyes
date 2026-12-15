@@ -122,3 +122,14 @@ int client_frozen_new_contains(PyObject *receiver, PyObject *value)
     }
     return -1;
 }
+
+PyObject *client_remaining_list(PyObject *receiver)
+{
+    PyObject *temporary = PySequence_Tuple(receiver);
+    if (temporary) {
+        PyObject *result = PySequence_List(receiver);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}
