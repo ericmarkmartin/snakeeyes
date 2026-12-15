@@ -397,3 +397,4 @@ implementations/cpython/Release.v
 implementations/cpython/CountWord.v
 implementations/cpython/ReleaseCounts.v
 implementations/cpython/ReleaseClients.v
+implementations/cpython/PromoteCode.v

@@ -9,6 +9,7 @@ case "$module" in
     truth|TruthCode.v)         module=truth; files=(object.c); target=TruthCode.v ;;
     protocol|ProtocolCode.v)   module=protocol; files=(abstract.c); target=ProtocolCode.v ;;
     indexed|IndexedCode.v)     module=indexed; files=(tupleobject.c listobject.c); target=IndexedCode.v ;;
+    promote|PromoteCode.v)     module=promote; files=(object.c abstract.c); target=PromoteCode.v ;;
     release|ReleaseCode.v)     module=release; files=(object.c); target=ReleaseCode.v ;;
     reference|ReferenceCode.v) module=reference; files=(object.c); target=ReferenceCode.v ;;
     type|TypeCode.v)           module=type; files=(typeobject.c); target=TypeCode.v ;;
@@ -220,6 +221,12 @@ _Static_assert(_Generic(&((PyTupleObject *)0)->ob_item, PyObject *(*)[1]: 1, def
 _Static_assert(_Generic(&PyBaseObject_Type, PyTypeObject *: 1, default: 0), "PyBaseObject_Type");
 """
 
+if module in ("promote", "indexed"):
+    declarations += "extern PyObject *_Py_NewRef(PyObject *);\n"
+    checks += """
+_Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
+"""
+
 if module == "indexed":
     declarations += """
 typedef unsigned long size_t;
@@ -227,7 +234,6 @@ extern PyObject *PyExc_IndexError, *PyExc_TypeError;
 extern void _PyErr_BadInternalCall(const char *, int);
 extern void PyErr_SetString(PyObject *, const char *);
 extern void PyErr_SetObject(PyObject *, PyObject *);
-extern PyObject *_Py_NewRef(PyObject *);
 """
     checks += """
 _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
@@ -236,7 +242,6 @@ _Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_Ty
 _Static_assert(_Generic(&_PyErr_BadInternalCall, void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
 _Static_assert(_Generic(&PyErr_SetString, void (*)(PyObject *, const char *): 1, default: 0), "PyErr_SetString");
 _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, default: 0), "PyErr_SetObject");
-_Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
 """
     # PyList_GetItem addresses an interned diagnostic via nested, partly
     # anonymous structs. Preserve every member access, checking absolute
@@ -291,6 +296,9 @@ def extract(texts):
         exports = {"abstract.c": [r"Py_ssize_t\nPy" + kind + "_" + name
                                   for kind in ("Object", "Sequence", "Mapping")
                                   for name in ("Size", "Length")]}
+    elif module == "promote":
+        exports = {"object.c": [r"PyObject \*\nPyObject_SelfIter"],
+                   "abstract.c": [r"PyObject \*\nPyObject_Type"]}
     elif module == "release":
         inline = [r"static inline __attribute__\(\(always_inline\)\) int _Py_IsImmortal",
                   r"static inline __attribute__\(\(always_inline\)\) void Py_DECREF",
@@ -436,6 +444,17 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "promote":
+    promote_types = """
+#define CHECK_PROMOTE(fn) _Static_assert(_Generic(&(fn), PyObject *(*)(PyObject *): 1, default: 0), #fn)
+CHECK_PROMOTE(PyObject_Type);
+CHECK_PROMOTE(PyObject_SelfIter);
+_Static_assert(_Generic(&Py_TYPE, PyTypeObject *(*)(PyObject *): 1, default: 0), "Py_TYPE");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + promote_types,
+                       text=True, check=True)
 
 if module in ("release", "reference"):
     original = unit.read_text()
