@@ -392,6 +392,7 @@ theories/CAPI/TypeInfo.v
 theories/CAPI/TypeSpec.v
 theories/CAPI/Unary.v
 theories/CAPI/UnicodeErrors.v
+theories/CAPI/VectorCount.v
 theories/CAPI/Warnings.v
 theories/CAPI/Weakrefs.v
 theories/CAPI/WideText.v
