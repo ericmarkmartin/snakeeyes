@@ -116,7 +116,7 @@ on the selected path. They preserve that memory.
 
 ### From Objects/abstract.c to Caesium
 
-The [slot generator](../scripts/generate-cpython-size) preprocesses
+The [slot generator](../scripts/generate-cpython-runtime) preprocesses
 `Objects/abstract.c` under the same core configuration as the identity
 generator. Its reduced declarations keep the
 fields needed by the selected routines and use byte arrays for unused

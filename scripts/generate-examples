@@ -11,7 +11,7 @@ while read -r path; do
             scripts/generate-cpython "$SNAKEEYES_CPYTHON_SOURCE" "$path"
             ;;
         implementations/cpython/*Code.v)
-            scripts/generate-cpython-size "$SNAKEEYES_CPYTHON_SOURCE" "$path" \
+            scripts/generate-cpython-runtime "$SNAKEEYES_CPYTHON_SOURCE" "$path" \
                 scripts/generate-length "${path##*/}"
             ;;
     esac

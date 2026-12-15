@@ -111,7 +111,7 @@ generate the Rocq input. The dev shell exposes the pinned archive as
 [Size dispatch](implementations/cpython/Size.v) covers the six object,
 sequence and mapping size and length functions. It reads the actual
 method tables, checks for missing slots and invokes the selected callback.
-The [generator](scripts/generate-cpython-size) checks the C layouts it
+The [generator](scripts/generate-cpython-runtime) checks the C layouts it
 uses against the pinned CPython headers. [The proof notes](docs/cpython.md)
 explain the source adaptations and the remaining assumptions about
 callbacks, diagnostics and linking.

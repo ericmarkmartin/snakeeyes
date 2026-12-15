@@ -25,7 +25,7 @@
       '';
       generateRuntime = name:
         let script = if name == "IdentityCode.v"
-              then ./scripts/generate-cpython else ./scripts/generate-cpython-size;
+              then ./scripts/generate-cpython else ./scripts/generate-cpython-runtime;
         in pkgs.runCommand name (translationEnv // {
           nativeBuildInputs = translationEnv.nativeBuildInputs ++ [ pkgs.xz ];
         }) ''
