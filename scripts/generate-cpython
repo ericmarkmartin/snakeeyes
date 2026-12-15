@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Extract the exported functions from the same CPython source as the ABI manifest.
+set -euo pipefail
+
+archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
+output=${2:-implementations/cpython/IdentityCode.v}
+generate=${3:-$(dirname "$0")/generate-length}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+root=Python-$(python3 -c 'import platform; print(platform.python_version())')
+include=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
+
+# Preprocess the whole runtime translation unit, with internal headers and
+# the target's generated pyconfig.h. The Limited API has different macros
+# for Py_None, Py_True and Py_False and must not be selected at this stage.
+tar -xf "$archive" -C "$work" --strip-components=1 "$root/Include" "$root/Objects/object.c"
+cc -E -P -DNDEBUG -DPy_BUILD_CORE -I"$work/Include" -I"$work/Include/internal" \
+    -I"$include" "$work/Objects/object.c" -o "$work/runtime.i"
+
+# Cerberus rejects unrelated internal headers such as pthread.h. Retain
+# the already expanded definitions and use the public declarations for the
+# reduced translation unit. Check that a second CPP pass changes no body.
+python3 - "$work" "$include" <<'PY'
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+work = Path(sys.argv[1])
+include = sys.argv[2]
+names = ("Py_Is", "Py_IsNone", "Py_IsTrue", "Py_IsFalse")
+
+
+def extract(source):
+    functions = []
+    for name in names:
+        matches = re.findall(rf"^int {name}\([^\n]*\)\n\{{\n.*?^\}}$", source, re.M | re.S)
+        if len(matches) != 1:
+            raise SystemExit(f"expected one {name} definition, found {len(matches)}")
+        functions.append(matches[0])
+    return functions
+
+
+functions = extract((work / "runtime.i").read_text())
+unit = work / "identity.c"
+unit.write_text(
+    "#define Py_LIMITED_API 0x030D0000\n#include <Python.h>\n"
+    + "".join(f"#undef {name}\n" for name in names)
+    + "\n".join(functions) + "\n"
+)
+cc = ["cc", "-std=c11", "-I" + include, str(unit)]
+subprocess.run(cc + ["-fsyntax-only"], check=True)
+if extract(subprocess.check_output(cc + ["-E", "-P"], text=True)) != functions:
+    raise SystemExit("the reduced translation unit changed a CPython definition")
+PY
+
+bash "$generate" "$work/identity.c" "$output"

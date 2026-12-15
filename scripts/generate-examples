@@ -7,5 +7,8 @@ while read -r path; do
             dir=${path%/Code.v}
             scripts/generate-length "$dir/${dir##*/}.c" "$path"
             ;;
+        implementations/cpython/IdentityCode.v)
+            scripts/generate-cpython "$SNAKEEYES_CPYTHON_SOURCE" "$path"
+            ;;
     esac
 done < _CoqProject

@@ -16,11 +16,17 @@
       };
       frontend = import ./nix/frontend.nix { inherit pkgs refinedc; };
       caesium = import ./nix/caesium.nix { inherit pkgs rocq proofLibraries refinedc; };
-      generateCode = source: pkgs.runCommand "Code.v" {
+      translationEnv = {
         nativeBuildInputs = [ frontend pkgs.stdenv.cc pkgs.python313 ];
         CERB_RUNTIME = "${frontend}/runtime";
-      } ''
+      };
+      generateCode = source: pkgs.runCommand "Code.v" translationEnv ''
         bash ${./scripts/generate-length} ${source} "$out"
+      '';
+      identityCode = pkgs.runCommand "IdentityCode.v" (translationEnv // {
+        nativeBuildInputs = translationEnv.nativeBuildInputs ++ [ pkgs.xz ];
+      }) ''
+        bash ${./scripts/generate-cpython} ${pkgs.python313.src} "$out" ${./scripts/generate-length}
       '';
       proofFiles = builtins.filter (pkgs.lib.hasSuffix ".v")
         (pkgs.lib.splitString "\n" (builtins.readFile ./_CoqProject));
@@ -40,7 +46,8 @@
         '';
       installProof = path:
         let dir = builtins.dirOf path;
-            src = if builtins.baseNameOf path == "Code.v"
+            src = if path == "implementations/cpython/IdentityCode.v" then identityCode
+              else if builtins.baseNameOf path == "Code.v"
               then generateCode (./. + "/${dir}/${builtins.baseNameOf dir}.c")
               else ./. + "/${path}";
         in "install -Dm644 ${src} ${pkgs.lib.escapeShellArg path}";
@@ -65,7 +72,7 @@
           rocq makefile -f _CoqProject -o Makefile
           make -j"$NIX_BUILD_CORES"
           mkdir -p "$out"
-          find theories examples -name '*.vo' -exec cp --parents {} "$out" \;
+          find theories examples implementations -name '*.vo' -exec cp --parents {} "$out" \;
         '';
         cpython = pkgs.runCommand "snakeeyes-cpython" {
           nativeBuildInputs = [ pkgs.stdenv.cc pkgs.binutils pkgs.python313 ];
@@ -81,8 +88,10 @@
         buildInputs = [ caesium ] ++ proofLibraries;
         CERB_RUNTIME = "${frontend}/runtime";
         SNAKEEYES_ABI_MANIFEST = stableABI;
+        SNAKEEYES_CPYTHON_SOURCE = pkgs.python313.src;
         packages = [
           editorSite
+          pkgs.xz
           pkgs.rocqPackages_9_1.coq # Coqtail uses the matching coqidetop XML server.
           frontend
           rocq

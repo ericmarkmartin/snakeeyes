@@ -52,6 +52,23 @@ the return value, receiver ownership and exception state. When a client
 can establish that the selected handler preserves the world and returns
 a particular length, `wp_size_known_length` yields that exact result.
 
+## CPython implementation proofs
+
+[Identity.v](implementations/cpython/Identity.v) verifies the exported
+`Py_Is` body in the pinned CPython source. The proof requires distinct
+numeric addresses for distinct live objects and evidence of valid
+allocations. `wp_linked_identity` composes the implementation with the
+generated C wrapper, so the API contract is a theorem for this client.
+The proof still relies on the runtime's heap invariant, the function table,
+and the trusted C translation.
+
+The [generator](scripts/generate-cpython) preprocesses CPython's
+`Objects/object.c` with its internal headers, extracts the identity
+functions and checks that preprocessing the reduced translation unit
+preserves their bodies. Both the flake and `scripts/generate-examples`
+generate the Rocq input. The dev shell exposes the pinned archive as
+`SNAKEEYES_CPYTHON_SOURCE`.
+
 ## Length client example
 
 [examples/length](examples/length) contains the C program, native tests,

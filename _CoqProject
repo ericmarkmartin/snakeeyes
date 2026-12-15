@@ -1,4 +1,5 @@
 -Q theories SnakeEyes
+-Q implementations/cpython SnakeEyes.CPython
 -Q examples/calls SnakeEyes.Examples.Calls
 -Q examples/codecs SnakeEyes.Examples.Codecs
 -Q examples/collections SnakeEyes.Examples.Collections
@@ -154,3 +155,5 @@ examples/truth/Code.v
 examples/truth/Proof.v
 examples/weakrefs/Code.v
 examples/weakrefs/Proof.v
+implementations/cpython/IdentityCode.v
+implementations/cpython/Identity.v
