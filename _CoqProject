@@ -166,8 +166,12 @@ theories/Runtime/BufferExports.v
 theories/Runtime/BufferFormat.v
 theories/Runtime/BufferLayout.v
 theories/Runtime/BufferOrder.v
+theories/Runtime/BuildDrain.v
 theories/Runtime/BuildFormat.v
+theories/Runtime/BuildGroup.v
+theories/Runtime/BuildPayload.v
 theories/Runtime/BuildScalar.v
+theories/Runtime/BuildSequence.v
 theories/Runtime/BuildStrings.v
 theories/Runtime/BuildValue.v
 theories/Runtime/BuilderArray.v
@@ -579,7 +583,10 @@ theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
 theories/Iris/BufferLayout.v
 theories/Iris/BuildConverter.v
+theories/Iris/BuildDrain.v
+theories/Iris/BuildGroup.v
 theories/Iris/BuildInput.v
+theories/Iris/BuildJob.v
 theories/Iris/BuildScalar.v
 theories/Iris/BuildStrings.v
 theories/Iris/BuildValue.v
@@ -914,6 +921,8 @@ theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
 theories/Iris/Raise.v
 theories/Iris/Realization.v
+theories/Iris/RealizeBind.v
+theories/Iris/RealizeBuild.v
 theories/Iris/RealizeEffects.v
 theories/Iris/RealizeFilter.v
 theories/Iris/RealizeHint.v

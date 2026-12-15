@@ -130,5 +130,6 @@ the same address. A [native observer](../examples/build_converter/inspect.c)
 counts invocations, including a failure on the second use of one copied
 cursor. Mutations of the context survive a failed call.
 
-The scalar, string and converter contracts each cover one top-level
-unit. Nested groups and null arguments inside groups are separate cases.
+The scalar, string and converter contracts above each cover one
+top-level unit. [Group construction](build-groups.md) composes individual
+jobs and accounts for the remaining callbacks on a failure.
