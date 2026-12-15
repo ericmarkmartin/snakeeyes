@@ -30,3 +30,16 @@ Py_hash_t client_unhashable(PyObject *receiver)
 {
     return PyObject_HashNotImplemented(receiver);
 }
+
+
+/* Dispatch the second operation on the result of the first. */
+PyObject *client_negate_positive(PyObject *receiver)
+{
+    PyObject *temporary = PyNumber_Positive(receiver);
+    if (temporary) {
+        PyObject *result = PyNumber_Negative(temporary);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

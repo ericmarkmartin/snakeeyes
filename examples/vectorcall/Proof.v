@@ -24,6 +24,17 @@ Section Flags.
       [check_forwarder|check_arguments|]. iApply ("Hapi" $! v raw with "[//]").
   Qed.
 
+  Corollary wp_nargs_split {Id} client api v saved (a : vector_args Id) :
+    encoded_count v (positional_count a) saved ->
+    fntbl_entry client (impl_client_nargs api) -∗ nargs_api api -∗
+    WP Call (Val client) [Val v] {{ r, ∃ n,
+      ⌜val_to_Z r ssize_t = Some (Z.of_nat n) ∧
+        decode_vector n (vector_values a) (vector_keys a) = Some a⌝ }}.
+  Proof.
+    iIntros (Hv) "Hfn Hapi". iPoseProof (wp_nargs with "Hfn Hapi") as "H".
+    by iApply (wp_count_split client v saved a Hv with "H").
+  Qed.
+
   (* Evaluate the actual PY_VECTORCALL_ARGUMENTS_OFFSET macro. *)
   Lemma wp_flag (Φ : val -> iProp Σ) :
     (∀ v, ⌜val_to_Z v size_t = Some (encode_count 1 true)⌝ -∗ Φ v) -∗

@@ -1,4 +1,5 @@
 """Ownership and failure during UTF-8 key decoding and Python callbacks."""
+import codecs
 import ctypes as c
 import sys
 
@@ -93,3 +94,56 @@ try:
         assert fails(RuntimeError, bind("check_" + kind), Broken(), encoded) is failure
 finally:
     sys.unraisablehook = previous
+
+
+# An exact dictionary can distinguish absence from an exception comparing
+# a resident key. A dict subclass goes through the mapping slot instead.
+comparison_error = KeyError("comparison")
+
+
+class Collision:
+    def __hash__(self):
+        return hash(key)
+
+    def __eq__(self, other):
+        assert other == key
+        raise comparison_error
+
+
+class Subclass(dict):
+    pass
+
+
+collision = {Collision(): marker}
+optional = bind("optional_item", [c.POINTER(c.c_void_p)])
+direct = bind("dict_ref", [c.POINTER(c.c_void_p)])
+for fn in [optional, direct]:
+    slot = c.c_void_p(1)
+    assert fails(KeyError, fn, collision, encoded, c.byref(slot)) is comparison_error
+    assert slot.value is None
+slot = c.c_void_p(1)
+assert optional(Subclass(collision), encoded, c.byref(slot)) == 0
+assert slot.value is None
+
+# The decoder can call back into Python before consulting the table.
+strict = codecs.lookup_error("strict")
+target = {}
+
+
+def replace_name(error):
+    assert isinstance(error, UnicodeDecodeError)
+    target[key] = marker
+    return key, error.end
+
+
+try:
+    codecs.register_error("strict", replace_name)
+    assert bind("get_item", result=c.py_object)(target, b"\xff") is marker
+    assert lib.client_unicode(b"\xff") == key
+    for fn in [optional, direct]:
+        target.clear()
+        slot = c.c_void_p()
+        assert fn(target, b"\xff", c.byref(slot)) == 1 and slot.value == id(marker)
+        release(slot)
+finally:
+    codecs.register_error("strict", strict)

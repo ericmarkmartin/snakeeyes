@@ -40,3 +40,13 @@ int client_buffer(PyObject *receiver)
 {
     return PyObject_CheckBuffer(receiver);
 }
+
+/* A second structural test is redundant for indexable objects and
+   must be skipped when the first check fails. */
+int client_index_number(PyObject *receiver)
+{
+    if (PyIndex_Check(receiver)) {
+        return PyNumber_Check(receiver);
+    }
+    return 0;
+}

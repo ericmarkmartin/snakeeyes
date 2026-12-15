@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Lookup Weakrefs.
-From SnakeEyes.CAPI Require Import Unary Binary Forward Branch Reference Weakrefs.
+From SnakeEyes.Runtime Require Import Result Lookup Weakrefs WeakCapture.
+From SnakeEyes.Iris Require Import Temporary.
+From SnakeEyes.CAPI Require Import Unary Binary Forward Branch Stack Reference Binding ObjectCall Weakrefs.
 From SnakeEyes.Examples.Weakrefs Require Import Code.
 
 Definition weak_client k :=
@@ -106,6 +107,53 @@ Section Clients.
     iApply (wp_wand with "Hcall"). iIntros (v) "[$ Hpost]".
     iDestruct "Hpost" as (out after Hread) "H".
     destruct (read_created _ _ _ _ _ _ _ _ _ _ Hnew Hread) as [-> ->]. done.
+  Qed.
+
+  Lemma wp_unobserved client api :
+    fntbl_entry client (impl_client_unobserved api) -∗
+    weak_new_spec model runtime receiver owned_ref WeakRef api -∗
+    unobserved_spec model runtime receiver owned_ref WeakRef client.
+  Proof.
+    rewrite /unobserved_spec -object_call_equiv.
+    iIntros "#Hfn #Hapi !>" (p obj w) "Hp Hw".
+    iPoseProof ("Hapi" $! p NULL_loc obj None None w with "[] Hp [] Hw") as "Hcall".
+    { iPureIntro. constructor. } { done. }
+    iApply (wp_unary with "Hfn"). iIntros (frame blocks Hframe) "Harg".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Hframe with "Harg"). iIntros "Harg". iApply @wp_value. simpl.
+    iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & _ & Hr)". iApply wps_return.
+    iFrame "Hp Hr". by iApply (forget_pointer with "Harg").
+  Qed.
+
+  Lemma wp_lock_spec client api :
+    fntbl_entry client (impl_client_lock api) -∗
+    weak_get_spec model runtime receiver owned_ref api -∗
+    lock_spec model runtime receiver owned_ref client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p ref w) "Hp Hw".
+    iPoseProof (wp_lock client api p ref w with "Hfn Hapi Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "[$ H]".
+    iDestruct "H" as (out after Hread) "Hr". iExists out, after. iSplit; first done.
+    destruct out; rewrite -optional_ref_equiv; done.
+  Qed.
+
+  Variable release : O -> option E -> W -> W -> Prop.
+
+  Lemma wp_weak_roundtrip client make lock drop create get p obj w :
+    fntbl_entry client (impl_client_weak_roundtrip drop lock make) -∗
+    fntbl_entry make (impl_client_unobserved create) -∗ fntbl_entry lock (impl_client_lock get) -∗
+    weak_new_spec model runtime receiver owned_ref WeakRef create -∗
+    weak_get_spec model runtime receiver owned_ref get -∗
+    decref_spec runtime owned_ref release drop -∗ object_loan receiver owned_ref wp_if_precond -∗
+    receiver p obj -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p obj ∗
+      object_post runtime owned_ref (capture model release WeakRef obj w) v }}.
+  Proof.
+    iIntros "Hfn Hmake Hlock Hnew Hget Hdrop Hloan Hp Hw".
+    iPoseProof (wp_unobserved with "Hmake Hnew") as "Hnew".
+    iPoseProof (wp_lock_spec with "Hlock Hget") as "Hlock".
+    iApply (wp_capture_calls model runtime receiver owned_ref release client make lock drop
+      WeakRef p obj w with "Hfn Hnew Hlock Hdrop Hloan Hp Hw").
   Qed.
 
   Variable cleanup : cleanup_model W O E.

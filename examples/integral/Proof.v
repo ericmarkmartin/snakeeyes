@@ -1,7 +1,9 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Integral.
-From SnakeEyes.CAPI Require Import Unary Binary Integral.
+From SnakeEyes.Runtime Require Import Result Integral.
+From SnakeEyes.Iris Require Import Contract.
+From SnakeEyes.CAPI Require Import Unary Binary Reference Stack Integral.
 From SnakeEyes.Examples.Integral Require Import Code.
+Local Open Scope string_scope.
 
 Definition narrow_client op :=
   match op with
@@ -61,5 +63,84 @@ Section Clients.
     have Hbody : construct_client op api = scalar_forwarder (source_type op) api by destruct op; done.
     rewrite Hbody. iApply (wp_forward_scalar _ _ _ _ n with "Hfn"); first done.
     iApply ("Hapi" with "[] Hw"). done.
+  Qed.
+
+  Lemma wp_checked_client op client api p x w n :
+    policy op ≠ MaskUnsigned -> integer_payload model w x = Some n ->
+    bounds (policy op) (max_int (target_type op)) n ->
+    fntbl_entry client (narrow_client op api) -∗ narrow_spec model runtime receiver op api -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v (target_type op) = Some n⌝ ∗ receiver p x ∗ runtime w None }}.
+  Proof.
+    iIntros (Hpolicy Hpayload Hrange) "Hfn Hapi Hp Hw".
+    iPoseProof (wp_checked_known model runtime receiver op api p x w n Hpolicy Hpayload Hrange
+      with "Hapi Hp Hw") as "H". destruct op; by iApply (wp_forward_ptr with "Hfn H").
+  Qed.
+
+  Lemma wp_mask_client op client api p x w n :
+    policy op = MaskUnsigned -> integer_payload model w x = Some n ->
+    fntbl_entry client (narrow_client op api) -∗ narrow_spec model runtime receiver op api -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v (target_type op) =
+      Some (n mod (max_int (target_type op) + 1))⌝ ∗ receiver p x ∗ runtime w None }}.
+  Proof.
+    iIntros (Hpolicy Hpayload) "Hfn Hapi Hp Hw".
+    iPoseProof (wp_mask_known model runtime receiver op api p x w n Hpolicy Hpayload
+      with "Hapi Hp Hw") as "H". destruct op; by iApply (wp_forward_ptr with "Hfn H").
+  Qed.
+
+  Lemma wp_bool_client client api v n w :
+    val_to_Z v i64 = Some n -> fntbl_entry client (impl_client_from_bool api) -∗
+    construct_spec model runtime owned_ref BoolFromLong api -∗ runtime w None -∗
+    WP Call (Val client) [Val v] {{ r,
+      optional_ref owned_ref (Some (boolean model (negb (n =? 0)%Z))) r ∗ runtime w None }}.
+  Proof.
+    iIntros (Hv) "Hfn Hapi Hw".
+    iApply (wp_forward_scalar _ _ _ _ n with "Hfn"); first done.
+    by iApply (wp_bool_known with "Hapi Hw").
+  Qed.
+
+  (* A zero direction alone cannot rule out failure of the index callback.
+     The output cell is initialized on both exits. *)
+  Lemma wp_direction_client client api p x w :
+    fntbl_entry client (impl_client_overflow_direction api) -∗
+    overflow_spec model runtime receiver api -∗ receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗ ∃ out after,
+      ⌜extract model CheckedSigned x w out after⌝ ∗
+      ⌜val_to_Z v i32 = Some (overflow_pair out).2⌝ ∗ runtime after (pending_error out) }}.
+  Proof.
+    iIntros "Hfn Hapi Hp Hw". iEval (rewrite overflow_spec_equiv) in "Hapi".
+    iDestruct "Hapi" as "#Hapi". iPoseProof ("Hapi" with "Hp Hw") as "H".
+    iApply (wp_one_local_layout (it_layout i32) "receiver" "flag" with "Hfn"); [done|done|done|].
+    iIntros (a slot Ha) "Ha Hslot".
+    iDestruct (heap_mapsto_layout_has_layout with "Hslot") as %Hslot.
+    iApply wps_goto. { rewrite /local_blocks lookup_fmap lookup_insert. done. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+    iApply @wp_value. simpl.
+    iApply (wp_wand with "(H Hslot)"). iIntros (v) "H".
+    iDestruct "H" as (out flag [_ Hz]) "[Hslot H]".
+    iDestruct "H" as (after Hextract) "[Hp Hw]".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. wps_bind.
+    iApply (wp_int_local _ _ _ _ _ Hslot Hz with "Hslot"). iIntros "Hslot".
+    iApply wps_return. iFrame "Ha". iSplitL "Hslot".
+    - iExists flag. iFrame. iPureIntro. split; [exact (val_to_Z_length _ _ _ Hz)|done].
+    - iFrame "Hp". iExists out, after. by iFrame.
+  Qed.
+
+  Corollary wp_known_direction client api p x w n :
+    integer_payload model w x = Some n ->
+    fntbl_entry client (impl_client_overflow_direction api) -∗
+    overflow_spec model runtime receiver api -∗ receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗
+      ⌜val_to_Z v i32 = Some (report_overflow (max_int i64) n).2⌝ ∗ runtime w None }}.
+  Proof.
+    iIntros (Hpayload) "Hfn Hapi Hp Hw".
+    iPoseProof (wp_direction_client with "Hfn Hapi Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "[$ H]".
+    iDestruct "H" as (out after Hstep) "[Hz Hw]". rewrite /extract Hpayload in Hstep.
+    destruct Hstep as [-> ->]. by iFrame.
   Qed.
 End Clients.

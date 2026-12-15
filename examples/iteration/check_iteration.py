@@ -101,3 +101,122 @@ for fn in (lib.client_next, lib.client_skip_error):
         assert error is failure
     else:
         raise AssertionError("lost the iterator exception")
+
+
+class BadGetter:
+    def __get__(self, obj, owner):
+        events.append("getter")
+        raise failure
+
+
+class Legacy(Sequence):
+    __iter__ = BadGetter()
+    __aiter__ = BadGetter()
+
+
+class Disabled(Sequence):
+    __iter__ = None
+
+
+class FailingBody(Sequence):
+    def __iter__(self):
+        raise failure
+
+
+events.clear()
+assert list(lib.client_get_iter(Legacy())) == [1, 2, 3]
+try:
+    lib.client_get_aiter(Legacy())
+except AttributeError:
+    assert events == ["getter", "getter"]
+else:
+    raise AssertionError("used a sequence as an async iterator")
+
+for source, expected in ((Disabled(), TypeError), (FailingBody(), ValueError)):
+    try:
+        lib.client_get_iter(source)
+    except expected as error:
+        if expected is ValueError:
+            assert error is failure
+    else:
+        raise AssertionError("tried __getitem__ after a disabled or failing __iter__")
+
+
+class RemoveItem:
+    def __get__(self, obj, owner):
+        class Token:
+            def __del__(self):
+                events.append("release")
+                del owner.__getitem__
+
+        events.append("probe")
+        return Token()
+
+
+class Vanishing:
+    __iter__ = BadGetter()
+    __getitem__ = RemoveItem()
+
+
+events.clear()
+try:
+    lib.client_get_iter(Vanishing())
+except SystemError:
+    assert events == ["getter", "probe", "release"]
+else:
+    raise AssertionError("constructed a cursor after losing sequence support")
+
+
+class Invalid:
+    def __del__(self):
+        events.append("cleanup")
+        Changing.__iter__ = replacement
+
+
+def replacement(self):
+    events.append("replacement")
+    return self
+
+
+class Changing:
+    def __iter__(self):
+        events.append("initial")
+        return Invalid()
+
+    def __next__(self):
+        events.append("stop")
+        raise StopSubclass()
+
+
+events.clear()
+changing = Changing()
+try:
+    lib.client_get_iter(changing)
+except TypeError:
+    assert events == ["initial", "cleanup"]
+else:
+    raise AssertionError("ignored an invalid iterator")
+assert lib.client_get_iter(changing) is changing
+assert lib.client_next(changing) is None
+assert events == ["initial", "cleanup", "replacement", "stop"]
+
+
+class NextGetter:
+    def __get__(self, obj, owner):
+        raise obj.error
+
+
+class IndirectNext:
+    __next__ = NextGetter()
+
+
+it = IndirectNext()
+it.error = StopSubclass()
+assert lib.client_next(it) is None
+it.error = failure
+try:
+    lib.client_next(it)
+except ValueError as error:
+    assert error is failure
+else:
+    raise AssertionError("swallowed a failing __next__ getter")

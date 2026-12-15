@@ -32,17 +32,25 @@ Section CharMap.
       (λ p arg, receiver p.1.1 arg.1.1 ∗ name p.1.2 arg.1.2 ∗ errors p.2 arg.2)%I
       (λ arg, apply_adapter model op arg.1.1 arg.1.2 arg.2) entry.
 
-  Lemma run_default_bytes entry p q r x input data w :
-    buffer (codecs model) Bytes w x = Some input ->
-    StatefulDecode.parse StatefulDecode.U8 StatefulDecode.Native false input = Some (data, []) ->
-    adapter_spec FromBuffer entry -∗ receiver p x -∗ name q (Some default_name) -∗
-    errors r None -∗ runtime w None -∗
-    run entry (p, q, r) (λ out, receiver p x ∗ name q (Some default_name) ∗ errors r None ∗
+  (* The binding selects a representation for the shared encoding
+     name and supplies the read permission used by the decoder. *)
+  Definition default_name_spec (get : binding Σ unit N) : iProp Σ :=
+    (□ run get tt (λ q, name q (Some default_name)))%I.
+
+  Definition default_post p q r x data (out : result) : iProp Σ :=
+    (receiver p x ∗ name q (Some default_name) ∗ errors r None ∗
       ∃ after, runtime after (pending_error out) ∗
       ⌜match out with
        | Returned obj => string_view (strings (codecs model)) after obj data
        | Raised _ => True
        end⌝)%I.
+
+  Lemma run_default_bytes entry p q r x input data w :
+    buffer (codecs model) Bytes w x = Some input ->
+    StatefulDecode.parse StatefulDecode.U8 StatefulDecode.Native false input = Some (data, []) ->
+    adapter_spec FromBuffer entry -∗ receiver p x -∗ name q (Some default_name) -∗
+    errors r None -∗ runtime w None -∗
+    run entry (p,q,r) (default_post p q r x data).
   Proof.
     iIntros (Hx Hparse) "#Hapi Hp Hq Hr Hw".
     iPoseProof ("Hapi" $! (p,q,r) (x,Some default_name,None) w with "[Hp Hq Hr] Hw")
@@ -50,6 +58,18 @@ Section CharMap.
     iApply (run_wand with "Hcall"). iIntros (out) "H".
     iDestruct "H" as (after Hout) "(($ & $ & $) & Hw)".
     iExists after. iFrame. iPureIntro. destruct out; last done. eapply default_bytes; eassumption.
+  Qed.
+
+  Lemma run_default_decode get entry p r x input data w :
+    buffer (codecs model) Bytes w x = Some input ->
+    StatefulDecode.parse StatefulDecode.U8 StatefulDecode.Native false input = Some (data, []) ->
+    default_name_spec get -∗ adapter_spec FromBuffer entry -∗
+    receiver p x -∗ errors r None -∗ runtime w None -∗
+    run get tt (λ q, run entry (p,q,r) (default_post p q r x data)).
+  Proof.
+    iIntros (Hx Hparse) "#Hget Hapi Hp Hr Hw".
+    iApply (run_wand with "Hget"). iIntros (q) "Hq".
+    by iApply (run_default_bytes entry p q r x input data w Hx Hparse with "Hapi Hp Hq Hr Hw").
   Qed.
 
   Lemma run_latin1 entry p q r input policy w :

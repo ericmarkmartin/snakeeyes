@@ -41,6 +41,13 @@ int client_list_reverse(PyObject *receiver)
     return PyList_Reverse(receiver);
 }
 
+int client_append_reverse(PyObject *receiver, PyObject *value)
+{
+    if (PyList_Append(receiver, value))
+        return -1;
+    return PyList_Reverse(receiver);
+}
+
 int client_list_sort(PyObject *receiver)
 {
     return PyList_Sort(receiver);
@@ -73,5 +80,11 @@ int client_set_clear(PyObject *receiver)
 
 PyObject *client_set_pop(PyObject *receiver)
 {
+    return PySet_Pop(receiver);
+}
+
+PyObject *client_set_clear_pop(PyObject *receiver)
+{
+    PySet_Clear(receiver);
     return PySet_Pop(receiver);
 }

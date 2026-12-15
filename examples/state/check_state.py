@@ -9,6 +9,8 @@ for fn in (lib.inspect_handler, lib.inspect_roundtrip):
 for fn in (lib.client_get_info, lib.client_normalize):
     fn.argtypes = [c.POINTER(c.c_void_p)] * 3
     fn.restype = None
+lib.inspect_inherited.argtypes = []
+lib.inspect_inherited.restype = c.c_int
 decref = c.pythonapi.Py_DecRef
 decref.argtypes = [c.c_void_p]
 decref.restype = None
@@ -39,6 +41,10 @@ def normalize(*args):
             decref(slot)
 
 
+def inherited():
+    yield lib.inspect_inherited()
+
+
 replacement = ValueError("replacement")
 before = sys.getrefcount(replacement)
 assert info() == (id(None), None, id(None))
@@ -53,6 +59,9 @@ assert typ is ValueError and exc.args == (1, 2) and tb is None
 try:
     raise KeyError("active")
 except KeyError as active:
+    # The generator has an empty local exception slot. Clearing it
+    # leaves the enclosing handler visible to the second API call.
+    assert next(inherited()) == 1 and sys.exception() is active
     trace = active.__traceback__
     assert info() == (id(KeyError), id(active), id(trace))
     assert lib.inspect_handler(replacement) == 1

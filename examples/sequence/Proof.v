@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Operators Indexed Sequence Slices.
-From SnakeEyes.CAPI Require Import Binary Indexed Ternary CString Reference Forward Sequence Slices.
+Require SnakeEyes.Iris.Slices.
+From SnakeEyes.CAPI Require Import Status Binary Indexed Ternary CString Reference Forward Sequence Slices.
 From SnakeEyes.Examples.Sequence Require Import Code.
 Local Open Scope string_scope.
 Local Open Scope list_scope.
@@ -112,5 +113,49 @@ Section Clients.
     - check_forwarder.
     - check_arguments.
     - iApply ("Hapi" $! p i j q x start stop input w with "[] [] [] Hp Hq Hw"); done.
+  Qed.
+
+  Lemma wp_fast_exact_client client api p q x msg w :
+    fast_input ops w x = true ->
+    fntbl_entry client (impl_client_fast api) -∗ fast_spec ops runtime receiver owned_ref api -∗
+    receiver p x -∗ cstring q msg -∗ runtime w None -∗
+    WP call_pair client p q {{ v, cstring q msg ∗ receiver p x ∗
+      optional_ref owned_ref (Some x) v ∗ runtime w None }}.
+  Proof.
+    iIntros (Hexact) "Hfn Hapi Hp Hq Hw". iApply (wp_forward_pair with "Hfn").
+    by iApply (wp_fast_exact with "Hapi Hp Hq Hw").
+  Qed.
+
+  Lemma wp_whole_tuple_client client api p i j x start stop w xs :
+    val_to_Z i ssize_t = Some start -> val_to_Z j ssize_t = Some stop ->
+    contents (arrays model) TuplePayload w x = Some xs -> exact_tuple model w x = true ->
+    start <= 0 -> Z.of_nat (length xs) <= stop ->
+    fntbl_entry client (impl_client_tuple_slice api) -∗
+    slice_get_spec model runtime receiver owned_ref (PayloadSlice TuplePayload) api -∗
+    receiver p x -∗ runtime w None -∗
+    WP Call (Val client) (Val <$> slice_args p i j)
+      {{ v, receiver p x ∗ optional_ref owned_ref (Some x) v ∗ runtime w None }}.
+  Proof.
+    iIntros (Hi Hj Hxs Hexact Hlo Hhi) "Hfn Hapi Hp Hw".
+    iApply (wp_forward bounds_args client api (slice_args p i j) with "Hfn");
+      [check_forwarder|check_arguments|].
+    by iApply (wp_whole_tuple model runtime receiver owned_ref api p i j x start stop w xs
+      Hi Hj Hxs Hexact Hlo Hhi with "Hapi Hp Hw").
+  Qed.
+
+  Lemma wp_splice_client client api p i j q x start stop y w :
+    val_to_Z i ssize_t = Some start -> val_to_Z j ssize_t = Some stop ->
+    typed model ListPayload w x ->
+    fntbl_entry client (impl_client_list_set_slice api) -∗
+    slice_set_spec model runtime receiver true api -∗ receiver p x -∗
+    live_argument receiver q y -∗ runtime w None -∗
+    WP Call (Val client) (Val <$> slice_set_args p i j q)
+      {{ v, (live_argument receiver q y ∗ receiver p x) ∗
+        status_post runtime (Iris.Slices.splice_result model x start stop y w) v }}.
+  Proof.
+    iIntros (Hi Hj Hlist) "Hfn Hapi Hp Hq Hw".
+    iApply (wp_forward write_args client api (slice_set_args p i j q) with "Hfn");
+      [check_forwarder|check_arguments|].
+    by iApply (wp_splice with "Hapi Hp Hq Hw").
   Qed.
 End Clients.

@@ -1,6 +1,9 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Mutation.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Status Reference Mutation.
+From SnakeEyes.Iris Require Import Contract CollectionCall.
+Require SnakeEyes.Iris.Mutation.
+From SnakeEyes.CAPI Require Import Unary Binary Ternary Status Reference Binding Stack
+  Keyed CollectionCall Mutation.
 From SnakeEyes.Examples.Mutation Require Import Code.
 
 Section Clients.
@@ -61,12 +64,61 @@ Section Clients.
        | Raised e => index_failure arrays ResizeFailed w e after end⌝ ∗
       int_result runtime status_code out after v }}.
   Proof.
-    iIntros (Hitems) "Hfn #Hapi Hp Hq Hw". iApply (wp_forward_pair with "Hfn").
-    iPoseProof ("Hapi" $! p q obj value items w with "[] Hp Hq Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "($ & $ & Hpost)".
-    iDestruct "Hpost" as (out after Happend) "Hresult".
-    iExists out, after. iFrame. iPureIntro.
-    destruct out as [[]|e]; [eapply append_contents; eauto | inversion Happend; auto].
+    iIntros (Hitems) "Hfn Hapi Hp Hq Hw". iApply (wp_forward_pair with "Hfn").
+    by iApply (wp_append_call with "Hapi Hp Hq Hw").
+  Qed.
+
+  Definition append_reverse_post p q x y items w v :=
+    (receiver p x ∗ receiver q y ∗
+      status_post runtime (Iris.Mutation.append_reverse_result arrays x y items w) v)%I.
+
+  Lemma wp_append_reverse_client client append reverse p q x y items w :
+    contents arrays ListPayload w x = Some items ->
+    fntbl_entry client (impl_client_append_reverse append reverse) -∗
+    append_spec runtime receiver arrays append -∗
+    order_spec runtime receiver arrays sort_effect ReverseList reverse -∗
+    receiver p x -∗ receiver q y -∗ runtime w None -∗
+    WP call_pair client p q {{ append_reverse_post p q x y items w }}.
+  Proof.
+    iIntros (Hitems) "Hfn Happend Hreverse Hp Hq Hw".
+    iEval (rewrite append_spec_equiv) in "Happend".
+    iEval (rewrite order_spec_equiv) in "Hreverse".
+    iPoseProof (Iris.Mutation.run_append_reverse runtime receiver arrays sort_effect
+      (int_binding status_code (key_expr append)) (int_binding status_code (call_ptr reverse))
+      p q x y items w Hitems with "Happend Hreverse Hp Hq Hw") as "H".
+    iApply (wp_call (val_of_loc client) [val_of_loc p; val_of_loc q] with "Hfn").
+    - apply val_to_of_loc.
+    - do 2 (constructor; first apply val_of_loc_n_length). constructor.
+    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
+      inversion Hlayout as [|a ? t ? Ha Ht]; subst.
+      inversion Ht as [|b ? u ? Hb Hu]; subst. inversion Hu; subst. simpl.
+      iDestruct "Hargs" as "(Ha & Hb & _)".
+      iExists (λ v, (a ↦|void*| ∗ b ↦|void*| ∗ append_reverse_post p q x y items w v)%I).
+      iSplitL "Ha Hb H"; last first.
+      { iIntros (v) "(Ha & Hb & Hv)". by iFrame. }
+      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=.
+      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+      iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+      iApply (wp_wand with "H"). iIntros (v) "H". iDestruct "H" as (out Hz) "H".
+      iApply (wps_if _ _ _ _ _ _ _ _ Hz). destruct out as [[]|e]; simpl.
+      + do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+        wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+        iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        iApply (wp_wand with "H"). iIntros (r) "H".
+        iDestruct "H" as (result Hstatus) "(Hp & Hq & H)".
+        iDestruct "H" as (after Hout) "Hw". iApply wps_return.
+        iFrame "Ha Hb". rewrite /append_reverse_post. iFrame "Hp Hq".
+        iExists result, after. rewrite int_result_equiv. by iFrame.
+      + iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind. iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|].
+        iNext. iApply wps_return. iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        iDestruct "H" as "(Hp & Hq & H)". iDestruct "H" as (after Hout) "Hw".
+        iFrame "Ha Hb". rewrite /append_reverse_post. iFrame "Hp Hq".
+        iExists (Raised e), after. by iFrame.
   Qed.
 
   Lemma wp_order_client op client api p obj items w :
@@ -133,5 +185,21 @@ Section Clients.
   Proof.
     iIntros (Hok) "Hfn #Hapi Hp Hw". iApply (wp_forward_ptr with "Hfn").
     iApply ("Hapi" with "[] Hp Hw"). done.
+  Qed.
+
+  Lemma wp_clear_pop_client client clear pop p x w :
+    mutable_set tables w x ->
+    (∀ mid, empty_set tables x w mid -> mutable_set tables mid x) ->
+    fntbl_entry client (impl_client_set_clear_pop clear pop) -∗
+    set_clear_spec runtime receiver tables clear -∗
+    set_pop_spec runtime receiver owned_ref tables pop -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ result, receiver p x ∗
+      object_post runtime owned_ref (cleared (pop_key tables) (empty_set tables) x w) result }}.
+  Proof.
+    iIntros (Hset Hstable) "Hfn Hclear Hpop Hp Hw".
+    iPoseProof (wp_clear_pop runtime receiver owned_ref tables clear pop p x w Hset Hstable
+      with "Hclear Hpop Hp Hw") as "H".
+    iApply (wp_clear_then with "Hfn"). iApply (wp_wand with "H"). by iIntros (v) "[_ $]".
   Qed.
 End Clients.

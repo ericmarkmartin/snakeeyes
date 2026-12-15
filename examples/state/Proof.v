@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Exception Errors State.
-From SnakeEyes.CAPI Require Import Unary Nullary Forward Reference State.
+From SnakeEyes.Runtime Require Import Exception Errors State ExceptionStack.
+From SnakeEyes.CAPI Require Import Unary Nullary Forward Reference Stack State.
 From SnakeEyes.Examples.State Require Import Code.
 
 Definition fields := [("type", PtrOp); ("value", PtrOp); ("trace", PtrOp)].
@@ -73,6 +73,54 @@ Section Clients.
     iApply ("Hapi" with "[] Hparts Hw"). done.
   Qed.
 
+  Corollary wp_empty_normalization client api p q r w :
+    fntbl_entry client (impl_client_normalize api) -∗ normalize_spec model runtime owned_ref api -∗
+    stored_parts owned_ref p q r empty_triple -∗ runtime w None -∗
+    WP call_parts client p q r {{ _, stored_parts owned_ref p q r empty_triple ∗ runtime w None }}.
+  Proof.
+    iIntros "Hfn Hapi Hslots Hw". iPoseProof (wp_normalize with "Hfn Hapi") as "H".
+    by iApply (wp_normalize_empty with "H Hslots Hw").
+  Qed.
+
+  Let view := exceptions (errors model).
+
+  Lemma wp_change_handled client set get p obj next w err :
+    handler_input view w obj next ->
+    fntbl_entry client (impl_client_change_handled get set) -∗
+    set_handled_spec model runtime receiver set -∗ get_handled_spec model runtime owned_ref get -∗
+    live_argument receiver p obj -∗ runtime w err -∗
+    WP call_ptr client p {{ change_post model runtime receiver owned_ref p obj next w err }}.
+  Proof.
+    iIntros (Hnext) "Hfn Hset Hget Hp Hw".
+    iPoseProof (wp_change_handled_calls model runtime receiver owned_ref set get p obj next w err
+      Hnext with "Hset Hget Hp Hw") as "Hcalls".
+    iApply (wp_unary with "Hfn"). iIntros (a blocks Ha) "Ha".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "Hcalls"). iIntros (ignored) "Hget".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+    wps_bind. iApply (wp_wand with "Hget"). iIntros (v) "Hpost".
+    iApply wps_return. iFrame "Hpost". by iApply (forget_pointer with "Ha").
+  Qed.
+
+  Corollary wp_inherited_handler frames s client set get p obj w err :
+    reflects_handlers model frames -> frames w = push_frame None s ->
+    handler_input view w obj None ->
+    fntbl_entry client (impl_client_change_handled get set) -∗
+    set_handled_spec model runtime receiver set -∗ get_handled_spec model runtime owned_ref get -∗
+    live_argument receiver p obj -∗ runtime w err -∗
+    WP call_ptr client p {{ v, live_argument receiver p obj ∗
+      optional_ref owned_ref (instance view <$> visible_handler s) v ∗
+      ∃ after, ⌜change_handler model None w err after⌝ ∗ runtime after err }}.
+  Proof.
+    iIntros (Hlaws Hframe Hnext) "Hfn Hset Hget Hp Hw".
+    iPoseProof (wp_change_handled client set get p obj None w err Hnext
+      with "Hfn Hset Hget Hp Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "H".
+    by iApply (changed_inherited model runtime receiver owned_ref frames s
+      p obj w err v with "H").
+  Qed.
+
   (* Check the generated stack layout, all three stores, and all three
      loads. Fetch clears the indicator, so Restore has no old error to drop. *)
   Lemma wp_roundtrip client fetch restore w err :
@@ -96,26 +144,19 @@ Section Clients.
     { iIntros (v) "(Hp & Hr & Hq & Hw)". by iFrame. }
     iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
     iNext. rewrite /subst_stmt /subst_l /subst /=.
-    wps_bind. iApply (wp_wand with "(Hfetch Hp Hq Hr Hw)"). iIntros (v) "[Hslots Hw]".
-    iDestruct "Hslots" as (a b c) "(Hp & Hq & Hr & Hrefs)".
+    iPoseProof (wp_roundtrip_calls model runtime owned_ref fetch restore p q r w err
+      with "Hfetch Hrestore Hp Hq Hr Hw") as "Hcalls".
+    wps_bind. iApply (wp_wand with "Hcalls"). iIntros (v) "H".
+    iDestruct "H" as (a b c) "(Hp & Hq & Hr & Hcall)".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Hp");
-      [by right | apply val_to_of_loc | exact Hp | apply val_of_loc_n_length |].
-    iNext. iIntros (st) "Hp". rewrite mem_cast_id_loc.
-    iApply (wp_deref with "Hq");
-      [by right | apply val_to_of_loc | exact Hq | apply val_of_loc_n_length |].
-    iNext. iIntros (st') "Hq". rewrite mem_cast_id_loc.
-    iApply (wp_deref with "Hr");
-      [by right | apply val_to_of_loc | exact Hr | apply val_of_loc_n_length |].
-    iNext. iIntros (st'') "Hr". rewrite mem_cast_id_loc.
-    iPoseProof ("Hrestore" $! a b c w None err with "Hrefs Hw") as "Hcall".
-    iApply (wp_wand with "Hcall"). iIntros (result) "H".
-    iDestruct "H" as (after Hafter) "Hw". simpl in Hafter. subst after.
+    iApply (wp_ptr_local _ _ _ Hp with "Hp"). iIntros "Hp".
+    iApply (wp_ptr_local _ _ _ Hq with "Hq"). iIntros "Hq".
+    iApply (wp_ptr_local _ _ _ Hr with "Hr"). iIntros "Hr".
+    iApply (wp_wand with "Hcall"). iIntros (result) "Hw".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
-    iSplitL "Hp". { iExists (val_of_loc a). iFrame. eauto using val_of_loc_n_length. }
-    iSplitL "Hr". { iExists (val_of_loc c). iFrame. eauto using val_of_loc_n_length. }
-    iSplitL "Hq". { iExists (val_of_loc b). iFrame. eauto using val_of_loc_n_length. }
-    done.
+    iFrame "Hw". iSplitL "Hp"; first by iApply (forget_pointer with "Hp").
+    iSplitL "Hr"; first by iApply (forget_pointer with "Hr").
+    by iApply (forget_pointer with "Hq").
   Qed.
 End Clients.

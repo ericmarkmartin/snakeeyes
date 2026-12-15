@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Number.
-From SnakeEyes.CAPI Require Import Unary Number.
+From SnakeEyes.Runtime Require Import Result Effects Dispatch Number.
+From SnakeEyes.Iris Require Import Temporary.
+From SnakeEyes.CAPI Require Import Unary Number Reference WithTemporary.
 From SnakeEyes.Examples.Number Require Import Code.
 
 Definition number_client op :=
@@ -28,6 +29,32 @@ Section Clients.
   Proof.
     iIntros "Hfn #Hapi Hp Hw".
     destruct op; iApply (wp_forward_ptr with "Hfn"); iApply ("Hapi" with "Hp Hw").
+  Qed.
+
+  Lemma wp_number_wrapper op client api :
+    fntbl_entry client (number_client op api) -∗
+    number_spec runtime receiver owned_ref lookup unsupported invoke op api -∗
+    number_spec runtime receiver owned_ref lookup unsupported invoke op client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p o w) "Ho Hw".
+    by iApply (wp_number_client with "Hfn Hapi Ho Hw").
+  Qed.
+
+  Lemma wp_negate_positive release client pos neg drop p x w :
+    fntbl_entry client (impl_client_negate_positive neg pos drop) -∗
+    number_spec runtime receiver owned_ref lookup unsupported invoke Positive pos -∗
+    number_spec runtime receiver owned_ref lookup unsupported invoke Negative neg -∗
+    decref_spec runtime owned_ref release drop -∗ object_loan receiver owned_ref wp_if_precond -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗ object_post runtime owned_ref
+      (Runtime.Effects.chain (slot_call (lookup Positive) (unsupported Positive) invoke x)
+        (λ y, cleanup release y (slot_call (lookup Negative) (unsupported Negative) invoke y)) w) v }}.
+  Proof.
+    rewrite !number_spec_equiv.
+    exact (wp_unary_temporary runtime receiver owned_ref release
+      (slot_call (lookup Positive) (unsupported Positive) invoke)
+      (slot_call (lookup Negative) (unsupported Negative) invoke)
+      client pos neg drop p x w).
   Qed.
 
   Variable hash_slot : World -> Object -> option Slot.

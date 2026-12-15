@@ -42,3 +42,9 @@ void client_roundtrip(void)
     PyErr_Fetch(&type, &value, &trace);
     PyErr_Restore(type, value, trace);
 }
+
+PyObject *client_change_handled(PyObject *receiver)
+{
+    PyErr_SetHandledException(receiver);
+    return PyErr_GetHandledException();
+}

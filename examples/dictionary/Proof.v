@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Dictionary.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Reference Dictionary.
+From SnakeEyes.CAPI Require Import Unary Binary Ternary Reference Stack Dictionary.
 From SnakeEyes.Examples.Dictionary Require Import Code.
 
 Section Clients.
@@ -57,29 +57,19 @@ Section Clients.
     WP call_pair client p q {{ v, receiver p obj ∗ receiver q key ∗ ∃ out after,
       dict_owned_post model runtime owned_ref obj key w out after v }}.
   Proof.
-    iIntros (Hd) "Hfn #Hget #Hretain Hp Hq Hw". iApply (wp_pair with "Hfn").
-    iIntros (a b blocks Ha Hb) "Ha Hb".
+    iIntros (Hd) "Hfn Hget Hretain Hp Hq Hw".
+    iPoseProof (wp_promote_call model runtime receiver owned_ref live address
+      get retain p q obj key w Hd with "Hget Hretain Hp Hq Hw") as "H".
+    iApply (wp_pair with "Hfn"). iIntros (a b blocks Ha Hb) "Ha Hb".
     rewrite /subst_stmt /subst_l /subst /=.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
     iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Ha");
-      [by right | apply val_to_of_loc | exact Ha | apply val_of_loc_n_length |].
-    iNext. iIntros (st) "Ha". rewrite mem_cast_id_loc.
-    iApply (wp_deref with "Hb");
-      [by right | apply val_to_of_loc | exact Hb | apply val_of_loc_n_length |].
-    iNext. iIntros (st') "Hb". rewrite mem_cast_id_loc.
-    iPoseProof ("Hget" with "[] Hp Hq Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (ptr) "(Hp & Hq & Hpost)".
-    iDestruct "Hpost" as (out after Hget) "Hborrow".
-    apply (checked_lookup _ _ _ _ _ _ _ eq_refl) in Hget.
-    destruct (encode_result id None out) as [item err] eqn:Hencoded.
-    iDestruct "Hborrow" as "[%Hlive Hw]".
-    iPoseProof ("Hretain" $! ptr item after err with "[] Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "(_ & Href & Hw)".
-    iApply wps_return. iSplitL "Ha".
-    - iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
-    - iSplitL "Hb".
-      { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
-      iFrame "Hp Hq". iExists out, after. rewrite /dict_owned_post Hencoded. by iFrame.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+    iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+    iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+    iApply (wp_wand with "H"). iIntros (ptr) "H".
+    iApply (wp_wand with "H"). iIntros (v) "Hv".
+    iApply wps_return. by iFrame.
   Qed.
 End Clients.

@@ -47,3 +47,10 @@ int client_set_matches(PyObject *receiver, PyObject *value)
     PyErr_SetNone(receiver);
     return PyErr_ExceptionMatches(value);
 }
+
+/* Capture the normalized exception, including a failure in user code. */
+PyObject *client_capture_object(PyObject *receiver, PyObject *value)
+{
+    PyErr_SetObject(receiver, value);
+    return PyErr_GetRaisedException();
+}

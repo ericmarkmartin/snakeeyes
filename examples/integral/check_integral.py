@@ -83,3 +83,11 @@ for fn in [lib.client_long_overflow, lib.client_ll_overflow]:
     flag = c.c_int(42)
     expect(LookupError, fn, Broken(), c.byref(flag))
     assert flag.value == 0
+
+
+direction = lib.client_overflow_direction
+direction.argtypes = [c.py_object]
+direction.restype = c.c_int
+for n, sign in [(-top-2, -1), (-top-1, 0), (-1, 0), (top, 0), (top+1, 1)]:
+    assert direction(Index(n)) == direction(Subclass(n)) == sign
+expect(LookupError, direction, Broken())

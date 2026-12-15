@@ -86,3 +86,25 @@ finally:
 assert events == [("broken", None, None), ("reported", True, True), ("dead", None, None)]
 assert ref() is None and other() is None
 fails(ReferenceError, str, proxy)
+
+
+# A callback-free reference can be fresh or shared with an existing
+# observer. Each successful round trip must return exactly one root.
+roundtrip = lib.client_weak_roundtrip
+roundtrip.argtypes = [c.py_object]
+roundtrip.restype = c.c_void_p
+fails(TypeError, roundtrip, 0)
+for reuse in (False, True):
+    obj = Target()
+    watch = weakref.ref(obj) if reuse else None
+    count = sys.getrefcount(obj)
+    refs = weakref.getweakrefcount(obj)
+    handle = roundtrip(obj)
+    assert handle == id(obj) and sys.getrefcount(obj) == count + 1
+    assert weakref.getweakrefcount(obj) == refs
+    if watch is None:
+        watch = weakref.ref(obj)
+    del obj
+    assert id(watch()) == handle
+    decref(handle)
+    assert watch() is None

@@ -76,3 +76,99 @@ try:
 finally:
     sys.unraisablehook = previous
 assert events == [failure] and d.pop("effect")
+
+
+# A probe restarts after an allocation or resident change. The
+# computed query hash survives the restart. A changed value is reread
+# without another equality call.
+class Query:
+    def __hash__(self):
+        events.append("hash")
+        return 2
+
+
+class Resident:
+    def __hash__(self):
+        return 2
+
+    def __eq__(self, other):
+        assert other is query
+        events.append("equal")
+        if case == "replace":
+            mapping[self] = replacement
+        elif case == "resize":
+            if events.count("equal") > 1:
+                return True
+            mapping.update((k, k) for k in range(100, 114))
+            for k in range(100, 114):
+                del mapping[k]
+        else:
+            del mapping[self]
+            if case == "error":
+                raise equality_failure
+        return True
+
+
+query = Query()
+replacement = object()
+equality_failure = KeyError("from equality")
+for case, result, comparisons in (
+    ("replace", replacement, 1), ("resize", marker, 2), ("remove", None, 1)
+):
+    for fn in (lib.client_dict_get, lib.client_dict_checked,
+               lib.client_dict_promote, lib.client_dict_ref):
+        events = []
+        mapping = {Resident(): marker}
+        if fn is lib.client_dict_ref:
+            slot = c.c_void_p(1)
+            assert fn(mapping, query, c.byref(slot)) == (result is not None)
+            ptr = slot.value
+        else:
+            ptr = fn(mapping, query)
+        assert events == ["hash"] + ["equal"] * comparisons, (case, events)
+        assert ptr == (id(result) if result is not None else None)
+        if ptr and fn in (lib.client_dict_promote, lib.client_dict_ref):
+            release(ptr)
+
+case = "error"
+for fn in (lib.client_dict_checked, lib.client_dict_promote, lib.client_dict_ref):
+    events = []
+    mapping = {Resident(): marker}
+    slot = c.c_void_p(1)
+    args = [c.byref(slot)] if fn is lib.client_dict_ref else []
+    try:
+        fn(mapping, query, *args)
+    except KeyError as exc:
+        assert exc is equality_failure
+        exc.__traceback__ = None
+        if args:
+            assert slot.value is None
+    else:
+        raise AssertionError("lost a KeyError from comparison")
+    assert not mapping and events == ["hash", "equal"]
+
+# CPython 3.13.15 dict_getitem reports a hash KeyError above and
+# silently clears a KeyError from rich comparison here.
+mapping = {Resident(): marker}
+events = []
+previous = sys.unraisablehook
+try:
+    sys.unraisablehook = lambda info: events.append(info.exc_value)
+    assert lib.client_dict_get(mapping, query) is None
+finally:
+    sys.unraisablehook = previous
+assert events == ["hash", "equal"] and not mapping
+
+
+class FinalizingKey(Resident):
+    def __del__(self):
+        events.append("release resident")
+        mapping[query] = replacement
+
+
+case = "remove"
+events = []
+mapping = {FinalizingKey(): marker}
+assert lib.client_dict_checked(mapping, query) == id(replacement)
+# The second hash belongs to the insertion in __del__.
+assert events == ["hash", "equal", "release resident", "hash"]

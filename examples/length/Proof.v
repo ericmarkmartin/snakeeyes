@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Length ContainerSize.
-From SnakeEyes.CAPI Require Import Size Unary ContainerSize.
+From SnakeEyes.CAPI Require Import Size Unary ContainerSize Stack Branch IntBranch.
 From SnakeEyes.Examples.Length Require Import Code.
 
 Local Open Scope string_scope.
@@ -137,6 +137,74 @@ Section Containers.
     iIntros (Hview) "Hclient #Hapi Hp Hw".
     destruct kind; iApply (wp_forward_ptr with "Hclient");
       iApply ("Hapi" with "[] Hp Hw"); done.
+  Qed.
+
+  Context {Slot : Type}.
+  Variable lookup : World -> Object -> option Slot.
+  Variable missing : Object -> World -> Exception -> World -> Prop.
+  Variable invoke : Slot -> Object -> World ->
+    api_result (length_value (max_int ssize_t)) Exception -> World -> Prop.
+
+  (* A successful override may resize the list and report an unrelated
+     number. Read the current storage only after checking the sentinel. *)
+  Theorem wp_list_size_after_len client size direct p o w :
+    readable_after view ListItems (length_call (max_int ssize_t) lookup missing invoke) o w ->
+    fntbl_entry client (impl_client_list_size_after_len direct size) -∗
+    size_spec lookup missing invoke runtime receiver size -∗
+    container_size_spec view runtime receiver ListItems direct -∗
+    receiver p o -∗ runtime w None -∗
+    WP call_ptr client p {{ payload_post view runtime receiver lookup missing invoke
+                             ListItems p o w }}.
+  Proof.
+    iIntros (Hview) "Hfn Hsize Hdirect Hp Hw".
+    iPoseProof (wp_size_then_payload_calls view runtime receiver lookup missing invoke
+      ListItems size direct p o w Hview with "Hsize Hdirect Hp Hw") as "Hcalls".
+    iApply (wp_pointer_blocks "receiver" with "Hfn"); [done|done|done|].
+    iIntros (a Ha) "Ha". rewrite /pointer_blocks.
+    iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply wp_left_operand. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "Hcalls"). iIntros (v) "H". iDestruct "H" as (out Hv) "H".
+    iApply wp_right_operand. iApply (wp_cast_int _ _ (i2v 0 ssize_t) 0); [done|done|].
+    iNext. iApply (wp_int_lt _ _ _ _ 0); [exact Hv|done|].
+    iNext. iApply wps_if; first apply i2v_bool_Some. destruct out as [n|e]; simpl.
+    - have Hn : ¬ (length_Z n < 0)%Z by apply Z.nlt_ge, length_nonnegative.
+      rewrite (bool_decide_false _ Hn). simpl.
+      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+      wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_wand with "H"). iIntros (u) "Hpost". iApply wps_return.
+      iFrame "Hpost". by iApply (forget_pointer with "Ha").
+    - iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+      iNext. simpl. wps_bind. iApply wp_operand.
+      iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
+      iApply (wp_cast_int _ _ (i2v (-1) ssize_t) (-1)); [done|done|]. iNext.
+      iApply wps_return. iFrame "H". by iApply (forget_pointer with "Ha").
+  Qed.
+
+  Corollary wp_resized_list client size direct p o w slot reported after actual :
+    lookup w o = Some slot ->
+    (∀ out final, invoke slot o w out final -> out = Returned reported ∧ final = after) ->
+    view ListItems after o = Some actual ->
+    fntbl_entry client (impl_client_list_size_after_len direct size) -∗
+    size_spec lookup missing invoke runtime receiver size -∗
+    container_size_spec view runtime receiver ListItems direct -∗
+    receiver p o -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v ssize_t = Some (length_Z actual)⌝ ∗
+                              receiver p o ∗ runtime after None }}.
+  Proof.
+    iIntros (Hslot Hcallback Hactual) "Hfn Hsize Hdirect Hp Hw".
+    have Hknown : ∀ out final,
+        length_call (max_int ssize_t) lookup missing invoke o w out final ->
+        out = Returned reported ∧ final = after.
+    { intros out final Hcall. exact (Hcallback _ _ (known_slot Hslot Hcall)). }
+    iApply (wp_wand with "[Hfn Hsize Hdirect Hp Hw]").
+    { iApply (wp_list_size_after_len with "Hfn Hsize Hdirect Hp Hw").
+      intros n final Hcall. destruct (Hknown _ _ Hcall) as [_ ->]. eauto. }
+    iIntros (v) "H". iDestruct "H" as (out Hv final Hstep) "[$ Hw]".
+    destruct out as [n|e].
+    - destruct Hstep as [[first Hcall] Hread]. destruct (Hknown _ _ Hcall) as [_ ->].
+      rewrite Hactual in Hread. injection Hread as ->. by iFrame.
+    - destruct (Hknown _ _ Hstep) as [Hbad _]. discriminate.
   Qed.
 End Containers.
 

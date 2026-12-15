@@ -1,5 +1,6 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Lookup Names.
+From SnakeEyes.Runtime Require Import Result Lookup Names.
+Require SnakeEyes.Iris.Names.
 From SnakeEyes.CAPI Require Import Unary Binary Ternary Names CString Reference.
 From SnakeEyes.Examples.Names Require Import Code.
 
@@ -99,5 +100,34 @@ Section Clients.
   Proof.
     iIntros (how) "Hfn #Hapi Hq Hw". destruct intern; iApply (wp_forward_ptr with "Hfn");
       iApply ("Hapi" with "Hq Hw").
+  Qed.
+
+  Lemma wp_named_reporting kind client api p q x bytes w :
+    fntbl_entry client (named_client (Has kind ReportUnraisable) api) -∗
+    named_spec runtime receiver (valid (Has kind ReportUnraisable))
+      (post (Has kind ReportUnraisable)) api -∗
+    receiver p x -∗ cstring q bytes -∗ runtime w None -∗
+    WP call_pair client p q {{ v, receiver p x ∗ cstring q bytes ∗ ∃ (b : bool) after,
+      ⌜named_presence model kind ReportUnraisable x bytes w (Returned b) after⌝ ∗
+      ⌜val_to_Z v i32 = Some (if b then 1 else 0)⌝ ∗ runtime after None }}.
+  Proof.
+    iIntros "Hfn Hapi Hp Hq Hw".
+    iPoseProof (wp_reporting model runtime receiver kind api p q x bytes w
+      with "Hapi Hp Hq Hw") as "H".
+    destruct kind; by iApply (wp_forward_pair with "Hfn H").
+  Qed.
+
+  Lemma wp_named_exact_dict client api p q slot x bytes w :
+    Iris.Names.routes_to_dict model x bytes w ->
+    fntbl_entry client (impl_client_optional_item api) -∗
+    lookup_name_spec model runtime receiver owned_ref ItemName api -∗
+    receiver p x -∗ cstring q bytes -∗ slot ↦|void*| -∗ runtime w None -∗
+    WP call_three client p (val_of_loc q) slot {{ v, receiver p x ∗ cstring q bytes ∗
+      lookup_post model runtime owned_ref DictName x bytes slot w v }}.
+  Proof.
+    iIntros (Hroute) "Hfn Hapi Hp Hq Hslot Hw".
+    iApply (wp_forward_three client api PtrOp with "Hfn");
+      [apply val_of_loc_n_length|apply mem_cast_id_loc|].
+    by iApply (wp_item_as_dict with "Hapi Hp Hq Hslot Hw").
   Qed.
 End Clients.

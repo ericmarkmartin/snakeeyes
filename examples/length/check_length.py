@@ -88,3 +88,33 @@ for protocol, missing in (("sequence", {}), ("mapping", Box())):
             assert error is failure
         else:
             raise AssertionError("lost the length error")
+
+lib.client_list_size_after_len.argtypes = [ctypes.py_object]
+lib.client_list_size_after_len.restype = ctypes.c_ssize_t
+
+
+class ResizingList(list):
+    def __len__(self):
+        self.append(7)
+        return 99
+
+
+obj = ResizingList([3])
+assert lib.client_list_size_after_len(obj) == 2
+assert lib.client_list_size_after_len(obj) == 3
+assert obj == [3, 7, 7]
+
+
+class FailingList(list):
+    def __len__(self):
+        self.clear()
+        raise failure
+
+
+obj = FailingList([3])
+try:
+    lib.client_list_size_after_len(obj)
+except ValueError as error:
+    assert error is failure and obj == []
+else:
+    raise AssertionError("lost the __len__ exception after a mutating callback")

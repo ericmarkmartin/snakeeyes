@@ -85,3 +85,11 @@ PyObject *client_from_bool(long value)
 {
     return PyBool_FromLong(value);
 }
+
+/* A failed __index__ leaves an exception pending and initializes flag to 0. */
+int client_overflow_direction(PyObject *receiver)
+{
+    int flag;
+    PyLong_AsLongAndOverflow(receiver, &flag);
+    return flag;
+}

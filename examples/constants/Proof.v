@@ -56,14 +56,10 @@ Section Clients.
     WP Call (Val client) [Val v]
       {{ r, ⌜val_to_Z r i32 = Some (if c is CTrue then 1 else 0)⌝ ∗ runtime w err }}.
   Proof.
-    iIntros (Hv Hc) "Hfn #Hget #Htest Hw".
-    iPoseProof ("Hget" $! v n w err with "[] Hw") as "Hcall"; first done.
-    iApply (wp_nested_scalar _ _ _ _ _ n with "Hfn Hcall"); first done.
-    iIntros (ptr) "H". rewrite /constant_post Hc. iDestruct "H" as "(%Hlive & _ & Hw)".
-    iPoseProof ("Htest" $! ptr (constant_object model c) w err with "[] Hw") as "Hcall";
-      first by iPureIntro; apply Hlive.
-    iApply (wp_wand with "Hcall"). iIntros (r) "[%H $]".
-    destruct H as (k & Hk & Hid). apply true_constant in Hid. by subst k.
+    iIntros (Hv Hc) "Hfn Hget Htest Hw".
+    iPoseProof (wp_constant_true_calls model runtime owned_ref live address
+      get test v n c w err Hv Hc with "Hget Htest Hw") as "H".
+    iApply (wp_nested_scalar _ _ _ _ _ n with "Hfn H"); first done. by iIntros (ptr) "H".
   Qed.
 
   (* XNewRef upgrades even this composed client to the full strong getter
@@ -75,17 +71,8 @@ Section Clients.
     constant_spec model runtime owned_ref live address StrongConstant client.
   Proof.
     iIntros "#Hfn #Hget #Hretain !>" (v n w err Hv) "Hw".
-    iPoseProof ("Hget" $! v n w err with "[] Hw") as "Hcall"; first done.
-    iApply (wp_nested_scalar _ _ _ _ _ n with "Hfn Hcall"); first done.
-    iIntros (ptr) "H". rewrite /constant_post. destruct (constant_of_id n) as [c|].
-    - iDestruct "H" as "(%Hlive & _ & Hw)".
-      iPoseProof ("Hretain" $! ptr (Some (constant_object model c)) w err with "[] Hw")
-        as "Hcall"; first by iPureIntro; apply Hlive.
-      iApply (wp_wand with "Hcall"). iIntros (r) "(%Hr & $ & $)".
-      iPureIntro. intros later. unfold borrowed. rewrite Hr. apply Hlive.
-    - iDestruct "H" as "[%Hnull H]". iDestruct "H" as (e after Hbad) "Hw".
-      iPoseProof ("Hretain" $! ptr None after (Some e) with "[] Hw") as "Hcall"; first done.
-      iApply (wp_wand with "Hcall"). iIntros (r) "(_ & %Hr & Hw)".
-      iSplit; first done. iExists e, after. by iFrame.
+    iPoseProof (wp_promote_constant_calls model runtime owned_ref live address
+      get retain v n w err Hv with "Hget Hretain Hw") as "H".
+    iApply (wp_nested_scalar _ _ _ _ _ n with "Hfn H"); first done. by iIntros (ptr) "H".
   Qed.
 End Clients.

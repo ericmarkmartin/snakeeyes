@@ -83,3 +83,20 @@ PyObject *client_invoke_error(PyObject *receiver)
     Py_DecRef(PyObject_CallNoArgs(receiver));
     return PyErr_Occurred();
 }
+
+static PyObject *client_type_name_cast(PyObject *receiver)
+{
+    return PyType_GetName((PyTypeObject *)receiver);
+}
+
+/* The actual type is a new reference, independent of __class__. */
+PyObject *client_actual_type_name(PyObject *receiver)
+{
+    PyObject *temporary = PyObject_Type(receiver);
+    if (temporary) {
+        PyObject *result = client_type_name_cast(temporary);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

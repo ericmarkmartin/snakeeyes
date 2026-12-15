@@ -85,3 +85,12 @@ Py_ssize_t client_mapping_length(PyObject *receiver)
 {
     return PyMapping_Length(receiver);
 }
+
+/* A subclass hook can resize the list during PyObject_Size. */
+Py_ssize_t client_list_size_after_len(PyObject *receiver)
+{
+    if (PyObject_Size(receiver) < 0) {
+        return -1;
+    }
+    return PyList_Size(receiver);
+}

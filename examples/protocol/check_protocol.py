@@ -39,3 +39,9 @@ check("buffer", [obj, b"", memoryview(b"")], [[], ""])
 
 del Slots.__next__
 check("iterator", [], [obj])
+
+check("index_number", [obj, True, 3], [1j, 2.0, []])
+del Slots.__index__
+check("index_number", [], [obj])
+Slots.__index__ = forbidden
+check("index_number", [obj], [])

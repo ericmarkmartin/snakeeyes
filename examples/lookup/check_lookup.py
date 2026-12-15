@@ -94,3 +94,260 @@ for kind, missing, other in (("attr", AttributeError, KeyError), ("item", KeyErr
         assert reported == [failure]
     finally:
         sys.unraisablehook = old_hook
+
+
+# CPython uses the dictionary storage lookup directly for exact dicts.
+# A KeyError in a hash callback therefore reaches the checked caller.
+key_error = KeyError("hash callback")
+
+
+class BrokenKey:
+    def __hash__(self):
+        raise key_error
+
+
+class Mapping(dict):
+    pass
+
+
+key = BrokenKey()
+optional = function("optional_item", ctypes.c_void_p)
+checked = function("has_item_checked", ctypes.c_int)
+legacy = function("has_item", ctypes.c_int)
+for fn in [optional, checked]:
+    try:
+        fn({}, key)
+    except KeyError as exc:
+        assert exc is key_error
+    else:
+        raise AssertionError("exact-dict lookup swallowed the hash callback error")
+assert optional(Mapping(), key) is None
+assert checked(Mapping(), key) == 0
+reported = []
+old_hook = sys.unraisablehook
+try:
+    sys.unraisablehook = lambda report: reported.append(report.exc_value)
+    assert legacy({}, key) == 0
+    assert reported == [key_error]
+finally:
+    sys.unraisablehook = old_hook
+
+
+class RawKey:
+    def __index__(self):
+        raise AssertionError("used sequence conversion on the mapping path")
+
+
+class ReturnsKey:
+    def __getitem__(self, key):
+        return key
+
+
+class ClassSource:
+    def __class_getitem__(cls, key):
+        return cls, key
+
+
+class Meta(type):
+    def __getitem__(cls, key):
+        return key
+
+
+class Both(ClassSource, metaclass=Meta):
+    def __class_getitem__(cls, key):
+        raise AssertionError("ignored the metaclass mapping slot")
+
+
+class Disabled:
+    __class_getitem__ = None
+
+
+class Raising:
+    def __class_getitem__(cls, key):
+        raise failure
+
+
+get_item = function("item", ctypes.py_object)
+key = RawKey()
+assert get_item(ReturnsKey(), key) is key
+assert get_item(Both, key) is key
+assert get_item(ClassSource, key) == (ClassSource, key)
+assert get_item(type, int) == type[int]
+for receiver, expected in ((Disabled, TypeError), (Raising, RuntimeError)):
+    try:
+        get_item(receiver, key)
+    except expected as error:
+        if expected is RuntimeError:
+            assert error is failure
+    else:
+        raise AssertionError("accepted a disabled or failing class method")
+
+
+# Clearing a missing exception, releasing a hit and reporting a failure
+# can each reenter a presence check before the outer call returns.
+class AbsentKey(KeyError):
+    def __del__(self):
+        events.append(("cleared", nested_check(obj, "found")))
+
+
+class AbsentName(AttributeError):
+    def __del__(self):
+        events.append(("cleared", nested_check(obj, "found")))
+
+
+class ReentrantValue:
+    def __del__(self):
+        events.append(("released", nested_check(obj, "missing")))
+
+
+class ReentrantSource:
+    def __getitem__(self, key):
+        if key == "temporary":
+            return ReentrantValue()
+        raise AbsentKey(key)
+
+    def __getattr__(self, name):
+        if name == "temporary":
+            return ReentrantValue()
+        raise AbsentName(name)
+
+
+def report_reentrant(report):
+    events.append((report.exc_value, nested_check(obj, "found")))
+
+
+subject = ReentrantSource()
+for kind in ("attr", "item"):
+    nested_check = function("has_" + kind + "_checked", ctypes.c_int)
+    reporting_check = function("has_" + kind, ctypes.c_int)
+    for check in (nested_check, reporting_check):
+        events.clear()
+        assert check(subject, "missing") == 0
+        assert events == [("cleared", 1)]
+        events.clear()
+        assert check(subject, "temporary") == 1
+        assert events == [("released", 0)]
+
+    old_hook = sys.unraisablehook
+    try:
+        sys.unraisablehook = report_reentrant
+        events.clear()
+        assert reporting_check(obj, "failure") == 0
+        assert events == [(failure, 1)]
+    finally:
+        sys.unraisablehook = old_hook
+
+
+# The hook slot captures a descriptor before calling __getattribute__.
+# Binding is delayed until the primary has failed and its error is gone.
+hook_events = []
+
+
+class PrimaryMiss(AttributeError):
+    def __del__(self):
+        hook_events.append("clear")
+
+
+def fresh_fallback(self, name):
+    hook_events.append("new")
+    return self
+
+
+def old_target(name):
+    hook_events.append("old")
+    return name
+
+
+class OriginalDescriptor:
+    def __get__(self, instance, owner):
+        assert vars(owner)["__getattr__"] is fresh_fallback
+        hook_events.append("bind")
+        return old_target
+
+    def __del__(self):
+        hook_events.append("retire")
+
+
+def switching_receiver():
+    class Subject:
+        __getattr__ = OriginalDescriptor()
+
+        def __getattribute__(self, name):
+            hook_events.append("primary")
+            type(self).__getattr__ = fresh_fallback
+            raise PrimaryMiss(name)
+
+    return Subject()
+
+
+hook_key = "requested_name"
+for label in ("attr", "optional_attr"):
+    read = function(label, ctypes.c_void_p)
+    subject = switching_receiver()
+    wrapped = ctypes.py_object(subject)  # Avoid ctypes probing the subject's __class__.
+    hook_events.clear()
+    pointer = read(wrapped, hook_key)
+    assert pointer == id(hook_key)
+    decref(pointer)
+    assert hook_events == ["primary", "clear", "bind", "old", "retire"]
+    hook_events.clear()
+    pointer = read(wrapped, hook_key)
+    assert pointer == id(subject)
+    decref(pointer)
+    assert hook_events == ["primary", "clear", "new"]
+
+
+for label in ("has_attr", "has_attr_checked"):
+    wrapped = ctypes.py_object(switching_receiver())
+    hook_events.clear()
+    assert function(label, ctypes.c_int)(wrapped, hook_key) == 1
+    assert hook_events == ["primary", "clear", "bind", "old", "retire"]
+
+
+class ForbiddenFallback:
+    def __get__(self, instance, owner):
+        raise AssertionError("bound the fallback without a miss")
+
+
+class HitOrError:
+    __getattr__ = ForbiddenFallback()
+
+    def __getattribute__(self, name):
+        if name == "hit":
+            return marker
+        raise failure
+
+
+read = function("optional_attr", ctypes.c_void_p)
+pointer = read(ctypes.py_object(HitOrError()), "hit")
+assert pointer == id(marker)
+decref(pointer)
+try:
+    read(ctypes.py_object(HitOrError()), "bad")
+except RuntimeError as exc:
+    assert exc is failure
+else:
+    raise AssertionError("suppressed a non-matching primary error")
+
+
+class DescriptorMissing:
+    def __get__(self, instance, owner):
+        hook_events.append("descriptor")
+        raise PrimaryMiss("missing")
+
+
+class GenericPrimary:
+    data = DescriptorMissing()
+
+    def __getattr__(self, name):
+        hook_events.append("fallback")
+        return self
+
+
+subject = GenericPrimary()
+for key, expected in (("plain", ["fallback"]), ("data", ["descriptor", "clear", "fallback"])):
+    hook_events.clear()
+    pointer = read(subject, key)
+    assert pointer == id(subject)
+    decref(pointer)
+    assert hook_events == expected

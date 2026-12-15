@@ -1,10 +1,15 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects.
-From SnakeEyes.Iris Require Import Contract Effects Temporary.
+From SnakeEyes.Iris Require Import Contract Effects Temporary ReuseInput.
 From SnakeEyes.CAPI Require Import Unary Stack Reference Binding ObjectCall.
 Local Open Scope string_scope.
 
-Definition with_temporary (make invoke drop : loc) : function := {|
+Inductive temporary_source := SavedResult | OriginalInput.
+
+Definition select_input {A} source (input saved : A) : A :=
+  match source with SavedResult => saved | OriginalInput => input end.
+
+Definition with_temporary_using (source : temporary_source) (make invoke drop : loc) : function := {|
   f_args := [("receiver", void*)];
   f_local_vars := [("result", void*); ("temporary", void*)];
   f_init := "#0";
@@ -16,13 +21,15 @@ Definition with_temporary (make invoke drop : loc) : function := {|
     ]> $
     <[ "#1" := Return (NULL) ]> $
     <[ "#2" :=
-      "result" <-{ PtrOp } Call (invoke) [@{expr} use{PtrOp} ("temporary") ] ;
+      "result" <-{ PtrOp } Call (invoke) [@{expr} use{PtrOp} (select_input source "receiver" "temporary") ] ;
       expr: (Call (drop) [@{expr} use{PtrOp} ("temporary") ]) ;
       Return (use{PtrOp} ("result"))
     ]> $
     <[ "#3" := Goto "#1" ]> $∅
   )%E
 |}.
+
+Definition with_temporary := with_temporary_using SavedResult.
 
 Section Client.
   Context `{!refinedcG Σ}.
@@ -62,9 +69,25 @@ Section Client.
       + iApply (wp_wand with "H"). iIntros (u) "H". by iApply "Hpost".
   Qed.
 
-  Lemma wp_with_temporary client make invoke drop p Φ :
-    fntbl_entry client (with_temporary make invoke drop) -∗
-    WP call_ptr make p {{ temporary_start invoke drop Φ }} -∗
+  Lemma wp_selected_pointer source invoke (s v c p h : loc) (Φ : val -> iProp Σ) :
+    has_layout_loc s void* -> has_layout_loc c void* ->
+    s ↦ val_of_loc p -∗ c ↦ val_of_loc h -∗
+    (s ↦|void*| -∗ c ↦ val_of_loc h -∗ WP call_ptr invoke (select_input source p h) {{ Φ }}) -∗
+    WP Call (Val invoke) [@{expr} use{PtrOp}
+      (subst_l [("receiver", val_of_loc s); ("result", val_of_loc v); ("temporary", val_of_loc c)]
+        (Var (select_input source "receiver" "temporary")))] {{ Φ }}.
+  Proof.
+    iIntros (Hs Hc) "Hs Hc Hcall". destruct source.
+    - iApply (wp_call_pointer with "Hc"); first done. iIntros "Hc".
+      iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs". by iApply ("Hcall" with "Hs Hc").
+    - iApply (wp_call_pointer with "Hs"); first done. iIntros "Hs".
+      iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs". by iApply ("Hcall" with "Hs Hc").
+  Qed.
+
+  Lemma wp_with_temporary_using source client make invoke drop p Φ :
+    fntbl_entry client (with_temporary_using source make invoke drop) -∗
+    WP call_ptr make p {{ temporary_steps
+      (λ h, call_ptr invoke (select_input source p h)) drop Φ }} -∗
     WP call_ptr client p {{ Φ }}.
   Proof.
     iIntros "Hfn Hstart".
@@ -83,9 +106,8 @@ Section Client.
       iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
       iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
       iApply (wp_call_pointer with "Hs"); first done. iIntros "Hs".
-      iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs".
       iApply (wp_wand with "Hstart"). iIntros (z) "H".
-      iDestruct (test_temporary (call_ptr invoke) drop Φ Φ z with "H []") as "H"; first by auto.
+      iDestruct (test_temporary (λ h, call_ptr invoke (select_input source p h)) drop Φ Φ z with "H []") as "H"; first by auto.
       iDestruct "H" as (h Hz) "[Htest H]".
       have Hwidth : has_layout_val z void* by apply val_to_loc_length; eauto.
       have Hcast : mem_cast_id z PtrOp by intros st'; rewrite /mem_cast /= Hz.
@@ -96,12 +118,16 @@ Section Client.
       + rewrite bool_decide_false; last by intros H; apply H.
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
         iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. iApply wps_return. iFrame "Hs Hv". iSplitL "Hc"; first by iExists z; iFrame.
+        iNext. iApply wps_return.
+        iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs".
+        iFrame "Hs Hv". iSplitL "Hc"; first by iExists z; iFrame.
         iApply "Hnull". iPureIntro. apply val_to_of_loc.
       + rewrite bool_decide_true; last by intros ->.
         destruct (val_of_to_loc _ _ Hz) as [->|[_ ->]]; last done.
         iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. simpl. wps_bind. iApply (wp_call_pointer with "Hc"); first done. iIntros "Hc".
+        iNext. simpl. wps_bind.
+        iApply (wp_selected_pointer source invoke s v c p h _ Hs Hc with "Hs Hc").
+        iIntros "Hs Hc".
         iApply (wp_wand with "Hinvoke"). iIntros (r) "[%Hr Hdrop]". destruct Hr as [obj Hr].
         have Hlen : has_layout_val r void* by apply val_to_loc_length; eauto.
         have Hmem : mem_cast_id r PtrOp by intros st'; rewrite /mem_cast /= Hr.
@@ -114,6 +140,12 @@ Section Client.
         iNext. iIntros (st2) "Hv". rewrite Hmem. iApply wps_return.
         iFrame "Hs Hc Hpost". iExists r. by iFrame.
   Qed.
+
+  Lemma wp_with_temporary client make invoke drop p Φ :
+    fntbl_entry client (with_temporary make invoke drop) -∗
+    WP call_ptr make p {{ temporary_start invoke drop Φ }} -∗
+    WP call_ptr client p {{ Φ }}.
+  Proof. exact (wp_with_temporary_using SavedResult client make invoke drop p Φ). Qed.
 End Client.
 
 Section Unary.
@@ -146,3 +178,35 @@ Section Unary.
     iApply (wp_wand with "H"). iIntros (v) "[$ H]". by rewrite object_post_equiv.
   Qed.
 End Unary.
+
+Section Reuse.
+  Context `{!refinedcG Σ}.
+  Context {W O E A : Type}.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable argument : loc -> A -> iProp Σ.
+  Variable owned : loc -> O -> iProp Σ.
+  Variable release : O -> option E -> W -> W -> Prop.
+  Variable first next : A -> effect W O E.
+
+  Lemma wp_reuse_input client make invoke drop p a w :
+    fntbl_entry client (with_temporary_using OriginalInput make invoke drop) -∗
+    unary_spec runtime argument first (object_binding owned (call_ptr make)) -∗
+    unary_spec runtime argument next (object_binding owned (call_ptr invoke)) -∗
+    decref_spec runtime owned release drop -∗ owned_test owned wp_if_precond -∗
+    argument p a -∗ runtime w None -∗
+    WP call_ptr client p {{ v, argument p a ∗ object_post runtime owned
+      (chain (first a) (λ y, cleanup release y (next a)) w) v }}.
+  Proof.
+    iIntros "Hfn Hmake Hinvoke Hdrop Htest Hp Hw".
+    iEval (rewrite decref_spec_equiv) in "Hdrop".
+    iPoseProof (run_reuse_input runtime argument owned pointer_value wp_if_precond
+      release first next (projected_binding (call_ptr make) id)
+      (projected_binding (call_ptr invoke) id)
+      (projected_binding (λ v, Call (Val drop) [Val v]) (λ _, tt))
+      p a w with "Hmake Hinvoke Hdrop Htest Hp Hw") as "H".
+    iPoseProof (wp_with_temporary_using OriginalInput client make invoke drop p
+      (reuse_post runtime argument owned pointer_value release first next p a w)
+      with "Hfn H") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "[$ H]". by rewrite object_post_equiv.
+  Qed.
+End Reuse.

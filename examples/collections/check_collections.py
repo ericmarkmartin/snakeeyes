@@ -3,7 +3,7 @@ import ctypes as c
 import sys
 
 lib = c.PyDLL(sys.argv[1])
-for name in ("dict_keys", "dict_values", "dict_items", "dict_copy", "dict_clear",
+for name in ("dict_keys", "dict_values", "dict_items", "dict_copy", "dict_clear", "clear_keys",
              "mapping_keys", "mapping_values", "mapping_items", "dict_new",
              "list_tuple", "sequence_tuple", "sequence_list"):
     fn = getattr(lib, "client_" + name)
@@ -54,6 +54,31 @@ lib.client_dict_clear(d)
 assert d == {"observed": []}
 
 
+d["victim"] = Refill()
+assert lib.client_clear_keys(d) == ["observed"]
+assert d == {"observed": []}
+assert lib.client_clear_keys(d) == []
+d = Custom(x=1)
+assert lib.client_clear_keys(d) == ["override"] and not d
+failure = LookupError("keys")
+
+
+class RejectKeys(dict):
+    def keys(self):
+        assert not self
+        self["from-callback"] = 1
+        raise failure
+
+
+d = RejectKeys(x=1)
+try:
+    lib.client_clear_keys(d)
+except LookupError as error:
+    assert error is failure and d == {"from-callback": 1}
+else:
+    raise AssertionError("lost the keys callback error")
+
+
 class CustomList(list):
     def __iter__(self):
         return iter([9])
@@ -64,7 +89,11 @@ assert lib.client_list_tuple(xs) == (3, 4)
 assert lib.client_sequence_tuple(xs) == (9,)
 assert lib.client_sequence_list(xs) == [9]
 pair = (object(), object())
-assert lib.client_sequence_tuple(pair) is pair
+count = sys.getrefcount(pair)
+same = lib.client_sequence_tuple(pair)
+assert same is pair and sys.getrefcount(pair) == count + 1
+del same
+assert sys.getrefcount(pair) == count
 assert lib.client_sequence_list(iter(pair)) == list(pair)
 
 for fn, cls in [(lib.client_set_new, set), (lib.client_frozen_new, frozenset)]:

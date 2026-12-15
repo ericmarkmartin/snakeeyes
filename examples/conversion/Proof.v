@@ -1,5 +1,5 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Conversion.
+From SnakeEyes.Runtime Require Import Result Conversion.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Reference Conversion.
 From SnakeEyes.Examples.Conversion Require Import Code.
 
@@ -44,5 +44,53 @@ Section Clients.
   Proof.
     iIntros (Hvalid) "Hfn #Hapi Hp Hq Hw". iApply (wp_forward_pair with "Hfn").
     iApply ("Hapi" with "[] Hp Hq Hw"). done.
+  Qed.
+
+  Lemma wp_exact_conversion_client op client api p x w :
+    conversion_path op (feature model w x) = AlreadyExact ->
+    fntbl_entry client (convert_client op api) -∗
+    conversion_spec model runtime receiver owned_ref op api -∗ receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗ optional_ref owned_ref (Some x) v ∗ runtime w None }}.
+  Proof.
+    iIntros (Hexact) "Hfn Hapi Hp Hw".
+    iPoseProof (wp_convert_exact model runtime receiver owned_ref op api p x w Hexact
+      with "Hapi Hp Hw") as "H". destruct op; by iApply (wp_forward_ptr with "Hfn H").
+  Qed.
+
+  Lemma wp_invalid_base_client client api p i n x w :
+    val_to_Z i i32 = Some n -> ¬ valid_base n ->
+    fntbl_entry client (impl_client_to_base api) -∗
+    base_spec model runtime receiver owned_ref api -∗ receiver p x -∗ runtime w None -∗
+    WP call_index client p i {{ v, receiver p x ∗ ⌜val_to_loc v = Some NULL_loc⌝ ∗
+      ∃ e after, ⌜invalid_base model n w e after⌝ ∗ runtime after (Some e) }}.
+  Proof.
+    iIntros (Hi Hbad) "Hfn Hapi Hp Hw". iApply (wp_forward_int i32 _ _ _ _ n with "Hfn"); first done.
+    by iApply (wp_bad_radix with "Hapi Hp Hw").
+  Qed.
+
+  Lemma wp_clip_client client api p x w n mid :
+    (∀ out after, index_value model x w out after -> out = Returned n ∧ after = mid) ->
+    fntbl_entry client (impl_client_number_ssize api) -∗ index_size_spec model runtime receiver api -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_pair client p NULL_loc {{ v, ⌜val_to_Z v ssize_t = Some (clip_index (max_int ssize_t) n)⌝ ∗
+      receiver p x ∗ runtime mid None }}.
+  Proof.
+    iIntros (Hknown) "Hfn Hapi Hp Hw". iApply (wp_forward_pair with "Hfn").
+    iPoseProof (wp_index_clipped model runtime receiver api p NULL_loc x w n mid Hknown
+      with "Hapi Hp [//] Hw") as "H".
+    iApply (wp_wand with "H"). by iIntros (v) "($ & $ & _ & $)".
+  Qed.
+
+  Lemma wp_index_raised_client client api p q x err w e mid :
+    valid_error model w err ->
+    (∀ out after, index_value model x w out after -> out = Raised e ∧ after = mid) ->
+    fntbl_entry client (impl_client_number_ssize api) -∗ index_size_spec model runtime receiver api -∗
+    receiver p x -∗ live_argument receiver q err -∗ runtime w None -∗
+    WP call_pair client p q {{ v, ⌜val_to_Z v ssize_t = Some (-1)⌝ ∗
+      receiver p x ∗ live_argument receiver q err ∗ runtime mid (Some e) }}.
+  Proof.
+    iIntros (Hvalid Hknown) "Hfn Hapi Hp Hq Hw". iApply (wp_forward_pair with "Hfn").
+    by iApply (wp_index_raised model runtime receiver api p q x err w e mid
+      with "Hapi Hp Hq Hw").
   Qed.
 End Clients.

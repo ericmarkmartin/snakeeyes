@@ -124,3 +124,71 @@ except TypeError:
     pass
 else:
     raise AssertionError("called a non-callable object")
+
+
+def check_method_projection(mode, flag):
+    trace = []
+    marker = object()
+    fault = RuntimeError(mode)
+
+    def shared(*args, **kw):
+        trace.append(("call", args, tuple(kw.items())))
+        if mode == "function":
+            raise fault
+        if kw:
+            return kw["token"]
+        return args[0] if args else marker
+
+    class Replace:
+        def __get__(self, target, owner):
+            trace.append("bind")
+            owner.run = shared
+            if mode == "getter":
+                raise fault
+            return shared
+
+        def __set__(self, target, value):
+            raise AssertionError("unexpected setter")
+
+        def __del__(self):
+            trace.append("release descriptor")
+
+    class Receiver:
+        run = Replace()
+
+    target = Receiver()
+    if mode == "data":
+        target.__dict__["run"] = shared
+    kw = (("token", marker),)
+    try:
+        result = call(method, "run", (target, marker), kw, flag)
+    except RuntimeError as error:
+        assert mode in {"getter", "function"} and error is fault
+        # A getter's traceback can retain the descriptor.
+        error.__traceback__ = None
+        expected = ["bind", "release descriptor"]
+        if mode == "function":
+            expected.append(("call", (marker,), kw))
+        assert trace == expected, trace
+        return
+
+    assert mode in {"success", "data"} and result is marker
+    assert trace == ["bind", "release descriptor", ("call", (marker,), kw)], trace
+    assert call(method, "run", (target, marker), kw, flag) is marker
+    expected = (marker,) if mode == "data" else (target, marker)
+    assert trace[-1] == ("call", expected, kw)
+
+    class Ordinary:
+        run = shared
+
+    direct_target = Ordinary()
+    shadow = Ordinary()
+    shadow.run = shared
+    assert method_zero("run", direct_target) is direct_target
+    assert method_zero("run", shadow) is marker
+    assert trace[-2:] == [("call", (direct_target,), ()), ("call", (), ())]
+
+
+for projection_mode in "success", "data", "getter", "function":
+    for projection_flag in False, True:
+        check_method_projection(projection_mode, projection_flag)

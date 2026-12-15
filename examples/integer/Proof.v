@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Ssize Integer Exception.
-From SnakeEyes.CAPI Require Import Nullary Unary Integer Exception.
+From SnakeEyes.CAPI Require Import Nullary Unary Integer Exception Indicator.
 From SnakeEyes.Examples.Integer Require Import Code.
 
 Local Open Scope string_scope.
@@ -23,6 +23,16 @@ Section Clients.
     iApply ("Hapi" with "Hp Hw").
   Qed.
 
+  Lemma wp_as_ssize_known_client client convert p x w n :
+    payload w x = Some n -> -(max_int ssize_t + 1) <= n <= max_int ssize_t ->
+    fntbl_entry client (impl_client_as_ssize convert) -∗
+    as_ssize_spec payload raise_error runtime receiver convert -∗ receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v ssize_t = Some n⌝ ∗ receiver p x ∗ runtime w None }}.
+  Proof.
+    iIntros (Hpayload Hrange) "Hclient Hapi Hp Hw". iApply (wp_forward_ptr with "Hclient").
+    by iApply (wp_as_ssize_known with "Hapi Hp Hw").
+  Qed.
+
   Definition conversion_probe_post p o w v : iProp Σ :=
     (receiver p o ∗
      match as_ssize (max_int ssize_t) (payload w o) with
@@ -37,16 +47,10 @@ Section Clients.
     occurred_spec runtime exception_type occurred -∗ receiver p o -∗ runtime w None -∗
     WP call_ptr client p {{ conversion_probe_post p o w }}.
   Proof.
-    iIntros "Hclient #Hconvert #Hoccurred Hp Hw".
-    iPoseProof ("Hconvert" with "Hp Hw") as "Hcall".
-    iApply (wp_after_unary with "Hclient Hcall").
-    iIntros (r) "[Hp Hconverted]". rewrite /conversion_probe_post.
-    destruct (as_ssize (max_int ssize_t) (payload w o)) as [n|why].
-    - iDestruct "Hconverted" as "[_ Hw]".
-      iApply (wp_wand with "(Hoccurred Hw)"). iIntros (v) "[%Hnull Hw]". by iFrame.
-    - iDestruct "Hconverted" as "[_ Herror]". iDestruct "Herror" as (e after Hwhy) "Hw".
-      iApply (wp_wand with "(Hoccurred Hw)"). iIntros (v) "[%Htype Hw]".
-      iFrame "Hp". iExists e, after. by iFrame.
+    iIntros "Hclient Hconvert Hoccurred Hp Hw".
+    iPoseProof (wp_conversion_probe_call payload raise_error runtime receiver exception_type
+      convert occurred p o w with "Hconvert Hoccurred Hp Hw") as "H".
+    iApply (wp_after_unary with "Hclient H"). by iIntros (r) "H".
   Qed.
 
   Corollary wp_probe_minus_one client occurred convert p o w :
@@ -70,14 +74,14 @@ Section Clients.
     WP Call (Val client) [] {{ v, ⌜val_to_loc v = Some NULL_loc⌝ ∗
       ∃ after, ⌜clear_effect release err w after⌝ ∗ runtime after None }}.
   Proof.
-    iIntros "Hfn #Hclear #Hoccurred Hw".
+    iIntros "Hfn Hclear Hoccurred Hw".
+    iPoseProof (wp_clear_probe runtime exception_type release clear occurred w err
+      with "Hclear Hoccurred Hw") as "H".
     iApply (wp_nullary with "Hfn"). iIntros (blocks).
     rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply (wp_wand with "(Hclear Hw)"). iIntros (ignored) "Hpost".
-    iDestruct "Hpost" as (after Heffect) "Hw".
+    iApply (wp_wand with "H"). iIntros (ignored) "H".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. wps_bind.
-    iApply (wp_wand with "(Hoccurred Hw)"). iIntros (v) "[%Hnull Hw]".
-    iApply wps_return. iSplit; first done. iExists after. by iFrame.
+    iApply (wp_wand with "H"). iIntros (v) "H". by iApply wps_return.
   Qed.
 
   Lemma wp_discard_conversion client helper convert clear occurred p o w :
@@ -118,14 +122,15 @@ Section Clients.
     occurred_spec runtime exception_type occurred -∗ runtime w err -∗
     WP Call (Val client) [] {{ v, ⌜indicator_value exception_type w err v⌝ ∗ runtime w err }}.
   Proof.
-    iIntros "Hfn #Hget #Hset #Hoccurred Hw".
+    iIntros "Hfn Hget Hset Hoccurred Hw".
+    iPoseProof (wp_restore_probe runtime exception_type owned_ref replace_effect get set occurred
+      w err with "Hget Hset Hoccurred Hw") as "H".
     iApply (wp_nullary with "Hfn"). iIntros (blocks).
     rewrite /subst_stmt /subst_l /subst /=. wps_bind.
     iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_wand with "(Hget Hw)"). iIntros (ref) "[Href Hw]".
-    iApply (wp_wand with "(Hset Href Hw)"). iIntros (ignored) "Hpost".
-    iDestruct "Hpost" as (after ->) "Hw".
+    iApply (wp_wand with "H"). iIntros (ref) "H".
+    iApply (wp_wand with "H"). iIntros (ignored) "H".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. wps_bind.
-    iApply (wp_wand with "(Hoccurred Hw)"). iIntros (v) "Hv". by iApply wps_return.
+    iApply (wp_wand with "H"). iIntros (v) "H". by iApply wps_return.
   Qed.
 End Clients.

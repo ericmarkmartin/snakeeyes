@@ -36,3 +36,22 @@ void client_clear_weakrefs(PyObject *receiver)
 {
     PyObject_ClearWeakRefs(receiver);
 }
+
+
+static PyObject *client_unobserved(PyObject *receiver)
+{
+    return PyWeakref_NewRef(receiver, NULL);
+}
+
+/* Close the weak handle on either exit. A successful lock owns a
+   separate strong reference to the original receiver. */
+PyObject *client_weak_roundtrip(PyObject *receiver)
+{
+    PyObject *temporary = client_unobserved(receiver);
+    if (temporary) {
+        PyObject *result = client_lock(temporary);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

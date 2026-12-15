@@ -4,14 +4,14 @@ import sys
 
 lib = ctypes.PyDLL(sys.argv[1])
 for name in ("attr_set", "item_set", "dict_set", "attr_delete", "item_delete",
-             "dict_delete", "list_append", "list_reverse", "list_sort", "set_add",
-             "set_discard", "set_contains", "dict_contains", "set_clear", "set_pop"):
+             "dict_delete", "list_append", "append_reverse", "list_reverse", "list_sort", "set_add",
+             "set_discard", "set_contains", "dict_contains", "set_clear", "set_pop", "set_clear_pop"):
     client = getattr(lib, "client_" + name)
     arity = 3 if name.endswith("_set") else 2
-    if name in ("list_reverse", "list_sort", "set_clear", "set_pop"):
+    if name in ("list_reverse", "list_sort", "set_clear", "set_pop", "set_clear_pop"):
         arity = 1
     client.argtypes = [ctypes.py_object] * arity
-    client.restype = ctypes.py_object if name == "set_pop" else ctypes.c_int
+    client.restype = ctypes.py_object if name in ("set_pop", "set_clear_pop") else ctypes.c_int
 
 
 class Target:
@@ -61,6 +61,25 @@ assert lib.client_list_append(items, items) == 0 and items[-1] is items
 items.pop()
 
 
+class CustomList(list):
+    def fail(self, *args):
+        raise AssertionError("list override was called")
+
+    append = reverse = fail
+
+
+for initial in [[], [1, 2], [1, 2, 3]]:
+    items = CustomList(initial)
+    count = sys.getrefcount(value)
+    assert lib.client_append_reverse(items, value) == 0
+    assert items == [value, *reversed(initial)]
+    assert sys.getrefcount(value) == count + 1
+    assert lib.client_append_reverse(items, items) == 0
+    assert items[0] is items and items[1:] == [*initial, value]
+    items.clear()
+    assert sys.getrefcount(value) == count
+
+
 class BadOrder:
     def __lt__(self, other):
         raise failure
@@ -98,6 +117,19 @@ values.add(Refill())
 assert lib.client_set_clear(values) == 0 and values == {"new"}
 
 
+# Dropping an element can insert a replacement before PySet_Pop.
+values.clear()
+values.add(Refill())
+assert lib.client_set_clear_pop(values) == "new" and not values
+values.add(1)
+try:
+    lib.client_set_clear_pop(values)
+except KeyError:
+    assert not values
+else:
+    raise AssertionError("pop after clearing an ordinary set succeeded")
+
+
 class BadHash:
     def __hash__(self):
         raise failure
@@ -111,3 +143,408 @@ for fn, container in ((lib.client_set_contains, values), (lib.client_set_add, va
         assert error is failure
     else:
         raise AssertionError("lost the hash error")
+
+
+class InstallKey:
+    def __init__(self, target, method):
+        self.target = target
+        self.method = method
+
+    def __index__(self):
+        changes.append("convert")
+        setattr(self.target, self.method, installed)
+        return -3
+
+
+def installed(self, index, *values):
+    changes.append(("installed", index, values))
+    return NotImplemented
+
+
+for method, values in (("__setitem__", (value,)), ("__delitem__", ())):
+    class InitiallyEmpty:
+        pass
+
+    changes = []
+    key = InstallKey(InitiallyEmpty, method)
+    operation = lib.client_item_set if values else lib.client_item_delete
+    assert operation(InitiallyEmpty(), key, *values) == 0
+    assert changes == ["convert", ("installed", -3, values)]
+
+
+class RawKey:
+    def __index__(self):
+        raise AssertionError("converted a key on the mapping path")
+
+
+class SetResult:
+    def __del__(self):
+        changes.append("release")
+        Writes.__delitem__ = installed
+
+
+class Writes:
+    def __setitem__(self, key, value):
+        changes.append(("set", key, value))
+        return SetResult()
+
+    def __delitem__(self, key):
+        raise AssertionError("used the previous deletion method")
+
+
+writes, key = Writes(), RawKey()
+changes.clear()
+assert lib.client_item_set(writes, key, writes) == 0
+assert lib.client_item_delete(writes, key) == 0
+assert changes == [("set", key, writes), "release", ("installed", key, ())]
+
+
+def remember_index(self, index, value):
+    assert value is self
+    changes.append(("setter", index))
+    return index
+
+
+def remember_delete(self, key):
+    changes.append(("deleter", key))
+    return NotImplemented
+
+
+def remember_get(self, key):
+    changes.append(("getter", key))
+    return key
+
+
+class InstallingKey:
+    def __index__(self):
+        changes.append("install")
+        Combined.__setitem__ = remember_index
+        Combined.__delitem__ = remember_delete
+        return -3
+
+
+class Combined:
+    def __len__(self):
+        changes.append("length")
+        Combined.__getitem__ = remember_get
+        return 2
+
+    def __getitem__(self, key):
+        raise AssertionError("used the previous getter")
+
+
+changes.clear()
+combined, key = Combined(), InstallingKey()
+assert lib.client_item_set(combined, key, combined) == 0
+assert combined[key] is key
+assert lib.client_item_delete(combined, key) == 0
+assert changes == ["install", "length", ("setter", -1), ("getter", key), ("deleter", key)]
+
+
+# PyObject_SetAttr can intern an exact name. A str subclass keeps its
+# original identity. Both hooks can return the name as their result.
+class Name(str):
+    pass
+
+
+class NamedWrites:
+    def __setattr__(self, name, value):
+        assert self is value
+        changes.append(("set name", name))
+        return name
+
+    def __delattr__(self, name):
+        changes.append(("delete name", name))
+        return name
+
+
+canonical_name = sys.intern("descriptor_field")
+original_name = "".join(["descriptor", "_field"])
+assert original_name == canonical_name and original_name is not canonical_name
+subclass_name = Name(canonical_name)
+writer = NamedWrites()
+for source, expected in ((original_name, canonical_name), (subclass_name, subclass_name)):
+    changes.clear()
+    before = sys.getrefcount(expected)
+    assert lib.client_attr_set(writer, source, writer) == 0
+    assert lib.client_attr_delete(writer, source) == 0
+    assert [op for op, name in changes] == ["set name", "delete name"]
+    assert all(name is expected for op, name in changes)
+    changes.clear()
+    assert sys.getrefcount(expected) == before
+
+
+# The captured descriptor outlives the temporary returned by its setter.
+# The next mutation uses the replacement, including its failure path.
+class SetterResult:
+    def __del__(self):
+        changes.append(("release result", vars(Managed)[canonical_name] is replacement))
+
+
+class ManagedDescriptor:
+    def __init__(self, first):
+        self.first = first
+
+    def __set__(self, obj, value):
+        assert obj is value and self is not replacement
+        changes.append("set descriptor")
+        Managed.descriptor_field = replacement
+        return SetterResult()
+
+    def __delete__(self, obj):
+        assert self is replacement
+        changes.append("delete descriptor")
+        raise failure
+
+    def __del__(self):
+        if self.first:
+            changes.append("release descriptor")
+
+
+class Managed:
+    descriptor_field = ManagedDescriptor(True)
+
+
+managed, replacement = Managed(), ManagedDescriptor(False)
+changes.clear()
+assert lib.client_attr_set(managed, original_name, managed) == 0
+assert changes == ["set descriptor", ("release result", True), "release descriptor"]
+try:
+    lib.client_attr_delete(managed, original_name)
+except LookupError as error:
+    assert error is failure
+else:
+    raise AssertionError("lost the replacement descriptor's error")
+assert changes[-1] == "delete descriptor"
+
+
+# Reentrant key comparisons can invalidate an entire table or just
+# remove the resident key. A retry keeps the original query hash.
+probe_error = KeyError("comparison failed")
+
+
+class ProbeQuery:
+    def __hash__(self):
+        probe_events.append("hash")
+        return 2
+
+
+class ProbeKey:
+    def __hash__(self):
+        return 2
+
+    def __eq__(self, other):
+        assert other is probe_key
+        probe_events.append("equal")
+        if probe_case == "resize":
+            if probe_events.count("equal") > 1:
+                return True
+            if isinstance(table, dict):
+                table.update((k, k) for k in range(100, 114))
+                for k in range(100, 114):
+                    del table[k]
+            else:
+                table.update(range(100, 114))
+                for k in range(100, 114):
+                    table.remove(k)
+        elif probe_case in ("remove", "error"):
+            if isinstance(table, dict):
+                del table[self]
+            else:
+                table.remove(self)
+            if probe_case == "error":
+                raise probe_error
+        return True
+
+
+probe_key = ProbeQuery()
+for client in (lib.client_dict_contains, lib.client_set_contains, lib.client_set_discard):
+    for probe_case in ("hit", "resize", "remove", "error"):
+        resident = ProbeKey()
+        table = {resident: value} if client is lib.client_dict_contains else {resident}
+        probe_events = []
+        if probe_case == "error":
+            try:
+                client(table, probe_key)
+            except KeyError as error:
+                assert error is probe_error
+                error.__traceback__ = None
+            else:
+                raise AssertionError("lost comparison error after removal")
+        else:
+            assert client(table, probe_key) == (probe_case != "remove")
+        comparisons = 2 if probe_case == "resize" else 1
+        assert probe_events == ["hash"] + ["equal"] * comparisons
+        stays = client is not lib.client_set_discard and probe_case in ("hit", "resize")
+        assert (resident in table) == stays
+
+
+# Equality removes the original key. Dropping its last reference
+# reinserts the query itself, which a restarted discard must remove.
+class FinalizingProbeKey(ProbeKey):
+    def __del__(self):
+        probe_events.append("release")
+        if isinstance(table, dict):
+            table[probe_key] = value
+        else:
+            table.add(probe_key)
+
+
+probe_case = "remove"
+for client in (lib.client_dict_contains, lib.client_set_contains, lib.client_set_discard):
+    table = {FinalizingProbeKey(): value} if client is lib.client_dict_contains else {FinalizingProbeKey()}
+    probe_events = []
+    assert client(table, probe_key) == 1
+    assert probe_events == ["hash", "equal", "release", "hash"]
+    assert len(table) == (client is not lib.client_set_discard)
+    if table:
+        assert next(iter(table)) is probe_key
+
+# A write probes the current table, retaining the incoming references
+# across callbacks. Equal but nonidentical keys keep the resident on a
+# hit. An equality callback may remove it, resize, or raise after removal.
+for client, values in ((lib.client_dict_set, (value,)), (lib.client_dict_delete, ())):
+    for probe_case in ("hit", "resize", "remove", "error"):
+        resident = ProbeKey()
+        table = {resident: object()}
+        probe_events = []
+        before = sys.getrefcount(value)
+        try:
+            result = client(table, probe_key, *values)
+        except KeyError as error:
+            if probe_case == "error":
+                assert error is probe_error
+                error.__traceback__ = None
+            else:
+                assert not values and probe_case == "remove"
+                assert error.args[0] is probe_key
+            assert not table
+        else:
+            assert result == 0 and probe_case != "error"
+            if values:
+                expected = probe_key if probe_case == "remove" else resident
+                assert len(table) == 1 and next(iter(table)) is expected
+                assert next(iter(table.values())) is value
+            else:
+                assert probe_case != "remove" and not table
+        assert probe_events == ["hash", "equal"] + ["equal"] * (probe_case == "resize")
+        assert sys.getrefcount(value) == before + bool(table)
+
+
+class WriteHashError:
+    def __hash__(self):
+        probe_events.append("hash")
+        raise probe_error
+
+
+for client, values in ((lib.client_dict_set, (value,)), (lib.client_dict_delete, ())):
+    table = {}
+    probe_events = []
+    before = sys.getrefcount(value)
+    try:
+        client(table, WriteHashError(), *values)
+    except KeyError as error:
+        assert error is probe_error
+        error.__traceback__ = None
+    else:
+        raise AssertionError("write ignored a failed hash")
+    assert sys.getrefcount(value) == before
+    assert not table and probe_events == ["hash"]
+
+
+# A displaced value observes the committed replacement before
+# PyDict_SetItem returns, and can immediately replace it again.
+class Displaced:
+    def __del__(self):
+        probe_events.append(("displaced", next(iter(table.values())) is value))
+        table[resident] = "changed"
+
+
+class UpdatingKey(ProbeKey):
+    __hash__ = ProbeKey.__hash__
+
+    def __eq__(self, other):
+        probe_events.append("equal")
+        table[self] = Displaced()
+        return True
+
+
+resident = UpdatingKey()
+table = {resident: object()}
+before = sys.getrefcount(value)
+probe_events = []
+assert lib.client_dict_set(table, probe_key, value) == 0
+assert probe_events == ["hash", "equal", ("displaced", True)]
+assert sys.getrefcount(value) == before
+assert next(iter(table)) is resident and table[resident] == "changed"
+
+
+# Deletion detaches both references before the first release. The
+# resident key can insert a new item while the old value is still live.
+class ReappearingKey(ProbeKey):
+    def __del__(self):
+        probe_events.append(("key", len(table)))
+        table[probe_key] = "reinserted"
+
+
+class DeletedValue:
+    def __del__(self):
+        probe_events.append(("value", next(iter(table.values()))))
+        table[probe_key] = "updated"
+
+
+probe_case = "resize"
+table = {ReappearingKey(): DeletedValue()}
+probe_events = []
+assert lib.client_dict_delete(table, probe_key) == 0
+assert probe_events == ["hash", "equal", "equal", ("key", 0), "hash",
+                        ("value", "reinserted"), "hash"]
+assert len(table) == 1 and next(iter(table)) is probe_key
+assert next(iter(table.values())) == "updated"
+
+
+class WriteFinalizer(ProbeKey):
+    def __del__(self):
+        probe_events.append("release")
+        table[probe_key] = "new"
+
+
+probe_case = "remove"
+for client, values in ((lib.client_dict_set, (value,)), (lib.client_dict_delete, ())):
+    table = {WriteFinalizer(): object()}
+    probe_events = []
+    assert client(table, probe_key, *values) == 0
+    assert probe_events == ["hash", "equal", "release", "hash"]
+    assert bool(table) == bool(values)
+    if table:
+        assert next(iter(table)) is probe_key and next(iter(table.values())) is value
+
+
+# A same-value update must neither drop the resident nor change
+# the number of strong references to that value.
+table = {FinalizingProbeKey(): object()}
+probe_events = []
+before = sys.getrefcount(value)
+assert lib.client_dict_set(table, probe_key, value) == 0
+assert probe_events == ["hash", "equal", "release", "hash"]
+assert next(iter(table)) is probe_key and sys.getrefcount(value) == before + 1
+assert lib.client_dict_delete(table, probe_key) == 0
+assert sys.getrefcount(value) == before
+
+
+class ClearingKey(ProbeKey):
+    __hash__ = ProbeKey.__hash__
+
+    def __eq__(self, other):
+        probe_events.append("equal")
+        table.clear()
+        return True
+
+
+# Clearing during a search replaces the backing allocation with empty
+# keys. Insertion must handle that layout even with a non-Unicode query.
+table = {ClearingKey(): object()}
+probe_events = []
+assert lib.client_dict_set(table, probe_key, value) == 0
+assert probe_events == ["hash", "equal"]
+assert next(iter(table)) is probe_key and next(iter(table.values())) is value

@@ -70,3 +70,9 @@ void client_dict_clear(PyObject *receiver)
 {
     PyDict_Clear(receiver);
 }
+
+PyObject *client_clear_keys(PyObject *receiver)
+{
+    PyDict_Clear(receiver);
+    return PyMapping_Keys(receiver);
+}

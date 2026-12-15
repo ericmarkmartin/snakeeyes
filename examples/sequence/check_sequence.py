@@ -61,7 +61,11 @@ for fn, args in [(concat, (Seq(), Numeric())), (repeat, (Numeric(), 3))]:
         raise AssertionError("unexpected numeric fallback")
 
 for x in ([1], (1,)):
-    assert fast(x, b"message") is x
+    count = sys.getrefcount(x)
+    same = fast(x, b"message")
+    assert same is x and sys.getrefcount(x) == count + 1
+    del same
+    assert sys.getrefcount(x) == count
 assert fast(iter(xs), b"message") == xs
 
 
@@ -84,7 +88,11 @@ s = new(id(start), id(stop), id(step))
 assert s.start is start and s.stop is stop and s.step == 0
 assert abstract(Seq(), -3, -1) == slice(-3, -1)
 pair = (1, 2)
-assert tuples(pair, -1, sys.maxsize) is pair
+count = sys.getrefcount(pair)
+whole = tuples(pair, -1, sys.maxsize)
+assert whole is pair and sys.getrefcount(pair) == count + 1
+del whole
+assert sys.getrefcount(pair) == count
 assert tuples(pair, 3, 1) == ()
 assert concrete(xs, -2, -1) == [] and abstract(xs, -2, -1) == [1]
 assert delete(xs, -2, -1) == 0 and xs == [1, 3, 3]
@@ -101,3 +109,64 @@ def mutate():
 
 source = mutate()
 assert splice(xs, 2, 4, id(source)) == 0 and xs == [6, 7]
+
+
+observed = []
+
+
+class Retired:
+    def __del__(self):
+        observed.append(list(xs))
+        xs.append(9)
+
+
+xs = [Retired(), 2]
+replacement = [3, 4]
+assert splice(xs, 0, 1, id(replacement)) == 0
+assert observed == [[3, 4, 2]] and xs == [3, 4, 2, 9]
+
+
+# A repeated item retains its identity in every copy. The original
+# input and the published result can subsequently be changed separately.
+item = object()
+original = [item]
+product = repeat(original, 3)
+assert product is not original and len(product) == 3
+assert all(value is item for value in product)
+original.clear()
+assert product[2] is item
+assert iconcat(product, product) is product
+assert len(product) == 6 and all(value is item for value in product)
+
+pair = (item, object())
+for operation in repeat, irepeat:
+    assert operation(pair, 1) is pair
+for operation in concat, iconcat:
+    assert operation((), pair) is pair and operation(pair, ()) is pair
+
+for operation in repeat, irepeat:
+    source = [1, 2]
+    try:
+        operation(source, sys.maxsize)
+    except MemoryError:
+        assert source == [1, 2]
+    else:
+        raise AssertionError("overflowing repeat succeeded")
+
+
+class OnClear:
+    def __init__(self, index):
+        self.index = index
+
+    def __del__(self):
+        observed.append((self.index, list(clearing)))
+        if self.index == 2:
+            clearing.append(item)
+
+
+for count in 0, -1:
+    observed = []
+    clearing = [OnClear(1), OnClear(2)]
+    answer = irepeat(clearing, count)
+    assert answer is clearing and answer == [item]
+    assert observed == [(2, []), (1, [item])]

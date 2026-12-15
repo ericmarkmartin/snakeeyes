@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Text Codecs CodecRegistry CharMap.
 From SnakeEyes.Iris Require Import Contract.
-From SnakeEyes.CAPI Require Import Nullary Unary Binary Ternary Forward CString Reference CharMap.
+From SnakeEyes.CAPI Require Import Nullary Unary Binary Ternary Forward CString Reference Stack CharMap.
 From SnakeEyes.Examples.CharMap Require Import Code.
 Require SnakeEyes.Runtime.StatefulDecode.
 
@@ -81,19 +81,18 @@ Section Clients.
     receiver p x -∗ runtime w None -∗
     WP call_ptr client p {{ v, receiver p x ∗ object_post runtime owned_ref (yields model data) v }}.
   Proof.
-    iIntros (Hx Hparse) "Hfn #Hfrom #Hget Hp Hw". iApply (wp_unary with "Hfn").
+    iIntros (Hx Hparse) "Hfn Hfrom Hget Hp Hw".
+    iPoseProof (wp_default_decode_calls model runtime receiver owned_ref from get p x input data w
+      Hx Hparse with "Hfrom Hget Hp Hw") as "Hcalls".
+    iApply (wp_unary with "Hfn").
     iIntros (frame blocks Hframe) "Harg". rewrite /subst_stmt /subst_l /subst /=.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Harg");
-      [by right|apply val_to_of_loc|exact Hframe|apply val_of_loc_n_length|].
-    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
-    iApply (wp_wand with "Hget"). iIntros (ptr) "Hname".
-    iDestruct "Hname" as (q frac [Hv [Hnz Hfrac]]) "Hname".
+    iApply (wp_ptr_local _ _ _ Hframe with "Harg"). iIntros "Harg".
+    iApply (wp_wand with "Hcalls"). iIntros (ptr) "H".
+    iDestruct "H" as (q frac [Hv [Hnz Hfrac]]) "Hcall".
     destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
     iApply @wp_value. simpl.
-    iPoseProof (wp_default_bytes model runtime receiver owned_ref from p q frac x input data w Hx Hparse
-      with "Hfrom Hp Hname Hw") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & _ & Hpost)".
-    iApply wps_return. iFrame "Hp Hpost". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
+    iApply wps_return. iFrame "Hp Hpost". by iApply (forget_pointer with "Harg").
   Qed.
 End Clients.

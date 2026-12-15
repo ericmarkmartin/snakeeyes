@@ -16,6 +16,7 @@ def bind(name, args, result=None):
 set_none = bind("client_set_none", [obj])
 set_object = bind("client_set_object", [obj, obj])
 set_string = bind("client_set_string", [obj, c.c_char_p])
+capture = bind("client_capture_object", [obj, obj], obj)
 bad_internal = bind("client_bad_internal", [])
 given = bind("client_given_matches", [obj, obj], c.c_int)
 probe = bind("inspect_set_matches", [obj, obj, ptr, ptr], obj)
@@ -90,3 +91,15 @@ try:
 except ArithmeticError as context:
     assert raises(ValueError, set_none, ValueError).__context__ is context
     assert sys.exception() is context
+
+# The capture consumes the pending indicator and returns a new reference.
+assert capture(LookupError, instance) is instance
+assert capture(ValueError, ("a", 3)).args == ("a", 3)
+assert capture(ValueError, None).args == ()
+assert capture(Broken, None) is failure
+
+# Normalization uses the metaclass hook, while the matching tests above
+# consult the actual type hierarchy.
+trapped = capture(Parent, Child())
+assert type(trapped) is AssertionError
+assert trapped.args == ("matching must use the real type hierarchy",)

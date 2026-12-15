@@ -1,7 +1,8 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Construction.
-From SnakeEyes.CAPI Require Import Unary Ternary Reference Status Construction.
+From SnakeEyes.CAPI Require Import Unary Ternary Reference Status Stack Construction.
 From SnakeEyes.Examples.Construction Require Import Code.
+Local Open Scope string_scope.
 
 Definition creator kind :=
   match kind with ListPayload => impl_client_list_new | TuplePayload => impl_client_tuple_new end.
@@ -62,78 +63,47 @@ Section Clients.
     live_argument receiver q (Some item) -∗ runtime w None -∗
     WP call_ptr client q {{ one_post kind q item w }}.
   Proof.
-    iIntros "Hfn #Hmake #Hset #Hretain #Hpublish Hq Hw".
+    iIntros "Hfn Hmake Hset Hretain Hpublish Hq Hw".
+    iPoseProof (wp_one_start model runtime receiver owned_ref building kind make set retain
+      q item w with "Hmake Hset Hretain Hpublish Hq Hw") as "H".
     have Hbody : make_one kind make set retain = impl_client_tuple_one make set retain
       by destruct kind; done.
-    rewrite Hbody.
-    iApply (wp_call (val_of_loc client) [val_of_loc q] with "Hfn").
-    - apply val_to_of_loc.
-    - constructor; [apply val_of_loc_n_length|constructor].
-    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
-      iDestruct (big_sepL2_cons_inv_r with "Hlocals") as (slot rest ->) "[Hslot Hrest]".
-      iDestruct (big_sepL2_nil_inv_r with "Hrest") as %->.
-      inversion Hlayout as [|arg ? tail ? Harg Htail]; subst. inversion Htail; subst. simpl.
-      iDestruct "Hargs" as "[Harg _]".
-      iDestruct (heap_mapsto_layout_has_layout with "Hslot") as %Hslot.
-      iExists (λ v, (arg ↦|void*| ∗ slot ↦|void*| ∗ one_post kind q item w v)%I).
-      iSplitL "Harg Hslot Hq Hw"; last first.
-      { iIntros (v) "(Harg & Hslot & Hv)". by iFrame. }
-      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
-      iNext. rewrite /subst_stmt /subst_l /subst /=.
-      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. iApply @wp_value. simpl.
-      iPoseProof ("Hmake" $! (i2v 1 i64) 1 w with "[] Hw") as "Hcall";
-        first by iPureIntro; apply (i2v_bool_Some true).
-      iApply (wp_wand with "Hcall"). iIntros (v) "Hnew".
-      iDestruct "Hnew" as (p out mid Hv) "(Htest & %Hnew & Hout)".
-      have Hlen : has_layout_val v void* by apply val_to_loc_length; eauto.
-      have Hcast : mem_cast_id v PtrOp by intros st; rewrite /mem_cast /= Hv.
-      iApply wps_assign; [by right | apply val_to_of_loc |].
-      iModIntro. iFrame "Hslot". iSplit; first done. iNext. iIntros "Hslot". iModIntro.
-      wps_bind. iApply (wp_deref with "Hslot"); [by right | apply val_to_of_loc | exact Hslot | exact Hlen |].
-      iNext. iIntros (st) "Hslot". rewrite Hcast.
-      iApply (wps_if_ptr with "Htest"); first done.
-      destruct out as [obj|e].
-      + iDestruct "Hout" as "(%Hnz & Hb & Hw)".
-        rewrite bool_decide_true; last by intros ->.
-        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. simpl. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-        iApply (wp_deref with "Hslot"); [by right | apply val_to_of_loc | exact Hslot | exact Hlen |].
-        iNext. iIntros (st') "Hslot". rewrite Hcast.
-        iApply @wp_value. simpl. iApply wp_call_bind. iApply @wp_value. simpl.
-        iApply (wp_deref with "Harg");
-          [by right | apply val_to_of_loc | exact Harg | apply val_of_loc_n_length |].
-        iNext. iIntros (st'') "Harg". rewrite mem_cast_id_loc.
-        iApply (wp_wand with "(Hretain Hq Hw)"). iIntros (u) "(%Hu & Hq & Howned & Hw)".
-        iDestruct "Hq" as "[%Hq Hreceiver]".
-        destruct (val_of_to_loc _ _ Hu) as [->|[_ ->]]; last done.
-        destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
-        iPoseProof ("Hset" $! p (i2v 0 i64) q obj (vacant 1) 0 item mid
-          with "[] Hb Howned Hw") as "Hcall"; first by iPureIntro; apply (i2v_bool_Some false).
-        iApply (wp_wand with "Hcall"). iIntros (status) "H".
-        iDestruct "H" as (slots result after Hfill) "[Hb Hr]".
-        destruct (fill_singleton _ _ _ _ _ _ _ _ Hfill) as [-> [-> Hinstalled]].
-        iDestruct "Hr" as "[_ Hw]".
-        iDestruct ("Hpublish" $! kind p obj [item] after None with "Hb Hw")
-          as "(%Hcontents & Href & Hw)".
-        iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. simpl. wps_bind. iApply (wp_deref with "Hslot");
-          [by right | apply val_to_of_loc | exact Hslot | exact Hlen |].
-        iNext. iIntros (st3) "Hslot". rewrite mem_cast_id_loc. iApply wps_return.
-        iSplitL "Harg". { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
-        iSplitL "Hslot". { iExists (val_of_loc p). by iFrame. }
-        iSplitL "Hreceiver". { by iFrame. }
-        iExists (Returned obj), after. iSplit; first by iPureIntro; exists mid.
-        simpl. iFrame "Hw". iExists p. by iFrame.
-      + iDestruct "Hout" as "[%Heq Hw]". subst p. rewrite bool_decide_false; last by intros H; apply H.
-        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
-        iNext. simpl. wps_bind. iApply (wp_deref with "Hslot");
-          [by right | apply val_to_of_loc | exact Hslot | exact Hlen |].
-        iNext. iIntros (st') "Hslot". rewrite Hcast. iApply wps_return.
-        iSplitL "Harg". { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
-        iSplitL "Hslot". { iExists v. by iFrame. }
-        iFrame "Hq". iExists (Raised e), mid. iSplit; first by iPureIntro; exists mid.
-        by iFrame.
+    rewrite Hbody. iApply (wp_one_local "receiver" "result" with "Hfn"); [done|done|done|].
+    iIntros (a slot Ha) "Ha Hslot". iApply wps_goto.
+    { rewrite /local_blocks lookup_fmap lookup_insert. done. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. iApply @wp_value. simpl.
+    iApply (wp_wand with "H"). iIntros (v) "H".
+    iDestruct "H" as (p Hv) "[Htest H]".
+    have Hlen : has_layout_val v void* by apply val_to_loc_length; eauto.
+    have Hcast : mem_cast_id v PtrOp by intros st; rewrite /mem_cast /= Hv.
+    iApply (wps_store _ _ _ PtrOp _ _ Hlen with "Hslot"). iIntros (Hslot) "Hslot".
+    wps_bind. iApply (wp_deref with "Hslot"); [by right|apply val_to_of_loc|exact Hslot|done|].
+    iNext. iIntros (st) "Hslot". rewrite Hcast.
+    iApply (wps_if_ptr with "Htest"); first done.
+    iDestruct "H" as "[[%Heq Hpost]|[%Hnz H]]".
+    - subst p. rewrite bool_decide_false; last by intros H; apply H.
+      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext]).
+      rewrite /subst_stmt /subst_l /subst /=.
+      wps_bind. iApply (wp_deref with "Hslot"); [by right|apply val_to_of_loc|exact Hslot|done|].
+      iNext. iIntros (st') "Hslot". rewrite Hcast. iApply wps_return.
+      iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+      iSplitL "Ha"; first done. iSplitL "Hslot"; last done. iExists v. by iFrame.
+    - rewrite bool_decide_true; last by intros ->.
+      destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
+      iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Hslot with "Hslot"). iIntros "Hslot".
+      iApply @wp_value. simpl. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+      iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+      iApply (wp_wand with "H"). iIntros (u) "[%Hu H]".
+      destruct Hu as [Hu Hq]. destruct (val_of_to_loc _ _ Hu) as [->|[_ ->]]; last done.
+      iApply (wp_wand with "H"). iIntros (status) "[_ Hpost]".
+      iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+      iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+      iApply (wp_ptr_local _ _ _ Hslot with "Hslot"). iIntros "Hslot".
+      iDestruct (forget_pointer _ _ Hslot with "Hslot") as "Hslot".
+      iApply wps_return. iFrame "Ha Hslot". done.
   Qed.
 End Clients.

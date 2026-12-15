@@ -2,6 +2,7 @@
 #include <Python.h>
 
 PyObject *client_get_handled(void);
+PyObject *client_change_handled(PyObject *);
 void client_set_handled(PyObject *);
 void client_get_info(PyObject **, PyObject **, PyObject **);
 void client_set_info(PyObject *, PyObject *, PyObject *);
@@ -39,13 +40,24 @@ int inspect_handler(PyObject *replacement)
     PyObject *type, *value, *trace;
     PyObject *before = client_get_handled();
     client_get_info(&type, &value, &trace);
-    client_set_handled(replacement);
-    PyObject *during = client_get_handled();
+    PyObject *during = client_change_handled(replacement);
     client_set_info(type, value, trace);
     PyObject *after = client_get_handled();
     int ok = during == replacement && before == after && !PyErr_Occurred();
     Py_DecRef(before);
     Py_DecRef(during);
+    Py_DecRef(after);
+    return ok;
+}
+
+/* Called inside a generator whose own exception slot is empty. */
+int inspect_inherited(void)
+{
+    PyObject *before = client_get_handled();
+    client_set_handled(NULL);
+    PyObject *after = client_change_handled(Py_None);
+    int ok = before != NULL && before == after && !PyErr_Occurred();
+    Py_DecRef(before);
     Py_DecRef(after);
     return ok;
 }

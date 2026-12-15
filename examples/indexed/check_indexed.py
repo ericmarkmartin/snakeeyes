@@ -113,3 +113,116 @@ for fn, args in ((lib.client_sequence_get, ()), (lib.client_sequence_set, (value
     else:
         raise AssertionError("ignored failure during index adjustment")
 assert not events
+
+
+created = object()
+
+
+class MutableLength:
+    def __init__(self):
+        self.items = [value]
+
+    def __len__(self):
+        self.items.append(created)
+        return len(self.items)
+
+    def __getitem__(self, index):
+        assert index == 1 and len(self.items) == 2
+        return self.items[index]
+
+
+ptr = lib.client_sequence_get(MutableLength(), -1)
+assert ptr == id(created)
+decref(ptr)
+
+
+class WithoutLength:
+    def __delitem__(self, index):
+        events.append(index)
+
+
+assert lib.client_sequence_delete(WithoutLength(), -4) == 0
+assert events == [-4]
+
+
+class KeyEcho:
+    def __getitem__(self, index):
+        events.append(("read", index))
+        return index
+
+    def __setitem__(self, index, item):
+        events.append(("set", index, item))
+        return index
+
+    def __delitem__(self, index):
+        events.append(("delete", index))
+        return index
+
+
+class RebindWhileMeasuring(KeyEcho):
+    def __len__(self):
+        events.append("length")
+        type(self).__getitem__ = KeyEcho.__getitem__
+        return 4
+
+    def __getitem__(self, index):
+        raise AssertionError("captured the getter before adjusting the index")
+
+
+events.clear()
+echo = RebindWhileMeasuring()
+ptr = lib.client_sequence_get(echo, -1004)
+assert ctypes.cast(ptr, ctypes.py_object).value == -1000
+decref(ptr)
+assert lib.client_sequence_set(echo, -1004, echo) == 0
+assert lib.client_sequence_delete(echo, -1004) == 0
+assert events == [
+    "length", ("read", -1000), "length", ("set", -1000, echo), "length", ("delete", -1000)
+]
+
+
+# The direct API rejects -1. The sequence protocol adjusts it once.
+# Both promoted aliases must remain live after the tuple is gone.
+import weakref
+
+
+class TupleValue:
+    pass
+
+
+item = TupleValue()
+watch = weakref.ref(item)
+pair = (item, item)
+bad_index(lib.client_tuple_ref, pair, -1)
+bad_index(lib.client_sequence_get, pair, -3)
+last = lib.client_sequence_get(pair, -1)
+first = lib.client_sequence_get(pair, -2)
+assert last == first == id(item)
+del pair, item
+assert watch() is not None
+decref(last)
+assert watch() is not None
+decref(first)
+assert watch() is None
+
+
+class TupleOverride(tuple):
+    def __len__(self):
+        events.append("tuple length")
+        return 7
+
+    def __getitem__(self, index):
+        events.append(("tuple get", index))
+        return value
+
+
+events.clear()
+special = TupleOverride((object(),))
+stored = tuple.__getitem__(special, 0)
+assert lib.client_tuple_get(special, 0) == id(stored)
+bad_index(lib.client_tuple_ref, special, -1)
+assert events == []
+ptr = lib.client_sequence_get(special, -1)
+assert ptr == id(value)
+decref(ptr)
+assert events == ["tuple length", ("tuple get", 6)]

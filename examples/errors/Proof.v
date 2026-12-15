@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Errors.
-From SnakeEyes.CAPI Require Import Unary Binary Nullary Forward Status Errors.
+From SnakeEyes.CAPI Require Import Unary Binary Nullary Forward Status Reference Exception Stack Errors.
 From SnakeEyes.Examples.Errors Require Import Code.
 
 Definition builtin_client kind :=
@@ -71,11 +71,7 @@ Section Clients.
     iApply (wp_forward_pair with "Hfn"). iApply ("Hapi" with "[] [] Hp Hq Hw"); done.
   Qed.
 
-  Definition probe_post p q cls target w v : iProp Σ :=
-    (receiver p cls ∗ receiver q target ∗ ∃ e after classes,
-      ⌜set_object model cls None w e after⌝ ∗ ⌜targets view after target classes⌝ ∗
-      ⌜val_to_Z v i32 = Some (bool_code (accepts view after (class_of view after e) classes))⌝ ∗
-      runtime after (Some e))%I.
+  Definition probe_post := set_matches_post model runtime receiver.
 
   (* The constructor can raise a different exception. Re-establish the
      target in the resulting world before consulting the new indicator. *)
@@ -87,26 +83,53 @@ Section Clients.
     receiver p cls -∗ receiver q target -∗ runtime w None -∗
     WP call_pair client p q {{ probe_post p q cls target w }}.
   Proof.
-    iIntros (Hcls Htargets) "Hfn #Hset #Hcheck Hp Hq Hw". iApply (wp_pair with "Hfn").
-    iIntros (a b blocks Ha Hb) "Ha Hb".
+    iIntros (Hcls Htargets) "Hfn Hset Hcheck Hp Hq Hw".
+    iPoseProof (wp_set_matches_calls model runtime receiver set check p q cls target w
+      Hcls Htargets with "Hset Hcheck Hp Hq Hw") as "Hcalls".
+    iApply (wp_pair with "Hfn"). iIntros (a b blocks Ha Hb) "Ha Hb".
+    rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "Hcalls"). iIntros (ignored) "Hcheck".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+    wps_bind. iApply (wp_call_pointer _ _ _ _ Hb with "Hb"). iIntros "Hb".
+    iApply (wp_wand with "Hcheck"). iIntros (v) "Hpost". iApply wps_return.
+    iFrame "Hpost". iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
+    by iApply (forget_pointer with "Hb").
+  Qed.
+
+  Corollary wp_match_member client api p target classes w e :
+    targets view w target classes ->
+    class_valid view w (class_of view w e) -> In (class_of view w e) classes ->
+    fntbl_entry client (impl_client_matches api) -∗ matches_spec runtime receiver view api -∗
+    receiver p target -∗ runtime w (Some e) -∗
+    WP call_ptr client p {{ v, receiver p target ∗ ⌜val_to_Z v i32 = Some 1⌝ ∗ runtime w (Some e) }}.
+  Proof.
+    iIntros (Ht Hv Hin) "Hfn Hapi Hp Hw". iApply (wp_forward_ptr with "Hfn").
+    by iApply (wp_matches_member runtime receiver view api p target classes w e
+      with "Hapi Hp Hw").
+  Qed.
+
+  Variable owned : loc -> E -> iProp Σ.
+
+  Lemma wp_capture_object client set take p q cls x w :
+    class_valid view w cls ->
+    fntbl_entry client (impl_client_capture_object take set) -∗
+    set_object_spec model runtime receiver set -∗ get_raised_spec runtime owned take -∗
+    receiver p cls -∗ live_argument receiver q x -∗ runtime w None -∗
+    WP call_pair client p q {{ captured_object model runtime receiver owned p q cls x w }}.
+  Proof.
+    iIntros (Hcls) "Hfn Hset Htake Hp Hq Hw".
+    iPoseProof (wp_capture_object_calls model runtime receiver owned set take p q cls x w
+      Hcls with "Hset Htake Hp Hq Hw") as "Hcalls".
+    iApply (wp_pair with "Hfn"). iIntros (a b blocks Ha Hb) "Ha Hb".
     rewrite /subst_stmt /subst_l /subst /=.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Ha");
-      [by right | apply val_to_of_loc | exact Ha | apply val_of_loc_n_length |].
-    iNext. iIntros (st) "Ha". rewrite mem_cast_id_loc.
-    iPoseProof ("Hset" with "[] Hp Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (ignored) "[Hp Hpost]".
-    iDestruct "Hpost" as (e after Hset) "Hw".
-    destruct (Htargets e after Hset) as [classes Hclasses].
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+    iApply (wp_wand with "Hcalls"). iIntros (ignored) "Htake".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Hb");
-      [by right | apply val_to_of_loc | exact Hb | apply val_of_loc_n_length |].
-    iNext. iIntros (st') "Hb". rewrite mem_cast_id_loc.
-    iPoseProof ("Hcheck" $! q target classes after e with "[] Hq Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "(Hq & %Hv & Hw)". iApply wps_return.
-    iSplitL "Ha". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
-    iSplitL "Hb". { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
-    iFrame "Hp Hq". iExists e, after, classes. by iFrame.
+    wps_bind. iApply (wp_wand with "Htake"). iIntros (v) "Hpost". iApply wps_return.
+    iFrame "Hpost". iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
+    by iApply (forget_pointer with "Hb").
   Qed.
 End Clients.

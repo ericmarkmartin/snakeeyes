@@ -67,3 +67,25 @@ for n, bound in [(2**100, sys.maxsize), (-(2**100), -sys.maxsize - 1)]:
         pass
     else:
         raise AssertionError("missing caller-selected exception")
+
+
+for fn, obj in [(lib.client_long, 1 << 97), (lib.client_index, 1 << 98), (lib.client_float, 3.25)]:
+    before = sys.getrefcount(obj)
+    result = fn(obj)
+    assert result is obj and sys.getrefcount(obj) == before + 1
+    del result
+    assert sys.getrefcount(obj) == before
+
+
+class LargeIndex:
+    def __init__(self):
+        self.calls = 0
+
+    def __index__(self):
+        self.calls += 1
+        return 1 << 140
+
+
+source = LargeIndex()
+assert lib.client_number_ssize(source, None) == sys.maxsize
+assert source.calls == 1

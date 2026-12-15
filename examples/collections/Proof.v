@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Collections.
-From SnakeEyes.CAPI Require Import Unary Nullary Reference Collections.
+From SnakeEyes.Runtime Require Import Indexed Collections.
+From SnakeEyes.Iris Require Import CollectionCall.
+From SnakeEyes.CAPI Require Import Unary Nullary Reference Stack CollectionCall Collections.
 From SnakeEyes.Examples.Collections Require Import Code.
 
 Definition collect_client op :=
@@ -67,13 +68,49 @@ Section Clients.
     iIntros (Hentries) "Hfn #Hapi Hp Hw".
     iApply (wp_unary with "Hfn"). iIntros (frame blocks Hframe) "Harg".
     rewrite /subst_stmt /subst_l /subst /=.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Harg");
-      [by right | apply val_to_of_loc | exact Hframe | apply val_of_loc_n_length |].
-    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
+    wps_bind. iApply (wp_call_pointer _ _ _ _ Hframe with "Harg"). iIntros "Harg".
+    iDestruct (forget_pointer _ _ Hframe with "Harg") as "Harg".
     iPoseProof ("Hapi" $! p obj w pairs with "[] Hp Hw") as "Hcall"; first done.
     iApply (wp_wand with "Hcall"). iIntros (ignored) "Hpost".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-    iApply wps_return. iFrame "Hpost". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
+    iApply wps_return. by iFrame.
+  Qed.
+
+  Lemma wp_exact_tuple_client client api p x w :
+    exact_array model TuplePayload w x = true ->
+    fntbl_entry client (impl_client_sequence_tuple api) -∗
+    collect_spec model runtime receiver owned_ref SequenceTuple api -∗ receiver p x -∗
+    runtime w None -∗ WP call_ptr client p {{ v,
+      receiver p x ∗ optional_ref owned_ref (Some x) v ∗ runtime w None }}.
+  Proof.
+    iIntros (Hexact) "Hfn Hapi Hp Hw". iApply (wp_forward_ptr with "Hfn").
+    by iApply (wp_reuse_tuple with "Hapi Hp Hw").
+  Qed.
+
+  Lemma wp_exact_mapping_client what client api p x w :
+    exact_dict model w x = true ->
+    fntbl_entry client (collect_client (Project Mapping what) api) -∗
+    collect_spec model runtime receiver owned_ref (Project Mapping what) api -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗
+      object_post runtime owned_ref (collect_call model (Project Dict what) x w) v }}.
+  Proof.
+    iIntros (Hexact) "Hfn Hapi Hp Hw".
+    iPoseProof (wp_mapping_exact model runtime receiver owned_ref what api p x w Hexact
+      with "Hapi Hp Hw") as "H". destruct what; by iApply (wp_forward_ptr with "Hfn H").
+  Qed.
+
+  Lemma wp_clear_keys_client client clear keys p x w pairs :
+    entries model w x = Some pairs ->
+    fntbl_entry client (impl_client_clear_keys clear keys) -∗
+    dict_clear_spec model runtime receiver clear -∗
+    collect_spec model runtime receiver owned_ref (Project Mapping Keys) keys -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗ object_post runtime owned_ref
+      (cleared (collect_call model (Project Mapping Keys)) (clear_dict model) x w) v }}.
+  Proof.
+    iIntros (Hentries) "Hfn Hclear Hkeys Hp Hw". iApply (wp_clear_then with "Hfn").
+    by iApply (wp_clear_lookup model runtime receiver owned_ref Keys clear keys p x w pairs
+      Hentries with "Hclear Hkeys Hp Hw").
   Qed.
 End Clients.

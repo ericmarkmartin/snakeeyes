@@ -154,3 +154,321 @@ except LookupError as error:
     assert error is failure
 else:
     raise AssertionError("pending exception lost")
+
+
+def check_reflected(entry, mode):
+    trace = []
+    failure = ValueError("reflected method")
+
+    class Result:
+        def __bool__(self):
+            trace.append("bool")
+            return False
+
+    result = Result()
+
+    def replacement(self, other):
+        assert self is x and other is y
+        trace.append("replacement")
+        return result
+
+    class Base:
+        def __lt__(self, other):
+            raise AssertionError("used stale method")
+
+    class Derived(Base):
+        def __gt__(self, other):
+            assert self is y and other is x
+            trace.append("reflected")
+            Base.__lt__ = replacement
+            if mode == "body":
+                raise failure
+            return NotImplemented
+
+    class Broken:
+        def __get__(self, receiver, owner):
+            assert receiver is y and owner is Derived
+            trace.append("getter")
+            Base.__lt__ = replacement
+            raise LookupError("descriptor")
+
+    if mode == "getter":
+        Derived.__gt__ = Broken()
+
+    x, y = Base(), Derived()
+    y.__gt__ = Base.__lt__
+    try:
+        answer = entry(x, y, 0)
+    except ValueError as error:
+        assert mode == "body" and error is failure
+        assert trace == ["reflected"]
+    else:
+        assert mode != "body"
+        expected = ["getter" if mode == "getter" else "reflected", "replacement"]
+        if entry is compare:
+            assert answer is result
+        else:
+            assert answer == 0
+            expected.append("bool")
+        assert trace == expected
+
+
+for entry in compare, compare_bool:
+    for mode in "refuse", "body", "getter":
+        check_reflected(entry, mode)
+
+# Exact instances bypass a metaclass check. Even a type compared with
+# itself can use a custom __subclasscheck__.
+actual_name = bind("actual_type_name", ptr)
+type_events = []
+
+
+class Gate(type):
+    def __instancecheck__(cls, value):
+        type_events.append("instance")
+        raise failure
+
+    def __subclasscheck__(cls, value):
+        type_events.append("subclass")
+        return False
+
+
+class Guarded(metaclass=Gate):
+    pass
+
+
+class Derived(Guarded):
+    pass
+
+
+assert instance(Guarded(), Guarded) == 1 and type_events == []
+assert subclass(Guarded, Guarded) == 0 and subtype(Guarded, Guarded) == 1
+try:
+    instance(Derived(), Guarded)
+except LookupError as error:
+    assert error is failure
+else:
+    raise AssertionError("skipped a metaclass check on a non-exact instance")
+assert type_events == ["subclass", "instance"], type_events
+
+
+class Disguised:
+    @property
+    def __class__(self):
+        type_events.append("attribute")
+        return int
+
+
+pretender = Disguised()
+before = sys.getrefcount(Disguised)
+# Avoid ctypes' own py_object conversion, which probes __class__.
+assert actual_name(id(pretender)) == "Disguised"
+assert sys.getrefcount(Disguised) == before
+assert type_events == ["subclass", "instance"], type_events
+instance.argtypes = [ptr, obj]
+try:
+    assert instance(id(pretender), int) == 1
+    assert instance(id(pretender), (Disguised, Guarded)) == 1
+    assert type_events == ["subclass", "instance", "attribute"]
+finally:
+    instance.argtypes = [obj, obj]
+assert instance({}, int | dict) == subclass(dict, int | dict) == 1
+
+
+class SecondGate(type):
+    def __instancecheck__(cls, value):
+        raise AssertionError("used a cached second checker")
+
+
+class Second(metaclass=SecondGate):
+    pass
+
+
+def updated(cls, value):
+    type_events.append("second")
+    return [value]
+
+
+class FirstGate(type):
+    def __instancecheck__(cls, value):
+        type_events.append("first")
+        SecondGate.__instancecheck__ = updated
+        return False
+
+
+class First(metaclass=FirstGate):
+    pass
+
+
+type_events.clear()
+assert instance({}, (First, (Second, Guarded))) == 1
+assert type_events == ["first", "second"]
+
+
+def check_checker_override(mode):
+    trace = []
+    value = object()
+    failure = RuntimeError(mode)
+
+    class Stale:
+        def __get__(self, target, owner):
+            raise AssertionError("used a shadowed or stale descriptor")
+
+    class Answer:
+        def __init__(self, selected):
+            self.selected = selected
+
+        def __bool__(self):
+            trace.append(("truth", self.selected))
+            if self.selected and mode == "truth":
+                raise failure
+            return self.selected
+
+        def __del__(self):
+            trace.append(("drop answer", self.selected))
+
+    class Checker:
+        def __init__(self, selected):
+            self.selected = selected
+
+        def __call__(self, arg):
+            assert arg is value
+            trace.append(("call", self.selected))
+            if not self.selected:
+                SecondMeta.__instancecheck__ = Bind(True)
+            elif mode == "call":
+                raise failure
+            return Answer(self.selected)
+
+        def __del__(self):
+            trace.append(("drop checker", self.selected))
+
+    class Bind:
+        def __init__(self, selected):
+            self.selected = selected
+
+        def __get__(self, target, owner):
+            assert owner is type(target)
+            assert target is (Second if self.selected else First)
+            trace.append(("bind", self.selected))
+            if self.selected and mode == "bind":
+                raise failure
+            return Checker(self.selected)
+
+    class FirstMeta(type):
+        __instancecheck__ = Bind(False)
+
+    class InheritedMeta(type):
+        __instancecheck__ = Stale()
+
+    class SecondMeta(InheritedMeta):
+        pass
+
+    class First(metaclass=FirstMeta):
+        __instancecheck__ = Stale()
+
+    class Second(metaclass=SecondMeta):
+        __instancecheck__ = Stale()
+
+    try:
+        result = instance(value, (First, (Second, 13)))
+    except RuntimeError as error:
+        assert mode != "success" and error is failure
+        error.__traceback__ = None
+    else:
+        assert mode == "success" and result == 1
+
+    # In failing calls the traceback may keep an answer or checker
+    # alive beyond the C release. The first attempt always succeeds.
+    steps = ["bind", "call", "drop checker", "truth", "drop answer"]
+    assert trace[:5] == [(step, False) for step in steps], trace
+    if mode == "success":
+        assert trace[5:] == [(step, True) for step in steps], trace
+    else:
+        actions = ["bind", "call", "truth"]
+        assert [event for event in trace[5:] if not event[0].startswith("drop")] == [
+            (step, True) for step in actions[: actions.index(mode) + 1]
+        ], trace
+
+
+for failure_mode in "success", "bind", "call", "truth":
+    check_checker_override(failure_mode)
+
+
+def check_constructor(mode):
+    trace = []
+    marker = object()
+    positional, keywords = (marker,), {"named": marker}
+    callback_error = RuntimeError(mode)
+
+    class Watching(type):
+        def __instancecheck__(cls, value):
+            raise AssertionError("type application should use the actual subtype")
+
+        def __getattribute__(cls, key):
+            if key == "__new__":
+                trace.append("lookup")
+            return super().__getattribute__(key)
+
+    class InvalidAnswer:
+        def __init__(self, owner):
+            self.owner = owner
+
+        def __del__(self):
+            trace.append("release answer")
+
+    def replacement(self, arg, *, named):
+        assert type(self) is Child and arg is named is marker
+        trace.append("replacement")
+        if mode == "invalid":
+            return InvalidAnswer(self)
+        if mode == "init error":
+            raise callback_error
+
+    class Base(metaclass=Watching):
+        def __new__(cls, *args, **kw):
+            assert cls is Base
+            trace.append("new")
+            if mode == "foreign":
+                assert not args and not kw
+                return marker
+            assert args == positional and kw == keywords
+            if mode == "new error":
+                raise callback_error
+            Child.__init__ = replacement
+            return object.__new__(Child)
+
+        def __call__(self):
+            trace.append("self")
+            return self
+
+    class Child(Base):
+        def __init__(self, *args, **kw):
+            raise AssertionError("used the old initializer")
+
+        def __del__(self):
+            trace.append("release instance")
+
+    if mode == "foreign":
+        assert noargs(Base) is marker
+        assert trace == ["lookup", "new"], trace
+        return
+
+    try:
+        value = kwargs(Base, positional, id(keywords))
+    except RuntimeError as error:
+        assert error is callback_error and mode in {"new error", "init error"}
+        assert trace == ["lookup", "new"] + (["replacement"] if mode == "init error" else [])
+        error.__traceback__ = None
+    except TypeError as error:
+        assert mode == "invalid" and "__init__() should return None" in str(error)
+        assert trace == ["lookup", "new", "replacement", "release answer", "release instance"], trace
+    else:
+        assert mode == "success" and type(value) is Child
+        assert noargs(value) is value
+        assert trace == ["lookup", "new", "replacement", "self"]
+    assert call(type, id(positional)) is object
+
+
+for constructor_mode in "success", "foreign", "invalid", "new error", "init error":
+    check_constructor(constructor_mode)

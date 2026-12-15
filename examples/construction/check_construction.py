@@ -48,3 +48,21 @@ for kind in (list, tuple):
 shared = (first,)
 fails(SystemError, lib.inspect_shared, shared, second)
 assert shared == (first,) and sys.getrefcount(second) == before[1]
+
+
+# The incoming and displaced references may both denote the same item.
+# Each initialized slot still contributes one independent strong reference.
+for kind in (list, tuple):
+    old = sys.getrefcount(first)
+    both = lib.inspect_build(kind is tuple, first, first, 0)
+    assert type(both) is kind and both[0] is both[1] is first
+    assert sys.getrefcount(first) == old + 2
+    del both
+    assert sys.getrefcount(first) == old
+    for invalid in (-sys.maxsize - 1, sys.maxsize):
+        fails(IndexError, lib.inspect_build, kind is tuple, first, first, invalid)
+        assert sys.getrefcount(first) == old
+
+# The shared-tuple ownership check can precede index validation at size zero.
+fails(SystemError, lib.inspect_shared, (), first)
+assert sys.getrefcount(first) == old

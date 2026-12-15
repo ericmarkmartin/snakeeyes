@@ -28,21 +28,30 @@ Section ObjectCall.
     - by rewrite -object_post_equiv.
     - by rewrite object_post_equiv.
   Qed.
-  (* Constructor-style calls have no argument loan to return. The
-     underlying call still has to supply one owned reference on success
-     and the absent value on failure. *)
-  Lemma object_effect_equiv (action : W -> api_result O E -> W -> Prop) arg w :
-    WP call arg {{ object_post runtime owned_ref (action w) }} ⊣⊢
-    run_effect runtime object_binding arg action w (λ _ _, emp)%I.
+
+  (* The resources returned by an operation can include several loans,
+     or exclude an input reference that the operation consumes. *)
+  Lemma object_resources_equiv (action : W -> api_result O E -> W -> Prop) arg w
+      (resources : iProp Σ) :
+    WP call arg {{ v, resources ∗ object_post runtime owned_ref (action w) v }} ⊣⊢
+    run_effect runtime object_binding arg action w (λ _ _, resources).
   Proof.
     iSplit; iIntros "H"; iApply (wp_wand with "H"); iIntros (v) "H".
-    - iEval (rewrite object_post_equiv) in "H".
+    - iDestruct "H" as "[HR H]". iEval (rewrite object_post_equiv) in "H".
       iDestruct "H" as (out after Hout) "H".
       iEval (rewrite -result_reference_equiv) in "H".
       iDestruct "H" as "[Href Hw]". iExists out. iFrame "Href".
       iExists after. by iFrame.
-    - iDestruct "H" as (out) "[Href H]". iDestruct "H" as (after Hout) "[_ Hw]".
+    - iDestruct "H" as (out) "[Href H]". iDestruct "H" as (after Hout) "[$ Hw]".
       rewrite object_post_equiv. iExists out, after. iSplit; first done.
       rewrite -result_reference_equiv. by iFrame.
+  Qed.
+
+  Lemma object_effect_equiv (action : W -> api_result O E -> W -> Prop) arg w :
+    WP call arg {{ object_post runtime owned_ref (action w) }} ⊣⊢
+    run_effect runtime object_binding arg action w (λ _ _, emp)%I.
+  Proof.
+    rewrite -object_resources_equiv.
+    iSplit; iIntros "H"; iApply (wp_wand with "H"); iIntros (v) "H"; by rewrite bi.emp_sep.
   Qed.
 End ObjectCall.

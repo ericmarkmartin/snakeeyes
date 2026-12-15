@@ -1,5 +1,7 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Calls.
+From SnakeEyes.Runtime Require Import Result Calls TypeChecks.
+From SnakeEyes.Iris Require Import Temporary.
+From SnakeEyes.CAPI Require Import Stack Branch Status TypeChecks.
 From SnakeEyes.CAPI Require Import Unary Binary Ternary Forward Calls Discard Exception Reference.
 From SnakeEyes.Examples.Calls Require Import Code.
 Local Open Scope string_scope.
@@ -122,4 +124,71 @@ Section Clients.
     destruct (encode_result (@Some O) None out) as [item err] eqn:Hencoded.
     iExists item, err, mid. iFrame. iPureIntro. exists out. auto.
   Qed.
+
+  (* The C API types the result of PyObject_Type as PyObject * and
+     the field getter argument as PyTypeObject *. Its precondition is
+     exactly the type evidence produced by PyObject_Type. *)
+  Lemma wp_type_name_cast client api :
+    fntbl_entry client (impl_client_type_name_cast api) -∗
+    field_spec model runtime receiver owned_ref TypeName api -∗
+    field_spec model runtime receiver owned_ref TypeName client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p cls w Hcls) "Hp Hw".
+    iPoseProof ("Hapi" $! p cls w with "[//] Hp Hw") as "Hcall".
+    iApply (wp_unary with "Hfn"). iIntros (frame blocks Hframe) "Harg".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply wp_operand. iApply (wp_ptr_local _ _ _ Hframe with "Harg"). iIntros "Harg".
+    iApply (wp_cast_loc _ _ p); first apply val_to_of_loc. iNext.
+    iApply (wp_wand with "Hcall"). iIntros (r) "Hr". iApply wps_return.
+    iFrame "Hr". by iApply (forget_pointer with "Harg").
+  Qed.
+
+  Lemma wp_actual_type_name client make get drop api p x w :
+    fntbl_entry client (impl_client_actual_type_name make drop get) -∗
+    fntbl_entry get (impl_client_type_name_cast api) -∗
+    type_spec model runtime receiver owned_ref make -∗
+    field_spec model runtime receiver owned_ref TypeName api -∗
+    decref_spec runtime owned_ref release drop -∗ object_loan receiver owned_ref wp_if_precond -∗
+    receiver p x -∗ runtime w None -∗
+    WP call_ptr client p {{ v, receiver p x ∗
+      object_post runtime owned_ref (inspect_type model release TypeName x w) v }}.
+  Proof.
+    iIntros "Hfn Hhelper Hmake Hapi Hdrop Hloan Hp Hw".
+    iPoseProof (wp_type_name_cast with "Hhelper Hapi") as "Hget".
+    iApply (wp_inspect_calls model runtime receiver owned_ref release client make get drop
+      TypeName p x w with "Hfn Hmake Hget Hdrop Hloan Hp Hw").
+  Qed.
 End Clients.
+
+Section KnownTypes.
+  Context `{!refinedcG Σ} {W O E : Type} `{!EqDecision O}.
+  Variable m : check_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver : loc -> O -> iProp Σ.
+
+  Corollary wp_client_exact_instance client api p q x cls w :
+    actual_type (base m) w x = cls ->
+    fntbl_entry client (impl_client_instance api) -∗
+    test_spec (tested_calls m) runtime receiver InstanceTest api -∗
+    receiver p x -∗ receiver q cls -∗ runtime w None -∗
+    WP call_pair client p q {{ v, ⌜val_to_Z v i32 = Some 1⌝ ∗
+      receiver p x ∗ receiver q cls ∗ runtime w None }}.
+  Proof.
+    iIntros (Hcls) "Hfn Hapi Hp Hq Hw".
+    iPoseProof (wp_test _ _ _ InstanceTest with "Hfn Hapi") as "H".
+    iApply (wp_exact_instance m runtime receiver client p q x cls w Hcls with "H Hp Hq Hw").
+  Qed.
+
+  Corollary wp_client_plain_subclass client api p q x cls w :
+    actual_type (base m) w cls = metatype m -> is_type (base m) w x ->
+    fntbl_entry client (impl_client_subclass api) -∗
+    test_spec (tested_calls m) runtime receiver SubclassTest api -∗
+    receiver p x -∗ receiver q cls -∗ runtime w None -∗
+    WP call_pair client p q {{ v, ⌜val_to_Z v i32 = Some (bool_code (subtype (base m) w x cls))⌝ ∗
+      receiver p x ∗ receiver q cls ∗ runtime w None }}.
+  Proof.
+    iIntros (Hmeta Hx) "Hfn Hapi Hp Hq Hw".
+    iPoseProof (wp_test _ _ _ SubclassTest with "Hfn Hapi") as "H".
+    iApply (wp_plain_subclass m runtime receiver client p q x cls w Hmeta Hx with "H Hp Hq Hw").
+  Qed.
+End KnownTypes.
