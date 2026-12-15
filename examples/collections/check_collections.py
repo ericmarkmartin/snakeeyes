@@ -110,3 +110,49 @@ for fn, cls in [(lib.client_set_new, set), (lib.client_frozen_new, frozenset)]:
         pass
     else:
         raise AssertionError("Python None confused with a null pointer")
+
+
+
+class RejectHash:
+    def __hash__(self):
+        raise hash_failure
+
+
+class LastReference:
+    def __del__(self):
+        observed.append("released")
+
+
+for measure in (lib.client_set_new_size, lib.client_frozen_new_size):
+    measure.argtypes = [c.c_void_p]
+    measure.restype = c.c_ssize_t
+    assert measure(None) == 0
+    try:
+        measure(id(None))
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("Python None confused with a null pointer")
+
+    key = object()
+    source = (key, key, 2, 3)
+    before = sys.getrefcount(key)
+    assert measure(id(source)) == 3
+    assert sys.getrefcount(key) == before
+
+    observed = []
+    source = (LastReference() for _ in range(3))
+    assert measure(id(source)) == 3
+    assert observed == ["released"] * 3
+
+    hash_failure = ValueError("hash failed during construction")
+    source = (LastReference(), RejectHash())
+    observed.clear()
+    try:
+        measure(id(source))
+    except ValueError as error:
+        assert error is hash_failure
+    else:
+        raise AssertionError("lost the constructor error")
+    del source
+    assert observed == ["released"]

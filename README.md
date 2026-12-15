@@ -93,6 +93,9 @@ The [set implementation](docs/set-storage.md) handles collisions, growth,
 deletion and the transfer of a resident key to the caller. Two generated
 clients measure the set after an update, including a callback that
 leaves the set empty despite a successful insertion.
+[Set and frozenset constructors](docs/set-factory.md) allocate a class
+edge and an empty table together. A caller either measures and releases
+the new set or propagates an allocation failure.
 
 The [language-independent Iris contracts](theories/Iris/Contract.v)
 transfer the runtime state to the selected handler, including during a

@@ -76,3 +76,26 @@ PyObject *client_clear_keys(PyObject *receiver)
     PyDict_Clear(receiver);
     return PyMapping_Keys(receiver);
 }
+
+
+Py_ssize_t client_set_new_size(PyObject *receiver)
+{
+    PyObject *temporary = PySet_New(receiver);
+    if (temporary) {
+        Py_ssize_t size = PySet_Size(temporary);
+        Py_DecRef(temporary);
+        return size;
+    }
+    return -1;
+}
+
+Py_ssize_t client_frozen_new_size(PyObject *receiver)
+{
+    PyObject *temporary = PyFrozenSet_New(receiver);
+    if (temporary) {
+        Py_ssize_t size = PySet_Size(temporary);
+        Py_DecRef(temporary);
+        return size;
+    }
+    return -1;
+}

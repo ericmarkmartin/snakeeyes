@@ -205,6 +205,8 @@ theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExtensionDef.v
+theories/Runtime/FactoryCount.v
+theories/Runtime/FactoryMeasure.v
 theories/Runtime/FileObjects.v
 theories/Runtime/FilteredLookup.v
 theories/Runtime/Finalizers.v
@@ -353,6 +355,8 @@ theories/Runtime/SetCells.v
 theories/Runtime/SetChoice.v
 theories/Runtime/SetCleanup.v
 theories/Runtime/SetCount.v
+theories/Runtime/SetFactory.v
+theories/Runtime/SetFamily.v
 theories/Runtime/SetGrowth.v
 theories/Runtime/SetInsertion.v
 theories/Runtime/SetLayout.v
@@ -386,6 +390,7 @@ theories/Runtime/SysArgv.v
 theories/Runtime/SysObjects.v
 theories/Runtime/SysOutput.v
 theories/Runtime/TableLookup.v
+theories/Runtime/TemporarySize.v
 theories/Runtime/Termination.v
 theories/Runtime/Text.v
 theories/Runtime/TextTransform.v
@@ -526,6 +531,10 @@ theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
+theories/Iris/FactoryCount.v
+theories/Iris/FactoryExample.v
+theories/Iris/FactoryMeasure.v
+theories/Iris/FactoryRun.v
 theories/Iris/FileObjects.v
 theories/Iris/FilteredLookup.v
 theories/Iris/FinalizerCalls.v
@@ -713,6 +722,8 @@ theories/Iris/SetCount.v
 theories/Iris/SetCycle.v
 theories/Iris/SetExample.v
 theories/Iris/SetExchange.v
+theories/Iris/SetFactory.v
+theories/Iris/SetFamily.v
 theories/Iris/SetInsertion.v
 theories/Iris/SetMeasure.v
 theories/Iris/SetQuery.v
@@ -747,6 +758,7 @@ theories/Iris/SysObjects.v
 theories/Iris/SysOutput.v
 theories/Iris/TableLookup.v
 theories/Iris/Temporary.v
+theories/Iris/TemporarySize.v
 theories/Iris/Termination.v
 theories/Iris/Text.v
 theories/Iris/TextTransform.v
@@ -980,6 +992,7 @@ theories/CAPI/SyntaxLocation.v
 theories/CAPI/SysArgv.v
 theories/CAPI/SysObjects.v
 theories/CAPI/SysOutput.v
+theories/CAPI/TemporarySize.v
 theories/CAPI/Termination.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
@@ -1047,6 +1060,7 @@ examples/codecs/Code.v
 examples/codecs/Proof.v
 examples/collections/Code.v
 examples/collections/Proof.v
+examples/collections/SetFactory.v
 examples/compilation/Code.v
 examples/compilation/Proof.v
 examples/constants/Code.v

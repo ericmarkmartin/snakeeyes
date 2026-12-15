@@ -1,7 +1,8 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Indexed Collections.
-From SnakeEyes.Iris Require Import CollectionCall.
-From SnakeEyes.CAPI Require Import Unary Nullary Reference Stack CollectionCall Collections.
+From SnakeEyes.Runtime Require Import Indexed Collections ContainerSize TemporarySize.
+From SnakeEyes.Iris Require Import CollectionCall Temporary.
+From SnakeEyes.CAPI Require Import Unary Nullary Reference Stack CollectionCall Collections
+  ContainerSize TemporarySize.
 From SnakeEyes.Examples.Collections Require Import Code.
 
 Definition collect_client op :=
@@ -112,5 +113,30 @@ Section Clients.
     iIntros (Hentries) "Hfn Hclear Hkeys Hp Hw". iApply (wp_clear_then with "Hfn").
     by iApply (wp_clear_lookup model runtime receiver owned_ref Keys clear keys p x w pairs
       Hentries with "Hclear Hkeys Hp Hw").
+  Qed.
+
+  Variable payload_receiver : loc -> Object -> iProp Σ.
+  Variable view : container_view World Object (max_int ssize_t).
+  Variable release : Object -> option Exception -> World -> World -> Prop.
+  Definition set_size_client (frozen : bool) :=
+    if frozen then impl_client_frozen_new_size else impl_client_set_new_size.
+
+  Lemma wp_set_new_size_client frozen client make read drop p input w :
+    sized view SetEntries (set_call model frozen input) w ->
+    fntbl_entry client (set_size_client frozen make read drop) -∗
+    set_new_spec model runtime receiver owned_ref frozen make -∗
+    container_size_spec view runtime payload_receiver SetEntries read -∗
+    decref_spec runtime owned_ref release drop -∗ object_loan payload_receiver owned_ref wp_if_precond -∗
+    live_argument receiver p input -∗ runtime w None -∗
+    WP call_ptr client p {{
+      measured_result view SetEntries runtime (live_argument receiver) release
+        (set_call model frozen) p input w }}.
+  Proof.
+    intros Hready. rewrite set_new_spec_equiv.
+    have Hbody : set_size_client frozen make read drop = measure_temporary make read drop
+      by destruct frozen.
+    rewrite Hbody.
+    exact (wp_measured view SetEntries runtime (live_argument receiver) payload_receiver owned_ref
+      release (set_call model frozen) client make read drop p input w Hready).
   Qed.
 End Clients.
