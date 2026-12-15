@@ -177,3 +177,59 @@ The [clients](../examples/parse_guards/Proof.v) show two different uses.
 use a metaclass and an apparent class property that would raise if
 invoked. They also check a retained result after the tuple is gone,
 subclasses, skipped optional arguments and both output words on failure.
+
+## Scalars
+
+The [scalar relations](../theories/Runtime/ParseScalars.v) model fourteen
+flat positional units from the pinned
+[CPython parser](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L613-L840).
+An optional unit can leave its destination untouched. A conversion
+failure preserves both the old value at the failing destination and
+earlier successful stores. The format and the variadic arguments must
+agree, including the pointer types of any skipped units.
+
+| Unit | Destination on this LP64 target | Conversion |
+| --- | --- | --- |
+| `b` | `unsigned char *` | Check 0 through 255 after conversion to long |
+| `h`, `i` | `short *`, `int *` | Check signed width after conversion to long |
+| `B`, `H`, `I` | `unsigned char *`, `unsigned short *`, `unsigned int *` | Accept the index protocol and keep 8, 16 or 32 low bits |
+| `l`, `L` | `long *`, `long long *` | Check the signed 64-bit range |
+| `k`, `K` | `unsigned long *`, `unsigned long long *` | Require a real integer, then keep 64 low bits |
+| `n` | `Py_ssize_t *` | Acquire an index result, read its signed size and release it |
+| `p` | `int *` | Test truth, then store 0 or 1 |
+| `c` | `char *` | Copy one byte from bytes or bytearray |
+| `C` | `int *` | Read one code point from a Unicode object, including an isolated surrogate |
+
+The [variadic projection](../scripts/project-varargs.py) checks pointer
+types with the native compiler. In particular, a `long *` cannot take
+the place of a `long long *` even though both cells have eight bytes.
+The [Caesium binding](../theories/CAPI/ParseScalars.v) describes a
+`char` cell by its eight stored bits. The proof does not promote that
+byte to a signed C integer.
+
+[IndexedInteger.v](../theories/Runtime/IndexedInteger.v) connects to the
+existing method-based index protocol. The conversion to long drops an
+index temporary before reporting overflow. The long long and signed size
+conversions can set the indicator first. A dedicated
+[CPython probe](../examples/parse_scalars/probe.c) returns a short-lived
+integer subclass from an index method and observes the pending error at
+deallocation. The deprecation warning is ignored for this experiment.
+
+[ParseStore.v](../theories/Iris/ParseStore.v) frames the destination
+across the computation and writes it only on success.
+[The scalar implementation rule](../theories/Iris/ParseScalars.v)
+derives the `p` and `n` conversions from truth testing, index acquisition,
+size reading and release. Other units use individual conversion contracts.
+This proves the composition given those primitives and the tuple check.
+
+In [the generated clients](../examples/parse_scalars/Proof.v),
+`client_read_scalar` reads a stack local only after a successful parse.
+A successful `i` conversion may return the same −1 as an error. Its
+exception indicator stays clear. [The two-argument proof](../examples/parse_scalars/Callbacks.v)
+uses a truth callback that changes what the second argument's index
+method reads. Starting at 11, it stores the new number if it fits and
+leaves the second cell alone on overflow. Both paths store 1 in the first
+cell. [The trace proof](../theories/Runtime/ScalarOrder.v) establishes
+both directions of this characterization. [Native tests](../examples/parse_scalars/check_parse_scalars.py)
+exercise both orders of failure, the limits of the integer conversions,
+all 256 byte values and reentrant state changes.

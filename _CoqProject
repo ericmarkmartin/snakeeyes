@@ -79,6 +79,7 @@
 -Q examples/parse_converters SnakeEyes.Examples.ParseConverters
 -Q examples/parse_guards SnakeEyes.Examples.ParseGuards
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
+-Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/path_hooks SnakeEyes.Examples.PathHooks
 -Q examples/pending_calls SnakeEyes.Examples.PendingCalls
@@ -229,6 +230,7 @@ theories/Runtime/ImportLevel.v
 theories/Runtime/ImportMetadata.v
 theories/Runtime/IndexDispatch.v
 theories/Runtime/Indexed.v
+theories/Runtime/IndexedInteger.v
 theories/Runtime/Integer.v
 theories/Runtime/IntegerWidths.v
 theories/Runtime/Integral.v
@@ -306,6 +308,7 @@ theories/Runtime/ParseConverters.v
 theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
 theories/Runtime/ParseObjects.v
+theories/Runtime/ParseScalars.v
 theories/Runtime/ParseSimple.v
 theories/Runtime/ParseUnits.v
 theories/Runtime/PathConversion.v
@@ -327,6 +330,7 @@ theories/Runtime/RenderOverride.v
 theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/Result.v
+theories/Runtime/ScalarOrder.v
 theories/Runtime/Search.v
 theories/Runtime/Send.v
 theories/Runtime/Sequence.v
@@ -637,7 +641,9 @@ theories/Iris/ParseArgs.v
 theories/Iris/ParseConverters.v
 theories/Iris/ParseGuards.v
 theories/Iris/ParseKeywords.v
+theories/Iris/ParseScalars.v
 theories/Iris/ParseSimple.v
+theories/Iris/ParseStore.v
 theories/Iris/ParseUnits.v
 theories/Iris/PathConversion.v
 theories/Iris/PathHooks.v
@@ -880,6 +886,7 @@ theories/CAPI/ParseConverters.v
 theories/CAPI/ParseGuards.v
 theories/CAPI/ParseKeywords.v
 theories/CAPI/ParseProfile.v
+theories/CAPI/ParseScalars.v
 theories/CAPI/ParseSimple.v
 theories/CAPI/ParseUnits.v
 theories/CAPI/PathConversion.v
@@ -1133,6 +1140,9 @@ examples/parse_guards/Code.v
 examples/parse_guards/Proof.v
 examples/parse_keywords/Code.v
 examples/parse_keywords/Proof.v
+examples/parse_scalars/Callbacks.v
+examples/parse_scalars/Code.v
+examples/parse_scalars/Proof.v
 examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
 examples/path_hooks/Code.v

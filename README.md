@@ -129,6 +129,8 @@ outputs written before a keyword error. [Converter cleanup](docs/parse-args.md#c
 accounts for partial success and ordered rollback, including a two-path
 client that recovers both output cells on error. [Checked borrows](docs/parse-args.md#type-checks-before-borrowing)
 cover `O!`, `S`, `Y` and `U`, with promotion of a matching argument.
+[Scalar parsing](docs/parse-args.md#scalars) covers 14 integer, truth
+and character units. A truth callback can change the next index result.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler
