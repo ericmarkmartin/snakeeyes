@@ -56,6 +56,7 @@
 -Q examples/memory SnakeEyes.Examples.Memory
 -Q examples/memory_views SnakeEyes.Examples.MemoryViews
 -Q examples/metadata SnakeEyes.Examples.Metadata
+-Q examples/module_creation SnakeEyes.Examples.ModuleCreation
 -Q examples/module_def SnakeEyes.Examples.ModuleDef
 -Q examples/module_functions SnakeEyes.Examples.ModuleFunctions
 -Q examples/modules SnakeEyes.Examples.Modules
@@ -191,6 +192,7 @@ theories/Runtime/MemoryViews.v
 theories/Runtime/Metadata.v
 theories/Runtime/MethodDef.v
 theories/Runtime/Methods.v
+theories/Runtime/ModuleCreation.v
 theories/Runtime/ModuleDef.v
 theories/Runtime/ModuleFunctions.v
 theories/Runtime/Modules.v
@@ -327,6 +329,7 @@ theories/Iris/MemoryViewStorage.v
 theories/Iris/MemoryViews.v
 theories/Iris/Metadata.v
 theories/Iris/Methods.v
+theories/Iris/ModuleCreation.v
 theories/Iris/ModuleDef.v
 theories/Iris/ModuleFunctions.v
 theories/Iris/Modules.v
@@ -460,6 +463,7 @@ theories/CAPI/Memory.v
 theories/CAPI/MemoryViews.v
 theories/CAPI/Metadata.v
 theories/CAPI/MethodDef.v
+theories/CAPI/ModuleCreation.v
 theories/CAPI/ModuleDef.v
 theories/CAPI/ModuleFunctions.v
 theories/CAPI/Modules.v
@@ -646,6 +650,8 @@ examples/memory_views/Code.v
 examples/memory_views/Proof.v
 examples/metadata/Code.v
 examples/metadata/Proof.v
+examples/module_creation/Code.v
+examples/module_creation/Proof.v
 examples/module_def/Code.v
 examples/module_def/Proof.v
 examples/module_functions/Code.v

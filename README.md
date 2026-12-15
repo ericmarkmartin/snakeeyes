@@ -505,6 +505,9 @@ on a second call and reads it back through the public fields.
 per-index list from `sys.modules` and accounts for reentrant replacement
 on both addition and removal. [Module methods](docs/module-functions.md)
 can be installed partially if a later entry fails or a setter raises.
+[Extension creation](docs/module-creation.md) validates slots, checks ABI
+versions and tracks cleanup when a custom creator returns a candidate
+with a pending exception.
 
 [System dictionary clients](docs/sys-objects.md) cover get, set, options
 and warnings. They account for a finalizer replacing the options dictionary
