@@ -50,6 +50,19 @@ Section Handling.
   Local Notation env := (environment Σ (sequence_state Id) Id).
   Implicit Types (Γ : env) (x : Id) (Q : postcondition Σ (sequence_state Id) Id).
 
+  Lemma unchanged_operation Γ f x normal failed :
+    unchanged_hook fault f normal failed ->
+    operation_typed γ δ objects aux (hook_action fault f) Γ x
+      (try_post Γ (λ e, (e,unknown)::Γ) normal (λ e, e = fault ∧ failed)).
+  Proof.
+    intros Hhook. apply typed_by_update. iIntros (w) "Hx Hw Htypes".
+    destruct (Hhook x w) as [Hprogress Hout]. iSplit; first done.
+    iIntros (r next Hr). destruct (Hout r next Hr) as [-> [[-> Hnormal]|[-> Hfailed]]].
+    + iModIntro. rewrite /try_post. by iFrame.
+    + iMod (raise_fault with "Hw") as "Hw". iModIntro. iFrame "Hx Hw".
+      rewrite /try_post /evidence big_sepL_cons /=. by iFrame.
+  Qed.
+
   Lemma try_unchanged Γ zs f i x yes no Q normal failed :
     unchanged_hook fault f normal failed ->
     names Γ !! i = Some x ->
@@ -60,12 +73,7 @@ Section Handling.
     intros Hhook Hi Hyes Hno.
     eapply TyTryCall with (x := x) (Δ := Γ) (D := λ e, (e,unknown)::Γ)
       (N := normal) (P := λ e, e = fault ∧ failed); [done|done|done| |done|exact Hyes|].
-    - apply typed_by_update. iIntros (w) "Hx Hw Htypes".
-      destruct (Hhook x w) as [Hprogress Hout]. iSplit; first done.
-      iIntros (r next Hr). destruct (Hout r next Hr) as [-> [[-> Hnormal]|[-> Hfailed]]].
-      + iModIntro. rewrite /try_post. by iFrame.
-      + iMod (raise_fault with "Hw") as "Hw". iModIntro. iFrame "Hx Hw".
-        rewrite /try_post /evidence big_sepL_cons /=. by iFrame.
+    - by apply unchanged_operation.
     - by intros e [-> Hfailed]; apply Hno.
   Qed.
 

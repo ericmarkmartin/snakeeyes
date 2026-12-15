@@ -204,6 +204,42 @@ terminating traces of four steps and one step respectively.
 These object-return proofs use semantic typing directly. The executable
 refinement checker below covers scalar programs.
 
+## Passing the return value to a second frame
+
+[FrameLink.v](../theories/Palladium/FrameLink.v) composes an object-valued
+callee with a fresh scalar caller. One delivery step checks the status,
+result channel and exception indicator. On success the caller starts
+with the returned object in local 0 and no scalar registers. On error
+the entire computation raises and the caller body never executes.
+
+[FrameEmbedding.v](../theories/Palladium/FrameEmbedding.v) lifts each
+machine's Iris weakest precondition into this two-frame language.
+[FrameTransfer.v](../theories/Palladium/FrameTransfer.v) switches the
+active state interpretation at delivery.
+[FrameTyping.v](../theories/Palladium/FrameTyping.v) passes the root to
+the caller and allows refinements to depend on the identity received.
+[FrameSafety.v](../theories/Palladium/FrameSafety.v) proves operational
+safety with a final heap and pending indicator. The call site can carry
+a linear permission across frames as well as a pure fact.
+
+[FrameSequences.v](../theories/Palladium/FrameSequences.v) and
+[FrameExamples.v](../theories/Palladium/FrameExamples.v) verify a
+round trip for the list containing itself.
+
+1. The callee takes object 3 from list 3, clears it and returns it.
+2. The caller measures the now-empty list, uses the transferred
+   permission to append itself again, and measures it a second time.
+3. The result is 1, the final list contains its original self-edge,
+   and the indicator is clear.
+
+The caller can also inspect a distinct detached object or an exception
+object returned as an ordinary value. Re-raising that same exception
+bypasses every possible caller body.
+[Budget.v](../theories/Palladium/Budget.v) provides a shared proof of
+bounded completion for both machines.
+[FrameBounds.v](../theories/Palladium/FrameBounds.v) gives the round
+trip a budget of ten steps including delivery.
+
 ## Capturing a failed call
 
 `TryCall f i yes no` runs the callback using local `i`. A successful
@@ -429,10 +465,12 @@ that save and return a measurement each have a budget of five steps.
 
 ## Scope
 
-This fragment models one synchronous frame. A callback step summarizes
-a completed invocation through its relation. The machine has no Python
-source parser, callback body interpreter, thread interleaving within
-an operation or ABI-specific value layout. The examples use deferred
-collection and a single reserved error object. The instruction
-bound counts each callback or length action as a single completed step.
+The base machine models one synchronous frame. The composition above
+links two frames with a fresh caller and a single object argument.
+A callback step summarizes a completed invocation through its relation.
+The machine has no Python source parser, callback body interpreter,
+thread interleaving within an operation or ABI-specific value layout.
+The examples use deferred collection and a single reserved error
+object. The instruction bound counts each callback or length action
+as a single completed step.
 It gives no bound on an implementation's work within that operation.

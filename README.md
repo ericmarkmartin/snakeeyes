@@ -15,6 +15,8 @@ Other examples retain a loaded item through a list clear and catch and
 re-raise an exception through aliased locals.
 [Object returns](docs/palladium.md#returning-an-object) transfer a live
 reference to the caller even if clearing a list removes its self-reference.
+[The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
+uses that reference in a verified second frame and covers exception propagation.
 [A verified checker](docs/palladium.md#computing-a-refinement) infers
 an interval for the returned integer and tracks possible exceptions.
 It handles a single sequence with multiple aliases and rejects a stale
