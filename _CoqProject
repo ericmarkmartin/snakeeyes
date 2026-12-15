@@ -461,3 +461,6 @@ implementations/cpython/ExceptionCode.v
 implementations/cpython/NextCode.v
 implementations/cpython/Thread.v
 implementations/cpython/Indicator.v
+implementations/cpython/NextError.v
+implementations/cpython/NextResult.v
+implementations/cpython/Next.v

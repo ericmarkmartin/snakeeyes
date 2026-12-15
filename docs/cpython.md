@@ -412,6 +412,21 @@ requires a way to obtain and return the relevant field permissions from
 the runtime. The generator removes disabled assertions and a compiler
 placement hint. It checks the source signatures before translation.
 
+## Iterator advancement
+
+[Next.v](../implementations/cpython/Next.v) proves the iterator contract
+for `PyIter_Next`. It reads the current type and `tp_iternext`, closes
+the field permissions and invokes the slot. The slot can be implemented
+in Python. Its contract describes one raw result and the world after
+the callback. [NextResult.v](../implementations/cpython/NextResult.v)
+handles the result. On null, the implementation first checks whether
+an exception is pending. It tests for a `StopIteration` subclass only
+when needed and clears just a matching exception. A different error
+propagates. [NextError.v](../implementations/cpython/NextError.v)
+specifies those helper calls and the effects of releasing the exception.
+The generator spells out the boolean test on the pointer in the
+short-circuit expression and compares native assembly before and after.
+
 ## Running the checks
 
 Run `nix flake check` to regenerate and check the proofs. To inspect the
