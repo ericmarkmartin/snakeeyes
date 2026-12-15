@@ -1143,6 +1143,7 @@ theories/Palladium/FrameAnalysisSafety.v
 theories/Palladium/FrameBounds.v
 theories/Palladium/FrameEmbedding.v
 theories/Palladium/FrameExamples.v
+theories/Palladium/FrameExecution.v
 theories/Palladium/FrameFacts.v
 theories/Palladium/FrameLink.v
 theories/Palladium/FrameNameExamples.v
@@ -1152,6 +1153,8 @@ theories/Palladium/FrameSound.v
 theories/Palladium/FrameSweep.v
 theories/Palladium/FrameTransfer.v
 theories/Palladium/FrameTyping.v
+theories/Palladium/FramedReturn.v
+theories/Palladium/Framing.v
 theories/Palladium/GuardedAction.v
 theories/Palladium/Handling.v
 theories/Palladium/HandlingExamples.v
@@ -1175,6 +1178,7 @@ theories/Palladium/ListPop.v
 theories/Palladium/ListTransfer.v
 theories/Palladium/Lockstep.v
 theories/Palladium/Lowering.v
+theories/Palladium/MeasuredUpdate.v
 theories/Palladium/Measurements.v
 theories/Palladium/MethodAppend.v
 theories/Palladium/MethodChecks.v
@@ -1220,9 +1224,16 @@ theories/Palladium/PairOperations.v
 theories/Palladium/PairSound.v
 theories/Palladium/PairTransfers.v
 theories/Palladium/Pending.v
+theories/Palladium/PopBootstrap.v
+theories/Palladium/PopCallerExamples.v
 theories/Palladium/PopExamples.v
 theories/Palladium/PopLowering.v
+theories/Palladium/PopMeasurement.v
+theories/Palladium/PopObserved.v
 theories/Palladium/PopRules.v
+theories/Palladium/PopSafety.v
+theories/Palladium/PopThen.v
+theories/Palladium/PopTrace.v
 theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/RelativeExamples.v

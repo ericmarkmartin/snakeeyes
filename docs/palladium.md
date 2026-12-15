@@ -15,6 +15,7 @@ sequence storage and length contract as other SnakeEyes bindings.
 | Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
+| Use the returned object after a list mutation | [Measuring a popped object](#measuring-a-popped-object) |
 | Follow a strong reference through C and Palladium | [Returning an owned object from C](#returning-an-owned-object-from-c) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
 
@@ -381,6 +382,49 @@ and states in both directions.
 [FrameNameExamples.v](../theories/Palladium/FrameNameExamples.v)
 lifts the self-edge round trip, including its ten-step bound, to
 named code.
+
+### Measuring a popped object
+
+The [named examples](../theories/Palladium/PopCallerExamples.v) run a
+callee that pops the last item from list 3, then a caller that returns
+the length of that item. Object 7 is a second list containing `[4]`.
+The numbers in the payload column are object identities.
+
+| List 3 before the call | Length method on the returned object | Result | List 3 on exit |
+| --- | --- | --- | --- |
+| `[4, 6, 3]` | Stored length | 2 | `[4, 6]` |
+| `[4, 6, 7]` | Stored length | 1 | `[4, 6]` |
+| `[4, 6, 7]` | Override returning 9 | 9 | `[4, 6]` |
+| `[4, 6, 7]` | Missing | Exception | `[4, 6]` |
+| `[4, 6, 7]` | Skipped after resize failure | Exception | `[4, 6, 7]` |
+
+The [frame rule](../theories/Palladium/Framing.v) carries an arbitrary
+fixed Iris assertion across all instructions and both kinds of exit.
+It can hold a separate list’s linear storage permission. A fact about
+the current slot table needs its own preservation proof.
+[FramedReturn.v](../theories/Palladium/FramedReturn.v) passes this
+assertion to the continuation. [`pop_then`](../theories/Palladium/PopThen.v)
+also provides the shortened list and the identity that was selected.
+
+[PopMeasurement.v](../theories/Palladium/PopMeasurement.v) chooses which
+permission justifies the length read. An alias uses the updated source
+permission. A different list uses the framed permission. The
+[initialization proof](../theories/Palladium/PopBootstrap.v) starts with
+a single local root, releasing the auxiliary root used to initialize
+the second list. [PopObserved.v](../theories/Palladium/PopObserved.v)
+recovers the two rows when distinct. [PopSafety.v](../theories/Palladium/PopSafety.v)
+proves safety with the final heap, pending indicator, slot table and
+payload facts.
+
+[FrameExecution.v](../theories/Palladium/FrameExecution.v) splits a
+terminating run into a callee, one delivery step and a caller.
+[`measurement_exact`](../theories/Palladium/MeasuredUpdate.v) proves
+that reading, updating and then measuring the returned object has
+the same results and final worlds as sequencing the runtime effects
+with [`chain`](../theories/Runtime/Effects.v).
+[PopTrace.v](../theories/Palladium/PopTrace.v) derives two Palladium
+steps for an index miss, three for rollback, and six for successful
+deletion followed by a measurement, including a measurement that raises.
 
 ## Capturing a failed call
 
