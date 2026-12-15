@@ -29,6 +29,16 @@ Definition conversion_failure env why :=
 Definition conversion_raise {W O E} (model : error_model W O E) (classes : conversion_error -> O) why :=
   set_string model (classes why) (conversion_message why).
 
+Section Access.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable payload : W -> O -> option Z.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver : loc -> O -> iProp Σ.
+
+  Definition long_access : iProp Σ :=
+    (□ ∀ p o w, long_view (receiver p o ∗ runtime w None) p (payload w o))%I.
+End Access.
+
 Section Conversion.
   Context `{!refinedcG Σ}.
   Context {W O E : Type}.
@@ -40,9 +50,6 @@ Section Conversion.
 
   Local Notation raise := (conversion_raise model classes).
   Local Notation result := (as_ssize_post payload raise runtime receiver).
-
-  Definition long_access : iProp Σ :=
-    (□ ∀ p o w, long_view (receiver p o ∗ runtime w None) p (payload w o))%I.
 
   (* The global pointer, literal bytes and borrowed class reference are
      separated from the state passed to PyErr_SetString. Its postcondition
@@ -77,11 +84,11 @@ Section Conversion.
   Definition error_block why : string :=
     match why with IntegerRequired => "#18" | SsizeOverflow => "overflow" end.
 
-  Lemma wps_long_error env frame why p o w :
+  Lemma wps_long_error_for (argument : loc -> O -> iProp Σ) env frame why p o w :
     as_ssize (max_int ssize_t) (payload w o) = Raised why ->
     long_globals env -∗ set_string_spec model inner receiver (long_set_string env) -∗
-    receiver p o -∗ runtime w None -∗ long_stack frame -∗
-    WPs Goto (error_block why) {{ long_blocks env frame, long_post frame (result p o w) }}.
+    argument p o -∗ runtime w None -∗ long_stack frame -∗
+    WPs Goto (error_block why) {{ long_blocks env frame, long_post frame (as_ssize_post payload raise runtime argument p o w) }}.
   Proof.
     iIntros (Hraise) "#Hglobals #Hset Hp Hw Hstack".
     iPoseProof (wp_conversion_failure env why w with "Hglobals Hset Hw") as "Hcall".
@@ -94,16 +101,25 @@ Section Conversion.
       iApply wps_return; rewrite /long_post /as_ssize_post Hraise; by iFrame.
   Qed.
 
+  Lemma wps_long_error env frame why p o w :
+    as_ssize (max_int ssize_t) (payload w o) = Raised why ->
+    long_globals env -∗ set_string_spec model inner receiver (long_set_string env) -∗
+    receiver p o -∗ runtime w None -∗ long_stack frame -∗
+    WPs Goto (error_block why) {{ long_blocks env frame, long_post frame (result p o w) }}.
+  Proof. exact (wps_long_error_for receiver env frame why p o w). Qed.
+
   Lemma integer_overflow_reason n why :
     as_ssize (max_int ssize_t) (Some n) = Raised why -> why = SsizeOverflow.
   Proof.
     rewrite /as_ssize. destruct (Z_le_dec _ _), (Z_le_dec n (max_int ssize_t)); congruence.
   Qed.
 
-  Theorem wp_PyLong_AsSsize_t env f :
-    fntbl_entry f (long_body env) -∗ long_entries env -∗ long_access -∗
+  (* A returned integer may carry an owned reference while the class
+     cells passed to PyErr_SetString only lend their references. *)
+  Theorem wp_PyLong_AsSsize_t_for (argument : loc -> O -> iProp Σ) env f :
+    fntbl_entry f (long_body env) -∗ long_entries env -∗ long_access payload runtime argument -∗
     long_globals env -∗ set_string_spec model inner receiver (long_set_string env) -∗
-    as_ssize_spec payload raise runtime receiver f.
+    as_ssize_spec payload raise runtime argument f.
   Proof.
     iIntros "#Hfn #Hentries #Haccess #Hglobals #Hset !>" (p o w) "Hp Hw".
     iPoseProof ("Haccess" $! p o w) as "Hview".
@@ -114,17 +130,23 @@ Section Conversion.
       destruct (as_ssize (max_int ssize_t) (Some n)) as [z|why] eqn:Hresult.
       + iIntros (v Hv). rewrite /as_ssize_post Hpayload Hresult. by iFrame.
       + have Heq := integer_overflow_reason _ _ Hresult. subst why.
-        iIntros "Hstack". iApply (wps_long_error _ _ SsizeOverflow with "Hglobals Hset Hp Hw Hstack").
+        iIntros "Hstack". iApply (wps_long_error_for argument _ _ SsizeOverflow with "Hglobals Hset Hp Hw Hstack").
         by rewrite Hpayload.
-    - iIntros "Hstack". iApply (wps_long_error _ _ IntegerRequired with "Hglobals Hset Hp Hw Hstack").
+    - iIntros "Hstack". iApply (wps_long_error_for argument _ _ IntegerRequired with "Hglobals Hset Hp Hw Hstack").
       by rewrite Hpayload.
   Qed.
+
+  Theorem wp_PyLong_AsSsize_t env f :
+    fntbl_entry f (long_body env) -∗ long_entries env -∗ long_access payload runtime receiver -∗
+    long_globals env -∗ set_string_spec model inner receiver (long_set_string env) -∗
+    as_ssize_spec payload raise runtime receiver f.
+  Proof. exact (wp_PyLong_AsSsize_t_for receiver env f). Qed.
 
   (* A known in-range value requires neither exception globals nor a
      function-table entry or contract for PyErr_SetString. *)
   Lemma wp_PyLong_fits env f p o w n :
     payload w o = Some n -> n ∈ i64 ->
-    fntbl_entry f (long_body env) -∗ long_entries env -∗ long_access -∗
+    fntbl_entry f (long_body env) -∗ long_entries env -∗ long_access payload runtime receiver -∗
     receiver p o -∗ runtime w None -∗
     WP call_ptr f p {{ v, ⌜val_to_Z v i64 = Some n⌝ ∗ receiver p o ∗ runtime w None }}.
   Proof.

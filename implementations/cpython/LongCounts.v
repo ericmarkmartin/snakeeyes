@@ -46,14 +46,19 @@ Section LongHeap.
   Definition long_thread :=
     thread_runtime γ ptr outside exception_id tls t long_heap.
 
-  Lemma counted_long_access : ⊢ long_access payload long_thread receiver.
+  (* An owned result can be inspected via its root alone. No lock on
+     the object's abstract record is needed across error cleanup. *)
+  Lemma live_long_access (argument : loc -> Id -> iProp Σ) :
+    (□ ∀ p x h roots, object_store γ h roots -∗ argument p x -∗
+      ⌜p = ptr x /\ live h x⌝) -∗ long_access payload long_thread argument.
   Proof.
-    iIntros "!>" (p x h). iSplit.
-    - iIntros "!> [[-> Hfact] Hw]". iDestruct "Hfact" as (q d) "Hfact".
+    iIntros "#Hlive !>" (p x h). iSplit.
+    - iIntros "!> [Hargument Hw]".
       iDestruct "Hw" as (roots)
         "(Hstore & Hcounts & Hupper & Htls & Hpending & Hheaders & Hflags & Hrest)".
-      iDestruct (object_lookup with "Hstore Hfact") as %Hx.
-      iDestruct (object_class with "Hstore Hfact") as %(cls & bases & Hcls & Hkind).
+      iDestruct ("Hlive" with "Hstore Hargument") as %[-> [d Hx]].
+      iDestruct (store_closed with "Hstore") as %Hclosed.
+      destruct (class_of_live _ _ _ Hclosed Hx) as (cls & bases & Hcls & Hkind).
       iDestruct (big_sepM_lookup_acc (class_cell ptr) h x (Some d) Hx with "Hheaders")
         as "[Htype Hclose]".
       iDestruct (big_sepM_lookup_acc (long_flag_cell h) h (class_id d) (Some cls) Hcls with "Hflags")
@@ -61,24 +66,36 @@ Section LongHeap.
       rewrite /long_flag_cell Hkind.
       iDestruct "Hflag" as (flags) "[Hflag %Hfeature]".
       iExists (ptr (class_id d)), flags. iSplit; first by iPureIntro; apply (Hfeature x d).
-      iFrame "Htype Hflag". iIntros "Htype Hflag". iSplitL "Hfact".
-      + iSplit; first done. by iExists q, d.
-      + iExists roots. iFrame "Hstore Hcounts Hupper Htls Hpending Hrest".
-        iSplitL "Hclose Htype"; first by iApply "Hclose".
-        iApply "Hrestore". iExists flags. by iFrame.
+      iFrame "Htype Hflag". iIntros "Htype Hflag". iFrame "Hargument".
+      iExists roots. iFrame "Hstore Hcounts Hupper Htls Hpending Hrest".
+      iSplitL "Hclose Htype"; first by iApply "Hclose".
+      iApply "Hrestore". iExists flags. by iFrame.
     - destruct (payload h x) as [n|] eqn:Hpayload; last done.
-      iIntros "!> [[-> Hfact] Hw]". iDestruct "Hfact" as (q d) "Hfact".
+      iIntros "!> [Hargument Hw]".
       iDestruct "Hw" as (roots)
         "(Hstore & Hcounts & Hupper & Htls & Hpending & Hheaders & Hflags & Hcells & Hrest)".
-      iDestruct (object_lookup with "Hstore Hfact") as %Hx.
+      iDestruct ("Hlive" with "Hstore Hargument") as %[-> [d Hx]].
       iDestruct (big_sepM_lookup_acc (long_object_cell h) h x (Some d) Hx with "Hcells")
         as "[Hcell Hclose]".
       rewrite /long_object_cell Hpayload.
       iDestruct "Hcell" as (tag ds Henc) "Hcell". iExists tag, ds. iSplit; first done.
-      iFrame "Hcell". iIntros "Hcell". iSplitL "Hfact".
-      + iSplit; first done. by iExists q, d.
-      + iExists roots. iFrame "Hstore Hcounts Hupper Htls Hpending Hheaders Hflags Hrest".
-        iApply "Hclose". iExists tag, ds. by iFrame.
+      iFrame "Hcell". iIntros "Hcell". iFrame "Hargument".
+      iExists roots. iFrame "Hstore Hcounts Hupper Htls Hpending Hheaders Hflags Hrest".
+      iApply "Hclose". iExists tag, ds. by iFrame.
+  Qed.
+
+  Lemma counted_long_access : ⊢ long_access payload long_thread receiver.
+  Proof.
+    iApply live_long_access. iIntros "!>" (p x h roots) "Hstore [-> Hfact]".
+    iDestruct "Hfact" as (q d) "Hfact".
+    iDestruct (object_lookup with "Hstore Hfact") as %Hx. iPureIntro. split; first done.
+    by exists d.
+  Qed.
+
+  Lemma owned_long_access : ⊢ long_access payload long_thread (counted_owned γ ptr).
+  Proof.
+    iApply live_long_access. iIntros "!>" (p x h roots) "Hstore [-> Hroot]".
+    iDestruct (root_live with "Hstore Hroot") as %Hx. done.
   Qed.
 End LongHeap.
 
@@ -150,6 +167,17 @@ Section Diagnostics.
     iIntros "Hapi Hentries Hsetter".
     iApply (wp_PyLong_AsSsize_t with "Hapi Hentries [] [] Hsetter").
     - iApply counted_long_access.
+    - iApply counted_long_globals.
+  Qed.
+
+  Lemma wp_owned_PyLong_AsSsize_t api :
+    fntbl_entry api (long_body env) -∗ long_entries env -∗
+    set_string_spec model setter_runtime receiver (long_set_string env) -∗
+    as_ssize_spec payload (conversion_raise model classes) conversion_runtime (counted_owned γ ptr) api.
+  Proof.
+    iIntros "Hapi Hentries Hsetter".
+    iApply (wp_PyLong_AsSsize_t_for with "Hapi Hentries [] [] Hsetter").
+    - iApply owned_long_access.
     - iApply counted_long_globals.
   Qed.
 End Diagnostics.
