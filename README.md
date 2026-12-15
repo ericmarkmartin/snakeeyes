@@ -21,9 +21,12 @@ which can differ from the result of a custom length method.
 [The C pop client](docs/palladium.md#returning-an-owned-object-from-c)
 has the same result and final world as the named method, including
 when removing a reference to the list itself or rolling back on error.
-The [linked proof](examples/list_pop/LinkedMethod.v) uses the extracted
-size, strong item read and release paths. Successful deletion still
-requires a slice implementation.
+The [physical proof](examples/list_pop/Physical.v) uses CPython's
+extracted size, strong item read, slice deletion and release paths.
+For a [middle element](docs/palladium.md#a-checked-pop-from-a-physical-list)
+the same input state yields a C result, a checked refinement and
+a six-step Palladium execution. When [shrinking the allocation](docs/palladium.md#when-a-resize-can-fail)
+can fail, the proof also covers restoring every moved pointer.
 [The two-frame proof](docs/palladium.md#passing-the-return-value-to-a-second-frame)
 uses that reference in a verified second frame and covers exception propagation.
 For example, [measuring the popped object](docs/palladium.md#measuring-a-popped-object)
@@ -121,6 +124,16 @@ subclass can call user code while the conversion runs.
 after the iterator is acquired. An estimate of zero still allows items.
 [Building from an iterator](docs/sequence-iteration.md) follows list and tuple
 construction through dispatch, temporary ownership and cleanup on failure.
+
+A [snapshot read](docs/snapshot-index.md) converts an iterable to a list
+and retains one item before releasing the temporary. The
+[graph proof](docs/graph-index.md) accounts for repeated references and
+[retiring the snapshot](docs/snapshot-retirement.md). The same
+[list operations](docs/graph-list.md) support a client that
+[exchanges a slot](docs/list-exchange.md) and returns the old item.
+The retained result prevents immediate finalization. In an ordinary
+assignment a [finalizer](docs/list-finalizer.md) can observe the
+replacement and append it again before the setter returns.
 
 [Sparse dictionaries](docs/storage.md) share the same graph and roots.
 `promote_aliases_then_delete` retains a key and value that point to the
@@ -452,6 +465,11 @@ links these stores to graph edges, including repeated items and
 self-append, and gives the generated append client its shared Iris contract.
 [Reversal](docs/cpython-list.md) uses the same heap and count model,
 so one generated client can append and then reverse the resulting list.
+[Deletion and clear](docs/cpython-list.md#deletion-rollback-and-clear)
+follow the displacement of array entries, resize and rollback.
+Clearing detaches the array before releasing items in reverse order.
+[In-place repetition](docs/cpython-list.md#sequence-repetition) uses that
+clear path for nonpositive multipliers.
 [Reference increments](implementations/cpython/Increment.v) check both
 the ordinary increment and the no-store path for a saturated count.
 [Reference counts](docs/reference-counts.md) connect these memory
