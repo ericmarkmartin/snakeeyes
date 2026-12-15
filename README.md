@@ -150,7 +150,9 @@ access. Two views of a bytearray may alias. A write through one view
 can be observed through the other, and resizing must wait for both
 exports to be released. [Buffer layout](docs/buffer-layout.md) covers
 contiguity, stride construction, dynamic format lookup and byte reads
-through reversed or indirect views.
+through reversed or indirect views. A [stack-based C client](docs/buffer-access.md)
+acquires a view, reads its byte count and releases the actual exporter
+even when Python callbacks change the underlying object.
 
 ## CPython implementation proofs
 
