@@ -470,6 +470,8 @@ Direct dictionary replacement needs evidence that the layout supports it.
 [System dictionary clients](docs/sys-objects.md) cover get, set, options
 and warnings. They account for a finalizer replacing the options dictionary
 or repopulating the warning list while the operation is still running.
+[Stream output](docs/sys-output.md) covers bounded and full formatting,
+stream replacement during a write, fallback and saved exceptions.
 [Argument-vector setters](docs/sys-argv.md) cover POSIX path handling,
 isolated mode and explicit assumptions excluding fatal exits.
 [Audit clients](docs/audit.md) handle native and Python listeners, null
