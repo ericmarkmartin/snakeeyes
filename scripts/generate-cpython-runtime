@@ -6,6 +6,7 @@ archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or ru
 module=${4:-size}
 case "$module" in
     vectorcount|VectorCountCode.v) module=vectorcount; files=(call.c); target=VectorCountCode.v ;;
+    cfunction|CFunctionCode.v) module=cfunction; files=(methodobject.c); target=CFunctionCode.v ;;
     bytesbuffer|BytesBufferCode.v) module=bytesbuffer; files=(bytesobject.c); target=BytesBufferCode.v ;;
     buffer|BufferCode.v)       module=buffer; files=(abstract.c); target=BufferCode.v ;;
     geometry|GeometryCode.v)   module=geometry; files=(abstract.c); target=GeometryCode.v ;;
@@ -134,6 +135,12 @@ _Static_assert(_Generic(&_Py_NoneStruct, PyObject *: 1, default: 0), "_Py_NoneSt
 _Static_assert(_Generic(&PyComplex_Type, PyTypeObject *: 1, default: 0), "PyComplex_Type");
 _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject *): 1, default: 0), "PyType_IsSubtype");
 """
+if module == "cfunction":
+    callbacks.append(("PyCFunction", "PyObject *", "PyObject *, PyObject *"))
+    declarations += "typedef struct methoddef PyMethodDef;\n"
+    layouts.append(("PyCFunctionObject", "cfunction", 56, [
+        (16, "PyMethodDef *", "m_ml"), (24, "PyObject *", "m_self"),
+    ]))
 if module == "buffer":
     callbacks.append(("releasebufferproc", "void", "PyObject *, Py_buffer *"))
 if module == "vectorcount":
@@ -207,6 +214,27 @@ extern PyObject *type_error(const char *msg, PyObject *obj);
 extern PyObject *_PyObject_NextNotImplemented(PyObject *);
 extern int PyType_IsSubtype(PyTypeObject *, PyTypeObject *);
 
+"""
+
+if module == "cfunction":
+    declarations += """
+struct methoddef {
+    unsigned char pad0[8];
+    PyCFunction ml_meth;
+    int ml_flags;
+    unsigned char pad20[12];
+};
+extern PyTypeObject PyCFunction_Type;
+extern void _PyErr_BadInternalCall(const char *, int);
+"""
+    checks += """
+LAYOUT(PyMethodDef, 32);
+FIELD(PyMethodDef, ml_meth, PyCFunction, 8);
+_Static_assert(offsetof(PyMethodDef, ml_flags) == 16 && sizeof(int) == 4 && _Alignof(int) == 4 &&
+    _Generic(((PyMethodDef *)0)->ml_flags, int: 1, default: 0), "PyMethodDef.ml_flags");
+_Static_assert(_Generic(&PyCFunction_Type, PyTypeObject *: 1, default: 0), "PyCFunction_Type");
+_Static_assert(_Generic(&_PyErr_BadInternalCall,
+    void (*)(const char *, int): 1, default: 0), "_PyErr_BadInternalCall");
 """
 
 if module == "bytesbuffer":
@@ -495,6 +523,14 @@ def extract(texts):
     if module == "vectorcount":
         inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
         exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
+    elif module == "cfunction":
+        inline.extend([r"static inline int Py_IS_TYPE", r"static inline int PyObject_TypeCheck",
+                       r"static inline PyCFunction PyCFunction_GET_FUNCTION",
+                       r"static inline PyObject\* PyCFunction_GET_SELF",
+                       r"static inline int PyCFunction_GET_FLAGS"])
+        exports = {"methodobject.c": [r"PyCFunction\nPyCFunction_GetFunction",
+                                       r"PyObject \*\nPyCFunction_GetSelf",
+                                       r"int\nPyCFunction_GetFlags"]}
     elif module == "bytesbuffer":
         inline = [r"static inline Py_ssize_t Py_SIZE"]
         exports = {"bytesobject.c": [r"static int\nbytes_buffer_getbuffer"]}
@@ -633,6 +669,7 @@ functions = extract(sources)
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "cfunction": [("((void) (0)), ", 3)],
     "bytesbuffer": [("    ((void) (0));\n", 2)],
     "buffer": [("    ((void) (0));\n", 1)],
     "geometry": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 4)],
@@ -652,6 +689,7 @@ for noop, count in noops.get(module, []):
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "cfunction": [("method_filename", '"Objects/methodobject.c"', 3)],
     "buffer": [
         ("abstract_filename", '"Objects/abstract.c"', 2),
         ("bytes_required", '"a bytes-like object is required, not \'%.100s\'"', 1),
@@ -747,6 +785,19 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "cfunction":
+    types = """
+_Static_assert(_Generic(&PyCFunction_GetFunction,
+    PyCFunction (*)(PyObject *): 1, default: 0), "PyCFunction_GetFunction");
+_Static_assert(_Generic(&PyCFunction_GetSelf,
+    PyObject *(*)(PyObject *): 1, default: 0), "PyCFunction_GetSelf");
+_Static_assert(_Generic(&PyCFunction_GetFlags,
+    int (*)(PyObject *): 1, default: 0), "PyCFunction_GetFlags");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "bytesbuffer":
     source = sources["bytesobject.c"]
