@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Len
 From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
   Scope Analysis Infer ReturnObject ReturnResources ReturnTyping ReturnCalls FrameAnalysis FrameFacts
-  Items Refinement AbstractCalls Unreachable ObjectAnalysis ObjectBranch InferSound.
+  Items Refinement AbstractCalls Unreachable ObjectAnalysis ObjectBranch ObjectHandlers InferSound.
 From Stdlib Require Import Bool PeanoNat.
 
 Section Soundness.
@@ -72,22 +72,23 @@ Section Soundness.
 
   (* The unknown locals include detached items. A known mark is the
      only way to reuse the receiver's permission through one of them. *)
-  Theorem infer_object_paths_sound (paths : object_step) (Hread : object_paths_correct paths)
-      body ys items info rows flags rs zs r :
-    marks x (ys ++ [x]) flags -> item_marks x items rows ->
+  Theorem infer_object_effects_sound (paths : object_step) (Hread : object_paths_correct paths)
+      body ys items info rows flags errs rs zs r :
+    marks x (ys ++ [x]) flags -> marks fault (ys ++ [x]) errs -> item_marks x items rows ->
     predicts_count items (stored_count info) -> registers rs zs ->
     check_scope (length flags) (length rs) body = true ->
-    infer_object_paths mode family paths info rows flags rs body = Some r ->
+    infer_object_effects mode family paths info rows flags errs rs body = Some r ->
     check (context ys items info) zs body r.
   Proof.
     induction body as [i next IH|f i next IH|i|z|i next IH|i yes IHyes no IHno|
-      i|i n next IH|f i yes IHyes no IHno|i] in ys, items, info, rows, flags, rs, zs, r |- *;
-      intros Hmarks Hrows Hcount Hregs Hscope Hresult; simpl in Hscope, Hresult;
+      i|i n next IH|f i yes IHyes no IHno|i] in ys, items, info, rows, flags, errs, rs, zs, r |- *;
+      intros Hmarks Herrs Hrows Hcount Hregs Hscope Hresult; simpl in Hscope, Hresult;
       rewrite ?andb_true_iff ?Nat.ltb_lt in Hscope; try discriminate.
     - destruct Hscope as [Hi Hnext]. destruct (flags !! i) as [b|] eqn:Hb; last discriminate.
       destruct (marked_lookup _ _ _ _ _ Hmarks Hb) as (y & Hy & Heq).
       eapply return_copy with (x := y); first by rewrite receiver_names.
-      apply (IH (y::ys) items info rows (b::flags) rs zs r); [by constructor|done|done|done|done|done].
+      apply (IH (y::ys) items info rows (b::flags) (default false (errs !! i)::errs) rs zs r);
+        [by constructor|by apply copy_mark|done|done|done|done|done].
     - destruct Hscope as [Hi Hnext]. destruct (lookup_lt_is_Some_2 flags i Hi) as [b Hb].
       destruct (marked_lookup _ _ _ _ _ Hmarks Hb) as (y & Hy & Heq).
       destruct f as [f|].
@@ -96,16 +97,11 @@ Section Soundness.
           eapply object_abort with (y := y); first by rewrite receiver_names.
           have Hlen := Forall2_length _ _ _ Hmarks. have Hsc := Forall2_length _ _ _ Hregs.
           rewrite receiver_names. by rewrite -Hlen Hsc in Hnext. }
-        destruct (passive f) eqn:Hpass.
-        { eapply return_call with (x := y) (Δ := context ys items info);
-            [by rewrite receiver_names|done| |by eapply IH].
-          intros token. by apply passive_operation. }
-        destruct (allowed family f) eqn:Hallow; last discriminate.
-        rewrite Hb in Hresult. destruct b; last discriminate.
-        destruct (infer_object_paths _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
-        injection Hresult as <-. apply (abstract_invoke mode); [ |done|].
-        * rewrite receiver_names. by rewrite (Heq eq_refl) in Hy.
-        * eapply IH; [exact Hmarks|by apply marks_after|by apply update_count|done|done|exact Hrec].
+        rewrite Hb in Hresult. destruct (can_invoke family f b) eqn:Hallow; last discriminate.
+        destruct (infer_object_effects _ _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
+        injection Hresult as <-. eapply (abstract_invoke mode) with (y := y) (alias := b);
+          [by rewrite receiver_names|done|done|].
+        * eapply IH; [exact Hmarks|exact Herrs|by apply marks_after|by apply update_count|done|done|exact Hrec].
       + destruct next; try discriminate. destruct value; try discriminate.
         rewrite Hb in Hresult. injection Hresult as <-.
         eapply publish_local with (y := y); [by rewrite receiver_names|done|done].
@@ -121,8 +117,8 @@ Section Soundness.
         * done.
         * intros w [n|e]; last done. by rewrite /bind_post receiver_evidence.
       + intros range b Hb' z Hz.
-        apply (IH ys after changed updated flags (range::rs) (z::zs) b);
-          [done|done|done|by constructor|done|done].
+        apply (IH ys after changed updated flags errs (range::rs) (z::zs) b);
+          [done|done|done|done|by constructor|done|done].
     - destruct (rs !! i) as [range|] eqn:Hrange; last discriminate.
       destruct (register_value rs zs i range Hregs Hrange) as (z & Hz & Hin).
       eapply object_choice; [exact Hz|exact Hin| | |exact Hresult].
@@ -137,15 +133,43 @@ Section Soundness.
         * destruct Hitem as (y & Hy & Heq).
           eapply abstract_read; [by rewrite receiver_names|congruence|].
           intros z Hz. rewrite Hy in Hz. injection Hz as <-.
-          apply (IH (y::ys) items info (Some bits) (b::flags) rs zs r);
-            [by constructor|done|done|done|done|done].
+          apply (IH (y::ys) items info (Some bits) (b::flags) (false::errs) rs zs r);
+            [by constructor|by constructor|done|done|done|done|done].
         * injection Hresult as <-.
           eapply abstract_read; [by rewrite receiver_names|done|congruence].
-      + destruct (infer_object_paths _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
+      + destruct (infer_object_effects _ _ _ _ _ _ _ _ _) as [a|] eqn:Hrec in Hresult; last discriminate.
         injection Hresult as <-. eapply abstract_read; [by rewrite receiver_names|done|].
         intros y _. apply add_object_error.
-        apply (IH (y::ys) items info None (false::flags) rs zs a);
-          [by constructor|done|done|done|done|done].
+        apply (IH (y::ys) items info None (false::flags) (false::errs) rs zs a);
+          [by constructor|by constructor|done|done|done|done|done].
+    - destruct f as [f|]; last discriminate.
+      destruct Hscope as [[Hi Hyes] Hno].
+      destruct (flags !! i) as [b|] eqn:Hb; last discriminate.
+      destruct (can_invoke family f b) eqn:Hall; last discriminate.
+      destruct (marked_lookup _ _ _ _ _ Hmarks Hb) as (y & Hy & Heq).
+      eapply (object_try mode) with (y := y) (alias := b);
+        [by rewrite receiver_names|done|done| | |exact Hresult].
+      + intros a Ha. eapply IHyes;
+          [exact Hmarks|done|by apply marks_after|by apply update_count|done|done|exact Ha].
+      + intros a Ha. apply (IHno (fault::ys) items info rows (false::flags) (true::errs) rs zs a);
+          [by constructor|by constructor|done|done|done|done|done].
+    - destruct (default false (errs !! i)) eqn:He; last discriminate.
+      injection Hresult as <-. eapply object_reraise. rewrite receiver_names.
+      by eapply fault_index.
+  Qed.
+
+  Theorem infer_object_paths_sound (paths : object_step) (Hread : object_paths_correct paths)
+      body ys items info rows flags rs zs r :
+    marks x (ys ++ [x]) flags -> item_marks x items rows ->
+    predicts_count items (stored_count info) -> registers rs zs ->
+    check_scope (length flags) (length rs) body = true ->
+    infer_object_paths mode family paths info rows flags rs body = Some r ->
+    check (context ys items info) zs body r.
+  Proof.
+    intros Hmarks Hrows Hcount Hregs Hscope Hresult.
+    apply (infer_object_effects_sound paths Hread body ys items info rows flags
+      (replicate (length flags) false) rs zs r); try done.
+    by rewrite -(Forall2_length _ _ _ Hmarks); apply no_catches.
   Qed.
 
   Corollary analyze_object_paths_sound paths items info rows body r :

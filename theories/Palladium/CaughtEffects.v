@@ -6,7 +6,7 @@ From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
   Scope Analysis Infer AbstractCalls Identity IdentityFacts PairAnalysis PairFacts FrameFacts
   FrameAnalysis ObjectAnalysis Items ActionUpdate ListEdits PairOperations PairEdits
-  Refinement InferSound Unreachable CaughtFacts.
+  Refinement InferSound Unreachable CaughtFacts HookOperation.
 
 Section Calls.
   Context `{Countable Id, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
@@ -43,27 +43,7 @@ Section Calls.
     operation_typed γ δ objects aux (hook_action fault f) (env ys rows info) y
       (try_post (env ys rows info) (λ e, env (e::ys) rows info) (negb (always_aborts f) = true)
         (λ e, e = fault ∧ may_raise f = true)).
-  Proof.
-    intros Hind. apply typed_by_update. iIntros (w) "Hy Hw Henv".
-    iAssert (⌜live (objects w) y⌝)%I as %Hlive.
-    { iDestruct "Hw" as "[Hg _]". iDestruct "Hg" as (rs) "[Hs _]".
-      by iApply (root_live with "Hs Hy"). }
-    iSplit.
-    { iPureIntro. destruct f; try discriminate.
-      - by exists (Returned tt), w.
-      - by exists (Raised fault), w.
-      - by exists (Returned tt), w.
-      - exists (Returned tt), w. split; [by left|done]. }
-    iIntros (out after Hstep).
-    have Hcases : after = w ∧
-        ((out = Returned tt ∧ negb (always_aborts f) = true) ∨
-         (out = Raised fault ∧ may_raise f = true)).
-    { destruct f; try discriminate; simpl in *; intuition congruence. }
-    destruct Hcases as [-> [[-> Hnormal]|[-> Herror]]].
-    - iModIntro. by iFrame.
-    - iMod (raise_fault with "Hw") as "Hw". iModIntro. iFrame "Hy Hw".
-      rewrite /try_post /pair_env !receiver_evidence. by iFrame.
-  Qed.
+  Proof. by apply independent_operation. Qed.
 
   Lemma inferred_hook ys rows info zs i y f yes no Δ a b r :
     names (env ys rows info) !! i = Some y -> names Δ = names (env ys rows info) ->

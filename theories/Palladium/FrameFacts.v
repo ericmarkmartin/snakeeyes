@@ -1,4 +1,4 @@
-From Stdlib Require Import ZArith.
+From Stdlib Require Import ZArith Bool.
 From iris.base_logic.lib Require Import ghost_var ghost_map.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
@@ -49,6 +49,30 @@ Section Marks.
     - apply IHForall2.
   Qed.
 End Marks.
+
+Section FaultMarks.
+  Context {Id : Type}.
+  Variable fault : Id.
+  Implicit Types (xs : list Id) (errs : list bool) (x : Id).
+
+  Lemma no_catches xs : marks fault xs (replicate (length xs) false).
+  Proof. induction xs; first constructor. constructor; first done. exact IHxs. Qed.
+
+  Lemma copy_mark xs errs i x :
+    marks fault xs errs -> xs !! i = Some x ->
+    marks fault (x::xs) (default false (errs !! i)::errs).
+  Proof.
+    intros Hmarks Hi. constructor; last done. destruct (errs !! i) as [[]|] eqn:Hflag;
+      try done. have Heq := marked_receiver _ _ _ _ Hmarks Hflag. by simplify_eq.
+  Qed.
+
+  Lemma fault_index xs errs i :
+    marks fault xs errs -> default false (errs !! i) = true -> xs !! i = Some fault.
+  Proof.
+    intros Hmarks. destruct (errs !! i) as [[]|] eqn:Hflag; try done.
+    intros _. by eapply marked_receiver.
+  Qed.
+End FaultMarks.
 
 (* Unknown locals keep their independent roots. The unique payload
    permission sits with the original receiver at the end of the frame. *)
@@ -122,6 +146,16 @@ Proof.
   destruct a as [| |k p], b as [| |l q]; simpl; try tauto.
   case_decide as Heq; last done. subst l.
   simpl. unfold common_fact. repeat case_decide; intuition congruence.
+Qed.
+
+Definition delivery_included a b :=
+  shape_widens (delivers_shape a) (delivers_shape b) ∧ (may_error a = true -> may_error b = true).
+
+Lemma delivery_merge a b :
+  delivery_included a (merge_objects a b) ∧ delivery_included b (merge_objects a b).
+Proof.
+  destruct (merge_shape_sound (delivers_shape a) (delivers_shape b)) as [Ha Hb].
+  split; split; simpl; try done; intros ->; by rewrite ?orb_true_r.
 Qed.
 
 Section Tracked.

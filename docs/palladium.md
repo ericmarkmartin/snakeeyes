@@ -5,6 +5,19 @@ ownership and refinement types. Its machine executes operations on object
 identities and a runtime world. The proofs use the same Iris object graph,
 sequence storage and length contract as other SnakeEyes bindings.
 
+## Reading guide
+
+| If you want to… | Start here |
+| --- | --- |
+| Run a complete Rocq example | [A first proof](#a-first-proof) |
+| Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
+| Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
+| Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
+| Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
+| Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
+
+## A first proof
+
 Consider this program, with one input local `x`.
 
 ```python
@@ -18,8 +31,6 @@ The copy pushes a local. Index 0 is now `y`, index 1 is `x`, and both
 contain the same object identity. Each local owns one root. The mutable
 payload permission stays with the original local until the callback
 needs it.
-
-## A first proof
 
 Start with a two-item list whose class uses the stored length. Let
 `f` append its receiver to itself. The program below checks a stale
@@ -59,10 +70,6 @@ No reachable frame gets stuck. Every exit returns 3 with a clear
 exception indicator and a closed heap. This example assumes a
 successful append. [A fallible append](#computing-a-refinement)
 also admits an exceptional exit.
-
-To follow the [Iris proof](#machine-and-proofs), start with the typing
-rules. For the [generated C counterpart](#comparing-a-generated-c-client),
-start with the shared operation contracts.
 
 ## Lowering named operations
 
@@ -321,6 +328,30 @@ the captured object in a new callback, which requires a clear indicator.
 A second example captures the same reserved instance twice and raises
 the older local. It retains exactly one pending reference on exit.
 
+### Retrying an append
+
+[ObjectCatchChecks.v](../theories/Palladium/ObjectCatchChecks.v)
+uses a two-item list. A callback through an alias tries to append
+the list to itself. If the call fails before the write, the handler
+inspects the captured error and retries with a guaranteed append.
+Both branches read item 2 and return it to a caller that takes its
+length. `checked_retry_caller` proves that every exit returns 3.
+Without the retry, the handler still sees two items and the read can
+raise. [ObjectCatchTrace.v](../theories/Palladium/ObjectCatchTrace.v)
+exhibits runs from the same heap taking five steps on immediate
+success and eight after a retry.
+
+The checker tracks which locals hold captured exceptions, independently
+of the facts about receiver identity. Copies preserve both facts. A raw
+item read gives no evidence that the item is an exception.
+[ObjectHandlers.v](../theories/Palladium/ObjectHandlers.v)
+uses this distinction to justify re-raising a copied error or an
+earlier capture after a second failure. This profile has one reserved
+exception object. [HookOperation.v](../theories/Palladium/HookOperation.v)
+and [DispatchJoin.v](../theories/Palladium/DispatchJoin.v) share
+the callback proof for arbitrary live objects and the rule for covering
+reachable branches with the scalar checker.
+
 ## Checking indices
 
 [Scope.v](../theories/Palladium/Scope.v) checks object and scalar
@@ -393,7 +424,8 @@ summary of the object-valued callee and analyzes the scalar caller
 using that summary. Each local and each known payload entry carries
 a Boolean. A true bit proves that the identity is the tracked receiver.
 A false bit leaves identity open. The checker follows copies, raw
-payload reads, callbacks and `ReturnObject`. A supplied length reader
+payload reads, callbacks, [exception handlers](#retrying-an-append) and
+`ReturnObject`. A supplied length reader
 also enables `BindLength` and branching on saved scalars. A callback that mutates
 the tracked object requires proof that its operand is an alias.
 

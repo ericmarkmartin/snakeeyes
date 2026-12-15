@@ -1,7 +1,7 @@
 From Stdlib Require Import ZArith.
 From stdpp Require Import list.
 From SnakeEyes.Runtime Require Import Indexed.
-From SnakeEyes.Palladium Require Import Language Sequences Analysis Infer Named MethodInfer.
+From SnakeEyes.Palladium Require Import Language Sequences Analysis Infer Named MethodInfer DispatchJoin.
 
 (* An implementation can leave infinitely many primitive slots
    untouched. Enumerate only those keys whose behavior can differ. *)
@@ -9,11 +9,7 @@ Definition covers_table (keys : list length_slot)
     (implementations : length_slot -> option (hook * Z)) :=
   ∀ key, key ∉ keys -> implementations key = None.
 
-Definition merge_dispatch {A} (merge : A -> A -> A) (a b : option A) :=
-  match a, b with
-  | Some left_exit, Some right_exit => Some (merge left_exit right_exit)
-  | _, _ => None
-  end.
+Definition merge_dispatch {A} (merge : A -> A -> A) := merge_branches merge.
 
 Fixpoint dispatch_with {A} (merge : A -> A -> A) (keys : list length_slot)
     (hit : length_slot -> option A) (miss : option A) : option A :=

@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length BuilderProfile.
 From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage SequenceClear.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences
-  Length Retention Analysis.
+  Length Retention Analysis Infer Refinement.
 
 Section Effects.
   Context `{Countable Id}.
@@ -133,12 +133,15 @@ Section Calls.
       iMod (finish_items with "Hs Hrefs") as "Hs". by iFrame.
   Qed.
 
-  Lemma call_abstract mode f d family items info result :
+  (* Keep the original row on failure, so a handler can retry. A
+     propagating caller can forget it when the frame exits. *)
+  Lemma try_abstract mode f d family items info :
     allowed family f = true ->
     operation_typed γ δ objects aux (hook_action fault f)
       (alias_context d family items info) x
-      (call_post (alias_context d family (next_items f x items) (update_facts mode f info))
-        (observed (admits fault (add_error (may_raise f) result)))).
+      (try_post (alias_context d family (next_items f x items) (update_facts mode f info))
+        (λ e, (e,unknown)::alias_context d family items info)
+        (negb (always_aborts f) = true) (λ e, e = fault ∧ may_raise f = true)).
   Proof.
     intros Hallowed. apply typed_by_update. iIntros (w) "Hx Hw Henv".
     iEval (rewrite alias_permission) in "Henv". iDestruct "Henv" as "[Hpub %Hslot]".
@@ -148,13 +151,30 @@ Section Calls.
     have Hchange := call_change fault x header family items w Hvalid Hrow
       mode f _ out after Hslot Hstep.
     destruct out as [[]|e].
-    - destruct Hchange as [Hchange Hafter].
+    - have Hsuccess : negb (always_aborts f) = true.
+      { destruct f; try done. by destruct Hstep. }
+      destruct Hchange as [Hchange Hafter].
       iEval (rewrite state_store) in "Hw". iDestruct "Hw" as (rs) "(Hs & Hfault & _)".
       iMod (update_payload _ _ _ _ _ _ Hchange with "Hx Hs Hpub") as "(Hx & Hs & Hpub)".
       iModIntro. iFrame "Hx". iSplitL "Hs Hfault".
       + rewrite state_store. iExists rs. by iFrame.
-      + rewrite /call_post alias_permission. by iFrame.
+      + rewrite /try_post alias_permission. by iFrame.
     - destruct Hchange as [Hraise [-> ->]]. iMod (raise_fault with "Hw") as "Hw".
-      iModIntro. iFrame "Hx Hw". iPureIntro. simpl. by rewrite Hraise.
+      iModIntro. iFrame "Hx Hw".
+      have Henv : evidence ((fault,unknown)::alias_context d family items info) w ⊣⊢
+          evidence (alias_context d family items info) w by rewrite /evidence big_sepL_cons /= left_id.
+      rewrite /try_post Henv alias_permission. by iFrame.
+  Qed.
+
+  Lemma call_abstract mode f d family items info result :
+    allowed family f = true ->
+    operation_typed γ δ objects aux (hook_action fault f)
+      (alias_context d family items info) x
+      (call_post (alias_context d family (next_items f x items) (update_facts mode f info))
+        (observed (admits fault (add_error (may_raise f) result)))).
+  Proof.
+    intros Hallowed. eapply operation_evidence; [by apply (try_abstract mode)|done|].
+    intros w [[]|e]; first by iIntros "[_ $]".
+    iIntros "[%Herr _]". destruct Herr as [-> Hraise]. iPureIntro. simpl. by rewrite Hraise.
   Qed.
 End Calls.

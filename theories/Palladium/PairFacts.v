@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Length.
 From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
-  Scope Analysis Infer AbstractCalls Identity IdentityFacts PairAnalysis.
+  Scope Analysis Infer AbstractCalls Identity IdentityFacts PairAnalysis DispatchJoin.
 From Stdlib Require Import Bool ZArith Lia.
 
 Lemma path_coverage normal failure yes no r :
@@ -12,12 +12,7 @@ Lemma path_coverage normal failure yes no r :
   (normal = true -> ∃ a, yes = Some a ∧ included a r) ∧
   (failure = true -> ∃ b, no = Some b ∧ included b r).
 Proof.
-  destruct normal, failure; simpl.
-  - destruct yes as [a|], no as [b|]; try discriminate. intros [= <-].
-    split; intros _; [exists a|exists b]; split; try done; apply covered_by_join.
-  - intros ->. split; last done. intros _. exists r. split; first done. by split.
-  - intros ->. split; first done. intros _. exists r. split; first done. by split.
-  - discriminate.
+  apply (combined_paths_cover join_report included); [intros; by split|apply covered_by_join].
 Qed.
 
 Lemma selected_branch s h same yes no r :

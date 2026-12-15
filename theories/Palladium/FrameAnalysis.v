@@ -2,7 +2,7 @@ From Stdlib Require Import Bool ZArith.
 From stdpp Require Import list.
 From SnakeEyes.Runtime Require Import Indexed.
 From SnakeEyes.Palladium Require Import Language Scope Named Lowering Sequences Analysis Infer
-  ReturnObject.
+  ReturnObject DispatchJoin.
 
 (* Each abstract local says whether it is known to be the tracked
    receiver. False gives no information about inequality. An optional
@@ -45,6 +45,9 @@ Definition read_summary (rows : option (list bool)) n (K : bool -> option object
   | Some flags =>
       match at_index flags n with Some b => K b | None => Some returns_error end
   end.
+
+Definition independent_hook f :=
+  match f with Keep | InspectRecord | MayFail | AbortCall => true | _ => false end.
 
 Definition passive f := match f with Keep | InspectRecord => true | _ => false end.
 
@@ -106,59 +109,76 @@ Definition choose_object test (yes no : option object_report) :=
   match classify test with
   | ZeroOnly => yes
   | NonzeroOnly => no
-  | EitherCase =>
-      match yes, no with
-      | Some a, Some b => Some (merge_objects a b)
-      | _, _ => None
-      end
+  | EitherCase => merge_branches merge_objects yes no
   end.
+
+Definition object_hook_paths f :=
+  combine_paths merge_objects (negb (always_aborts f)) (may_raise f).
+
+Definition can_invoke family f alias :=
+  independent_hook f || (alias && allowed family f).
 
 Section Check.
   Variable mode : precision.
   Variable limit : Z.
   Variable family : array_kind.
 
-  Fixpoint infer_object_paths (read : object_step) info rows
-      (flags : list bool) (rs : list interval) (body : code (result_call hook)) : option object_report :=
+  Fixpoint infer_object_effects (read : object_step) info rows
+      (flags errs : list bool) (rs : list interval) (body : code (result_call hook)) : option object_report :=
     match body with
     | Copy i next =>
         match flags !! i with
-        | Some b => infer_object_paths read info rows (b::flags) rs next
+        | Some b => infer_object_effects read info rows (b::flags) (default false (errs !! i)::errs) rs next
         | None => None
         end
     | Call PublishResult i (ReturnConstant 0%Z) =>
         (λ b, returns_local b family info) <$> flags !! i
     | Call (Invoke f) i next =>
         if always_aborts f then Some returns_error
-        else if passive f then infer_object_paths read info rows flags rs next
-        else if allowed family f then
-          match flags !! i with
-          | Some true => add_failure (may_raise f) <$>
-              infer_object_paths read (update_facts mode f info) (rows_after mode f rows) flags rs next
-          | _ => None
-          end
-        else None
+        else match flags !! i with
+             | Some alias =>
+                 if can_invoke family f alias then
+                   add_failure (may_raise f) <$> infer_object_effects read (update_facts mode f info)
+                     (rows_after mode f rows) flags errs rs next
+                 else None
+             | None => None
+             end
     | BindLength i next =>
         match flags !! i with
         | Some true => read info rows (λ changed updated r,
             after_measurement r (λ range,
-              infer_object_paths read changed updated flags (range::rs) next))
+              infer_object_effects read changed updated flags errs (range::rs) next))
         | _ => None
         end
     | IfZero i yes no =>
         match rs !! i with
         | Some range => choose_object range
-            (infer_object_paths read info rows flags rs yes)
-            (infer_object_paths read info rows flags rs no)
+            (infer_object_effects read info rows flags errs rs yes)
+            (infer_object_effects read info rows flags errs rs no)
         | None => None
         end
     | BindItem i n next =>
         match flags !! i with
-        | Some true => read_summary rows n (λ b, infer_object_paths read info rows (b::flags) rs next)
+        | Some true => read_summary rows n (λ b, infer_object_effects read info rows (b::flags) (false::errs) rs next)
         | _ => None
         end
+    | TryCall (Invoke f) i yes no =>
+        match flags !! i with
+        | Some alias =>
+            if can_invoke family f alias then
+              object_hook_paths f
+                (infer_object_effects read (update_facts mode f info)
+                  (rows_after mode f rows) flags errs rs yes)
+                (infer_object_effects read info rows (false::flags) (true::errs) rs no)
+            else None
+        | None => None
+        end
+    | RaiseLocal i => if default false (errs !! i) then Some returns_error else None
     | _ => None
     end.
+
+  Definition infer_object_paths read info rows flags :=
+    infer_object_effects read info rows flags (replicate (length flags) false).
 
   Definition infer_object_with read := infer_object_paths (one_object_read read).
 

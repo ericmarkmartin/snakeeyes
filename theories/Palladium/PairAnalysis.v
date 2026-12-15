@@ -2,7 +2,7 @@ From Stdlib Require Import Bool ZArith Lia.
 From stdpp Require Import list.
 From SnakeEyes.Runtime Require Import Indexed.
 From SnakeEyes.Palladium Require Import Language Scope Named Lowering Sequences Analysis Infer
-  Identity FrameAnalysis ListEdits CellAliases ListTransfer TransferCells.
+  Identity FrameAnalysis ListEdits CellAliases ListTransfer TransferCells DispatchJoin.
 
 Record pair_profile := PairProfile {
   families : duo array_kind;
@@ -31,23 +31,10 @@ Definition after_test s same h hs :=
   let refined := refine_all s same (origin h) hs in
   if same then refined else fresh_hint refined :: refined.
 
-Definition join_paths (normal failure : bool) (yes no : option report) :=
-  match normal, failure with
-  | true, true =>
-      match yes, no with
-      | Some a, Some b => Some (join_report a b)
-      | _, _ => None
-      end
-  | true, false => yes
-  | false, true => no
-  | false, false => None
-  end.
+Definition join_paths := combine_paths join_report.
 
 Definition join_test s h :=
   join_paths (reachable_test s true h) (reachable_test s false h).
-
-Definition independent_hook f :=
-  match f with Keep | InspectRecord | MayFail | AbortCall => true | _ => false end.
 
 Definition hook_paths f := join_paths (negb (always_aborts f)) (may_raise f).
 

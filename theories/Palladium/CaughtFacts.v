@@ -4,30 +4,6 @@ From SnakeEyes.Runtime Require Import Indexed.
 From SnakeEyes.Palladium Require Import Analysis FrameAnalysis FrameFacts Identity ListEdits
   PairAnalysis PairFacts.
 
-Section Marks.
-  Context {Id : Type}.
-  Variable fault : Id.
-  Implicit Types (xs : list Id) (errs : list bool) (x : Id).
-
-  Lemma no_catches xs : marks fault xs (replicate (length xs) false).
-  Proof. induction xs; first constructor. constructor; first done. exact IHxs. Qed.
-
-  Lemma copy_mark xs errs i x :
-    marks fault xs errs -> xs !! i = Some x ->
-    marks fault (x::xs) (default false (errs !! i)::errs).
-  Proof.
-    intros Hmarks Hi. constructor; last done. destruct (errs !! i) as [[]|] eqn:Hflag;
-      try done. have Heq := marked_receiver _ _ _ _ Hmarks Hflag. by simplify_eq.
-  Qed.
-
-  Lemma fault_index xs errs i :
-    marks fault xs errs -> default false (errs !! i) = true -> xs !! i = Some fault.
-  Proof.
-    intros Hmarks. destruct (errs !! i) as [[]|] eqn:Hflag; try done.
-    intros _. by eapply marked_receiver.
-  Qed.
-End Marks.
-
 Section Read.
   Context {Id : Type}.
   Implicit Types (items : list Id) (receivers : duo Id) (op : list_edit side).

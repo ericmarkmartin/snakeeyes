@@ -41,11 +41,10 @@ Section Rules.
     - intros Ha. eapply TyIfZero; [exact Hi| |congruence]. intros _. by apply Hyes.
     - intros Hb. eapply TyIfZero; [exact Hi|congruence|]. intros _. by apply Hno.
     - destruct a as [ra|], b as [rb|]; try discriminate. intros [= <-].
-      destruct (merge_shape_sound (delivers_shape ra) (delivers_shape rb)) as [Hleft Hright].
+      destruct (delivery_merge ra rb) as [[Hleft Ha] [Hright Hb]].
       eapply TyIfZero; first exact Hi.
-      + intros _. eapply weaken_object; [exact Hleft|by simpl; intros ->|by apply Hyes].
-      + intros _. eapply weaken_object; [exact Hright| |by apply Hno].
-        simpl. by intros ->; rewrite orb_true_r.
+      + intros _. eapply weaken_object; [exact Hleft|exact Ha|by apply Hyes].
+      + intros _. eapply weaken_object; [exact Hright|exact Hb|by apply Hno].
   Qed.
 
   Lemma object_binding Γ zs i Δ measured next visit r :

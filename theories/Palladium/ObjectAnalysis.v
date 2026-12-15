@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Len
 From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
   Scope Analysis Infer ReturnObject ReturnResources ReturnTyping ReturnCalls FrameAnalysis FrameFacts
-  Items Refinement AbstractCalls Unreachable.
+  Items Refinement AbstractCalls Unreachable HookOperation.
 
 Section Passive.
   Context `{Countable Id, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
@@ -18,16 +18,7 @@ Section Passive.
     passive f = true ->
     operation_typed γ δ objects (sequence_extra fault γ η) (hook_action fault f) Γ x
       (call_post Γ Q).
-  Proof.
-    intros Hpass. apply typed_by_update. iIntros (w) "Hx [Hg Haux] Henv".
-    iDestruct "Hg" as (rs) "[Hs He]".
-    iDestruct (root_live with "Hs Hx") as %Hlive. iSplit.
-    { iPureIntro. exists (Returned tt), w. by destruct f. }
-    iIntros (out after Hact).
-    have [-> ->] : out = Returned tt ∧ after = w.
-    { destruct f; try discriminate; simpl in Hact; tauto. }
-    iModIntro. iFrame "Hx Henv". rewrite /graph_runtime. iFrame "Haux". iExists rs. by iFrame.
-  Qed.
+  Proof. by apply passive_call. Qed.
 End Passive.
 
 Section Objects.
@@ -90,21 +81,22 @@ Section Objects.
       done.
   Qed.
 
-  Lemma abstract_invoke ys items info f i next r :
-    names (context ys items info) !! i = Some x ->
-    allowed family f = true ->
+  Lemma abstract_invoke ys items info f i y alias next r :
+    names (context ys items info) !! i = Some y ->
+    can_invoke family f alias = true -> (alias = true -> y = x) ->
     check (context ys (next_items f x items) (update_facts mode f info)) next r ->
     check (context ys items info) (Call (Invoke f) i next) (add_failure (may_raise f) r).
   Proof.
-    intros Hi Hallow Hnext. eapply return_call with (x := x)
+    intros Hi Hallow Hreceiver Hnext. eapply return_call with (x := y)
       (Δ := context ys (next_items f x items) (update_facts mode f info)).
     - done.
     - by rewrite !receiver_names.
     - intros token. eapply operation_evidence.
-      + exact (call_abstract limit fault γ η token x header mode f 0 family items info
-          (Report None (may_error r)) Hallow).
-      + intros w. by rewrite receiver_evidence.
-      + intros w [[]|e]; last done. by rewrite /call_post receiver_evidence.
+      + by eapply object_try_operation.
+      + done.
+      + intros w [[]|e]; first by iIntros "[_ $]".
+        iIntros "[%Herr _]". destruct Herr as [-> Hraise].
+        iPureIntro. split; last done. by simpl; rewrite Hraise.
     - by apply add_object_error.
   Qed.
 

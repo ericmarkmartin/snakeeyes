@@ -51,11 +51,11 @@ Section Split.
     (Q a w status ⊢ Q (merge_objects a b) w status) ∧
     (Q b w status ⊢ Q (merge_objects a b) w status).
   Proof.
-    destruct (merge_shape_sound (delivers_shape a) (delivers_shape b)) as [Ha Hb].
+    destruct (delivery_merge a b) as [[Ha He] [Hb Hf]].
     split; iIntros "H"; iDestruct "H" as (r Hdecode) "H";
       iExists r; iSplit; try done.
-    - iApply (weaken_shape with "H"); [done|by simpl; intros ->].
-    - iApply (weaken_shape with "H"); [done|by simpl; intros ->; rewrite orb_true_r].
+    - by iApply (weaken_shape with "H").
+    - by iApply (weaken_shape with "H").
   Qed.
 
   Theorem dispatch_object_sound keys r :

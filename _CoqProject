@@ -1044,6 +1044,7 @@ theories/Palladium/CellExamples.v
 theories/Palladium/CellFacts.v
 theories/Palladium/Correspondence.v
 theories/Palladium/Counterexamples.v
+theories/Palladium/DispatchJoin.v
 theories/Palladium/DispatchPaths.v
 theories/Palladium/DynamicChecks.v
 theories/Palladium/DynamicMethods.v
@@ -1074,6 +1075,7 @@ theories/Palladium/FrameTyping.v
 theories/Palladium/Handling.v
 theories/Palladium/HandlingExamples.v
 theories/Palladium/HookLabels.v
+theories/Palladium/HookOperation.v
 theories/Palladium/Identity.v
 theories/Palladium/IdentityFacts.v
 theories/Palladium/ImplementedCalls.v
@@ -1111,6 +1113,9 @@ theories/Palladium/NamedFrames.v
 theories/Palladium/NamedRuns.v
 theories/Palladium/ObjectAnalysis.v
 theories/Palladium/ObjectBranch.v
+theories/Palladium/ObjectCatchChecks.v
+theories/Palladium/ObjectCatchTrace.v
+theories/Palladium/ObjectHandlers.v
 theories/Palladium/ObjectJoinChecks.v
 theories/Palladium/ObjectMethodChecks.v
 theories/Palladium/ObjectMethodSafety.v
