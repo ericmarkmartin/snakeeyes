@@ -103,8 +103,8 @@ and the high bit of the positional count.
 [Variadic calls](docs/variadic-calls.md) cover tuple expansion, object
 argument sentinels and the point at which a named method call takes
 ownership of transferred arguments. [Argument parsing](docs/parse-args.md)
-tracks borrowed tuple elements, skipped output slots and promotion to a
-strong reference.
+tracks borrowed tuple elements, promotion to a strong reference and the
+outputs written before a keyword error.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler

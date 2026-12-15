@@ -47,3 +47,43 @@ The [variadic projection](variadic.md) specializes the direct calls.
 For `PyArg_VaParse`, the pinned implementation uses `va_copy`. The
 original cursor is returned active on both paths. A native observer
 checks this by reading the first output pointer after the call.
+
+## Keywords
+
+[`PyArg_ParseTupleAndKeywords` and `PyArg_VaParseTupleAndKeywords`](../theories/Runtime/ParseKeywords.v)
+use the same output protocol. The name array has empty strings for
+leading positional-only parameters, distinct nonempty UTF-8 names for
+the rest and a separate null terminator. A `$` boundary following `|`
+marks optional keyword-only parameters. A null keyword dictionary is
+allowed.
+
+The dictionary view must be stable, with distinct string keys and
+inert comparisons between non-string keys and strings. The model
+allows key construction to fail at each lookup, including the check
+for duplicate arguments. Custom comparisons that can reenter Python
+or mutate the dictionary need a richer contract. Exception construction
+also accounts for failures while formatting an error.
+
+The order in [`Python/getargs.c`](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L1487-L1756)
+matters for callers that recover their C storage after a failed call.
+
+| Format and names | Inputs | Output changes | Result |
+| --- | --- | --- | --- |
+| `OO`, x y | two positional and one keyword | none | too many arguments |
+| `O\|$O`, x y | two positional | first | too many positional arguments |
+| `OO`, x y | x positional and x by name | first | missing y |
+| `O\|O`, x y | x positional and x by name | first | duplicate x |
+| `O\|OO`, x y z | x positional and z by name | first and third | success |
+
+[`run_sparse`](../theories/Iris/ParseKeywords.v) and
+[`wp_sparse`](../theories/CAPI/ParseKeywords.v) prove the last row
+including failure during either dictionary lookup. The original second
+word is preserved in every case. A lookup error keeps the original
+third word too. A written pointer on failure carries no liveness claim.
+
+The [generated clients](../examples/parse_keywords/Proof.v) cover
+direct and cursor calls. The [native check](../examples/parse_keywords/check_parse_keywords.py)
+examines all placements of the required, positional-only and
+keyword-only boundaries in two- and three-output examples. It compares
+all outputs, even when the call raises, and exercises a non-ASCII
+parameter name.
