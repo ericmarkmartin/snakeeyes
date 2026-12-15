@@ -1208,6 +1208,9 @@ theories/Iris/WideText.v
 theories/Iris/WithIterator.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
+theories/Iris/Writer.v
+theories/Iris/WriterPut.v
+theories/Iris/WriterString.v
 theories/Palladium/AbstractCalls.v
 theories/Palladium/ActionUpdate.v
 theories/Palladium/Analysis.v
