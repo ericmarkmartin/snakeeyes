@@ -1869,3 +1869,7 @@ implementations/cpython/RichHierarchy.v
 implementations/cpython/RichSlotCode.v
 implementations/cpython/VectorUnboundFrame.v
 implementations/cpython/VectorUnbound.v
+implementations/cpython/RichSlotFrame.v
+implementations/cpython/RichSlotStack.v
+implementations/cpython/RichSlotModel.v
+implementations/cpython/RichSlotCall.v
