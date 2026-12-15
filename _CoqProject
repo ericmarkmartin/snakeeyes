@@ -43,6 +43,7 @@
 -Q examples/protocol SnakeEyes.Examples.Protocol
 -Q examples/recursion SnakeEyes.Examples.Recursion
 -Q examples/registry SnakeEyes.Examples.Registry
+-Q examples/reporting SnakeEyes.Examples.Reporting
 -Q examples/representation SnakeEyes.Examples.Representation
 -Q examples/search SnakeEyes.Examples.Search
 -Q examples/send SnakeEyes.Examples.Send
@@ -126,6 +127,7 @@ theories/Runtime/PathConversion.v
 theories/Runtime/Protocol.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
+theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/Result.v
 theories/Runtime/Search.v
@@ -198,6 +200,7 @@ theories/Iris/PathConversion.v
 theories/Iris/Raise.v
 theories/Iris/Recursion.v
 theories/Iris/Reference.v
+theories/Iris/Reporting.v
 theories/Iris/Send.v
 theories/Iris/SequenceStorage.v
 theories/Iris/Signals.v
@@ -273,6 +276,7 @@ theories/CAPI/Protocol.v
 theories/CAPI/Raise.v
 theories/CAPI/Recursion.v
 theories/CAPI/Reference.v
+theories/CAPI/Reporting.v
 theories/CAPI/Representation.v
 theories/CAPI/Search.v
 theories/CAPI/Send.v
@@ -390,6 +394,8 @@ examples/recursion/Code.v
 examples/recursion/Proof.v
 examples/registry/Code.v
 examples/registry/Proof.v
+examples/reporting/Code.v
+examples/reporting/Proof.v
 examples/representation/Code.v
 examples/representation/Proof.v
 examples/search/Code.v

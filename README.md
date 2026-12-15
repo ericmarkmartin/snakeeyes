@@ -305,6 +305,9 @@ for a restricted class of arguments while other cases remain open.
 - [Reporting errno](docs/errno-errors.md) covers the four
   `PyErr_SetFromErrno` variants. A client overflows `PyOS_strtol`, uses
   the resulting `ERANGE` and captures the exception as a strong reference.
+- [Exception reporting](docs/reporting.md) covers display, unraisable
+  errors and printing through `sys.excepthook`. The printing contract
+  distinguishes a normal return from a `SystemExit` path.
 - [Warnings](docs/warnings.md) track filtering, registry updates,
   suppression and escalation to an exception. A zero status can mean
   the warning was displayed or suppressed.
