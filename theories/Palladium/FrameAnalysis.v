@@ -48,40 +48,106 @@ Definition read_summary (rows : option (list bool)) n (K : bool -> option object
 
 Definition passive f := match f with Keep | InspectRecord => true | _ => false end.
 
+(* A length operation can affect the sequence row and the result
+   shape. A reader supplies both the stored aliases after success
+   and the scalar or exception report computed for this call. *)
+Definition object_reader :=
+  facts -> option (list bool) -> option (facts * option (list bool) * report).
+
+Definition no_reader : object_reader := λ _ _, None.
+
+Definition after_measurement measured (visit : interval -> option object_report) :=
+  match success measured with
+  | None => Some returns_error
+  | Some r => add_failure (exceptional measured) <$> visit r
+  end.
+
+Local Instance slot_dec : EqDecision length_slot.
+Proof. solve_decision. Defined.
+Local Instance facts_dec : EqDecision facts.
+Proof. solve_decision. Defined.
+Local Instance kind_dec : EqDecision array_kind.
+Proof. solve_decision. Defined.
+Local Instance shape_dec : EqDecision delivery.
+Proof. solve_decision. Defined.
+
+(* Only branches capable of returning normally constrain the caller's
+   object. Distinct successful shapes still guarantee a live root. *)
+Definition merge_shape a b :=
+  match a, b with
+  | NeverReturns, _ => b
+  | _, NeverReturns => a
+  | _, _ => if decide (a = b) then a else LiveResult
+  end.
+
+Definition merge_objects a b :=
+  ObjectReport (merge_shape (delivers_shape a) (delivers_shape b)) (may_error a || may_error b).
+
+Definition choose_object test (yes no : option object_report) :=
+  match classify test with
+  | ZeroOnly => yes
+  | NonzeroOnly => no
+  | EitherCase =>
+      match yes, no with
+      | Some a, Some b => Some (merge_objects a b)
+      | _, _ => None
+      end
+  end.
+
 Section Check.
   Variable mode : precision.
   Variable limit : Z.
   Variable family : array_kind.
 
-  Fixpoint infer_objects info rows (flags : list bool) (body : code (result_call hook)) : option object_report :=
+  Fixpoint infer_object_with (read : object_reader) info rows
+      (flags : list bool) (rs : list interval) (body : code (result_call hook)) : option object_report :=
     match body with
     | Copy i next =>
         match flags !! i with
-        | Some b => infer_objects info rows (b::flags) next
+        | Some b => infer_object_with read info rows (b::flags) rs next
         | None => None
         end
     | Call PublishResult i (ReturnConstant 0%Z) =>
         (λ b, returns_local b family info) <$> flags !! i
     | Call (Invoke f) i next =>
         if always_aborts f then Some returns_error
-        else if passive f then infer_objects info rows flags next
+        else if passive f then infer_object_with read info rows flags rs next
         else if allowed family f then
           match flags !! i with
           | Some true => add_failure (may_raise f) <$>
-              infer_objects (update_facts mode f info) (rows_after mode f rows) flags next
+              infer_object_with read (update_facts mode f info) (rows_after mode f rows) flags rs next
           | _ => None
           end
         else None
+    | BindLength i next =>
+        match flags !! i, read info rows with
+        | Some true, Some (changed,updated,r) =>
+            after_measurement r (λ range,
+              infer_object_with read changed updated flags (range::rs) next)
+        | _, _ => None
+        end
+    | IfZero i yes no =>
+        match rs !! i with
+        | Some range => choose_object range
+            (infer_object_with read info rows flags rs yes)
+            (infer_object_with read info rows flags rs no)
+        | None => None
+        end
     | BindItem i n next =>
         match flags !! i with
-        | Some true => read_summary rows n (λ b, infer_objects info rows (b::flags) next)
+        | Some true => read_summary rows n (λ b, infer_object_with read info rows (b::flags) rs next)
         | _ => None
         end
     | _ => None
     end.
 
-  Definition analyze_objects info rows body :=
-    if check_scope 1 0 body then infer_objects info rows [true] body else None.
+  Definition infer_objects info rows flags :=
+    infer_object_with no_reader info rows flags [].
+
+  Definition analyze_object_with read info rows body :=
+    if check_scope 1 0 body then infer_object_with read info rows [true] [] body else None.
+
+  Definition analyze_objects := analyze_object_with no_reader.
 
   (* With just a root a length call can produce a bounded result or
      raise. Inspecting a live object does not require a payload fact. *)

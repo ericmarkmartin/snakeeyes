@@ -42,10 +42,12 @@ Section Objects.
   Variable x : Id.
   Variable header : sequence_header Id.
   Variable family : array_kind.
-  Local Notation model := (sequence_model limit fault).
+  Variable methods : length_slot -> runtime_action (sequence_state Id) Id (length_value limit).
+  Local Notation model := (runtime_layer (sequence_model limit fault) (hook_action fault) methods).
   Local Notation aux := (sequence_extra fault γ η).
-  Local Notation post := (object_facts fault γ η).
-  Local Notation check Γ body r := (object_typed model γ δ objects aux Γ [] body (post r)).
+  Local Notation post := (tracked_result fault x γ η).
+  Variable zs : list Z.
+  Local Notation check Γ body r := (object_typed model γ δ objects aux Γ zs body (post r)).
   Local Notation row items info := (initial γ η x header family items (known_slot info)).
   Local Notation context ys items info := (receiver_env ys (row items info)).
   Implicit Types (Γ : environment Σ (sequence_state Id) Id) (y : Id)
@@ -56,7 +58,7 @@ Section Objects.
   Proof.
     intros Htyped. eapply typed_post; first exact Htyped.
     iIntros (w out) "H". iDestruct "H" as (result Hdecode) "HP".
-    iExists result. iSplit; first done. by iApply allow_failure.
+    iExists result. iSplit; first done. by iApply tracked_allow_failure.
   Qed.
 
   Lemma publish_local ys items info i y b :
@@ -67,7 +69,7 @@ Section Objects.
     intros Hi Hy Hcount. apply type_return_object with (x := y); first done.
     intros w. rewrite receiver_evidence /evidence /initial big_sepL_singleton.
     destruct b; last by iIntros "_".
-    rewrite (Hy eq_refl). iIntros "H". iExists header, items. by iFrame.
+    rewrite (Hy eq_refl). iIntros "H". iSplit; first done. iExists header, items. by iFrame.
   Qed.
 
   Lemma abstract_read ys items info i n next r :
@@ -107,7 +109,7 @@ Section Objects.
   Qed.
 
   Lemma object_abort Γ i y next :
-    names Γ !! i = Some y -> check_scope (length (names Γ)) 0 next = true ->
+    names Γ !! i = Some y -> check_scope (length (names Γ)) (length zs) next = true ->
     check Γ (Call (Invoke AbortCall) i next) returns_error.
   Proof.
     intros Hi Hscope. eapply return_call with (x := y) (Δ := unreachable Γ);

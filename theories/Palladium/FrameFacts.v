@@ -96,3 +96,51 @@ Section Result.
     iIntros "%Herror". destruct Herror as [He ->]. by rewrite He orb_true_r.
   Qed.
 End Result.
+
+(* When a known sequence escapes, it is the original receiver.
+   A root returned from an arbitrary payload cell carries no such
+   equality. The weaker object_facts is enough for old callers. *)
+Definition shape_alias {Id} (x : Id) shape (y : Id) :=
+  match shape with SequenceResult _ _ => y = x | _ => True end.
+
+Definition shape_widens a b := a = NeverReturns ∨ a = b ∨ b = LiveResult.
+
+Lemma merge_shape_sound a b :
+  shape_widens a (merge_shape a b) ∧ shape_widens b (merge_shape a b).
+Proof.
+  unfold shape_widens, merge_shape. destruct a, b;
+    repeat case_decide; intuition congruence.
+Qed.
+
+Section Tracked.
+  Context `{Countable Id, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id)}.
+  Variable fault x : Id.
+  Variable γ : object_names.
+  Variable η : gname.
+  Implicit Types (w : sequence_state Id) (r : object_report) (out : api_result Id Id).
+  Local Notation facts := (object_facts fault γ η).
+
+  Definition tracked_result r w out : iProp Σ :=
+    match out with
+    | Returned y => ⌜shape_alias x (delivers_shape r) y⌝ ∗ facts r w out
+    | Raised _ => facts r w out
+    end%I.
+
+  Lemma forget_alias r w out : tracked_result r w out ⊢ facts r w out.
+  Proof. destruct out; [by iIntros "[_ $]"|done]. Qed.
+
+  Lemma tracked_allow_failure b r w out :
+    tracked_result r w out ⊢ tracked_result (add_failure b r) w out.
+  Proof. destruct out; [done|apply allow_failure]. Qed.
+
+  Lemma weaken_shape a b w out :
+    shape_widens (delivers_shape a) (delivers_shape b) ->
+    (may_error a = true -> may_error b = true) ->
+    tracked_result a w out ⊢ tracked_result b w out.
+  Proof.
+    intros Hshape Herror. destruct out as [y|e].
+    - rewrite /tracked_result /object_facts.
+      destruct Hshape as [->|[->| ->]]; [by iIntros "[_ []]"|done|by iIntros "_"].
+    - iIntros "[%Ha ->]". by iPureIntro; split; first apply Herror.
+  Qed.
+End Tracked.

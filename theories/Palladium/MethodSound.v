@@ -67,23 +67,34 @@ Section Sound.
       destruct (convert_scalar limit fault (Returned answer)) as [n|e]; by iIntros "H"; iFrame.
   Qed.
 
-  Theorem method_read_correct :
-    read_correct limit fault γ η δ x header family (invoke_length active)
-      (method_read mode limit family implementations).
+  Lemma method_effect_correct d items info f measured :
+    predicts_count items (stored_count info) ->
+    method_effect limit family implementations info = Some (f,measured) ->
+    op (context d items info) x
+      (step_post (context d (next_items f x items) (update_facts mode f info)) measured).
   Proof.
-    intros d items info changed measured Hcount.
-    rewrite /method_read. destruct (known_slot info) as [k|] eqn:Hknown; last discriminate.
-    destruct (implementations k) as [[f answer]|] eqn:Hentry.
-    - destruct (allowed family f) eqn:Hallow; last discriminate. intros [= <- <-].
-      exists (next_items f x items). split; first by apply update_count.
-      by eapply implemented_read.
-    - intros [= <- <-]. exists items. split; first done.
+    intros Hcount. rewrite /method_effect.
+    destruct (known_slot info) as [k|] eqn:Hknown; last discriminate.
+    destruct (implementations k) as [[g answer]|] eqn:Hentry.
+    - destruct (allowed family g) eqn:Hallow; last discriminate.
+      intros [= <- <-]. by eapply implemented_read.
+    - intros [= <- <-]. have -> : update_facts mode Keep info = info by destruct mode, info.
       eapply (fallback_operation base fault implementations).
       + iIntros (w) "Hw Henv".
         iDestruct (current_method _ _ _ _ _ Hknown with "Hw Henv") as %Hslot.
         iPureIntro. intros key Hkey. change (effective_slot w x = Some key) in Hkey.
         rewrite Hslot in Hkey. by injection Hkey as <-.
       + intros token. by apply primitive_operation.
+  Qed.
+
+  Theorem method_read_correct :
+    read_correct limit fault γ η δ x header family (invoke_length active)
+      (method_read mode limit family implementations).
+  Proof.
+    intros d items info changed measured Hcount. rewrite /method_read.
+    destruct (method_effect _ _ _ _) as [[f r]|] eqn:Hstep; last discriminate.
+    intros [= <- <-]. exists (next_items f x items). split; first by apply update_count.
+    by apply method_effect_correct.
   Qed.
 End Sound.
 

@@ -1066,6 +1066,10 @@ theories/Palladium/NamedExamples.v
 theories/Palladium/NamedFrames.v
 theories/Palladium/NamedRuns.v
 theories/Palladium/ObjectAnalysis.v
+theories/Palladium/ObjectBranch.v
+theories/Palladium/ObjectMethodChecks.v
+theories/Palladium/ObjectMethodSafety.v
+theories/Palladium/ObjectMethods.v
 theories/Palladium/ObjectSound.v
 theories/Palladium/ObservedLength.v
 theories/Palladium/PairAnalysis.v

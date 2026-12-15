@@ -393,7 +393,8 @@ summary of the object-valued callee and analyzes the scalar caller
 using that summary. Each local and each known payload entry carries
 a Boolean. A true bit proves that the identity is the tracked receiver.
 A false bit leaves identity open. The checker follows copies, raw
-payload reads, callbacks and `ReturnObject`. A callback that mutates
+payload reads, callbacks and `ReturnObject`. A supplied length reader
+also enables `BindLength` and branching on saved scalars. A callback that mutates
 the tracked object requires proof that its operand is an alias.
 
 | Callee result | What the caller can use |
@@ -750,6 +751,30 @@ the length domain includes 7.
 [MethodItemTrace.v](../theories/Palladium/MethodItemTrace.v) gives
 terminating executions in six and three steps, respectively, counting
 the initial copy and installation.
+
+[ObjectMethods.v](../theories/Palladium/ObjectMethods.v) makes the
+same test executable. The method analysis supplies its effect to
+both checkers. The object checker updates the alias bits at each
+payload position and the scalar checker only needs the resulting
+count and slot. All these methods return 7 when they succeed.
+
+| Method callback | Result of the item program |
+| --- | --- |
+| `AppendSelf` | Receiver with three stored items |
+| `TryAppendSelf` | Same receiver on success or exception 5 |
+| `Keep` or `ClearList` | Exception 5 on every terminating execution |
+
+[ObjectBranch.v](../theories/Palladium/ObjectBranch.v) carries saved
+lengths through object-valued frames. An unknown test requires both
+branches to check. An always-raising branch contributes a possible
+exception and leaves the successful branch's identity intact.
+[ObjectMethodSafety.v](../theories/Palladium/ObjectMethodSafety.v)
+proves that the resulting report describes the named machine's exit
+from an initialized heap.
+[ObjectMethodChecks.v](../theories/Palladium/ObjectMethodChecks.v)
+checks the table above and a program that measures the same list
+before and after clearing it through an alias. The first measurement
+still selects the nonzero branch after the clear.
 
 ### Checking method effects
 
