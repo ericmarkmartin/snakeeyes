@@ -1,0 +1,103 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Result Text Indexed ParseArgs.
+From SnakeEyes.Iris Require Import Contract ParseArgs.
+From SnakeEyes.CAPI Require Import Binary Ternary Stack StackPair Reference CString
+  AsciiConversion Forward ParseArgs.
+From SnakeEyes.Examples.ParseArgs Require Import Code.
+Local Open Scope string_scope.
+
+Definition one_body how := match how with
+  | SingleInput => impl_client_object
+  | TupleInput => impl_client_tuple
+  end.
+
+Section Parse.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable m : parser W O E.
+  Variable live : W -> O -> Prop.
+  Variable address : W -> O -> loc.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Local Notation parse := (parse_api live address m runtime receiver).
+  Local Notation unpack := (unpack_api live address m runtime receiver).
+  Local Notation cursor := (list_api live address m runtime receiver).
+
+  Lemma wp_one how client api :
+    fntbl_entry client (one_body how api) -∗ parse how 1 api -∗ parse how 1 client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h f a ps vs p bytes arg w Hok) "Hh Hf Ha Hp Hw".
+    iPoseProof ("Hapi" $! h f a ps vs p bytes arg w with "[//] Hh Hf Ha Hp Hw") as "H".
+    destruct Hok as [_ [_ Houtputs]]. destruct ps as [|dest [|y rest]]; try done.
+    have Hbody : one_body how api = impl_client_object api by destruct how.
+    iEval (rewrite Hbody) in "Hfn".
+    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("out",PtrOp)] client api
+      [val_of_loc h;val_of_loc f.1;val_of_loc dest] with "Hfn H"); [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_pair_outputs client api :
+    fntbl_entry client (impl_client_pair api) -∗
+    parse TupleInput 2 api -∗ parse TupleInput 2 client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h f a ps vs p bytes arg w Hok) "Hh Hf Ha Hp Hw".
+    iPoseProof ("Hapi" $! h f a ps vs p bytes arg w with "[//] Hh Hf Ha Hp Hw") as "H".
+    destruct Hok as [_ [_ Houtputs]]. destruct ps as [|x [|y [|z rest]]]; try done.
+    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("first",PtrOp);("second",PtrOp)]
+      client api [val_of_loc h;val_of_loc f.1;val_of_loc x;val_of_loc y] with "Hfn H");
+      [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_va project n client api :
+    fntbl_entry client (impl_client_tuple_v api) -∗ cursor project n api -∗ cursor project n client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h f a ps vs p bytes arg w Hok) "Hh Hf Ha Hp Hw".
+    iPoseProof ("Hapi" $! h f a ps vs p bytes arg w with "[//] Hh Hf Ha Hp Hw") as "H".
+    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("cursor",PtrOp)] client api
+      [val_of_loc h;val_of_loc f.1;val_of_loc a] with "Hfn H"); [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_unpack client api :
+    fntbl_entry client (impl_client_unpack api) -∗ unpack 2 api -∗ unpack 2 client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (h f lo hi ps vs t label min max w Hok) "Hh Hf Hp Hw".
+    iPoseProof ("Hapi" $! h f lo hi ps vs t label min max w with "[//] Hh Hf Hp Hw") as "H".
+    destruct Hok as (Hlo & Hhi & Hbounds & Houtputs).
+    destruct ps as [|x [|y [|z rest]]]; try done. unfold count in Hlo, Hhi.
+    iApply (wp_forward [("args",PtrOp);("name",PtrOp);("min_count",IntOp ssize_t);
+      ("max_count",IntOp ssize_t);("first",PtrOp);("second",PtrOp)] client api
+      [val_of_loc h;val_of_loc f.1;lo;hi;val_of_loc x;val_of_loc y] with "Hfn H");
+      [check_forwarder|check_arguments].
+  Qed.
+
+  Theorem wp_hold client api promote h f bytes t w :
+    matches (Pattern 1 0 0) bytes ->
+    fntbl_entry client (impl_client_hold promote api) -∗
+    parse TupleInput 1 api -∗ xnewref_spec runtime owned live address promote -∗
+    live_argument receiver h (Some t) -∗ name f bytes -∗ runtime w None -∗
+    WP call_pair client h f.1 {{ held address m runtime receiver owned h f bytes t w }}.
+  Proof.
+    iIntros (Hmatch) "Hfn Hapi Hpromote Ht Hfmt Hw".
+    iApply (wp_pair_local (void*) "args" "fmt" "item" with "Hfn"); [done|done|done|].
+    iIntros (a b dest Ha Hb) "Ha Hb Hd".
+    iPoseProof (wp_hold_calls live address m runtime receiver owned api promote h f bytes t w dest
+      Hmatch with "Hapi Hpromote Ht Hfmt Hd Hw") as "H".
+    iApply wps_goto. { rewrite /pair_local_blocks lookup_fmap. reflexivity. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+    iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+    iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+    iApply @wp_value. iApply (wp_wand with "H"). iIntros (v) "H".
+    iDestruct "H" as "[(%Hv & Hd & H)|[%Hv H]]".
+    - iApply wps_if; first exact Hv. simpl.
+      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+      iApply wps_return. by iFrame.
+    - iApply wps_if; first exact Hv. simpl.
+      iDestruct "H" as (ptr Hd) "[Hd H]".
+      iApply wps_goto. { rewrite lookup_fmap. reflexivity. } iNext.
+      rewrite /subst_stmt /subst_l /subst /=. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Hd with "Hd"). iIntros "Hd".
+      iDestruct (forget_pointer _ _ Hd with "Hd") as "Hd".
+      iApply (wp_wand with "H"). iIntros (r) "H". iApply wps_return. by iFrame.
+  Qed.
+End Parse.

@@ -72,6 +72,7 @@
 -Q examples/object_init SnakeEyes.Examples.ObjectInit
 -Q examples/operators SnakeEyes.Examples.Operators
 -Q examples/os_print SnakeEyes.Examples.OSPrint
+-Q examples/parse_args SnakeEyes.Examples.ParseArgs
 -Q examples/path_conversion SnakeEyes.Examples.PathConversion
 -Q examples/path_hooks SnakeEyes.Examples.PathHooks
 -Q examples/pending_calls SnakeEyes.Examples.PendingCalls
@@ -225,6 +226,7 @@ theories/Runtime/ObjectTable.v
 theories/Runtime/Objects.v
 theories/Runtime/OnError.v
 theories/Runtime/Operators.v
+theories/Runtime/ParseArgs.v
 theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
 theories/Runtime/PendingCalls.v
@@ -372,6 +374,7 @@ theories/Iris/ObjectTable.v
 theories/Iris/Observation.v
 theories/Iris/OptionalObject.v
 theories/Iris/Ownership.v
+theories/Iris/ParseArgs.v
 theories/Iris/PathConversion.v
 theories/Iris/PathHooks.v
 theories/Iris/PendingCalls.v
@@ -518,6 +521,7 @@ theories/CAPI/Observation.v
 theories/CAPI/Operators.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
+theories/CAPI/ParseArgs.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v
 theories/CAPI/PendingCalls.v
@@ -724,6 +728,8 @@ examples/operators/Code.v
 examples/operators/Proof.v
 examples/os_print/Code.v
 examples/os_print/Proof.v
+examples/parse_args/Code.v
+examples/parse_args/Proof.v
 examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
 examples/path_hooks/Code.v
