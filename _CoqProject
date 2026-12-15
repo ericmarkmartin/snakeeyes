@@ -2273,3 +2273,5 @@ implementations/cpython/ListSetBounds.v
 implementations/cpython/ListSetWrite.v
 implementations/cpython/ListSetError.v
 implementations/cpython/ListSet.v
+implementations/cpython/ListSetCounts.v
+implementations/cpython/ListSetRelease.v
