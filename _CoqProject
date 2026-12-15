@@ -1779,3 +1779,6 @@ implementations/cpython/CompareEnter.v
 implementations/cpython/CompareTruth.v
 implementations/cpython/RichCompare.v
 implementations/cpython/RichCompareBool.v
+implementations/cpython/CompareClients.v
+implementations/cpython/CompareCounts.v
+implementations/cpython/CompareSearch.v
