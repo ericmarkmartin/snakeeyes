@@ -1,16 +1,17 @@
 From Stdlib Require Import ZArith.
-From SnakeEyes.Runtime Require Import Result.
+From SnakeEyes.Runtime Require Import Result Dictionary.
 Local Open Scope Z_scope.
 
 Inductive lookup_kind := Attribute | Item.
 Inductive error_policy := Propagate | ReportUnraisable.
 
-(* The binding classifies AttributeError for attributes and KeyError for
-   items, including subclasses. Optimized lookups can detect a miss without
-   constructing an exception. *)
+(* Generic attribute and item slots classify AttributeError and KeyError,
+   including subclasses. A direct storage operation can instead distinguish
+   absence from an exception raised by a key callback. *)
 Record lookup_model (World Object Exception : Type) := {
   get : lookup_kind -> Object -> Object -> World -> api_result Object Exception -> World -> Prop;
-  direct_miss : lookup_kind -> Object -> Object -> World -> World -> Prop;
+  direct_lookup : lookup_kind -> World -> Object ->
+                  option (Object -> api_result (option Object) Exception -> World -> Prop);
   is_missing : lookup_kind -> Exception -> bool;
   clear_missing : Exception -> World -> World -> Prop;
   discard_value : Object -> World -> World -> Prop;
@@ -18,7 +19,7 @@ Record lookup_model (World Object Exception : Type) := {
 }.
 
 Arguments get {World Object Exception} _.
-Arguments direct_miss {World Object Exception} _.
+Arguments direct_lookup {World Object Exception} _.
 Arguments is_missing {World Object Exception} _.
 Arguments clear_missing {World Object Exception} _.
 Arguments discard_value {World Object Exception} _.
@@ -31,16 +32,22 @@ Section Lookup.
   Variable obj key : Object.
   Variable w : World.
 
-  Inductive optional_lookup : api_result (option Object) Exception -> World -> Prop :=
+  Inductive via_slot : api_result (option Object) Exception -> World -> Prop :=
   | Found value after : get model kind obj key w (Returned value) after ->
-      optional_lookup (Returned (Some value)) after
-  | MissingDirect after : direct_miss model kind obj key w after ->
-      optional_lookup (Returned None) after
+      via_slot (Returned (Some value)) after
   | MissingError e pending after : get model kind obj key w (Raised e) pending ->
       is_missing model kind e = true -> clear_missing model e pending after ->
-      optional_lookup (Returned None) after
+      via_slot (Returned None) after
   | LookupError e after : get model kind obj key w (Raised e) after ->
-      is_missing model kind e = false -> optional_lookup (Raised e) after.
+      is_missing model kind e = false -> via_slot (Raised e) after.
+
+  (* A direct route can detect absence without manufacturing an exception.
+     For exact dicts CPython 3.13 dispatches to PyDict_GetItemRef. *)
+  Definition optional_lookup :=
+    match direct_lookup model kind w obj with
+    | Some probe => probe key
+    | None => via_slot
+    end.
 
   (* Both object-key and C-string presence functions consume a successful
      optional result before returning a Boolean. *)
@@ -64,6 +71,26 @@ Section Lookup.
     presence ReportUnraisable out after -> exists b, out = Returned b.
   Proof. intros H. destruct H; eauto; discriminate. Qed.
 End Lookup.
+
+Section ExactDictionary.
+  Context {W O E : Type}.
+  Variable model : lookup_model W O E.
+  Variable tables : dict_model W O E.
+
+  Definition dictionary_route w x :=
+    direct_lookup model Item w x = Some (fun k => lookup_value tables x k w).
+
+  Lemma exact_item w x k :
+    dictionary_route w x ->
+    optional_lookup model Item x k w = lookup_value tables x k w.
+  Proof. intros H. unfold optional_lookup. unfold dictionary_route in H. rewrite H. reflexivity. Qed.
+
+  Lemma exact_item_error w x k e after :
+    dictionary_route w x ->
+    lookup_value tables x k w (Raised e) after ->
+    optional_lookup model Item x k w (Raised e) after.
+  Proof. intros Hroute. rewrite (exact_item _ _ _ Hroute). auto. Qed.
+End ExactDictionary.
 
 Definition optional_status {O E} (out : api_result (option O) E) : Z :=
   match out with Returned (Some _) => 1 | Returned None => 0 | Raised _ => -1 end.
