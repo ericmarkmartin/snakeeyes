@@ -2679,6 +2679,7 @@ implementations/cpython/ListRepeatFrame.v
 implementations/cpython/ListRepeatGuard.v
 implementations/cpython/ListRepeatReserve.v
 implementations/cpython/RepeatDispatch.v
+implementations/cpython/ListRoots.v
 implementations/cpython/ListRepeatRoute.v
 implementations/cpython/ListRepeatApi.v
 implementations/cpython/ListSliceShrink.v
@@ -2695,3 +2696,10 @@ implementations/cpython/RepeatMemoryStep.v
 implementations/cpython/RepeatMemory.v
 implementations/cpython/ListRepeatCopy.v
 implementations/cpython/ListRepeatPopulate.v
+implementations/cpython/RefcntAdd.v
+implementations/cpython/BulkCounts.v
+implementations/cpython/ListRepeatCounts.v
+implementations/cpython/ListRepeatCommit.v
+implementations/cpython/ListRepeatGrow.v
+implementations/cpython/ListRepeatRuntime.v
+implementations/cpython/ListRepeatServices.v
