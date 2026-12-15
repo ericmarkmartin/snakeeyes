@@ -384,3 +384,5 @@ implementations/cpython/ReferenceCounts.v
 implementations/cpython/ReferenceClients.v
 implementations/cpython/ReleaseCode.v
 implementations/cpython/Immortal.v
+implementations/cpython/Decrement.v
+implementations/cpython/Release.v

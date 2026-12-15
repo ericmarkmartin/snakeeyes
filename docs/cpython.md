@@ -391,3 +391,14 @@ every 32-bit count and relates the result to signed narrowing on the
 target. The generator compares native assembly with both tests,
 including a standalone call. Using this helper for a high count assumes
 the target's signed-narrowing convention.
+
+[Decrement.v](../implementations/cpython/Decrement.v) requires the
+entire eight-byte reference field. A mortal release stores the new
+count before calling the deallocator on a zero result. The proof
+makes no later access to the field on that path. An immortal count
+is unchanged. [Release.v](../implementations/cpython/Release.v)
+checks the public null-aware wrapper. `wp_shared_decref` uses the
+original signed helper and has no deallocator premise for shared
+mortal objects. The general release theorem uses the sign-bit helper
+and requires an ownership update or a last-reference deallocation
+proof, depending on the old count.
