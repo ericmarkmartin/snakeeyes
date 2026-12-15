@@ -127,3 +127,56 @@ try:
 finally:
     release(v)
     free(p)
+
+# Nested failures must release the child while the earlier view is
+# still active. Only the outer conversion owns the cleanup list.
+class LookupFailure(Exception):
+    def __del__(self):
+        events.append("clear")
+
+
+class Unavailable:
+    def __len__(self):
+        return 1
+
+    def __getitem__(self, index):
+        events.append(("get item", index))
+        raise LookupFailure()
+
+    def __del__(self):
+        fail(BufferError, data.append, 0)
+        events.append("drop child")
+
+
+class ViewThenChild:
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, index):
+        return Source() if index == 0 else Unavailable()
+
+
+events.clear()
+res.value = 91
+fail(TypeError, plain, (ViewThenChild(),), b"(s*(p))", v, res)
+assert [e[0] if isinstance(e, tuple) else e for e in events] == [
+    "get", "get item", "clear", "drop child", "release"
+], events
+assert v.obj is None and res.value == 91
+data.append(4)
+
+for result in [False, True, None]:
+    events.clear()
+    res.value = 91
+    nested = ([Source(), [Predicate(result)]],)
+    if result is None:
+        fail(BufferError, plain, nested, b"(s*(p))", v, res)
+        assert res.value == 91
+    else:
+        assert plain(nested, b"(s*(p))", v, res) == 1
+        assert res.value == int(result) and v.obj
+        fail(BufferError, data.append, 0)
+        release(v)
+    assert events == [("get", 0), "test", ("release", ord("A"))]
+    assert v.obj is None
+    data.append(5)

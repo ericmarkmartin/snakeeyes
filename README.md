@@ -193,7 +193,8 @@ ownership of transferred arguments. [Argument parsing](docs/parse-args.md)
 tracks borrowed tuple elements, promotion to a strong reference and the
 outputs written before a keyword error.
 [The single-object rules](docs/parse-args.md#single-object-formats) use
-the original object even when it is a tuple. [Converter cleanup](docs/parse-args.md#converters-and-cleanup)
+the original object even when it is a tuple. [Nested groups](docs/parse-args.md#nested-sequences)
+can run a finalizer between two item reads. [Converter cleanup](docs/parse-args.md#converters-and-cleanup)
 accounts for partial success and ordered rollback, including a two-path
 client that recovers both output cells on error. [Checked borrows](docs/parse-args.md#type-checks-before-borrowing)
 cover `O!`, `S`, `Y` and `U`, with promotion of a matching argument.

@@ -82,6 +82,7 @@
 -Q examples/parse_guards SnakeEyes.Examples.ParseGuards
 -Q examples/parse_keywords SnakeEyes.Examples.ParseKeywords
 -Q examples/parse_mixed SnakeEyes.Examples.ParseMixed
+-Q examples/parse_nested SnakeEyes.Examples.ParseNested
 -Q examples/parse_resize SnakeEyes.Examples.ParseResize
 -Q examples/parse_scalars SnakeEyes.Examples.ParseScalars
 -Q examples/parse_scan SnakeEyes.Examples.ParseScan
@@ -368,10 +369,13 @@ theories/Runtime/ParseArgs.v
 theories/Runtime/ParseChoice.v
 theories/Runtime/ParseConverters.v
 theories/Runtime/ParseEncoded.v
+theories/Runtime/ParseGroupSteps.v
+theories/Runtime/ParseGroupTruth.v
 theories/Runtime/ParseGroupTuple.v
 theories/Runtime/ParseGrouping.v
 theories/Runtime/ParseGuards.v
 theories/Runtime/ParseKeywords.v
+theories/Runtime/ParseLostItem.v
 theories/Runtime/ParseNested.v
 theories/Runtime/ParseObjectSchedule.v
 theories/Runtime/ParseObjects.v
@@ -1579,8 +1583,11 @@ examples/parse_guards/Proof.v
 examples/parse_keywords/Code.v
 examples/parse_keywords/Proof.v
 examples/parse_mixed/Code.v
+examples/parse_mixed/Nested.v
 examples/parse_mixed/Proof.v
 examples/parse_mixed/Resize.v
+examples/parse_nested/Code.v
+examples/parse_nested/Proof.v
 examples/parse_resize/Code.v
 examples/parse_resize/Proof.v
 examples/parse_scalars/Callbacks.v

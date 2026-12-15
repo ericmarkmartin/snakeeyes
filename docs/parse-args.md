@@ -50,6 +50,54 @@ before truth conversion. The [native tests](../examples/parse_single/check_parse
 use a predicate that raises to check both the early rejection and the
 successful truth test on a tuple containing that predicate.
 
+### Nested sequences
+
+A parenthesized group takes one argument. In `(p(p))`, the outer
+sequence must have two members. The parser tests the first member's
+truth, then expects the second member to be a one-item sequence. The
+caller passes two `int *` destinations in order. The two
+[generated clients](../examples/parse_nested/Proof.v) use this layout
+with `PyArg_Parse` and `PyArg_ParseTuple`. The latter takes a separate
+one-element argument tuple.
+
+[The group rules](../theories/Runtime/ParseGrouping.v) check the
+sequence protocol, exclude bytes and measure each group once. Every
+lookup consults the current world. Each successful lookup supplies an
+owned temporary. After its entire conversion, the parser drops that
+reference before reading another member. In the
+[native tests](../examples/parse_nested/check_parse_nested.py) this
+drop runs a finalizer that changes the second member. The
+[success theorem](../theories/Runtime/ParseGroupTruth.v) gives both
+directions of the correspondence between the parse and that order
+of calls. [Flat equivalence](../theories/Runtime/ParseGroupTuple.v)
+recovers the ordinary conversion rules for one level of grouping when
+the member reads and temporary releases are observationally stable.
+It requires evidence at each reachable prefix, including after callbacks.
+
+A failed size or truth call leaves its own exception pending. A failed
+member lookup clears the original exception, unwinds the enclosing
+temporary references and reports a new diagnostic. Only then does the
+parser run the registered cleanups. [The failed lookup proof](../theories/Runtime/ParseLostItem.v)
+tracks the path `[1, 0]` even if clearing, releasing or reporting changes
+the world. In `(p(p))` the earlier flag remains written. In
+[`(s*(p))`](../examples/parse_mixed/Nested.v) the earlier registered
+buffer is released and its owner field cleared. Both leave the later
+integer untouched. The [native buffer test](../examples/parse_mixed/check_parse_mixed.py)
+checks that the inner sequence's finalizer still sees an active export.
+
+[The Iris program](../theories/Iris/ParseNested.v) composes the
+[access rules](../theories/Iris/ParseGroupAccess.v) with a
+[recursive traversal](../theories/Iris/ParseNestedWalk.v) and the same
+cleanup receipts as flat parsing. It assumes a decoded format and
+bindings for the primitive operations. The [Caesium binding](../theories/CAPI/ParseNested.v)
+projects the destinations into a flat variadic tail. The profile admits
+one required outer group, at most 29 levels including the outer group,
+at most eight conversion units and a representable immediate member
+count for each group. A group may be empty. The examples select `p`
+and `s*`, whose failures install an exception. A unit that only supplies
+an error message needs the delayed diagnostic case. Borrowed outputs
+would also need evidence that their owners survive temporary release.
+
 ## Ownership
 
 The [Iris contract](../theories/Iris/ParseArgs.v) returns the input
