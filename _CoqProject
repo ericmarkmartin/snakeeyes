@@ -2430,3 +2430,10 @@ implementations/cpython/ListNewMemory.v
 implementations/cpython/ListNewApi.v
 implementations/cpython/ListSizeApi.v
 implementations/cpython/ListFillCounts.v
+implementations/cpython/ListBuilderRows.v
+implementations/cpython/ListBuilderInstall.v
+implementations/cpython/ListBuilderPublish.v
+implementations/cpython/ListBuilderRegister.v
+implementations/cpython/ListBuilderSource.v
+implementations/cpython/ListBuilderTrack.v
+implementations/cpython/ListBuilderClients.v

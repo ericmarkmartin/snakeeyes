@@ -219,6 +219,57 @@ gives the Iris binding and links the generated `client_list_set` through
 the extracted [retain path](../implementations/cpython/ListRetain.v) and
 the stealing call. The caller keeps its original handle in either case.
 
+## Private construction
+
+[wp_PyList_New](../implementations/cpython/ListNewApi.v) proves
+`CAPI.Construction.create_spec` from the extracted public body for every
+signed length. A negative size calls the internal diagnostic with the
+checked filename and line. The [free-list proof](../implementations/cpython/ListFreelist.v)
+follows the active thread to its interpreter and list cache. A positive
+count selects slot `numfree - 1` and decrements the count. An empty or
+disabled cache requests a new GC object. The `listnew` extraction checks
+the projected layouts against the pinned build, including the 80
+cached pointers, signed count and interpreter-relative offset.
+
+[The two source paths](../implementations/cpython/ListBuilderSource.v)
+use the extracted `_Py_NewReference` and `_PyObject_GC_New` respectively.
+The latter requires the plain GC layout with a 16-byte prefix and
+40-byte body. A length of zero stores a null item pointer. A positive
+length calls `PyMem_Calloc(n, 8)` through the fixed Mem-domain allocator
+table. [ListBuilderTrack.v](../implementations/cpython/ListBuilderTrack.v)
+links success to the extracted generation append. On allocation failure,
+the proof joins both halves of the count word and follows `Py_DECREF`
+through its zero store. The deallocator receives an untracked object with
+a null item array and no initialized size or capacity guarantee. Only
+after it returns does CPython call `PyErr_NoMemory`.
+
+[wp_PyList_Fill](../implementations/cpython/ListFill.v) proves
+`CAPI.Construction.fill_spec` using the same `PyList_SetItem` body as
+published replacement. [The private slot encoding](../implementations/cpython/ListVacant.v)
+distinguishes eight zero bytes from a stored pointer with provenance.
+The load carries the exact previous bytes to `Py_XDECREF`, so a hole
+requires no owned reference. Real items exchange roots and graph edges
+before the drop. [The count proof](../implementations/cpython/ListFillCounts.v)
+works for arbitrary holes, repeated values and self-references.
+
+[ListBuilderClients.v](../implementations/cpython/ListBuilderClients.v)
+connects the generated creation, fill and singleton wrappers to these
+implementations, including the singleton's `Py_NewRef`. The linked proofs
+use [registration](../implementations/cpython/ListBuilderRegister.v) and
+[installation](../implementations/cpython/ListBuilderInstall.v) in the
+sequence store. The supplied runtime resources must expose allocator
+callbacks, cache and generation cells, a fresh identity, a saturated
+list class, disabled tracing, and the exception and deallocation
+services. The full fill contract uses the unsigned index specialization.
+The original guard also has a separate theorem for nonnegative indices.
+
+[Publication](../implementations/cpython/ListBuilderPublish.v) offers two
+conclusions. The C API view recovers the caller's root and complete contents
+in the current world. The stronger `publish_list_storage` update also
+transfers the header and entire initialized array into the mutable public
+list representation. It requires every other private list to still have a
+hole, since the public representation accounts for every completed list.
+
 ## Scope
 
 The `listappend` mode of the [generator](../scripts/generate-cpython-runtime)
