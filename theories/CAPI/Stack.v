@@ -69,14 +69,23 @@ Section Stack.
       iIntros (v) "[Ha HΦ]". by iFrame.
   Qed.
 
+  Lemma wp_ptr_local a p (Φ : val -> iProp Σ) :
+    has_layout_loc a void* -> a ↦ val_of_loc p -∗
+    (a ↦ val_of_loc p -∗ Φ (val_of_loc p)) -∗
+    WP (use{PtrOp} (Val a))%E {{ Φ }}.
+  Proof.
+    iIntros (Ha) "Ha HΦ".
+    iApply (wp_deref with "Ha"); [by right|apply val_to_of_loc|done|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Ha". rewrite mem_cast_id_loc. by iApply "HΦ".
+  Qed.
+
   Lemma wp_call_pointer api a p (Φ : val -> iProp Σ) :
     has_layout_loc a void* -> a ↦ val_of_loc p -∗
     (a ↦ val_of_loc p -∗ WP call_ptr api p {{ Φ }}) -∗
     WP Call (Val api) [@{expr} use{PtrOp} (Val a)] {{ Φ }}.
   Proof.
     iIntros (Ha) "Ha Hcall". iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Ha"); [by right|apply val_to_of_loc|done|apply val_of_loc_n_length|].
-    iNext. iIntros (st) "Ha". rewrite mem_cast_id_loc. by iApply "Hcall".
+    by iApply (wp_ptr_local with "Ha Hcall").
   Qed.
 
   Lemma forget_pointer a p :

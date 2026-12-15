@@ -52,6 +52,7 @@
 -Q examples/stateful SnakeEyes.Examples.Stateful
 -Q examples/string_buffers SnakeEyes.Examples.StringBuffers
 -Q examples/string_mutation SnakeEyes.Examples.StringMutation
+-Q examples/struct_sequence SnakeEyes.Examples.StructSequence
 -Q examples/syntax_location SnakeEyes.Examples.SyntaxLocation
 -Q examples/text SnakeEyes.Examples.Text
 -Q examples/transform SnakeEyes.Examples.Transform
@@ -132,6 +133,7 @@ theories/Runtime/State.v
 theories/Runtime/StatefulDecode.v
 theories/Runtime/StringBuffers.v
 theories/Runtime/StringMutation.v
+theories/Runtime/StructSequence.v
 theories/Runtime/SurrogateEscape.v
 theories/Runtime/SyntaxLocation.v
 theories/Runtime/Text.v
@@ -189,6 +191,7 @@ theories/Iris/SliceIndices.v
 theories/Iris/StatefulDecode.v
 theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
+theories/Iris/StructSequence.v
 theories/Iris/SyntaxLocation.v
 theories/Iris/Truth.v
 theories/Iris/TypeInfo.v
@@ -267,6 +270,7 @@ theories/CAPI/StatefulDecode.v
 theories/CAPI/Status.v
 theories/CAPI/StringBuffers.v
 theories/CAPI/StringMutation.v
+theories/CAPI/StructSequence.v
 theories/CAPI/SyntaxLocation.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
@@ -384,6 +388,8 @@ examples/string_buffers/Code.v
 examples/string_buffers/Proof.v
 examples/string_mutation/Code.v
 examples/string_mutation/Proof.v
+examples/struct_sequence/Code.v
+examples/struct_sequence/Proof.v
 examples/syntax_location/Code.v
 examples/syntax_location/Proof.v
 examples/text/Code.v

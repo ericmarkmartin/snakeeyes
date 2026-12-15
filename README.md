@@ -530,6 +530,13 @@ installs this client in a small heap type's deallocator.
 prevents collection. Under permanent retirement, callbacks see dead
 aliases even while the listener and weak reference remain rooted.
 
+### Struct sequences
+
+[Struct sequences](docs/struct-sequence.md) store a visible tuple prefix
+and optional hidden fields. Both kinds hold strong references. The
+clients fill a vacant slot and read it back, then promote a borrowed
+field so it can outlive the tuple.
+
 ### Sequence operations and slices
 
 The [sequence clients](examples/sequence/Proof.v) complete the 20 public
