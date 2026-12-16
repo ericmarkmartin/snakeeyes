@@ -3052,3 +3052,5 @@ implementations/cpython/TuplePublish.v
 implementations/cpython/TupleConstructionClients.v
 implementations/cpython/BuiltinLen.v
 implementations/cpython/TupleCachedBuilder.v
+implementations/cpython/TupleObserve.v
+implementations/cpython/TuplePair.v

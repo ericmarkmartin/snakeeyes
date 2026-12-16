@@ -301,8 +301,10 @@ private tuple owns one root per occupied slot, even for repeated
 references to the same object. [TuplePublish.v](../implementations/cpython/TuplePublish.v)
 requires every slot to be filled and the identity to be fresh in the
 current graph. It exchanges all the slot roots for graph edges, keeps
-the physical multiplicities consistent and issues the new tuple's root
-and immutable row. A caller interleaving other operations must preserve
+the physical multiplicities consistent and issues the new tuple's
+root. [TupleCommit.v](../implementations/cpython/TupleCommit.v)
+separates this complete private state from publication. Publication
+changes the row's phase while preserving the object record and counts. A caller interleaving other operations must preserve
 freshness until this step.
 
 [TupleConstructionClients.v](../implementations/cpython/TupleConstructionClients.v)
@@ -313,3 +315,21 @@ Allocation failure returns a null pointer with a pending exception and
 the original receiver. Success runs the extracted `Py_NewRef` chain,
 fills slot zero and publishes the tuple. The returned row can be used
 directly by the size and indexed-read proofs above.
+
+The intermediate result `wp_client_tuple_one_ready` includes the
+`complete_build` relation for `storage_construction`.
+`wp_client_tuple_one_api` derives the existing generated client's
+`one_post` using the same `list_runtime` and counted roots. This proof
+covers the singleton client's actual calls and requires no general
+promise that an arbitrary index is valid or an arbitrary tuple unique.
+
+[TupleCachedBuilder.v](../implementations/cpython/TupleCachedBuilder.v)
+uses a populated bucket to prove the exact successful address for
+both the new and singleton clients. [TuplePair.v](../implementations/cpython/TuplePair.v)
+constructs a two-slot tuple through separate generated calls. It fills
+index 1 before index 0, consumes two caller roots that may point to the
+same object and publishes the result. [TupleObserve.v](../implementations/cpython/TupleObserve.v)
+runs the size and promotion clients, then the exported `Py_DecRef` on
+the returned reference. The tuple's stored edge prevents final release
+of the selected item. These readback theorems cover the singleton and
+either index of the pair and retain the complete row and tuple root.

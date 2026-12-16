@@ -41,7 +41,16 @@ Section Commit.
     sequence_record header (Published TuplePayload ys) = ObjectRecord cls (TupleItems ys) ∅ [].
   Proof. by rewrite /sequence_record /= initialized_full. Qed.
 
-  Theorem tuple_commit w roots pool x ys :
+  (* The construction contract stops at a completely filled private
+     tuple. Publication changes its phase, preserving its object record. *)
+  Definition tuple_ready_world w x ys :=
+    put_payload w x header (PrivateSlots TuplePayload (Some <$> ys)).
+
+  Definition tuple_ready_row x ys :=
+    (payload_fact γ η x 1 header (PrivateSlots TuplePayload (Some <$> ys)) ∗
+      stored_tuple x ys)%I.
+
+  Theorem tuple_prepare w roots pool x ys :
     residents_live resident w -> new_tuple_at effects w x -> outside x = 0%nat ->
     items_live w ys ->
     sequence_store γ η w roots -∗
@@ -49,7 +58,8 @@ Section Commit.
     upper_words ptr (sequence_heap w) -∗ rows w -∗ reserve pool None -∗
     low_count (ptr x) 1 -∗ upper_half (ptr x) -∗ low_count (ptr cls) (max_int u32) -∗
     stored_tuple x ys ==∗
-    tuple_row x ys ∗ root γ x ∗ runtime (copied effects w TuplePayload x ys) None.
+    ⌜complete_build (storage_construction effects) TuplePayload ys w (Returned x) (tuple_ready_world w x ys)⌝ ∗
+    tuple_ready_row x ys ∗ root γ x ∗ runtime (tuple_ready_world w x ys) None.
   Proof.
     iIntros (Hr [Hfresh Hclass] Houtside Hlive)
       "Hseq Hcounts Hupper Hrows Hreserve Hlo Hhi Hsat Hstored".
@@ -61,16 +71,59 @@ Section Commit.
       have Hobj := Hconsistent _ _ _ Hx. rewrite /object_at Hfresh in Hobj. done. }
     iDestruct (tuple_link_counts ptr outside _ _ _ _ ys Hclosed Hroots Hfresh Houtside Hlive Hclass
       with "Hcounts Hlo Hsat") as "Hcounts".
-    iMod (copy_live_items effects _ _ _ _ TuplePayload x ys Hlive Hfresh Hclass with "Hseq")
-      as "(Hseq & Hpub & Hroot)".
-    iModIntro. iSplitL "Hpub Hstored"; first by iFrame.
+    iMod (create_builder effects γ η w roots x TuplePayload (Z.of_nat (length ys))
+      (Nat2Z.is_nonneg _) Hfresh Hclass with "Hseq") as "(Hseq & Hb & %Hcreate)".
+    iMod (fill_batch effects _ _ _ _ _ _ _ ys with "Hseq Hb") as "(Hseq & Hb & %Hinstall)".
+    { intros z Hz. by apply live_insert, Hlive. }
+    rewrite put_again in Hinstall. iEval (rewrite put_again) in "Hseq".
+    iDestruct (ready_view effects _ _ _ _ _ _ _ ys with "Hseq Hb")
+      as "(%Hcontents & Hroot & Hready & Hseq)".
+    iModIntro. iSplit.
+    { iPureIntro. eexists. split; first exact Hcreate. by split. }
+    iSplitL "Hready Hstored"; first by iFrame.
     iFrame "Hroot". iExists (roots ⊎ {[+ x +]}), pool.
     iSplit; first by iPureIntro; apply residents_put.
     iFrame "Hseq Hreserve".
     iSplitL "Hcounts".
-    { by iEval (rewrite -tuple_record) in "Hcounts". }
+    { by iEval (rewrite -tuple_record -initialized_record) in "Hcounts". }
     iSplitL "Hhi Hupper".
-    { rewrite /upper_words /copied /put_payload /= big_sepM_insert; last done. by iFrame. }
-    rewrite /list_rows /copied /put_payload /= big_sepM_insert; last done. by iFrame.
+    { rewrite /upper_words /tuple_ready_world /put_payload /= big_sepM_insert; last done. by iFrame. }
+    rewrite /list_rows /tuple_ready_world /put_payload /= big_sepM_insert; last done. by iFrame.
+  Qed.
+
+  Lemma publish_ready_tuple w x ys err :
+    tuple_ready_row x ys -∗ root γ x -∗ runtime w err ==∗
+    tuple_row x ys ∗ root γ x ∗ runtime (copied effects w TuplePayload x ys) err.
+  Proof.
+    iIntros "[Hready Hstored] Hroot Hw".
+    iDestruct "Hw" as (roots pool Hr) "(Hseq & Hcounts & Hupper & Hrows & Hreserve)".
+    iDestruct (payload_lookup with "Hseq Hready") as %Hrow.
+    iMod (publish_builder effects _ _ _ _ _ _ _ ys with "Hseq [$Hroot $Hready]")
+      as "(Hseq & Hpub & Hroot & %Hafter)".
+    destruct Hafter as [Hheap _].
+    iModIntro. iSplitL "Hpub Hstored"; first by iFrame.
+    iFrame "Hroot". iExists roots, pool.
+    iSplit; first by iPureIntro; apply residents_put.
+    iFrame "Hseq Hreserve". rewrite /copied Hheap. iFrame "Hcounts Hupper".
+    iEval (rewrite /list_rows (big_sepM_delete _ _ _ _ Hrow)) in "Hrows".
+    by rewrite /list_rows /put_payload /= big_sepM_insert_delete.
+  Qed.
+
+  Theorem tuple_commit w roots pool x ys :
+    residents_live resident w -> new_tuple_at effects w x -> outside x = 0%nat ->
+    items_live w ys ->
+    sequence_store γ η w roots -∗
+    counts (sequence_heap w) (roots ⊎ list_to_set_disj ys) -∗
+    upper_words ptr (sequence_heap w) -∗ rows w -∗ reserve pool None -∗
+    low_count (ptr x) 1 -∗ upper_half (ptr x) -∗ low_count (ptr cls) (max_int u32) -∗
+    stored_tuple x ys ==∗
+    tuple_row x ys ∗ root γ x ∗ runtime (copied effects w TuplePayload x ys) None.
+  Proof.
+    iIntros (Hr Hnew Hout Hlive) "Hseq Hcounts Hupper Hrows Hreserve Hlo Hhi Hsat Hstored".
+    iMod (tuple_prepare _ _ _ _ _ Hr Hnew Hout Hlive
+      with "Hseq Hcounts Hupper Hrows Hreserve Hlo Hhi Hsat Hstored")
+      as "(_ & Hready & Hroot & Hw)".
+    iMod (publish_ready_tuple with "Hready Hroot Hw") as "(Hrow & Hroot & Hw)".
+    iEval (rewrite /copied /tuple_ready_world put_again) in "Hw". iModIntro. by iFrame.
   Qed.
 End Commit.

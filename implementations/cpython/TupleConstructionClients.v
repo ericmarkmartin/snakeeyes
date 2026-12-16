@@ -1,11 +1,11 @@
 From iris.base_logic.lib Require Import ghost_map.
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Objects Memory Indexed Construction SequenceStorage.
+From SnakeEyes.Runtime Require Import Objects Memory Indexed Result Construction SequenceStorage SequenceProducts.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
 From SnakeEyes.CAPI Require Import Unary Ternary Reference.
 From SnakeEyes.CPython Require Import Increment SequenceCheck ReservePool ListRuntime ListRetain
   ReferenceCounts Retain ListBuilderClients TupleArrayFrame TupleSupply TupleCreate
-  TuplePrivate TupleSetFrame TupleFill TuplePublish TupleRows.
+  TupleCollectModel TupleCommit TuplePrivate TupleSetFrame TupleFill TuplePublish TupleRows.
 From SnakeEyes.Examples.Construction Require Import Code Proof.
 
 Local Open Scope Z_scope.
@@ -60,15 +60,55 @@ Section Clients.
     (fntbl_entry client (impl_client_tuple_one make set retain) ∗
       tuple_new_entries e a make ∗ tuple_fill_entries s set ∗ list_new_reference retain)%I.
 
+  Local Notation model := (storage_construction effects).
+  Local Notation ready := (tuple_ready_world effects).
+
+  Definition tuple_ready_result w (ys : list Id) v :=
+    (tuple_new_error token γ η ptr outside resident reserve effects w AllocationFailed v ∨
+      ∃ x, ⌜v = val_of_loc (ptr x) ∧ new_tuple_at effects w x ∧
+           complete_build model TuplePayload ys w (Returned x) (ready w x ys)⌝ ∗
+        tuple_ready_row γ η ptr effects x ys ∗ root γ x ∗ runtime (ready w x ys) None)%I.
+
+  (* A complete tuple already has the contents required by the client
+     contract. Its private token and inline cells support the stronger
+     publication rule, and are unnecessary for this abstract result. *)
+  Lemma tuple_ready_api w ys v :
+    tuple_ready_result w ys v -∗
+    object_post runtime owned (complete_build model TuplePayload ys w) v.
+  Proof.
+    iIntros "[[-> Herr]|Hok]".
+    - iDestruct "Herr" as (err Herror) "Hw".
+      iExists (Raised err), w. iSplit.
+      + iPureIntro. exists w. split; last done. apply NoSpace; first lia. done.
+      + iFrame "Hw". iPureIntro. apply val_to_of_loc.
+    - iDestruct "Hok" as (x [-> [_ Hready]]) "((_ & Hb & _) & Hroot & Hw)".
+      iDestruct (loc_in_bounds_ptr_in_range with "Hb") as %[Hlo _].
+      iExists (Returned x), (ready w x ys). iSplit; first done. iFrame "Hw".
+      iExists (ptr x). iSplit.
+      + iPureIntro. split; first apply val_to_of_loc. change (1 ≤ (ptr x).2) in Hlo. lia.
+      + by iFrame.
+  Qed.
+
+  Lemma publish_tuple_result w ys v :
+    tuple_ready_result w ys v ==∗ result w ys v.
+  Proof.
+    iIntros "[Herr|Hok]"; first by iModIntro; iLeft.
+    iDestruct "Hok" as (x [-> [Hfresh _]]) "(Hready & Hroot & Hw)".
+    iMod (publish_ready_tuple token γ η ptr outside resident reserve effects with "Hready Hroot Hw")
+      as "(Hrow & Hroot & Hw)".
+    iEval (rewrite /copied /tuple_ready_world put_again) in "Hw".
+    iModIntro. iRight. iExists x. by iFrame.
+  Qed.
+
   (* The generated client promotes the caller's reference only after
      PyTuple_New succeeds. Its private count is one at the assignment.
-     Publish the complete row before returning to the caller. *)
-  Theorem wp_client_tuple_one client e a s make set retain y flags w :
+     The result records the contract's complete private state. *)
+  Theorem wp_client_tuple_one_ready client e a s make set retain y flags w :
     feature flags (1 ≪ 26) = true ->
     singleton_entries client e a s make set retain -∗ supply e a w 1 -∗
     type_flags (ptr cls) flags -∗ live_argument receiver (ptr y) (Some y) -∗ runtime w None -∗
     WP call_ptr client (ptr y) {{ v, type_flags (ptr cls) flags ∗
-      live_argument receiver (ptr y) (Some y) ∗ result w [y] v }}.
+      live_argument receiver (ptr y) (Some y) ∗ tuple_ready_result w [y] v }}.
   Proof.
     iIntros (Hflag) "(Hclient & Hmake & Hset & Hnew) Hsupply Hflags Hy Hw".
     iApply (wp_one_from_calls TuplePayload with "Hclient").
@@ -92,8 +132,37 @@ Section Clients.
       iPoseProof (wp_tuple_fill γ ptr outside effects s set x (vacant 1) (i2v 0 ssize_t)
         0 y flags eq_refl eq_refl Hflag with "Hset Hflags Hb Hroot") as "Hrun".
       iApply wp_fupd. iApply (wp_wand with "Hrun"). iIntros (status) "(-> & Hflags & Hb)".
-      iMod (publish_private_tuple token γ η ptr outside resident reserve effects w x [y]
-        Hfresh with "Hb Hw") as "(Hrow & Hroot & Hw)".
+      iMod (prepare_private_tuple token γ η ptr outside resident reserve effects w x [y]
+        Hfresh with "Hb Hw") as "(%Hready & Hrow & Hroot & Hw)".
       iModIntro. iFrame "Hflags Hy". iSplit; first done. iRight. iExists x. by iFrame.
+  Qed.
+
+
+  Theorem wp_client_tuple_one_api client e a s make set retain y flags w :
+    feature flags (1 ≪ 26) = true ->
+    singleton_entries client e a s make set retain -∗ supply e a w 1 -∗
+    type_flags (ptr cls) flags -∗ live_argument receiver (ptr y) (Some y) -∗ runtime w None -∗
+    WP call_ptr client (ptr y) {{ v, type_flags (ptr cls) flags ∗
+      one_post model runtime receiver owned TuplePayload (ptr y) y w v }}.
+  Proof.
+    iIntros (Hflag) "Hentries Hsupply Hflags Hy Hw".
+    iPoseProof (wp_client_tuple_one_ready client e a s make set retain y flags w Hflag
+      with "Hentries Hsupply Hflags Hy Hw") as "Hrun".
+    iApply (wp_wand with "Hrun"). iIntros (v) "($ & Hy & Hout)".
+    iFrame "Hy". by iApply tuple_ready_api.
+  Qed.
+
+  Theorem wp_client_tuple_one client e a s make set retain y flags w :
+    feature flags (1 ≪ 26) = true ->
+    singleton_entries client e a s make set retain -∗ supply e a w 1 -∗
+    type_flags (ptr cls) flags -∗ live_argument receiver (ptr y) (Some y) -∗ runtime w None -∗
+    WP call_ptr client (ptr y) {{ v, type_flags (ptr cls) flags ∗
+      live_argument receiver (ptr y) (Some y) ∗ result w [y] v }}.
+  Proof.
+    iIntros (Hflag) "Hentries Hsupply Hflags Hy Hw".
+    iPoseProof (wp_client_tuple_one_ready client e a s make set retain y flags w Hflag
+      with "Hentries Hsupply Hflags Hy Hw") as "Hrun".
+    iApply wp_fupd. iApply (wp_wand with "Hrun"). iIntros (v) "(Hflags & Hy & Hout)".
+    iMod (publish_tuple_result with "Hout") as "Hout". iModIntro. by iFrame.
   Qed.
 End Clients.
