@@ -48,23 +48,52 @@ Section Calls.
   (* Supply the actual callable and all evaluated arguments to the
      positional contract. The order in the temporary stack is reversed,
      but each occurrence, including repeated aliases, is lent once. *)
-  Theorem supports_call_spec f xs rest w :
-    (∀ δ, ⊢ call_spec m (state δ) hold (call_entry m δ)) ->
+  Definition call_at f xs w :=
+    ∀ δ, hold f -∗ refs xs -∗ state δ w None -∗
+      run_effect (state δ) (call_entry m δ) (f,xs) (call m f xs) w
+        (λ out _, hold f ∗ refs xs ∗ success_refs hold out).
+
+  Lemma supports_call_at f xs rest w :
+    call_at f xs w ->
     ⊢ supports (rev (f :: xs) ++ rest) w (lift_value ObjectValue (call m f xs)).
   Proof.
     intros Hcall. apply (support_from_entry γ heap extra (Id * list Id)%type
       (λ a, call m a.1 a.2) (f :: xs) rest (f,xs) w).
-    iIntros (δ) "Hargs Hw". iPoseProof (Hcall δ) as "#Hcall".
+    iIntros (δ) "Hargs Hw".
     iEval (rewrite list_roots_cons) in "Hargs". iDestruct "Hargs" as "[Hf Hargs]".
-    iPoseProof ("Hcall" with "Hf Hargs Hw") as "H".
+    iPoseProof (Hcall δ with "Hf Hargs Hw") as "H".
     iApply (run_wand with "H"). iIntros (out) "H".
     iDestruct "H" as (after Ha) "((Hf & Hargs & Hresult) & Hw)".
     iExists after. rewrite list_roots_cons. by iFrame.
   Qed.
 
-  Corollary supports_invoke f xs stack w :
-    call_object api = call m ->
+  Lemma use_call_spec f xs w :
     (∀ δ, ⊢ call_spec m (state δ) hold (call_entry m δ)) ->
+    call_at f xs w.
+  Proof.
+    iIntros (Hcall δ) "Hf Hargs Hw". iPoseProof (Hcall δ) as "#H".
+    by iApply ("H" with "Hf Hargs Hw").
+  Qed.
+
+  (* A specialized client can prove just the selected case. It owes
+     progress and support for every outcome of that case. *)
+  Lemma use_body_spec k f xs w :
+    resolve m f xs w = k ->
+    (∀ δ, ⊢ body_spec m (state δ) hold k (call_entry m δ)) ->
+    call_at f xs w.
+  Proof.
+    iIntros (Hk Hbody δ) "Hf Hargs Hw". iPoseProof (Hbody δ) as "#H".
+    rewrite /run_effect (call_selected _ _ _ _ _ Hk).
+    by iApply ("H" with "[//] Hf Hargs Hw").
+  Qed.
+
+  Theorem supports_call_spec f xs rest w :
+    (∀ δ, ⊢ call_spec m (state δ) hold (call_entry m δ)) ->
+    ⊢ supports (rev (f :: xs) ++ rest) w (lift_value ObjectValue (call m f xs)).
+  Proof. intros Hfull. by apply supports_call_at, use_call_spec. Qed.
+
+  Theorem supports_invoke_at f xs stack w :
+    call_object api = call m -> call_at f xs w ->
     let current := rev (ObjectValue <$> (f :: xs)) ++ stack in
     ⊢ supports (active_roots table inputs current) w
       (instruction_effect api table inputs (InvokeObject (length xs)) current).
@@ -75,7 +104,18 @@ Section Calls.
     rewrite /current (proj1 (instruction_inputs api table inputs _ _ _ Harity))
       /active_roots stack_roots_app ordered_roots -app_assoc fmap_cons.
     cbn [perform]. rewrite /call_effect as_objects_values Hapi.
-    by apply supports_call_spec.
+    by apply supports_call_at.
+  Qed.
+
+  Corollary supports_invoke f xs stack w :
+    call_object api = call m ->
+    (∀ δ, ⊢ call_spec m (state δ) hold (call_entry m δ)) ->
+    let current := rev (ObjectValue <$> (f :: xs)) ++ stack in
+    ⊢ supports (active_roots table inputs current) w
+      (instruction_effect api table inputs (InvokeObject (length xs)) current).
+  Proof.
+    intros Hapi Hcall. apply supports_invoke_at; first done.
+    by apply use_call_spec.
   Qed.
 
   (* The same bridge applies to GetAttr, including descriptors and

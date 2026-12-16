@@ -1347,6 +1347,7 @@ theories/Palladium/Expression.v
 theories/Palladium/ExpressionBoundary.v
 theories/Palladium/ExpressionCalls.v
 theories/Palladium/ExpressionCompiler.v
+theories/Palladium/ExpressionEcho.v
 theories/Palladium/ExpressionEffects.v
 theories/Palladium/ExpressionEval.v
 theories/Palladium/ExpressionFields.v
