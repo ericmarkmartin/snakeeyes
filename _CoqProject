@@ -3041,6 +3041,7 @@ implementations/cpython/FormatErrorFrame.v
 implementations/cpython/MessageTest.v
 implementations/cpython/FormatError.v
 implementations/cpython/FormatErrorApi.v
+implementations/cpython/MessageCounts.v
 implementations/cpython/FormatErrorCounts.v
 implementations/cpython/TupleRaw.v
 implementations/cpython/TupleMalloc.v
@@ -3088,3 +3089,4 @@ implementations/cpython/DiagnosticCall.v
 implementations/cpython/DiagnosticString.v
 implementations/cpython/DiagnosticServices.v
 implementations/cpython/DiagnosticBuiltin.v
+implementations/cpython/DiagnosticCounts.v

@@ -5,6 +5,7 @@ Require SnakeEyes.Iris.MessageError.
 From SnakeEyes.CAPI Require Import Unary UnicodeFormat FormatAlerts.
 From SnakeEyes.CPython Require Import ReferenceCounts ReleaseCounts CountedIdentity ReleaseCode Release
   ExceptionCode Thread Raised Clear ThreadCounts FormatErrorFrame FormatError FormatErrorApi.
+From SnakeEyes.CPython Require Export MessageCounts.
 From SnakeEyes.Examples.FormatAlerts Require Import Code.
 Require SnakeEyes.CAPI.VaList.
 
@@ -25,19 +26,6 @@ Section Counts.
   Local Notation owned := (counted_owned γ ptr).
   Local Notation replace := (λ next e, released outside finalize (instance e) next).
 
-  (* Obtain the comparison permission from the live object at the
-     time of the test. The address alone does not establish liveness. *)
-  Lemma counted_test :
-    ⊢ MessageError.test_spec runtime owned wp_if_precond.
-  Proof.
-    iIntros "!>" (p x h) "[-> Hroot] Hw".
-    iAssert (loc_in_bounds (ptr x) 0) as "#Hb".
-    { iDestruct "Hw" as (roots) "(Hstore & Hcounts & _)".
-      iDestruct (root_live with "Hstore Hroot") as %Hlive.
-      by iDestruct (counted_alive _ _ _ _ _ Hlive with "Hcounts") as "[$ _]". }
-    iSplitR; first by iApply wp_if_precond_alloc. by iFrame.
-  Qed.
-
   Definition housekeeping e deps restore dealloc check :=
     (fntbl_entry (format_clear e) (impl__PyErr_Clear restore) ∗
      fntbl_entry restore (restore_body deps) ∗
@@ -52,8 +40,7 @@ Section Counts.
      exception for the temporary message. *)
   Definition compatible :=
     (∀ old w after, replace None old w after -> clear em old w after) ∧
-    (∀ x err w after, released outside finalize x (Some err) w after ->
-      release_message (exceptions_api em) x err w after).
+    message_compatible outside finalize em.
 
   Lemma counted_services e deps restore dealloc check :
     compatible ->
@@ -73,14 +60,7 @@ Section Counts.
       iIntros (v) "H". iDestruct "H" as (after Hstep) "Hw".
       iExists after. iFrame. iPureIntro. destruct saved; [by apply Hclear|done].
     - iSplit; first iApply counted_test. iSplit; first done.
-      iIntros "!>" (p x err h) "Hmsg Hw".
-      iPoseProof (counted_release_one γ ptr outside state finalize dealloc p x h (Some err)
-        with "[] Hmsg Hw") as "Hcount".
-      { iIntros (roots d). by iApply "Hfree". }
-      iPoseProof (release_nonnull with "Hd Hcheck Hcount") as "Hcall".
-      iApply (wp_wand with "Hcall"). iIntros (v) "H".
-      iDestruct "H" as (after Hrel) "Hw".
-      iExists after. iFrame. by iPureIntro; apply Hmessage.
+      by iApply (counted_message_release with "Hd Hcheck Hfree").
   Qed.
 
   Variable m : model heap Id loc E.

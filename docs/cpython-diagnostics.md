@@ -1,0 +1,54 @@
+# Setting an exception from a C string
+
+`DiagnosticCounts.wp_diagnostic_clients` verifies the generated C clients
+`client_set_string` and `client_bad_internal` against `set_string_spec`
+and `builtin_spec`. Both link to the same CPython thread lookup and internal
+string setter. The initial indicator is clear. The result is a pending
+exception, including when decoding the message itself fails.
+
+## Paths through CPython
+
+* `DiagnosticServices.wp_PyErr_SetString` follows the forwarded class and
+  string through the public entry point. `DiagnosticString.wp__PyErr_SetString`
+  executes the UTF-8 conversion call and branches on its actual result.
+  A null result propagates the decoder's error. A live result becomes the
+  argument of `_PyErr_SetObject`, then the temporary reference is dropped
+  with the new exception pending. The input string and class handle are
+  restored on either path.
+* `DiagnosticBuiltin.wp_PyErr_BadInternalCall` covers the exported nullary
+  function. It reads `PyExc_SystemError` and calls the internal string setter
+  on `"bad argument to internal function"`. The class handle, readable
+  global, literal and class validity are part of `bad_internal_state`, so
+  the proof uses only one copy of each.
+* CPython's internal macro passes the filename and line to
+  `_PyErr_BadInternalCall`. `DiagnosticCall.wp__PyErr_BadInternalCall`
+  proves this separate path through the thread lookup and global load to
+  the formatting call. The required formatting service receives the actual
+  thread, exception, format, filename and signed line number.
+
+## Assumptions and extraction
+
+`MessageTest` and `MessageCounts` share the non-null test and release
+proofs with the formatted-error path. The counted theorem derives pointer
+testability from a live root. It executes the extracted `Py_DECREF` with
+the checked immortal-bit specialization described in
+[reference counts](reference-counts.md). Destruction on the last reference
+still needs a deallocator contract. Its effects must satisfy the message
+release relation, including preservation of the pending exception.
+
+The UTF-8 conversion and `_PyErr_SetObject` calls use service contracts.
+A successful conversion must preserve validity of the chosen exception
+class. For the nullary function, `bad_internal_model` relates the fixed
+message to the abstract built-in error and preserves the class's validity
+for later calls. This condition covers failures while producing the message
+as well as successful installations.
+
+The `diagnostic` mode of `scripts/generate-cpython-runtime` extracts the
+four entry points from the pinned `Python/errors.c` and the inline thread
+lookup. It checks prototypes and the TLS declaration against both the
+preprocessed source and the extracted unit. It removes one disabled
+assertion, names the two checked string literals and specializes the sole
+`_PyErr_Format` call to its fixed five-argument shape. The generator checks
+native object code for the adapter on the pinned target. The proof of the
+file-and-line path stops at this adapter's contract. General C variadic
+calling conventions remain outside that proof.

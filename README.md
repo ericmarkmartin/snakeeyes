@@ -389,6 +389,8 @@ view keeps the backing storage on loan after the parent releases it.
 [Built-in function getters](docs/cpython-c-functions.md) link retrieved
 code and self pointers to a verified indirect call. The exact echo example
 uses the CPython retain helpers to create the returned reference.
+[Exception diagnostics](docs/cpython-diagnostics.md) follow C strings
+through decoding, exception installation and temporary release.
 [Memory dispatch](docs/cpython-memory.md) covers all twelve allocation
 and release functions. [Object initialization](docs/cpython-init.md)
 connects raw storage, header writes and class edges. [GC allocation](docs/cpython-gc.md)
