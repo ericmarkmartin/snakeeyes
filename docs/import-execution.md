@@ -104,3 +104,45 @@ entry. Successful removal consequently permits a subsequent cache hit
 even while the original exception propagates. The non-dictionary path
 is tested in the model because rebinding the Python `sys.modules`
 attribute alone does not replace the interpreter's stored table.
+
+## Dictionary ownership and execution
+
+[ModuleNamespace](../theories/Runtime/ModuleNamespace.v) factors
+`module_dict_for_exec` into acquisition, dictionary access, builtins
+setup and release. Its projection is equivalent to the public
+relation. [The Iris proof](../theories/Iris/ModuleNamespace.v) borrows
+the dictionary against the module's held root and returns the loan
+before dropping that root. Successful setup acquires an independent
+dictionary occurrence first. If either the presence check or the write
+raises, the removal handler runs with the module still held. The drop
+observes the resulting pending exception. An acquisition failure
+bypasses this handler.
+
+[NamespaceProgram](../theories/Runtime/NamespaceProgram.v) runs the
+existing cache insertion program. Allocation establishes the module's
+initial fields. A successful mapping assignment must leave that module
+readable in the state after the assignment callback. The
+[counted implementation](../theories/Iris/NamespaceProgram.v) assumes a
+fixed interpreter table and live pool, and accounts for each caller
+occurrence separately. The table contents and callback state can change.
+The presence check and write remain primitive dictionary effects. The
+public write in particular selects the builtins in the state after
+the check. A concrete implementation must justify those effects and the
+dictionary loan.
+
+[ModuleEvaluation](../theories/Runtime/ModuleEvaluation.v) projects the
+public evaluation and fresh lookup relation. The
+[Iris rule](../theories/Iris/ModuleEvaluation.v) uses one dictionary
+loan for the Python frame and a retained name for either removal or
+lookup. [ModuleRunner](../theories/Iris/ModuleRunner.v) proves exact
+root counts for the returned object, or an exception in the indicator.
+Releasing the discarded evaluation result can change the table before
+the new lookup begins.
+
+The native suite arms a key that collides with `__builtins__` in the
+module dictionary. It measures a failed lookup on that dictionary,
+then raises either on the initial probe or on the subsequent write.
+Both cases remove the existing module and skip evaluation. Another
+case preserves an existing builtins dictionary. An expression compiled
+in eval mode returns a temporary whose finalizer replaces the cache
+entry. The C client returns that replacement.

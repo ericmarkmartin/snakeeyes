@@ -164,3 +164,71 @@ try:
 finally:
     sys.modules.pop(name, None)
     original.__traceback__ = None
+
+
+# A code object compiled in expression mode can return a temporary.
+# Its last release precedes the lookup that supplies the API result.
+class LateResult:
+    def __del__(self):
+        events.append(sys.modules[name])
+        sys.modules[name] = installed
+
+
+try:
+    events.clear()
+    mod = types.ModuleType(name)
+    mod.LateResult = LateResult
+    sys.modules[name] = mod
+    expr = compile("LateResult()", "late.py", "eval")
+    assert execute(key, expr) is installed
+    assert events == [mod] and sys.modules[name] is installed
+finally:
+    sys.modules.pop(name, None)
+
+
+# A non-string collision in a real module dictionary can raise on the
+# presence probe or during installation, before the code ever runs.
+class BuiltinsKey:
+    def __init__(self):
+        self.fail_at = None
+        self.calls = 0
+
+    def __hash__(self):
+        return hash("__builtins__")
+
+    def __eq__(self, other):
+        if isinstance(other, str) and other == "__builtins__":
+            self.calls += 1
+            if self.calls == self.fail_at:
+                raise RuntimeError("builtins collision", self.calls)
+        return self is other
+
+
+try:
+    assign = compile("reached = True", "builtins.py", "exec")
+    for during_write in (False, True):
+        mod = types.ModuleType(name)
+        collision = BuiltinsKey()
+        vars(mod)[collision] = None
+        # An unsuccessful probe can visit a colliding entry repeatedly.
+        # Count its visits on this same dictionary before arming the key.
+        assert "__builtins__" not in vars(mod) and collision.calls > 0
+        fail_at = 1 + (collision.calls if during_write else 0)
+        collision.calls = 0
+        collision.fail_at = fail_at
+        sys.modules[name] = mod
+        try:
+            execute(key, assign)
+        except RuntimeError as exc:
+            assert exc.args == ("builtins collision", fail_at)
+            assert collision.calls == fail_at and name not in sys.modules
+            assert "reached" not in vars(mod)
+        else:
+            raise AssertionError("builtins failure was lost")
+    mod = types.ModuleType(name)
+    held = mod.__builtins__ = {}
+    sys.modules[name] = mod
+    assert execute(key, assign) is mod
+    assert mod.reached and mod.__builtins__ is held
+finally:
+    sys.modules.pop(name, None)

@@ -147,6 +147,7 @@
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Accounted.v
+theories/Runtime/AccountedLedger.v
 theories/Runtime/AddThenGet.v
 theories/Runtime/Alias.v
 theories/Runtime/AppendLength.v
@@ -228,6 +229,7 @@ theories/Runtime/BuildValue.v
 theories/Runtime/BuilderArray.v
 theories/Runtime/BuilderOutcome.v
 theories/Runtime/BuilderProfile.v
+theories/Runtime/BuilderSuccess.v
 theories/Runtime/BuiltinTable.v
 theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
@@ -600,11 +602,14 @@ theories/Runtime/ModuleDef.v
 theories/Runtime/ModuleEvaluation.v
 theories/Runtime/ModuleExecution.v
 theories/Runtime/ModuleFunctions.v
+theories/Runtime/ModuleNamespace.v
 theories/Runtime/ModuleRemoval.v
 theories/Runtime/ModuleRunner.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
+theories/Runtime/NamespaceLedger.v
+theories/Runtime/NamespaceProgram.v
 theories/Runtime/NativeExamples.v
 theories/Runtime/NativeSignals.v
 theories/Runtime/NativeStack.v
@@ -1246,6 +1251,7 @@ theories/Iris/GroupLifetime.v
 theories/Iris/GroupState.v
 theories/Iris/Guarded.v
 theories/Iris/GuardedLoop.v
+theories/Iris/HandlerFrame.v
 theories/Iris/HashInteger.v
 theories/Iris/HashProbe.v
 theories/Iris/HashReentry.v
@@ -1431,11 +1437,13 @@ theories/Iris/ModuleDef.v
 theories/Iris/ModuleEvaluation.v
 theories/Iris/ModuleExecution.v
 theories/Iris/ModuleFunctions.v
+theories/Iris/ModuleNamespace.v
 theories/Iris/ModuleRemoval.v
 theories/Iris/ModuleRunner.v
 theories/Iris/Modules.v
 theories/Iris/Mutation.v
 theories/Iris/Names.v
+theories/Iris/NamespaceProgram.v
 theories/Iris/NativeCall.v
 theories/Iris/NativeSignals.v
 theories/Iris/NativeThreads.v
@@ -1579,6 +1587,7 @@ theories/Iris/RegisteredBuilder.v
 theories/Iris/RegisteredCache.v
 theories/Iris/RegisteredCall.v
 theories/Iris/RegisteredError.v
+theories/Iris/RegisteredField.v
 theories/Iris/RegisteredHook.v
 theories/Iris/RegisteredNotice.v
 theories/Iris/RegisteredReload.v
@@ -1716,6 +1725,7 @@ theories/Iris/StatusFilter.v
 theories/Iris/StatusOutput.v
 theories/Iris/StatusPrefix.v
 theories/Iris/StatusSample.v
+theories/Iris/StatusThen.v
 theories/Iris/StorageRead.v
 theories/Iris/StoredDispatch.v
 theories/Iris/StoredTruth.v
