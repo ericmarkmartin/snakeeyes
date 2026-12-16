@@ -49,7 +49,21 @@ Section Check.
         object_code table names (Expr.Return operand) ≫= λ header,
         check_statement (name::names) suite ≫= λ body,
         Stmt.Manage header (resolve name names) body <$> check_statement (name::names) next
+    | Stmt.Attempt suite handler =>
+        check_statement names suite ≫= λ body,
+          Stmt.Handle body <$> check_statement names handler
     end.
+
+  Lemma check_attempt names suite handler code :
+    check_statement names (Stmt.Attempt suite handler) = Some code <->
+    ∃ body recover, code = Stmt.Handle body recover ∧
+      check_statement names suite = Some body ∧ check_statement names handler = Some recover.
+  Proof.
+    cbn [check_statement]. rewrite bind_Some. split.
+    - intros (body & Hb & Hrest).
+      apply fmap_Some in Hrest as (recover & Hr & ->). by exists body,recover.
+    - intros (body & recover & -> & Hb & Hr). exists body. by rewrite Hr.
+  Qed.
 
   Lemma check_manager_statement names operand name suite next code :
     check_statement names (Stmt.With operand name suite next) = Some code <->

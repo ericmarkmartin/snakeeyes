@@ -31,6 +31,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
 | Compare `with x` to `with x.field` | [Checking the manager expression](#checking-the-manager-expression) |
 | See which `x` survives a nested `with` | [Following a rebound local through suppression](#following-a-rebound-local-through-suppression) |
+| Run new calls after catching a failure | [Calling from a bare exception handler](#calling-from-a-bare-exception-handler) |
 | Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
@@ -2279,6 +2280,56 @@ agreement on completed runs with the named program.
 [StatementLink.v](../theories/Palladium/StatementLink.v) and
 [StatementGraph.v](../theories/Palladium/StatementGraph.v) add the
 ownership and safety obligations for reachable operations.
+
+#### Calling from a bare exception handler
+
+The **pending indicator** records an exception being propagated. The
+**handler stack** records what `sys.exception()` can see. A callback
+in an `except` suite starts with the indicator clear and the caught
+object in the top handler slot.
+
+```python
+def rescue(manager, x, echo, retry):
+    try:
+        with manager as x:
+            return echo(x)
+        return x
+    except:
+        return retry(x)
+```
+
+[RescueProgram.v](../theories/Palladium/RescueProgram.v) checks this
+program with initial `x` equal to object 13. If entry raises 13 before
+assignment, the retry receives that same identity. If entry returns
+field 6 and exit raises 13, the retry receives 6.
+[RescueResult.v](../theories/Palladium/RescueResult.v) follows the
+chosen handler and the call in the world left by the failed suite.
+
+* With Echo as `retry`, returning the caught object leaves a new,
+  independent root to 13 and a clear pending indicator.
+* A failing retry can raise 17 while 13 is active. The pending root
+  to 17 survives popping the handler, even though the enclosing
+  handler also refers to 17.
+* Normal completion skips the retry, including when it would raise.
+
+[StatementRecovery.v](../theories/Palladium/StatementRecovery.v)
+gives the two handler transitions. Entry checks the pending identity
+and clears it. The stack index then selects the services visible to
+the handler's calls. Leaving checks the new indicator and restores
+the previous stack. [StatementRecoveryWP.v](../theories/Palladium/StatementRecoveryWP.v)
+moves a root into the handled slot on entry and retains the one-use
+permission needed to pop it on either outcome.
+[StatementTyping.v](../theories/Palladium/StatementTyping.v) applies
+this rule recursively. The handler gets the actual locals and world
+after failure. A new exception escapes to the next enclosing handler.
+
+[RescueProof.v](../theories/Palladium/RescueProof.v) proves exact
+completion and all-run safety on the abstract stack. The
+[native fixture](../examples/c_functions/check_c_functions.py) also
+checks the observed C calls, exception reuse and handler restoration
+on CPython. This fragment handles bare `except` suites that return or
+raise. Exception type matching, `except ... as name` cleanup and
+`finally` require separate rules.
 
 ### Reusing a proof with a partial runtime
 

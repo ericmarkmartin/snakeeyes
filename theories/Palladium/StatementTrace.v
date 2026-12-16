@@ -2,7 +2,7 @@ From Stdlib Require Import ssreflect.
 From stdpp Require Import countable list.
 From SnakeEyes.Runtime Require Import Result Effects EffectTrace ContextManager.
 From SnakeEyes.Palladium Require Import Expression ExpressionEval ExpressionEffects
-  ExpressionFrame ExpressionExact StatementSlots WithSource WithTail Statements.
+  ExpressionFrame ExpressionExact StatementSlots WithSource WithTail Statements StatementRecovery.
 
 (* [effect_at] with an arbitrary result type, including updated
    local slots on return and on exception. *)
@@ -23,12 +23,10 @@ Section Return.
     destruct result,out; cbn; naive_solver.
   Qed.
 
-  Context {Slot : Type} `{!EqDecision Id, !Countable Id}.
-  Variable model : context_model W Id Slot Id.
   Lemma finished_at (names : list Name) expr xs w result u :
     expression_at api table (zip names (body_inputs xs)) expr w
       (tagged_exit ObjectValue result) u ->
-    transition_at (evaluate_statement api model table names (Stmt.End (Expr.Return expr)) xs)
+    transition_at (end_action (statement_expression api table names (Expr.Return expr)) xs)
       w (xs,result) u.
   Proof.
     intros H [ys out] t.
@@ -75,3 +73,29 @@ Section Scope.
       split; last done. by apply Hnext.
   Qed.
 End Scope.
+
+Section Attempt.
+  Context {W Id A E : Type}.
+  Variable body : local_effect W Id A E.
+  Variable handler : E -> local_effect W Id A E.
+
+  Lemma returned_at xs w ys v u :
+    transition_at (body xs) w (ys,Returned v) u ->
+    transition_at (attempt body handler xs) w (ys,Returned v) u.
+  Proof.
+    intros Hb out t. split.
+    - intros (zs & r & mid & H & Hrest). by apply Hb in H as [[= -> ->] ->].
+    - intros Hr. exists ys,(Returned v),u. split; last done. by apply Hb.
+  Qed.
+
+  Lemma recovered_at xs w ys e u answer after :
+    transition_at (body xs) w (ys,Raised e) u ->
+    transition_at (handler e ys) u answer after ->
+    transition_at (attempt body handler xs) w answer after.
+  Proof.
+    intros Hb Hh out t. split.
+    - intros (zs & r & mid & H & Hrest). apply Hb in H as [[= -> ->] ->].
+      by apply Hh.
+    - intros Hr. exists ys,(Raised e),u. split; [by apply Hb|by apply Hh].
+  Qed.
+End Attempt.

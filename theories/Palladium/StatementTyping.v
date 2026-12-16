@@ -1,41 +1,45 @@
 From iris.base_logic.lib Require Import ghost_var.
 From iris.program_logic Require Import weakestpre.
 From iris.proofmode Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Effects ContextManager.
+From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack.
 From SnakeEyes.Iris Require Import Contract ContextManager.
 From SnakeEyes.Palladium Require Import Expression ExpressionMachine Phases PhaseWP SequentialWP
   StageJob ManagerControl WithTransfer WithWP StatementSlots WithTail WithTailWP
-  Statements StatementCheck StatementRuns.
+  Statements StatementCheck StatementRuns StatementRecovery StatementRecoveryWP.
 
 Section Conditions.
   Context `{EqDecision Name} {W Slot : Type} `{Countable Id}.
-  Variable api : expression_runtime W Id.
-  Variable model : context_model W Id Slot Id.
+  Variable api : handler_stack Id -> expression_runtime W Id.
+  Variable model : handler_stack Id -> context_model W Id Slot Id.
   Variable table : pools Id.
-  Variable needs : list Id -> list instruction -> W -> Prop.
-  Local Notation expr := (statement_expression api table).
+  Variable needs : handler_stack Id -> list Id -> list instruction -> W -> Prop.
+  Local Notation expr t := (statement_expression (api t) table).
   Local Notation sem := (evaluate_statement api model table).
 
   (* Name/shape checking covers all syntactic paths. Runtime services
      are needed only on reached paths. In particular, handles after
      suppression are justified at the actual post-cleanup world. *)
-  Fixpoint statement_needs names (source : Stmt.statement Name) code xs w : Prop :=
+  Fixpoint statement_needs s names (source : Stmt.statement Name) code xs w : Prop :=
     match source,code with
-    | Stmt.End _, Stmt.Finish ops => needs xs ops w
+    | Stmt.End _, Stmt.Finish ops => needs s xs ops w
     | Stmt.With operand name suite next, Stmt.Manage header _ body follow =>
-        needs xs header w ∧
+        needs s xs header w ∧
         ∀ saved v u,
-          chain (expr names (Expr.Return operand) xs) (enter_context model)
+          chain (expr s names (Expr.Return operand) xs) (enter_context (model s))
             w (Returned (saved,v)) u ->
-          statement_needs (name::names) suite body (v::xs) u ∧
-          ∀ ys r mid t, sem (name::names) suite (v::xs) u (ys,r) mid ->
-            leave_context model saved r mid (Returned Suppressed) t ->
-            statement_needs (name::names) next follow ys t
+          statement_needs s (name::names) suite body (v::xs) u ∧
+          ∀ ys r mid t, sem s (name::names) suite (v::xs) u (ys,r) mid ->
+            leave_context (model s) saved r mid (Returned Suppressed) t ->
+            statement_needs s (name::names) next follow ys t
+    | Stmt.Attempt suite handler, Stmt.Handle body recover =>
+        statement_needs s names suite body xs w ∧
+        ∀ ys e u, sem s names suite xs w (ys,Raised e) u ->
+          statement_needs (push_frame (Some e) s) names handler recover ys u
     | _,_ => False
     end.
 End Conditions.
 
-Section Typing.
+Section Services.
   Context `{EqDecision Name} {State W Slot : Type} `{Countable Id,
     !invGS Σ, !ghost_varG Σ State}.
   Variable api : expression_runtime W Id.
@@ -59,8 +63,6 @@ Section Typing.
   Local Notation empty := (λ _ : Id, emp%I).
   Local Notation refs xs := ([∗ list] x ∈ xs, hold x)%I.
   Local Notation expr := (statement_expression api table).
-  Local Notation sem := (evaluate_statement api model table).
-  Local Notation run := (statement_job jobs execute).
 
   Definition expression_rules :=
     (□ ∀ (names : list Name) s code xs w,
@@ -69,17 +71,42 @@ Section Typing.
        job_wp δ (execute xs code)
          (acquire_post runtime hold (fixed ∗ refs xs) (expr names s xs) w))%I.
 
-  Theorem typed_statement names (source : Stmt.statement Name) code xs w :
+  Definition statement_rules :=
+    (expression_rules ∗ pair_spec runtime hold (enter_context model) start ∗
+     leave_spec model runtime hold empty leave ∗ close_locals hold runtime)%I.
+End Services.
+
+Section Typing.
+  Context `{EqDecision Name} {W Slot : Type} `{Countable Id,
+    !invGS Σ, !ghost_varG Σ (W * option Id)}.
+  Variable api : handler_stack Id -> expression_runtime W Id.
+  Variable model : handler_stack Id -> context_model W Id Slot Id.
+  Variable table : pools Id.
+  Variable needs : handler_stack Id -> list Id -> list instruction -> W -> Prop.
+  Variable runtime : handler_stack Id -> W -> option Id -> iProp Σ.
+  Variable hold : Id -> iProp Σ.
+  Variable fixed : iProp Σ.
+  Variable δ : gname.
+  Variable jobs : handler_stack Id -> manager_jobs (W * option Id) Id Id Id.
+  Variable execute : handler_stack Id -> expression_job (W * option Id) Id.
+  Local Notation expr t := (statement_expression (api t) table).
+  Local Notation sem := (evaluate_statement api model table).
+  Local Notation run := (statement_job jobs execute).
+  Local Notation rules t := (statement_rules (Name:=Name) (api t) (model t) table
+    (needs t) (runtime t) hold fixed δ (jobs t) (execute t)).
+
+  Theorem typed_statement s names (source : Stmt.statement Name) code xs w :
     length xs = length names -> check_statement table names source = Some code ->
-    statement_needs api model table needs names source code xs w ->
-    expression_rules -∗ pair_spec runtime hold (enter_context model) start -∗
-    leave_spec model runtime hold empty leave -∗ close_locals hold runtime -∗
-    statement_spec runtime hold fixed δ (sem names source) (run code) xs w.
+    statement_needs api model table needs s names source code xs w ->
+    (□ ∀ t, rules t) -∗ recovery_control runtime δ -∗
+    statement_spec (runtime s) hold fixed δ (sem s names source) (run s code) xs w.
   Proof.
-    induction source as [result|operand name suite IHbody next IHnext] in names,code,xs,w |- *;
-      intros Hlen Hcheck Hneeds; iIntros "#Hexpr #Hentry #Hleave #Hclose Hf Hxs Hw".
+    induction source as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler]
+      in s,names,code,xs,w |- *;
+      intros Hlen Hcheck Hneeds; iIntros "#Hrules #Hcatch Hf Hxs Hw".
     - apply fmap_Some in Hcheck as (ops & Hcode & ->).
-      change (needs xs ops w) in Hneeds.
+      change (needs s xs ops w) in Hneeds.
+      iPoseProof ("Hrules" $! s) as "[#Hexpr _]".
       iApply wp_map_job.
       iPoseProof ("Hexpr" $! names result ops xs w with "[//] [//] [//] [$Hf $Hxs] Hw") as "H".
       iApply (sequential_wand with "H"). iIntros (out) "H".
@@ -87,21 +114,30 @@ Section Typing.
     - apply check_manager_statement in Hcheck as
         (header & body & follow & -> & Hh & Hb & Hn).
       destruct Hneeds as [Hhead Henter].
-      iApply (wp_scope_job model runtime hold fixed δ _ _ _ jobs _ _
-        (expr names (Expr.Return operand) xs) (execute xs header) xs w
+      iPoseProof ("Hrules" $! s) as "(#Hexpr & #Hentry & #Hleave & #Hclose)".
+      iApply (wp_scope_job (model s) (runtime s) hold fixed δ _ _ _ (jobs s) _ _
+        (expr s names (Expr.Return operand) xs) (execute s xs header) xs w
         with "Hentry [] Hleave Hclose [Hf Hxs Hw]").
       + iIntros (saved v u Ho). destruct (Henter _ _ _ Ho) as [Hbody Htail].
         iSplitL "".
-        * iApply (IHbody (name::names) body (v::xs) u ltac:(by simpl; rewrite Hlen) Hb Hbody
-            with "Hexpr Hentry Hleave Hclose").
+        * iApply (IHbody s (name::names) body (v::xs) u ltac:(by simpl; rewrite Hlen) Hb Hbody
+            with "Hrules Hcatch").
         * iIntros (ys r mid t Hsuite Hl).
           have Hys : length ys = length (name::names).
           { have He : length ys = length (v::xs) :=
-              statement_layout _ _ _ _ _ _ _ _ _ Hsuite.
+              statement_layout _ _ _ _ _ _ _ _ _ _ Hsuite.
             by rewrite He /= Hlen. }
-          iApply (IHnext _ _ _ _ Hys Hn (Htail _ _ _ _ Hsuite Hl)
-            with "Hexpr Hentry Hleave Hclose").
+          iApply (IHnext s _ _ _ _ Hys Hn (Htail _ _ _ _ Hsuite Hl)
+            with "Hrules Hcatch").
       + iApply ("Hexpr" $! names (Expr.Return operand) header xs w
           with "[//] [//] [//] [$Hf $Hxs] Hw").
+    - apply check_attempt in Hcheck as (body & recover & -> & Hb & Hr).
+      destruct Hneeds as [Hbody Hhandler].
+      iApply (wp_attempt runtime δ hold fixed _ _ _ _ s xs w with "Hcatch [] [] Hf Hxs Hw").
+      + iApply (IHbody s names body xs w Hlen Hb Hbody with "Hrules Hcatch").
+      + iIntros (ys e u Hruns).
+        have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hruns.
+        iApply (IHhandler (push_frame (Some e) s) names recover ys u ltac:(by rewrite He Hlen) Hr (Hhandler _ _ _ Hruns)
+          with "Hrules Hcatch").
   Qed.
 End Typing.

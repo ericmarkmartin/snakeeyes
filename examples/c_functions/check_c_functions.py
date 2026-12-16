@@ -438,3 +438,93 @@ def check_nested_binding(fail_at):
 
 for failing_entry in (None, 1, 2):
     check_nested_binding(failing_entry)
+
+
+# The callback invoked by except sees the caught identity. Both a
+# returned alias and a newly raised error must survive handler pop.
+def check_recovery(installed, abort, reject):
+    seen = []
+    previous, caught, lookup = RuntimeError(), TypeError(), LookupError()
+    field = "field"
+
+    class Enter:
+        def __call__(self):
+            return manager.field
+
+    class Saved:
+        def __call__(self, cls, value, tb):
+            assert cls is value is tb is None
+            return echo_fn(value)
+
+    class Replacement:
+        def __call__(self, *args):
+            if len(args) == 3:
+                assert args == (None, None, None)
+                assert sys.exception() is previous
+                raise caught
+            (x,) = args
+            active = sys.exception()
+            seen.append((x, active))
+            assert active is (lookup if installed else caught)
+            raise previous if active is caught else caught
+
+    replacement = Replacement()
+
+    class Manager:
+        __enter__ = Enter()
+        __exit__ = Saved() if installed else replacement
+
+        @property
+        def field(self):
+            Manager.__exit__ = replacement
+            if abort:
+                raise lookup if installed else caught
+            return self if installed else field
+
+    def rescue(manager, x, echo, retry):
+        try:
+            with manager as x:
+                return echo(x)
+            return x
+        except:
+            return retry(x)
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            if frame.f_code is rescue.__code__:
+                seen.append((frame.f_locals["x"], sys.exception()))
+            else:
+                assert frame.f_code is Saved.__call__.__code__
+                seen.append((None, sys.exception()))
+
+    profile = sys.getprofile()
+    manager = Manager()
+    try:
+        raise previous
+    except RuntimeError:
+        try:
+            sys.setprofile(observe)
+            result = rescue(manager, caught, echo_fn, replacement if reject else echo_fn)
+        except (TypeError, RuntimeError) as exc:
+            assert reject and (not installed or abort)
+            assert exc is (caught if installed else previous)
+        else:
+            if installed and not abort:
+                assert result is manager
+            else:
+                assert not reject and result is (caught if abort else field)
+        finally:
+            sys.setprofile(profile)
+        assert sys.exception() is previous
+        assert Manager.__exit__ is replacement
+    if installed and not abort:
+        assert seen == [(manager, previous), (None, previous)]
+    else:
+        prefix = [] if abort else [(field, previous)]
+        assert seen == prefix + [(caught if abort else field, lookup if installed else caught)]
+
+
+for saved in (False, True):
+    for abort_getter in (False, True):
+        for reject_call in (False, True):
+            check_recovery(saved, abort_getter, reject_call)

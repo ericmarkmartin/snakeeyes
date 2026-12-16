@@ -30,7 +30,8 @@ Definition shadow_stack fails t :=
 Definition shadow_calls fails t := stack_semantics (shadow_stack fails t).
 Definition shadow_effective fails t :=
   replace_calls (shadow_api fails) (call (shadow_calls fails t)).
-Definition shadow_model fails := stack_context (shadow_stack fails) outer_scope (shadow_config fails).
+Definition shadow_models fails t := stack_context (shadow_stack fails) t (shadow_config fails).
+Definition shadow_model fails := shadow_models fails outer_scope.
 
 (* def nested(manager, x, echo):
        with manager as x:
@@ -53,8 +54,8 @@ Definition shadow_code :=
        (Stmt.Finish [ReadLocal 0]))
     (Stmt.Finish [ReadLocal 3;ReadLocal 0;InvokeObject 1]).
 Definition shadow_action fails :=
-  evaluate_statement (shadow_effective fails outer_scope) (shadow_model fails)
-    shadow_table shadow_names shadow_source shadow_args.
+  evaluate_statement (shadow_effective fails) (shadow_models fails)
+    shadow_table outer_scope shadow_names shadow_source shadow_args.
 Definition shadow_job fails :=
   statement_stack (shadow_stack fails) outer_scope (shadow_config fails) id
     shadow_table shadow_code shadow_args.

@@ -2213,6 +2213,9 @@ theories/Palladium/RelayRetry.v
 theories/Palladium/RelaySafety.v
 theories/Palladium/RelayTyping.v
 theories/Palladium/Replay.v
+theories/Palladium/RescueProgram.v
+theories/Palladium/RescueProof.v
+theories/Palladium/RescueResult.v
 theories/Palladium/ResolveLabels.v
 theories/Palladium/ResolvedPair.v
 theories/Palladium/Resources.v
@@ -2349,8 +2352,11 @@ theories/Palladium/StackWP.v
 theories/Palladium/StageJob.v
 theories/Palladium/StateExamples.v
 theories/Palladium/StatementCheck.v
+theories/Palladium/StatementConclusion.v
 theories/Palladium/StatementGraph.v
 theories/Palladium/StatementLink.v
+theories/Palladium/StatementRecovery.v
+theories/Palladium/StatementRecoveryWP.v
 theories/Palladium/StatementRuns.v
 theories/Palladium/StatementSlots.v
 theories/Palladium/StatementTrace.v

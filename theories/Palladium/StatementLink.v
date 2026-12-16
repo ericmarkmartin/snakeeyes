@@ -13,7 +13,7 @@ From SnakeEyes.Runtime Require Import Attributes.
 From SnakeEyes.Palladium Require Import ManagerCalls ManagerExit ManagerCleanup
   ManagerSimple ManagerSimpleWP WithTyping.
 From SnakeEyes.Palladium Require Import StatementSlots WithTail WithTailRuns WithTailWP
-  Statements StatementCheck StatementRuns StatementTyping WithLink.
+  Statements StatementCheck StatementRuns StatementRecoveryWP StatementTyping WithLink.
 
 Definition fixed_slots {Id} (identity : Id) (table : pools Id) := identity :: pool_roots table.
 Definition statement_services {W} `{Countable Id, !objectsG Σ Id}
@@ -30,15 +30,15 @@ Section Execution.
   Variable api : expression_runtime W Id.
   Variable python : participant W Id Id Frame A B.
   Variable seg : segment api python.
-  Variable native : participant W Id Id (option Native) C K.
+  Variable native : handler_stack Id -> participant W Id Id (option Native) C K.
   Variable table : pools Id.
   Variable identity : Id.
   Variable γ : object_names.
   Variable η δ : gname.
   Variable heap : W -> object_heap Id.
   Variable extra : W -> iProp Σ.
-  Local Notation actual := (replace_calls api (call (stack_semantics (p s)))).
-  Local Notation model := (stack_context p s config).
+  Local Notation actual := (λ t, replace_calls api (call (stack_semantics (p t)))).
+  Local Notation model := (λ t, stack_context p t config).
   Local Notation hold := (root γ).
   Local Notation refs := (list_roots γ).
   Local Notation fixed := (refs (fixed_slots identity table)).
@@ -47,8 +47,8 @@ Section Execution.
   Local Notation core := (graph_runtime heap γ id (λ w _,extra w)).
   Local Notation linked_at t := (call_spec (stack_semantics (p t)) (physical δ core) hold
     (stack_call (p t) δ)).
-  Local Notation needs := (statement_services actual table γ heap extra).
-  Local Notation execute := (λ xs, inline_job (p s) (embed_code seg) table (body_inputs xs)).
+  Local Notation needs := (λ t, statement_services (actual t) table γ heap extra).
+  Local Notation execute := (λ t xs, inline_job (p t) (embed_code seg) table (body_inputs xs)).
   Local Notation program := (statement_stack p s config (embed_code seg) table).
 
   Lemma statement_loans xs :
@@ -59,15 +59,16 @@ Section Execution.
     by rewrite /fixed_slots /input_roots Hxs list_roots_cons list_roots_app assoc.
   Qed.
 
-  Lemma stack_expression_rules :
-    returns_from seg -> p s = mixed choose python native ->
-    linked_at s -∗ expression_rules (Name:=Name) actual table needs managed hold fixed δ execute.
+  Lemma stack_expression_rules t :
+    returns_from seg -> p t = mixed choose python (native t) ->
+    linked_at t -∗ expression_rules (Name:=Name) (actual t) table (needs t)
+      (state t) hold fixed δ (execute t).
   Proof.
     intros Hr Hp. iIntros "#Hlink !>" (ns stmt ops xs w Hlen Hcode Hneeds) "Hl [Hw Hs]".
     destruct (object_code_valid _ _ _ _ _ Hlen Hcode) as [Hinputs [Hlower Hsort]].
     iDestruct (statement_loans with "Hl") as "[Hcode Hin]".
     iEval (rewrite Hp) in "Hlink". rewrite Hp in Hneeds |- *.
-    iPoseProof (wp_checked_inline api python seg native _ γ δ heap (λ u _,extra u)
+    iPoseProof (wp_checked_inline api python seg (native t) _ γ δ heap (λ u _,extra u)
       table _ _ Hr _ _ _ Hinputs Hlower Hsort Hneeds with "Hlink Hin Hw") as "H".
     iApply (sequential_wand with "H"). iIntros (r) "H".
     iDestruct "H" as (u Hrun) "(Hin & Hr & Hw)". iExists u.
@@ -75,50 +76,54 @@ Section Execution.
     iApply statement_loans. by iFrame.
   Qed.
 
-  Local Notation protocol := (manager_calls p s config (none_value config)).
-  Local Notation ops proj := (job_binding δ (proj protocol)).
+  Local Notation protocol := (λ t, manager_calls p t config (none_value config)).
+  Local Notation ops t proj := (job_binding δ (proj (protocol t))).
   Variable names : list Name.
   Variable source : Stmt.statement Name.
   Variable code : Stmt.code.
   Variable xs : list Id.
   Variable w : W.
-  Local Notation ready := (statement_needs actual model table needs names source code xs w).
-  Local Notation action := (evaluate_statement actual model table names source).
+  Local Notation ready := (statement_needs actual model table needs s names source code xs w).
+  Local Notation action := (evaluate_statement actual model table s names source).
   Local Notation proof := (job_wp δ (program code xs)
     (statement_post managed hold fixed action xs w)).
 
   Theorem link_statement :
-    returns_from seg -> p s = mixed choose python native ->
+    returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
     check_parameters table names (length xs) source = Some code -> ready ->
-    exit_inputs_ready heap model (none_value config) ->
+    (∀ t, exit_inputs_ready heap (model t) (none_value config)) ->
     (□ ∀ t, linked_at t) -∗
-    method_spec model managed hold (ops lookup_job) -∗
-    scoped_test_spec model state hold s (ops verdict_job) -∗
+    (□ ∀ t, method_spec (model t) (state t) hold (ops t lookup_job)) -∗
+    (□ ∀ t, scoped_test_spec (model t) state hold t (ops t verdict_job)) -∗
     fixed -∗ refs xs -∗ managed w None -∗ proof.
   Proof.
     intros Hr Hp Hcheck Hready Hargs.
     apply parameters_valid in Hcheck as (_ & Hlen & Hemit).
     iIntros "#Hcalls #Hlookup #Htest".
-    iPoseProof ("Hcalls" $! s) as "#Hbase".
-    iPoseProof (stack_discard p s config (none_value config) γ η δ heap extra) as "#Hdrop".
-    iPoseProof (stack_restore p s config (none_value config) γ η δ heap extra) as "#Hrestore".
-    iPoseProof (stack_enter p s config (none_value config) γ η δ heap extra
+    iApply (typed_statement actual model table needs state hold fixed δ protocol execute
+      s names source code xs w Hlen Hemit Hready with "[] []"); last iApply managed_recovery.
+    iIntros "!>" (t).
+    iPoseProof ("Hcalls" $! t) as "#Hbase".
+    iPoseProof ("Hlookup" $! t) as "#Hmethod".
+    iPoseProof ("Htest" $! t) as "#Hverdict".
+    iPoseProof (stack_discard p t config (none_value config) γ η δ heap extra) as "#Hdrop".
+    iPoseProof (stack_restore p t config (none_value config) γ η δ heap extra) as "#Hrestore".
+    iPoseProof (stack_enter p t config (none_value config) γ η δ heap extra
       with "Hbase") as "#Henter".
-    iPoseProof (stack_exit p s config (none_value config) γ η δ heap extra Hargs
+    iPoseProof (stack_exit p t config (none_value config) γ η δ heap extra (Hargs t)
       with "Hcalls") as "#Hexit".
-    iApply (typed_statement actual model table needs managed hold fixed δ protocol execute
-      names source code xs w Hlen Hemit Hready with "[] [] [] []").
-    - by iApply (stack_expression_rules Hr Hp).
+    iSplit; first by iApply (stack_expression_rules t Hr (Hp t)).
+    iSplit.
     - iApply (implement_enter with "[] Henter Hdrop").
-      iApply (implement_capture with "Hlookup Hdrop").
-    - iApply (implement_scoped_leave with "Hexit Htest Hrestore Hdrop").
-    - iApply close_with_slots.
+      iApply (implement_capture with "Hmethod Hdrop").
+    - iSplit; last iApply close_with_slots.
+      iApply (implement_scoped_leave with "Hexit Hverdict Hrestore Hdrop").
   Qed.
 
   Theorem link_direct_statement :
-    returns_from seg -> p s = mixed choose python native ->
+    returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
     check_parameters table names (length xs) source = Some code -> ready ->
-    exit_inputs_ready heap model (none_value config) ->
+    (∀ t, exit_inputs_ready heap (model t) (none_value config)) ->
     graph (special_methods config) = heap -> no_binding_needed config ->
     (∀ which x u, live (heap u) (missing_error config which x u)) ->
     verdict_ready config heap ->
@@ -127,7 +132,7 @@ Section Execution.
     intros Hr Hp Hcheck Hneeded Hargs Hgraph Hd Hmissing Htest.
     iIntros "#Hcalls".
     iApply (link_statement Hr Hp Hcheck Hneeded Hargs with "Hcalls [] []").
-    - by iApply (stack_lookup_direct _ _ _ _ _ _ _ _ _ Hgraph Hd Hmissing).
-    - by iApply (stack_test_direct _ _ _ _ _ _ _ _ _ Htest).
+    - iIntros "!>" (t). by iApply (stack_lookup_direct _ _ _ _ _ _ _ _ _ Hgraph Hd Hmissing).
+    - iIntros "!>" (t). by iApply (stack_test_direct _ _ _ _ _ _ _ _ _ Htest).
   Qed.
 End Execution.

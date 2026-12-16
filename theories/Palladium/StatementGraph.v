@@ -16,22 +16,28 @@ Fixpoint statement_sites (c : Stmt.code) :=
   | Stmt.Finish ops => service_sites SharedCalls ops
   | Stmt.Manage ops _ body next =>
       service_sites SharedCalls ops ++ statement_sites body ++ statement_sites next
+  | Stmt.Handle body recover => statement_sites body ++ statement_sites recover
   end.
 
 Lemma no_statement_services `{EqDecision Name} {W Slot}
-    `{Countable Id, !objectsG Σ Id} (api : expression_runtime W Id)
-    (model : context_model W Id Slot Id) table γ heap (extra : W -> iProp Σ)
-    names (s : Stmt.statement Name) code xs w :
+    `{Countable Id, !objectsG Σ Id} (api : handler_stack Id -> expression_runtime W Id)
+    (model : handler_stack Id -> context_model W Id Slot Id) table γ heap (extra : W -> iProp Σ)
+    t names (s : Stmt.statement Name) code xs w :
   check_statement table names s = Some code -> statement_sites code = [] ->
-  statement_needs api model table (statement_services api table γ heap extra) names s code xs w.
+  statement_needs api model table (λ scope, statement_services (api scope) table γ heap extra)
+    t names s code xs w.
 Proof.
-  induction s as [result|operand name suite IHbody next IHnext] in names,code,xs,w |- *.
+  induction s as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler]
+    in t,names,code,xs,w |- *.
   - intros Hcheck Hsites. apply fmap_Some in Hcheck as (ops & _ & ->). by apply no_services.
   - intros Hcheck Hsites. apply check_manager_statement in Hcheck
       as (header & body & follow & -> & Hh & Hb & Hn).
     apply app_eq_nil in Hsites as [Hheader [Hbody Hnext]%app_eq_nil].
     split; first by apply no_services. intros saved v u _.
     split; first by apply IHbody. intros. by apply IHnext.
+  - intros Hcheck Hsites. apply check_attempt in Hcheck as (body & recover & -> & Hb & Hr).
+    apply app_eq_nil in Hsites as [Hbody Hrecover].
+    split; first by apply IHbody. intros. by apply IHhandler.
 Qed.
 
 Definition local_observation {Id} (r : local_result Id Id Id) :=

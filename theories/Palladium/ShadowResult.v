@@ -9,7 +9,7 @@ Local Open Scope string_scope.
 Local Open Scope nat_scope.
 
 Local Notation api f := (shadow_effective f outer_scope).
-Local Notation sem f := (evaluate_statement (api f) (shadow_model f) shadow_table).
+Local Notation sem f := (evaluate_statement (shadow_effective f) (shadow_models f) shadow_table outer_scope).
 Local Notation outer := ("x"::shadow_names).
 Local Notation entered := [2;2;12;8].
 
