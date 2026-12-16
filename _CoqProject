@@ -3034,3 +3034,8 @@ implementations/cpython/SysRoute.v
 implementations/cpython/SysFormat.v
 implementations/cpython/SysFormatApi.v
 implementations/cpython/BuiltinLenCode.v
+implementations/cpython/TuplePrivate.v
+implementations/cpython/TupleCreate.v
+implementations/cpython/TupleFill.v
+implementations/cpython/TuplePublish.v
+implementations/cpython/TupleConstructionClients.v

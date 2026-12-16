@@ -280,3 +280,36 @@ on the displaced pointer. The release continuation gets the complete
 updated array before the call, so it can reason about reentrancy.
 These branch rules require the selected reference-release and error
 calls, with access to the diagnostic data on failure.
+
+[TupleCreate.v](../implementations/cpython/TupleCreate.v) links all
+three size cases to the extracted allocator or singleton reader.
+A negative size still needs the line-38 diagnostic service. The empty
+case gives a caller root to the already published singleton and
+preserves its saturated count. A positive size uses the same cache and
+allocation protocol as tuple conversion. Success returns a tracked
+[private tuple](../implementations/cpython/TuplePrivate.v) with count
+one, no external references, null slots and a fresh identity. Its type
+is the static tuple class with a saturated count. The public sequence
+graph is unchanged until publication.
+
+[TupleFill.v](../implementations/cpython/TupleFill.v) checks the real
+count before each store. A hole receives an owned root and its old
+`NULL` passes through the extracted `Py_XDECREF` without invoking a
+destructor. Replacement of a filled slot instead hands the old root
+and updated tuple to the release continuation. During construction the
+private tuple owns one root per occupied slot, even for repeated
+references to the same object. [TuplePublish.v](../implementations/cpython/TuplePublish.v)
+requires every slot to be filled and the identity to be fresh in the
+current graph. It exchanges all the slot roots for graph edges, keeps
+the physical multiplicities consistent and issues the new tuple's root
+and immutable row. A caller interleaving other operations must preserve
+freshness until this step.
+
+[TupleConstructionClients.v](../implementations/cpython/TupleConstructionClients.v)
+applies these rules to the generated `client_tuple_new` for positive
+sizes and `client_tuple_fill` for any vacant index. Its
+`wp_client_tuple_one` verifies the whole singleton-building C function.
+Allocation failure returns a null pointer with a pending exception and
+the original receiver. Success runs the extracted `Py_NewRef` chain,
+fills slot zero and publishes the tuple. The returned row can be used
+directly by the size and indexed-read proofs above.
