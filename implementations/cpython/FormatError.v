@@ -2,6 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.CAPI Require Import Unary Ternary Stack Binding Raise BuildInput MessageLink.
 From SnakeEyes.CPython Require Import Fields ReferenceWrappers FormatErrorFrame.
+From SnakeEyes.CPython Require Export MessageTest.
 Local Open Scope string_scope.
 
 Section Body.
@@ -15,29 +16,6 @@ Section Body.
     projected_binding (call_ptr (format_decref e)) (λ _, tt).
   Definition worker e t :=
     error_path (reset e t) (set_message e t) (drop e) (cursor_call (format_make e)).
-
-  (* A null result can be the null pointer value or all zero bytes.
-     Preserve the raw value across the temporary store and comparison. *)
-  Lemma wps_message_test tmp v msg join yes no blocks Φ :
-    val_to_loc v = Some msg ->
-    wp_if_precond msg -∗ tmp ↦|void*| -∗
-    (⌜has_layout_loc tmp void*⌝ -∗ tmp ↦ v -∗
-      WPs (if decide (msg = NULL_loc) then no else yes) {{ blocks, Φ }}) -∗
-    WPs (Val tmp <-{PtrOp} Val v;
-      if{IntOp i32,join}: (use{PtrOp} (Val tmp)) !={PtrOp, PtrOp, i32} (NULL)
-      then yes else no) {{ blocks, Φ }}.
-  Proof.
-    iIntros (Hv) "Htest Htmp H".
-    iApply (wps_store _ _ _ PtrOp with "Htmp"); first exact (val_to_loc_length _ (ex_intro _ _ Hv)).
-    iIntros (Htmp) "Htmp". wps_bind. wp_bind.
-    iApply (wp_reference_load _ _ _ _ Htmp Hv with "Htmp"). iIntros "Htmp".
-    iApply (wp_reference_test _ _ _ Hv with "Htest").
-    iApply wps_if; first apply i2v_bool_Some. destruct (decide (msg = NULL_loc)) as [->|Hne].
-    - rewrite (bool_decide_false (NULL_loc ≠ NULL_loc)); last by intros H; apply H.
-      by iApply ("H" with "[//] Htmp").
-    - rewrite (bool_decide_true (msg ≠ NULL_loc)); last done.
-      by iApply ("H" with "[//] Htmp").
-  Qed.
 
   (* Neither the class nor the message is a ghost argument here.
      The translated helper loads both actual pointers for the setter
@@ -74,21 +52,9 @@ Section Body.
       iApply (wps_message_test _ _ _ _ _ _ _ _ Hv with "Htest Htmp").
       iIntros (Htmp) "Htmp". rewrite decide_False; last done.
       destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
-      format_jump. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-      iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
-      iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
-      iApply (wp_ptr_local _ _ _ Htmp with "Htmp"). iIntros "Htmp".
-      iApply (wp_wand with "Hset"). iIntros (s) "Hdrop".
-      iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. wp_bind.
-      iApply (wp_ptr_local _ _ _ Htmp with "Htmp"). iIntros "Htmp".
-      iApply (wp_cast_loc _ _ msg); first apply val_to_of_loc. iNext.
-      iApply (wp_wand with "Hdrop"). iIntros (u) "Hdone".
-      iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
-      format_jump. iApply wps_return.
-      iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
-      iPoseProof (forget_pointer _ _ Hb with "Hb") as "Hb".
-      iPoseProof (forget_pointer _ _ Htmp with "Htmp") as "Htmp".
+      format_jump.
+      iApply (wps_set_and_drop _ _ _ _ _ _ _ _ _ _ _ _ Ha Hb Htmp with "Ha Hb Htmp Hset").
+      iIntros "Ha Hb Htmp Hdone". format_jump. iApply wps_return.
       iFrame "Ha Hb Hc Hd Htmp". iExists tt. iFrame. iPureIntro. apply val_to_of_loc.
   Qed.
 End Body.
