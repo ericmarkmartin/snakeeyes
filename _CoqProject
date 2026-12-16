@@ -1412,6 +1412,8 @@ theories/Palladium/FrameAnalysisSafety.v
 theories/Palladium/FrameArguments.v
 theories/Palladium/FrameBody.v
 theories/Palladium/FrameBounds.v
+theories/Palladium/FrameBoxing.v
+theories/Palladium/FrameBuiltin.v
 theories/Palladium/FrameCaller.v
 theories/Palladium/FrameChain.v
 theories/Palladium/FrameCheck.v
@@ -1424,6 +1426,7 @@ theories/Palladium/FrameExecution.v
 theories/Palladium/FrameExpression.v
 theories/Palladium/FrameFacts.v
 theories/Palladium/FrameLink.v
+theories/Palladium/FrameMeasure.v
 theories/Palladium/FrameNameExamples.v
 theories/Palladium/FrameOpenTyping.v
 theories/Palladium/FrameOperands.v
