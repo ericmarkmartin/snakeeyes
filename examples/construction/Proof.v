@@ -54,18 +54,22 @@ Section Clients.
     (live_argument receiver q (Some item) ∗
       object_post runtime owned_ref (singleton_build model kind item w) v)%I.
 
-  Lemma wp_one kind client make set retain q item w :
+  (* This continuation also lets an implementation supply just the
+     path taken by a fresh private singleton, including physical fields. *)
+  Definition one_calls make set retain q (Φ : val -> iProp Σ) :=
+    (WP Call (Val make) [Val (i2v 1 ssize_t)] {{ v, ∃ p,
+      ⌜val_to_loc v = Some p⌝ ∗ wp_if_precond p ∗
+      ((⌜p = NULL_loc⌝ ∗ Φ v) ∨
+       (⌜p.2 <> 0⌝ ∗ WP call_ptr retain q {{ u, ⌜val_to_loc u = Some q ∧ q.2 <> 0⌝ ∗
+         WP call_three set p (i2v 0 ssize_t) q {{ status,
+           ⌜val_to_Z status i32 = Some 0⌝ ∗ Φ v }} }})) }})%I.
+
+  Lemma wp_one_from_calls kind client make set retain q Φ :
     fntbl_entry client (make_one kind make set retain) -∗
-    create_spec model runtime building kind make -∗
-    fill_spec model runtime owned_ref building kind set -∗
-    newref_spec runtime receiver owned_ref retain -∗
-    publish model runtime owned_ref building -∗
-    live_argument receiver q (Some item) -∗ runtime w None -∗
-    WP call_ptr client q {{ one_post kind q item w }}.
+    one_calls make set retain q Φ -∗
+    WP call_ptr client q {{ Φ }}.
   Proof.
-    iIntros "Hfn Hmake Hset Hretain Hpublish Hq Hw".
-    iPoseProof (wp_one_start model runtime receiver owned_ref building kind make set retain
-      q item w with "Hmake Hset Hretain Hpublish Hq Hw") as "H".
+    iIntros "Hfn H".
     have Hbody : make_one kind make set retain = impl_client_tuple_one make set retain
       by destruct kind; done.
     rewrite Hbody. iApply (wp_one_local "receiver" "result" with "Hfn"); [done|done|done|].
@@ -105,5 +109,20 @@ Section Clients.
       iApply (wp_ptr_local _ _ _ Hslot with "Hslot"). iIntros "Hslot".
       iDestruct (forget_pointer _ _ Hslot with "Hslot") as "Hslot".
       iApply wps_return. iFrame "Ha Hslot". done.
+  Qed.
+
+  Lemma wp_one kind client make set retain q item w :
+    fntbl_entry client (make_one kind make set retain) -∗
+    create_spec model runtime building kind make -∗
+    fill_spec model runtime owned_ref building kind set -∗
+    newref_spec runtime receiver owned_ref retain -∗
+    publish model runtime owned_ref building -∗
+    live_argument receiver q (Some item) -∗ runtime w None -∗
+    WP call_ptr client q {{ one_post kind q item w }}.
+  Proof.
+    iIntros "Hfn Hmake Hset Hretain Hpublish Hq Hw".
+    iApply (wp_one_from_calls with "Hfn").
+    by iApply (wp_one_start model runtime receiver owned_ref building kind make set retain
+      q item w with "Hmake Hset Hretain Hpublish Hq Hw").
   Qed.
 End Clients.
