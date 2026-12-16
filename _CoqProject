@@ -3126,6 +3126,7 @@ implementations/cpython/TuplePoolPop.v
 implementations/cpython/TuplePool.v
 implementations/cpython/TupleRecycle.v
 implementations/cpython/TupleReserve.v
+implementations/cpython/TupleArraySupply.v
 implementations/cpython/TupleCachedClients.v
 implementations/cpython/FormatErrorCode.v
 implementations/cpython/FormatErrorFrame.v
@@ -3218,3 +3219,4 @@ implementations/cpython/TupleSliceRows.v
 implementations/cpython/TupleSliceApi.v
 implementations/cpython/TupleSliceClients.v
 implementations/cpython/TupleSliceDiagnostic.v
+implementations/cpython/TupleSliceStorage.v

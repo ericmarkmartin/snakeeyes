@@ -8,7 +8,7 @@ From SnakeEyes.CAPI Require Import Unary Indexed PointerArray Reference.
 From SnakeEyes.CPython Require Import ReferenceCounts ReleaseCounts ReservePool ListRuntime SizeDispatch
   ArrayCopyCounts TupleCollectModel TupleResult TupleListApi SequenceTuple TupleDispatchApi
   GCTrackFrame NoMemoryGuard ReserveState ReserveHeap ListAsTuple TupleArrayFrame TupleAlloc
-  TupleRows TupleRecycle TupleReserve TupleClients.
+  TupleRows TupleRecycle TupleArraySupply TupleReserve TupleClients.
 From SnakeEyes.Examples.Collections Require Import Code.
 
 Local Open Scope Z_scope.
@@ -32,10 +32,8 @@ Section Source.
     tuple_sources ptr outside reserve effects (cp_alloc c) (cp_array c) w (length ys) -∗
     conversion_entries ptr outside reserve effects empty c api w ys.
   Proof.
-    iIntros (Hys) "(Hapi & Harray & Halloc & Hretain) Hsources".
-    rewrite /conversion_entries /tuple_path decide_False; last done.
-    iFrame "Hapi Harray Halloc Hretain".
-    iApply (tuple_supply_from_cache with "Hsources"). destruct ys; [done|simpl; lia].
+    iIntros (Hys) "[$ Hentries] Hsources".
+    by iApply (array_sources _ _ _ _ _ _ _ _ _ _ _ Hys with "Hentries Hsources").
   Qed.
 
   Variable env : oom_env.

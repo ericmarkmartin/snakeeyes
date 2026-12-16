@@ -301,6 +301,18 @@ for the stated bounds. Its separate reuse theorem needs neither the
 singleton premise nor allocation services. Its copy theorem exposes
 the full output row, singleton or failure resources.
 
+[TupleSliceStorage](../implementations/cpython/TupleSliceStorage.v)
+gives three concrete instances. A nonempty free-list bucket fixes the
+returned identity to the address in its head cell. The proof preserves
+the source tuple's type and every item address while switching to the
+temporary address map. A miss at a fitting size uses the same verified
+allocation and reserve paths as a list conversion. Both routes share
+[TupleArraySupply](../implementations/cpython/TupleArraySupply.v). A
+positive selected length proves the necessary source bound for either
+route. The empty-copy theorem retains the explicit address precondition
+and needs only the singleton code, global bound and saturated count,
+alongside the slice dispatch, source row and runtime.
+
 ## Creating private tuples
 
 The `tuplenew` extraction takes `PyTuple_New`, `PyTuple_SetItem` and
