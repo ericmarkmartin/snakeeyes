@@ -3103,3 +3103,9 @@ implementations/cpython/DiagnosticString.v
 implementations/cpython/DiagnosticServices.v
 implementations/cpython/DiagnosticBuiltin.v
 implementations/cpython/DiagnosticCounts.v
+implementations/cpython/DiagnosticInternal.v
+implementations/cpython/TupleReject.v
+implementations/cpython/TupleInvalid.v
+implementations/cpython/TupleShared.v
+implementations/cpython/TupleRejectSelf.v
+implementations/cpython/TupleReport.v
