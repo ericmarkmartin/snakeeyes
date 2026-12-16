@@ -92,6 +92,72 @@ Section Witness.
         "Hb Hlo Hhi Htype Hsize Hcls Hslot").
   Qed.
 
+  (* From this point on a popped tuple and a newly allocated tuple
+     have the same initialized slots, generation links and cleanup code. *)
+  Lemma wp_finish_witness fill drop a N table w x y flags k cell gcflags pool z b count next (Φ : val -> iProp Σ) :
+    address_supply ptr outside w -> ty = ptr k ->
+    is_class (sequence_heap w) k -> new_tuple_at effects w x -> outside x = 0%nat ->
+    live (sequence_heap w) y -> feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
+    permits_retirement outside effects w x y k ->
+    cap_runtime d = rt -> rt = runtime_global (initialize_env g) ->
+    gc_tls (cap_control d) = thread_tls c ->
+    push_tls push = thread_tls c -> td_runtime e = rt -> push_base push = ptr cls ->
+    0 ≤ allocations_count z -> (allocations_count z + 1) ∈ i32 ->
+    1 ≤ count ≤ 2000 -> 50 < b ->
+    (ptr x).2 ≠ 0 ->
+    observed_code fill a (removable_recovery env c r a g) -∗ rollback_entries e push drop -∗
+    fixed_allocator N rt ObjectDomain table -∗
+    malloc_callback (aligned_ticket token) ObjectDomain table -∗
+    free_callback token ObjectDomain table -∗
+    observer_header o g gcflags -∗ type_flags (ptr cls) flags -∗
+    drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
+    low_count (ptr cls) (max_int u32) -∗
+    tuple_bucket_cells interp 1 (count-1) next -∗ cleared_tuple_block (ptr x) (ptr cls) 1 -∗
+    runtime w None -∗ recently_tracked env c r t interp error_class mt pool (ptr x) -∗
+    controls z -∗ cell ↦|void*| -∗
+    (∀ v, witness_result w x y flags k cell gcflags pool z b count next v -∗ Φ v) -∗
+    WP call_three fill (ptr x) (val_of_loc (ptr y)) cell {{ status,
+      (⌜status = i2v 0 i32⌝ ∗ Φ (val_of_loc (ptr x))) ∨
+      (⌜status = i2v (-1) i32⌝ ∗ WP call_ptr drop (ptr x) {{ _, Φ (val_of_loc NULL_loc) }}) }}.
+  Proof.
+    iIntros (Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
+      Hruntime Hbase Hn Hinc Hcount Hb Hnz) "Hfill Hdrop Htable Hmalloc Hfree Hheader Hflags
+      Hbudget Hslot Hcls Hbucket Hblock Hw Hrecent Hctrl Hcell Hdone".
+    iAssert (building x [None]) with "[Hcls Hblock]" as "Hbuild".
+    { rewrite witness_builder. by iFrame. }
+    iDestruct "Hfill" as "(Hsetup & Hfn & Hreport & Hschedule & Halloc & Hreturn)".
+    iPoseProof (prepare_removal with "Hreport Hrecent") as "Hready".
+    iPoseProof (wp_client_observed_fill_with token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt (pending pool (ptr x)) fill a N table
+      w x y flags k cell gcflags (tracked_pool pool (ptr x)) z
+      Haddr Hk Hclass Hnew Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hn Hinc with
+      "[$Hsetup $Hfn $Hready $Hschedule $Halloc $Hreturn]
+       Htable Hmalloc Hfree Hheader Hflags Hbuild Hw Hctrl Hcell") as "Hrun".
+    iApply wp_fupd. iApply (wp_wand with "Hrun").
+    iIntros (status) "[Hheader [Herr | Hok]]".
+    - iDestruct "Herr" as "(-> & Hflags & Hbuild & Hcell & Hw & Hpending & Hctrl)".
+      iModIntro. iRight. iSplit; first done.
+      iEval (rewrite witness_builder) in "Hbuild".
+      iDestruct "Hbuild" as "(_ & Hcls & Hblock)".
+      iEval (rewrite -Hbase) in "Hslot Hcls Hblock".
+      iPoseProof (wp_cancel_pending env c r t interp error_class mt e push drop
+        (ptr x) 1 count next b pool Hpush Hruntime ltac:(lia) Hcount Hb
+        with "Hdrop Hpending Hbudget Hslot Hcls Hbucket Hblock") as "Hrun".
+      iApply (wp_wand with "Hrun").
+      iIntros (u) "(Hrecovered & Hbudget & Hslot & Hcls & Hbucket & Hblock)".
+      iEval (rewrite Hbase) in "Hslot Hcls Hblock".
+      iApply "Hdone". iFrame "Hheader Hflags Hbudget Hslot". iLeft. iSplit; first done.
+      iFrame "Hcell Hw Hrecovered Hctrl". by iFrame.
+    - iDestruct "Hok" as (old (-> & Hfresh & Hx & Hy' & Hevent))
+        "((Hflags & Hready & Hroot) & Hobserved & Hretired & Hw & Hheap & Hctrl)".
+      iMod (publish_ready_tuple token γ η ptr outside resident (λ _ _, emp%I) effects
+        with "Hready Hroot Hw") as "(Hrow & Hroot & Hw)".
+      iModIntro. iLeft. iSplit; first done. iApply "Hdone".
+      iFrame "Hheader Hflags Hbudget Hslot".
+      iRight. iExists old. iSplit; first done.
+      iFrame "Hrow Hroot Hobserved Hretired Hw Hheap Hctrl Hbucket".
+  Qed.
+
   (* The generated wrapper obtains the tuple itself. A failed capsule
      allocation leaves the same cached tuple available to a future
      caller, even if the error had to be inserted after the tuple. *)
@@ -130,37 +196,11 @@ Section Witness.
     iAssert (loc_in_bounds (ptr x) 0) as "#Harg".
     { iDestruct "Hblock" as "[#Hx _]". iApply (loc_in_bounds_shorten with "Hx"). lia. }
     iFrame "Harg".
-    iAssert (building x [None]) with "[Hcls Hblock]" as "Hbuild".
-    { rewrite witness_builder. by iFrame. }
-    iDestruct "Hfill" as "(Hsetup & Hfn & Hreport & Hschedule & Halloc & Hreturn)".
-    iPoseProof (prepare_removal with "Hreport Hrecent") as "Hready".
-    iPoseProof (wp_client_observed_fill_with token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt (pending pool (ptr x)) fill a N table
-      w x y flags k cell gcflags (tracked_pool pool (ptr x)) z
-      Haddr Hk Hclass Hnew Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hn Hinc with
-      "[$Hsetup $Hfn $Hready $Hschedule $Halloc $Hreturn]
-       Htable Hmalloc Hfree Hheader Hflags Hbuild Hw Hctrl Hcell") as "Hrun".
-    iApply wp_fupd. iApply (wp_wand with "Hrun").
-    iIntros (status) "[Hheader [Herr | Hok]]".
-    - iDestruct "Herr" as "(-> & Hflags & Hbuild & Hcell & Hw & Hpending & Hctrl)".
-      iModIntro. iRight. iSplit; first done.
-      iEval (rewrite witness_builder) in "Hbuild".
-      iDestruct "Hbuild" as "(_ & Hcls & Hblock)".
-      iEval (rewrite -Hbase) in "Hslot Hcls Hblock".
-      iPoseProof (wp_cancel_pending env c r t interp error_class mt e push drop
-        (ptr x) 1 count next b pool Hpush Hruntime ltac:(lia) Hcount Hb
-        with "Hdrop Hpending Hbudget Hslot Hcls Hbucket Hblock") as "Hrun".
-      iApply (wp_wand with "Hrun").
-      iIntros (u) "(Hrecovered & Hbudget & Hslot & Hcls & Hbucket & Hblock)".
-      iEval (rewrite Hbase) in "Hslot Hcls Hblock".
-      iFrame "Hheader Hflags Hbudget Hslot". iLeft. iSplit; first done.
-      iFrame "Hcell Hw Hrecovered Hctrl". by iFrame.
-    - iDestruct "Hok" as (old (-> & Hfresh & Hx & Hy' & Hevent))
-        "((Hflags & Hready & Hroot) & Hobserved & Hretired & Hw & Hheap & Hctrl)".
-      iMod (publish_ready_tuple token γ η ptr outside resident (λ _ _, emp%I) effects
-        with "Hready Hroot Hw") as "(Hrow & Hroot & Hw)".
-      iModIntro. iLeft. iSplit; first done. iFrame "Hheader Hflags Hbudget Hslot".
-      iRight. iExists old. iSplit; first done.
-      iFrame "Hrow Hroot Hobserved Hretired Hw Hheap Hctrl Hbucket".
+    iApply (wp_finish_witness fill drop a N table w x y flags k cell gcflags pool z b count next _
+      Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
+      Hruntime Hbase Hn Hinc Hcount Hb Hnz with
+      "Hfill Hdrop Htable Hmalloc Hfree Hheader Hflags Hbudget Hslot Hcls Hbucket Hblock
+       Hw Hrecent Hctrl Hcell").
+    by iIntros (v) "$".
   Qed.
 End Witness.

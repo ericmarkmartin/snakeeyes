@@ -219,7 +219,40 @@ packages these resources as the portable result. It uses the
 observer, and requires its error policy to admit the selected
 exception while the tuple still has one hole. The stronger physical
 theorem keeps the exact cache, allocation controls and retirement
-record available. A cache miss remains outside this specialization.
+record available.
+
+## Starting with an empty cache
+
+[`wp_tuple_miss`](../implementations/cpython/TupleMiss.v) covers
+`PyTuple_New(n)` for every cacheable length from 1 through 20 when
+the corresponding bucket is empty. The null head read leaves both
+bucket cells intact. The [storage proof](../implementations/cpython/TupleMissStorage.v)
+follows the variable-size allocator. It requests two GC links, a
+three-word header and exactly one word per slot. The first inline
+slot already belongs to the C struct. For one item the entire
+allocation is 48 bytes. Allocation failure leaves the accounting
+unchanged. On success the zeroing loop runs before GC insertion.
+
+[`wp_client_tuple_witness_cold`](../implementations/cpython/TupleWitnessCold.v)
+uses this result for the one-item client. Both allocation sites
+share the allocator table, GC controls, thread and exception reserve.
+The initial counter must have room for two increments. A fresh tuple
+identity is obtained from the allocated address and exclusive count
+word. The release policy must cover the actual identity selected.
+
+| First failure | Output | State after return |
+| --- | --- | --- |
+| Tuple allocation | Null with the selected error pending | Empty cache and original allocation counter |
+| Capsule allocation | Null with the selected error pending | One cached tuple, its allocation ticket and one additional allocation |
+| Neither allocation fails | Owned tuple and the borrowed item pointer in the output cell | Empty cache, tracked tuple and its ticket, temporary capsule retired and freed |
+
+The second and third cases use the same observer and cleanup proof
+as a cache hit. In particular, an exception inserted after the
+tuple stays tracked when the tuple is removed. The
+[portable postcondition](../implementations/cpython/TupleColdRefinement.v)
+is identical for both starting cache states. On a miss the abstract
+error policy must admit the selected exception both before creation
+and while the tuple still has an empty slot.
 
 ## What the individual API contracts establish
 

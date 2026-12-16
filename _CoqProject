@@ -5303,6 +5303,12 @@ implementations/cpython/UnicodeCloneEmpty.v
 implementations/cpython/UnicodeFromExact.v
 implementations/cpython/UnicodeConcatEmpty.v
 implementations/cpython/UnicodeConcatText.v
+implementations/cpython/ReserveTrackPlain.v
+implementations/cpython/TupleWordBlock.v
+implementations/cpython/TupleMissStorage.v
+implementations/cpython/TupleMiss.v
+implementations/cpython/TupleWitnessCold.v
+implementations/cpython/TupleColdRefinement.v
 implementations/cpython/UnicodeResizeCode.v
 implementations/cpython/UnicodeResizeGuard.v
 implementations/cpython/UnicodeResizeEntry.v

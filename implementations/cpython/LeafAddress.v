@@ -47,17 +47,16 @@ Section Address.
   Local Notation runtime := (list_runtime token γ η ptr outside resident reserve).
 
   (* One whole low word rules out every live row, including a
-     saturated object, and also the unpublished private receiver. *)
-  Lemma fresh_leaf w err x (p : loc) :
+     saturated object. The same argument works for a fresh tuple and
+     the temporary capsule installed while the tuple is still private. *)
+  Lemma fresh_managed w err (p : loc) :
     address_supply w -> p.2 ≠ 0 ->
-    runtime w err -∗ low_count (ptr x) 1 -∗ low_count p 1 -∗
+    runtime w err -∗ low_count p 1 -∗
     ⌜∃ old, ptr old = p ∧ sequence_heap w !! old = None ∧
-      outside old = 0%nat ∧ old ≠ x⌝.
+      outside old = 0%nat⌝.
   Proof.
-    iIntros (Haddr Hnz) "Hw Hx Hp".
+    iIntros (Haddr Hnz) "Hw Hp".
     destruct (Haddr p Hnz) as (old & <- & Hret & Hout).
-    destruct (decide (old = x)) as [->|Hne].
-    { by iDestruct (count_one_exclusive with "Hp Hx") as "[]". }
     destruct (sequence_heap w !! old) as [[d|]|] eqn:Hold; last first.
     - iPureIntro. exists old. auto.
     - contradiction.
@@ -65,6 +64,21 @@ Section Address.
       iDestruct (big_sepM_lookup _ _ _ _ Hold with "Hcounts") as "Hlow".
       iDestruct "Hlow" as (n _) "Hlow".
       by iDestruct (count_one_exclusive with "Hp Hlow") as "[]".
+  Qed.
+
+  Lemma fresh_leaf w err x (p : loc) :
+    address_supply w -> p.2 ≠ 0 ->
+    runtime w err -∗ low_count (ptr x) 1 -∗ low_count p 1 -∗
+    ⌜∃ old, ptr old = p ∧ sequence_heap w !! old = None ∧
+      outside old = 0%nat ∧ old ≠ x⌝.
+  Proof.
+    iIntros (Haddr Hnz) "Hw Hx Hp".
+    iAssert (⌜∃ old, ptr old = p ∧ sequence_heap w !! old = None ∧ outside old = 0%nat⌝)%I
+      as %(old & <- & Hfresh & Hout).
+    { by iApply (fresh_managed with "Hw Hp"). }
+    destruct (decide (old = x)) as [->|Hne].
+    { by iDestruct (count_one_exclusive with "Hp Hx") as "[]". }
+    iPureIntro. exists old. auto.
   Qed.
 End Address.
 
