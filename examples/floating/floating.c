@@ -52,3 +52,14 @@ PyObject *client_complex_limits(void)
 {
     return PyComplex_FromDoubles(PyFloat_GetMin(), PyFloat_GetMax());
 }
+
+/* Probe the indicator directly. A successful result can also be -1. */
+PyObject *client_imag_retry_error(PyObject *receiver)
+{
+    PyComplex_ImagAsDouble(receiver);
+    if (PyErr_Occurred()) {
+        PyErr_Clear();
+        PyComplex_ImagAsDouble(receiver);
+    }
+    return PyErr_Occurred();
+}

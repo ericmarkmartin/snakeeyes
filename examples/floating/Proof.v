@@ -1,7 +1,9 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Floating.
 From SnakeEyes.CAPI Require Import Unary Nullary Reference Exception Floating.
+From SnakeEyes.CAPI Require Import OptionalObject ScalarRetry.
 From SnakeEyes.Examples.Floating Require Import Code.
+Local Open Scope string_scope.
 
 Definition extractor op :=
   match op with FloatValue => impl_client_float_value | LongValue => impl_client_long_value
@@ -57,6 +59,22 @@ Section Clients.
     iApply (wp_wand with "Hcall"). iIntros (v) "[$ Hpost]".
     iDestruct "Hpost" as (out after Hout) "Hr".
     unfold as_double in Hout. rewrite Hx in Hout. destruct Hout as [-> ->]. done.
+  Qed.
+
+  Lemma wp_imag_retry client api clear occurred dismiss p x w :
+    fntbl_entry client (impl_client_imag_retry_error api clear occurred) -∗
+    extract_spec model runtime receiver decode ImagPart api -∗
+    occurred_spec runtime exception_type occurred -∗
+    test_indicator runtime exception_type -∗
+    clear_spec runtime dismiss clear -∗ receiver p x -∗ runtime w None -∗
+    WP call_ptr client p
+      {{ ScalarRetry.post runtime receiver exception_type (extract model ImagPart) dismiss p x w }}.
+  Proof.
+    rewrite extract_spec_equiv.
+    apply (ScalarRetry.wp_retry runtime receiver exception_type (extract model ImagPart)
+      dismiss (λ v out, represents decode v (encode_result id (minus_one model) out).1)
+      "receiver" (impl_client_imag_retry_error api clear occurred) client api clear occurred p x w).
+    repeat split; reflexivity.
   Qed.
 
   Lemma wp_parse client api :

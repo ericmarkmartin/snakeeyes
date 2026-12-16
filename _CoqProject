@@ -189,6 +189,7 @@ theories/Runtime/BufferCases.v
 theories/Runtime/BufferCopy.v
 theories/Runtime/BufferExports.v
 theories/Runtime/BufferFormat.v
+theories/Runtime/BufferKeep.v
 theories/Runtime/BufferLayout.v
 theories/Runtime/BufferOrder.v
 theories/Runtime/BufferProxy.v
@@ -237,6 +238,7 @@ theories/Runtime/CellObservation.v
 theories/Runtime/CharMap.v
 theories/Runtime/CheckGraph.v
 theories/Runtime/CheckOverride.v
+theories/Runtime/CheckedMethod.v
 theories/Runtime/ClassOrder.v
 theories/Runtime/CodeNames.v
 theories/Runtime/CodecErrors.v
@@ -250,6 +252,12 @@ theories/Runtime/CollisionTrace.v
 theories/Runtime/Comparison.v
 theories/Runtime/ComparisonTrace.v
 theories/Runtime/Compilation.v
+theories/Runtime/ComplexAccess.v
+theories/Runtime/ComplexCases.v
+theories/Runtime/ComplexGraph.v
+theories/Runtime/ComplexMethods.v
+theories/Runtime/ComplexRetry.v
+theories/Runtime/ComplexTrace.v
 theories/Runtime/Condition.v
 theories/Runtime/Constants.v
 theories/Runtime/Construction.v
@@ -292,6 +300,7 @@ theories/Runtime/Dictionary.v
 theories/Runtime/DictionaryClear.v
 theories/Runtime/DictionaryClearExample.v
 theories/Runtime/DictionaryRefill.v
+theories/Runtime/DirectMethod.v
 theories/Runtime/Dispatch.v
 theories/Runtime/DoubleConversion.v
 theories/Runtime/DoubleText.v
@@ -320,6 +329,20 @@ theories/Runtime/FastInput.v
 theories/Runtime/FileObjects.v
 theories/Runtime/FilteredLookup.v
 theories/Runtime/Finalizers.v
+theories/Runtime/FloatBuffer.v
+theories/Runtime/FloatCases.v
+theories/Runtime/FloatDispatch.v
+theories/Runtime/FloatGraph.v
+theories/Runtime/FloatInput.v
+theories/Runtime/FloatMethods.v
+theories/Runtime/FloatReentry.v
+theories/Runtime/FloatScene.v
+theories/Runtime/FloatSceneGraph.v
+theories/Runtime/FloatService.v
+theories/Runtime/FloatSyntax.v
+theories/Runtime/FloatText.v
+theories/Runtime/FloatToken.v
+theories/Runtime/FloatWords.v
 theories/Runtime/Floating.v
 theories/Runtime/ForkHooks.v
 theories/Runtime/ForkRecovery.v
@@ -440,6 +463,7 @@ theories/Runtime/ManagerCases.v
 theories/Runtime/ManagerProfile.v
 theories/Runtime/ManagerRun.v
 theories/Runtime/ManagerScript.v
+theories/Runtime/MapResult.v
 theories/Runtime/MappingOutput.v
 theories/Runtime/MemberDispatch.v
 theories/Runtime/MemberStorage.v
@@ -482,6 +506,7 @@ theories/Runtime/NativeStack.v
 theories/Runtime/NativeStackRuns.v
 theories/Runtime/NativeThreads.v
 theories/Runtime/Number.v
+theories/Runtime/NumberFloat.v
 theories/Runtime/NumberLong.v
 theories/Runtime/NumberObservation.v
 theories/Runtime/NumberSize.v
@@ -562,6 +587,7 @@ theories/Runtime/Representation.v
 theories/Runtime/RequiredItem.v
 theories/Runtime/ResolvedTruth.v
 theories/Runtime/Result.v
+theories/Runtime/ResultCheck.v
 theories/Runtime/RetainedHook.v
 theories/Runtime/RetryOnce.v
 theories/Runtime/RootDrain.v
@@ -738,6 +764,7 @@ theories/Iris/BufferCallbacks.v
 theories/Iris/BufferCases.v
 theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
+theories/Iris/BufferKeep.v
 theories/Iris/BufferLayout.v
 theories/Iris/BufferRegistration.v
 theories/Iris/BufferScope.v
@@ -784,6 +811,7 @@ theories/Iris/CellCallback.v
 theories/Iris/CellObservation.v
 theories/Iris/CharMap.v
 theories/Iris/CheckOverride.v
+theories/Iris/CheckedMethod.v
 theories/Iris/ClassLookup.v
 theories/Iris/ClassSubscript.v
 theories/Iris/ClearCall.v
@@ -802,6 +830,10 @@ theories/Iris/Comparison.v
 theories/Iris/ComparisonDispatch.v
 theories/Iris/ComparisonResult.v
 theories/Iris/Compilation.v
+theories/Iris/ComplexCases.v
+theories/Iris/ComplexGraph.v
+theories/Iris/ComplexMethods.v
+theories/Iris/ComplexRetry.v
 theories/Iris/Condition.v
 theories/Iris/ConditionExample.v
 theories/Iris/Constants.v
@@ -870,7 +902,9 @@ theories/Iris/DictionaryDispatch.v
 theories/Iris/DictionaryProbe.v
 theories/Iris/DictionaryRefill.v
 theories/Iris/DictionaryState.v
+theories/Iris/DirectMethod.v
 theories/Iris/DoubleConversion.v
+theories/Iris/EditIndicator.v
 theories/Iris/EditUpdate.v
 theories/Iris/EffectLoop.v
 theories/Iris/Effects.v
@@ -898,6 +932,18 @@ theories/Iris/FileObjects.v
 theories/Iris/FilteredLookup.v
 theories/Iris/FinalizerCalls.v
 theories/Iris/Finalizers.v
+theories/Iris/FloatBuffer.v
+theories/Iris/FloatCases.v
+theories/Iris/FloatExecution.v
+theories/Iris/FloatGraph.v
+theories/Iris/FloatIndex.v
+theories/Iris/FloatInput.v
+theories/Iris/FloatMethods.v
+theories/Iris/FloatProtocol.v
+theories/Iris/FloatReentry.v
+theories/Iris/FloatScene.v
+theories/Iris/FloatService.v
+theories/Iris/FloatText.v
 theories/Iris/Floating.v
 theories/Iris/ForkHooks.v
 theories/Iris/ForkRecovery.v
@@ -926,6 +972,7 @@ theories/Iris/GraphCopy.v
 theories/Iris/GraphCursor.v
 theories/Iris/GraphDrain.v
 theories/Iris/GraphEdit.v
+theories/Iris/GraphExecution.v
 theories/Iris/GraphExport.v
 theories/Iris/GraphExtension.v
 theories/Iris/GraphFast.v
@@ -953,6 +1000,7 @@ theories/Iris/GraphRemainder.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
 theories/Iris/GraphRoutes.v
+theories/Iris/GraphScalar.v
 theories/Iris/GraphSigned.v
 theories/Iris/GraphSignedExample.v
 theories/Iris/GraphSize.v
@@ -1062,6 +1110,7 @@ theories/Iris/ManagerSetup.v
 theories/Iris/ManagerSnapshot.v
 theories/Iris/ManagerSweep.v
 theories/Iris/ManagerTrace.v
+theories/Iris/MapResult.v
 theories/Iris/MappingOutput.v
 theories/Iris/MappingProgram.v
 theories/Iris/MappingProjection.v
@@ -1110,6 +1159,7 @@ theories/Iris/NativeCall.v
 theories/Iris/NativeSignals.v
 theories/Iris/NativeThreads.v
 theories/Iris/Number.v
+theories/Iris/NumberFloat.v
 theories/Iris/NumberLong.v
 theories/Iris/NumberObservation.v
 theories/Iris/NumberSize.v
@@ -1194,6 +1244,7 @@ theories/Iris/RealizePublication.v
 theories/Iris/RealizeSet.v
 theories/Iris/RealizeTemporary.v
 theories/Iris/Recursion.v
+theories/Iris/ReenterLoan.v
 theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
 theories/Iris/ReleaseAll.v
@@ -1209,8 +1260,11 @@ theories/Iris/RequiredItem.v
 theories/Iris/ResolvedDispatch.v
 theories/Iris/ResolvedExample.v
 theories/Iris/ResolvedTruth.v
+theories/Iris/ResultCheck.v
+theories/Iris/ResultLoan.v
 theories/Iris/Resurrection.v
 theories/Iris/ResurrectionCycle.v
+theories/Iris/RetainDuring.v
 theories/Iris/RetainedBuffer.v
 theories/Iris/RetryCall.v
 theories/Iris/ReuseInput.v
@@ -1222,6 +1276,8 @@ theories/Iris/RootedSlot.v
 theories/Iris/RootedTest.v
 theories/Iris/RunLookup.v
 theories/Iris/SavedIndicator.v
+theories/Iris/ScalarLoan.v
+theories/Iris/ScalarRetry.v
 theories/Iris/Scan.v
 theories/Iris/ScopedAllocation.v
 theories/Iris/Scratch.v
@@ -1834,6 +1890,7 @@ theories/CAPI/CollectionCall.v
 theories/CAPI/Collections.v
 theories/CAPI/Comparison.v
 theories/CAPI/Compilation.v
+theories/CAPI/ComplexMethods.v
 theories/CAPI/Constants.v
 theories/CAPI/Construction.v
 theories/CAPI/ContainerSize.v
@@ -1857,6 +1914,7 @@ theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExportResize.v
 theories/CAPI/ExtensionDef.v
 theories/CAPI/FileObjects.v
+theories/CAPI/FloatText.v
 theories/CAPI/Floating.v
 theories/CAPI/ForkHooks.v
 theories/CAPI/FormatAlerts.v
@@ -1930,6 +1988,7 @@ theories/CAPI/NativeThreads.v
 theories/CAPI/NativeWP.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
+theories/CAPI/NumberFloat.v
 theories/CAPI/NumberLong.v
 theories/CAPI/NumberSize.v
 theories/CAPI/OSPrint.v
@@ -1979,6 +2038,7 @@ theories/CAPI/RetainedCache.v
 theories/CAPI/Retry.v
 theories/CAPI/Scalar.v
 theories/CAPI/ScalarKey.v
+theories/CAPI/ScalarRetry.v
 theories/CAPI/Search.v
 theories/CAPI/Send.v
 theories/CAPI/Sequence.v
@@ -2156,9 +2216,11 @@ examples/construction/Proof.v
 examples/conversion/BufferCases.v
 examples/conversion/Cached.v
 examples/conversion/Code.v
+examples/conversion/FloatGraph.v
 examples/conversion/IndexedResult.v
 examples/conversion/LongBuffer.v
 examples/conversion/LongInput.v
+examples/conversion/NumberFloat.v
 examples/conversion/NumberLong.v
 examples/conversion/NumberSize.v
 examples/conversion/ObservedResult.v
@@ -2198,8 +2260,16 @@ examples/fields/Code.v
 examples/fields/Proof.v
 examples/file_objects/Code.v
 examples/file_objects/Proof.v
+examples/floating/Buffer.v
 examples/floating/Code.v
+examples/floating/ComplexGraph.v
+examples/floating/ComplexMethods.v
+examples/floating/ComplexRetry.v
+examples/floating/Dispatch.v
+examples/floating/FloatGraph.v
+examples/floating/Input.v
 examples/floating/Proof.v
+examples/floating/Scene.v
 examples/fork_hooks/Code.v
 examples/fork_hooks/Proof.v
 examples/format_alerts/Callback.v
