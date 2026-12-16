@@ -5712,3 +5712,11 @@ implementations/cpython/UnicodeSliceOffset.v
 implementations/cpython/UnicodeSliceInput.v
 implementations/cpython/UnicodeSliceBranches.v
 implementations/cpython/UnicodeSubstring.v
+implementations/cpython/UnicodeSliceRoute.v
+implementations/cpython/UnicodeSliceSpan.v
+implementations/cpython/UnicodeSliceSource.v
+implementations/cpython/UnicodeSliceLoan.v
+implementations/cpython/UnicodeSliceApi.v
+implementations/cpython/UnicodeSliceWhole.v
+implementations/cpython/UnicodeSliceIdentity.v
+implementations/cpython/UnicodeSliceClients.v

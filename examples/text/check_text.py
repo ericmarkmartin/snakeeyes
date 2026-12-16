@@ -153,3 +153,36 @@ for fn, args, message in (
         assert str(error) == message
     else:
         raise AssertionError((fn, args))
+
+
+class Stored(Custom):
+    def __len__(self):
+        raise AssertionError("substring should read the stored length")
+
+    def __getitem__(self, key):
+        raise AssertionError("substring should read the stored characters")
+
+
+# Compare all bounds on short examples, including narrowing slices
+# of wider representations. A whole exact input is returned by identity.
+for plain in ("", "a", "a\0bc", "aÿbc", "aÿπbc", "aÿπ🐍bc", "\ud800a\0b"):
+    n = len(plain)
+    bounds = [*range(n + 2), sys.maxsize]
+    for source in (plain, Stored(plain)):
+        before = sys.getrefcount(source)
+        for low in bounds:
+            for high in bounds:
+                found = substring(source, low, high)
+                assert type(found) is str and found == plain[low:high]
+                if source is plain and low == 0 and high >= n:
+                    assert found is source
+                del found
+        for low, high in ((-1, n), (0, -1), (sys.maxsize, -1),
+                          (-sys.maxsize - 1, sys.maxsize), (1, -sys.maxsize - 1)):
+            try:
+                substring(source, low, high)
+            except IndexError as exc:
+                assert str(exc) == "string index out of range"
+            else:
+                raise AssertionError((low, high))
+        assert sys.getrefcount(source) == before
