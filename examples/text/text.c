@@ -75,3 +75,29 @@ Py_ssize_t client_count(PyObject *obj, PyObject *sub, Py_ssize_t start, Py_ssize
 {
     return PyUnicode_Count(obj, sub, start, stop);
 }
+
+/* Keep one temporary in each frame so either failed constructor
+   returns -1 with its exception and all acquired references released. */
+static int same_ordinal(PyObject *decoded, int value)
+{
+    PyObject *ordinal = PyUnicode_FromOrdinal(value);
+    if (ordinal) {
+        int same = (Py_Is)(decoded, ordinal);
+        Py_DecRef(ordinal);
+        return same;
+    }
+    return -1;
+}
+
+/* The API permits distinct equal strings. CPython caches both for
+   an ASCII byte, including the explicitly sized NUL. */
+int client_ascii_identity(unsigned char value)
+{
+    PyObject *decoded = PyUnicode_DecodeUTF8((const char *)&value, 1L, NULL);
+    if (decoded) {
+        int same = same_ordinal(decoded, value);
+        Py_DecRef(decoded);
+        return same;
+    }
+    return -1;
+}

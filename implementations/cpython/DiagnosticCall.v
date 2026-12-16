@@ -67,6 +67,38 @@ Section Calls.
       iPoseProof (forget_pointer _ _ Hm with "Hm") as "Hm". by iFrame.
   Qed.
 
+  (* Both public fixed diagnostics load a thread, a global exception
+     class and a literal. The generated return operand distinguishes
+     a void bad-internal call from a zero-valued bad-argument call. *)
+  Lemma wp_thread_literal body api (get t cell h message fn : loc) (result : val) w err
+      (Φ : val -> iProp Σ) :
+    f_args body = [] -> f_local_vars body = [("tstate", void*)] -> f_init body = "#0" ->
+    f_code body !! "#0" = Some (
+      "tstate" <-{PtrOp} Call (Val get) [];
+      expr: (Call (Val fn) [@{expr} use{PtrOp} ("tstate"); use{PtrOp} (Val cell);
+        &(Val message)]);
+      Return (Val result))%E ->
+    fntbl_entry api body -∗ thread_get runtime get t -∗ runtime w err -∗
+    (runtime w err -∗ error_symbol cell h ∗
+      (error_symbol cell h -∗ WP call_three fn t (val_of_loc h) message {{ _, Φ result }})) -∗
+    WP Call (Val api) [] {{ Φ }}.
+  Proof.
+    iIntros (Hargs Hlocal Hinit Hcode) "Hapi #Hget Hw Hnext".
+    iApply (wp_thread_frame with "Hapi"); [done|done|done|].
+    iIntros (m) "Hm". iApply wps_goto; first by rewrite /thread_blocks lookup_fmap Hcode.
+    iNext. rewrite /subst_stmt /subst_l /subst /=.
+    iApply (wps_get_thread with "Hget Hw Hm"). iIntros (Hm) "Hm Hw".
+    iDestruct ("Hnext" with "Hw") as "[Hsymbol Hcall]".
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm".
+    iPoseProof (read_error_symbol cell h) as "#Hread".
+    iApply ("Hread" with "Hsymbol"). iIntros "Hsymbol".
+    rewrite /AddrOf. iApply @wp_value.
+    iApply (wp_wand with "(Hcall Hsymbol)"). iIntros (r) "HP".
+    iApply wps_exprs. iApply step_fupd_intro; first done. iNext. iApply wps_return.
+    iPoseProof (forget_pointer _ _ Hm with "Hm") as "Hm". by iFrame.
+  Qed.
+
   (* The public function takes no arguments and selects the fixed
      SystemError message without consuming a formatting cursor. *)
   Lemma wp_bad_internal_thread api get t cell system message fn w err (P : iProp Σ) :
@@ -76,19 +108,8 @@ Section Calls.
       (error_symbol cell system -∗ WP call_three fn t (val_of_loc system) message {{ _, P }})) -∗
     WP Call (Val api) [] {{ _, P }}.
   Proof.
-    iIntros "Hapi #Hget Hw Hnext".
-    iApply (wp_thread_frame with "Hapi"); [done|done|done|].
-    iIntros (m) "Hm". iApply wps_goto; first by rewrite /thread_blocks lookup_fmap.
-    iNext. rewrite /subst_stmt /subst_l /subst /=.
-    iApply (wps_get_thread with "Hget Hw Hm"). iIntros (Hm) "Hm Hw".
-    iDestruct ("Hnext" with "Hw") as "[Hsymbol Hcall]".
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm".
-    iPoseProof (read_error_symbol cell system) as "#Hread".
-    iApply ("Hread" with "Hsymbol"). iIntros "Hsymbol".
-    rewrite /AddrOf. iApply @wp_value.
-    iApply (wp_wand with "(Hcall Hsymbol)"). iIntros (r) "HP".
-    iApply wps_exprs. iApply step_fupd_intro; first done. iNext. iApply wps_return.
-    iPoseProof (forget_pointer _ _ Hm with "Hm") as "Hm". by iFrame.
+    iIntros "Hapi Hget Hw Hnext".
+    iApply (wp_thread_literal _ _ get t cell system message fn VOID
+      with "Hapi Hget Hw Hnext"); done.
   Qed.
 End Calls.

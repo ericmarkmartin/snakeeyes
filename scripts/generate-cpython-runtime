@@ -7,6 +7,7 @@ module=${4:-size}
 case "$module" in
     builtinlen|BuiltinLenCode.v) module=builtinlen; files=(Python/bltinmodule.c); target=BuiltinLenCode.v ;;
     sysformat|SysFormatCode.v) module=sysformat; files=(Python/sysmodule.c); target=SysFormatCode.v ;;
+    badargument|BadArgumentCode.v) module=badargument; files=(Python/errors.c); target=BadArgumentCode.v ;;
     diagnostic|DiagnosticCode.v) module=diagnostic; files=(Python/errors.c); target=DiagnosticCode.v ;;
     formaterror|FormatErrorCode.v) module=formaterror; files=(Python/errors.c); target=FormatErrorCode.v ;;
     memoryerror|MemoryErrorCode.v) module=memoryerror; files=(exceptions.c); target=MemoryErrorCode.v ;;
@@ -15,6 +16,23 @@ case "$module" in
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
     tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
+    fromwide|FromWideCode.v) module=fromwide; files=(unicodeobject.c); target=FromWideCode.v ;;
+    objectdrop|ObjectDropCode.v) module=objectdrop; files=(object.c typeobject.c); target=ObjectDropCode.v ;;
+    bytesstring|BytesStringCode.v) module=bytesstring; files=(bytesobject.c); target=BytesStringCode.v ;;
+    bytesview|BytesViewCode.v) module=bytesview; files=(bytesobject.c); target=BytesViewCode.v ;;
+    bytesnew|BytesNewCode.v) module=bytesnew; files=(bytesobject.c); target=BytesNewCode.v ;;
+    bytesresize|BytesResizeCode.v) module=bytesresize; files=(bytesobject.c); target=BytesResizeCode.v ;;
+    latin1encoder|Latin1EncoderCode.v) module=latin1encoder; files=(unicodeobject.c); target=Latin1EncoderCode.v ;;
+    byteswriter|BytesWriterCode.v) module=byteswriter; files=(bytesobject.c); target=BytesWriterCode.v ;;
+    utf8fill|UTF8FillCode.v) module=utf8fill; files=(unicodeobject.c); target=UTF8FillCode.v ;;
+    utf8view|UTF8ViewCode.v) module=utf8view; files=(unicodeobject.c); target=UTF8ViewCode.v ;;
+    widechar|WideCharCode.v) module=widechar; files=(unicodeobject.c); target=WideCharCode.v ;;
+    ucs4|UCS4Code.v) module=ucs4; files=(unicodeobject.c); target=UCS4Code.v ;;
+    unicodewrite|UnicodeWriteCode.v) module=unicodewrite; files=(unicodeobject.c); target=UnicodeWriteCode.v ;;
+    unicodenew|UnicodeNewCode.v) module=unicodenew; files=(unicodeobject.c); target=UnicodeNewCode.v ;;
+    unicoderead|UnicodeReadCode.v) module=unicoderead; files=(unicodeobject.c); target=UnicodeReadCode.v ;;
+    unicodedata|UnicodeDataCode.v) module=unicodedata; files=(unicodeobject.c); target=UnicodeDataCode.v ;;
+    asciiscan|ASCIIScanCode.v) module=asciiscan; files=(unicodeobject.c); target=ASCIIScanCode.v ;;
     unicodechar|UnicodeCharCode.v) module=unicodechar; files=(unicodeobject.c); target=UnicodeCharCode.v ;;
     unicodeworker|UnicodeWorkerCode.v) module=unicodeworker; files=(unicodeobject.c); target=UnicodeWorkerCode.v ;;
     unicodefrom|UnicodeFromCode.v) module=unicodefrom; files=(unicodeobject.c); target=UnicodeFromCode.v ;;
@@ -132,6 +150,7 @@ import sys
 work = Path(sys.argv[1])
 include = sys.argv[2]
 module = sys.argv[3]
+bytes_constructor = module in ("bytesnew", "bytesstring")
 sources = {name: (work / (name + ".i")).read_text() for name in sys.argv[4:]}
 
 # Keep a single ABI description for the runtime functions. Only the fields
@@ -144,9 +163,10 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch") else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
+        *([(48, "destructor", "tp_dealloc")] if module == "objectdrop" else []),
         *([(56, "Py_ssize_t", "tp_vectorcall_offset")] if module == "vectorcall" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
@@ -162,6 +182,7 @@ layouts = [
         *([(264, "PyObject *", "tp_dict")] if module == "hash" else []),
         *([(272, "descrgetfunc", "tp_descr_get")] if module == "hashslot" else []),
         *([(304, "allocfunc", "tp_alloc")] if module == "generic" else []),
+        *([(320, "freefunc", "tp_free")] if module == "objectdrop" else []),
         *([(328, "inquiry", "tp_is_gc")] if module == "gcobserve" else []),
         *([(256, "PyTypeObject *", "tp_base")] if module in ("type", "typedata") else []),
         *([(344, "PyObject *", "tp_mro")] if module in ("type", "typemodule") else []),
@@ -273,6 +294,8 @@ if module == "typedata":
     checks += """
 _Static_assert(_Generic((ptrdiff_t)0, long: 1, default: 0), "ptrdiff_t");
 """
+if module == "objectdrop":
+    callbacks.extend([("destructor", "void", "PyObject *"), ("freefunc", "void", "void *")])
 if module == "generic":
     callbacks.append(("allocfunc", "PyObject *", "PyTypeObject *, Py_ssize_t"))
 if module == "buffer":
@@ -310,7 +333,7 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice"):
+if module in ("container", "type", "indexed", "bytesbuffer", "bytesview", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice", "utf8fill"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     layouts.append(("PyListObject", "listobject", 40, [
@@ -447,6 +470,14 @@ _Static_assert(offsetof(PyInterpreterState, static_objects.singletons.last_resor
     _Generic(((PyInterpreterState *)0)->static_objects.singletons.last_resort_memory_error,
         PyBaseExceptionObject: 1, default: 0), "last_resort_memory_error");
 _Static_assert(_Generic(&PyExc_MemoryError, PyObject **: 1, default: 0), "PyExc_MemoryError");
+"""
+
+if module == "badargument":
+    declarations += """
+typedef struct _ts PyThreadState;
+extern PyThreadState *_PyThreadState_GET(void);
+extern PyObject *PyExc_TypeError;
+extern void _PyErr_SetString(PyThreadState *, PyObject *, const char *);
 """
 
 if module == "diagnostic":
@@ -748,7 +779,7 @@ extern PyObject *gc_alloc(PyTypeObject *, size_t, size_t);
 extern void _PyObject_InitVar(PyVarObject *, PyTypeObject *, Py_ssize_t);
 """
 
-if module == "gcnew":
+if module in ("gcnew", "objectdrop"):
     declarations += """
 typedef enum {
     PyRefTracer_CREATE = 0,
@@ -765,10 +796,6 @@ typedef struct runtime {
     unsigned char pad1[273056];
 } _PyRuntimeState;
 extern _PyRuntimeState _PyRuntime;
-extern void Py_INCREF(PyObject *);
-extern void _Py_NewReference(PyObject *);
-extern size_t _PyInlineValuesSize(PyTypeObject *);
-extern PyObject *gc_alloc(PyTypeObject *, size_t, size_t);
 """
     checks += """
 LAYOUT(struct _reftracer_runtime_state, 16);
@@ -783,6 +810,15 @@ _Static_assert(_Generic((PyRefTracer)0,
 _Static_assert(PyRefTracer_CREATE == 0 && PyRefTracer_DESTROY == 1 &&
     _Generic((PyRefTracerEvent)0, unsigned int: 1, default: 0) &&
     sizeof(PyRefTracerEvent) == 4 && _Alignof(PyRefTracerEvent) == 4, "PyRefTracerEvent");
+"""
+if module == "gcnew":
+    declarations += """
+extern void Py_INCREF(PyObject *);
+extern void _Py_NewReference(PyObject *);
+extern size_t _PyInlineValuesSize(PyTypeObject *);
+extern PyObject *gc_alloc(PyTypeObject *, size_t, size_t);
+"""
+    checks += """
 _Static_assert(_Generic(&Py_INCREF, void (*)(PyObject *): 1, default: 0), "Py_INCREF");
 _Static_assert(_Generic(&_Py_NewReference, void (*)(PyObject *): 1, default: 0), "_Py_NewReference");
 """
@@ -826,14 +862,54 @@ _Static_assert(_Generic(&_Py_XNewRef, PyObject *(*)(PyObject *): 1, default: 0),
     for suffix in vector_names:
         declarations += f"extern PyObject *cfunction_vectorcall_{suffix}(PyObject *, PyObject *const *, size_t, PyObject *);\n"
 
-if module == "bytesbuffer":
+if bytes_constructor:
+    declarations += """
+typedef unsigned long size_t;
+typedef long Py_hash_t;
+typedef struct varobject {
+    PyObject ob_base;
+    Py_ssize_t ob_size;
+} PyVarObject;
+extern PyTypeObject PyBytes_Type;
+extern PyObject *PyExc_OverflowError, *PyExc_SystemError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern PyObject *PyErr_NoMemory(void);
+extern void *PyObject_Malloc(size_t);
+extern void *PyObject_Calloc(size_t, size_t);
+extern void _PyObject_InitVar(PyVarObject *, PyTypeObject *, Py_ssize_t);
+extern void *memcpy(void *, const void *, size_t);
+"""
+    checks += """
+LAYOUT(PyVarObject, 24);
+FIELD(PyVarObject, ob_size, Py_ssize_t, 16);
+_Static_assert(offsetof(PyVarObject, ob_base) == 0 &&
+    _Generic(&((PyVarObject *)0)->ob_base, PyObject *: 1, default: 0), "PyVarObject.ob_base");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
+"""
+if module == "bytesstring":
+    declarations += "extern size_t strlen(const char *);\n"
+if module == "bytesview":
+    declarations += """
+typedef unsigned long size_t;
+extern PyObject *PyExc_ValueError, *PyExc_TypeError;
+extern void _PyErr_BadInternalCall(const char *, int);
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern void PyErr_SetString(PyObject *, const char *);
+extern size_t strlen(const char *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+"""
+if bytes_constructor or module in ("bytesbuffer", "utf8fill", "bytesview"):
     declarations += """
 typedef struct bytesobject {
     PyVarObject ob_base;
     unsigned char pad24[8];
     char ob_sval[1];
 } PyBytesObject;
-extern int PyBuffer_FillInfo(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int);
 """
     checks += """
 LAYOUT(PyBytesObject, 40);
@@ -841,6 +917,51 @@ _Static_assert(offsetof(PyBytesObject, ob_base) == 0 &&
     _Generic(&((PyBytesObject *)0)->ob_base, PyVarObject *: 1, default: 0), "PyBytesObject.ob_base");
 _Static_assert(offsetof(PyBytesObject, ob_sval) == 32 &&
     _Generic(&((PyBytesObject *)0)->ob_sval, char (*)[1]: 1, default: 0), "PyBytesObject.ob_sval");
+"""
+if bytes_constructor:
+    if declarations.count("unsigned char pad24[8];\n    char ob_sval[1];") != 1:
+        raise SystemExit("unexpected PyBytesObject projection")
+    declarations = declarations.replace("unsigned char pad24[8];\n    char ob_sval[1];",
+                                        "Py_hash_t ob_shash;\n    char ob_sval[1];")
+    declarations += """
+struct bytes_character { PyBytesObject ob; char eos; };
+struct bytes_singletons {
+    unsigned char pad0[8384];
+    PyBytesObject bytes_empty;
+    struct bytes_character bytes_characters[256];
+    unsigned char pad1[53848];
+};
+struct _Py_static_objects { struct bytes_singletons singletons; };
+"""
+    checks += """
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+FIELD(PyBytesObject, ob_shash, Py_hash_t, 24);
+#pragma GCC diagnostic pop
+LAYOUT(struct _Py_static_objects, 74560);
+_Static_assert(offsetof(struct _Py_static_objects, singletons) == 0 &&
+    sizeof(_PyRuntime.static_objects.singletons) == 74560 &&
+    _Alignof(__typeof__(_PyRuntime.static_objects.singletons)) == 8, "singletons");
+_Static_assert(offsetof(_PyRuntimeState, static_objects.singletons.bytes_empty) == 22248 &&
+    _Generic(&_PyRuntime.static_objects.singletons.bytes_empty, PyBytesObject *: 1, default: 0),
+    "bytes_empty");
+_Static_assert(offsetof(_PyRuntimeState, static_objects.singletons.bytes_characters) == 22288 &&
+    sizeof(_PyRuntime.static_objects.singletons.bytes_characters) == 256 * 48 &&
+    sizeof(_PyRuntime.static_objects.singletons.bytes_characters[0]) == 48 &&
+    _Alignof(__typeof__(_PyRuntime.static_objects.singletons.bytes_characters[0])) == 8 &&
+    offsetof(_PyRuntimeState, static_objects.singletons.bytes_characters[0].ob) == 22288 &&
+    _Generic(&_PyRuntime.static_objects.singletons.bytes_characters[0].ob, PyBytesObject *: 1, default: 0) &&
+    offsetof(_PyRuntimeState, static_objects.singletons.bytes_characters[0].eos) == 22328 &&
+    _Generic(&_PyRuntime.static_objects.singletons.bytes_characters[0].eos, char *: 1, default: 0),
+    "bytes_characters");
+"""
+    # RefinedC reads plain char as u8. Check the precise byte mask
+    # used for the one-character singleton on the pinned target.
+    for value in range(256):
+        checks += f'_Static_assert(((int)(char){value} & 255) == {value}, "byte mask {value}");\n'
+if module == "bytesbuffer":
+    declarations += "extern int PyBuffer_FillInfo(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int);\n"
+    checks += """
 _Static_assert(_Generic(&PyBuffer_FillInfo,
     int (*)(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int): 1, default: 0), "PyBuffer_FillInfo");
 """
@@ -1413,7 +1534,22 @@ _Static_assert(offsetof(struct _Py_tuple_freelist, numfree) == 160 &&
     "tuple freelist counts");
 """
 
-if module in ("unicodeworker", "unicodechar"):
+if module == "asciiscan":
+    declarations += """
+typedef unsigned char Py_UCS1;
+typedef unsigned long uintptr_t;
+typedef unsigned long size_t;
+extern void *memcpy(void *, const void *, size_t);
+"""
+    checks += """
+_Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
+_Static_assert(_Generic((uintptr_t)0, unsigned long: 1, default: 0), "uintptr_t");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(__CHAR_BIT__ == 8 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "octet order");
+LAYOUT(size_t, 8);
+LAYOUT(uintptr_t, 8);
+"""
+if module in ("unicodeworker", "unicodechar", "fromwide", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "utf8view", "utf8fill"):
     declarations += """
 typedef unsigned char Py_UCS1;
 typedef unsigned short Py_UCS2;
@@ -1428,6 +1564,20 @@ typedef unsigned int Py_UCS4;
         patterns.extend([r"typedef struct \{\n    PyObject ob_base;\n    Py_ssize_t length;\n"
                          r"    Py_hash_t hash;\n    struct \{[^{}]*\} state;\n\} PyASCIIObject;",
                          r"typedef struct \{[^{}]*\} PyCompactUnicodeObject;"])
+    if module == "unicodedata":
+        patterns.append(r"typedef struct \{\n    PyCompactUnicodeObject _base;\n"
+                        r"    union \{[^{}]*\} data;\n\} PyUnicodeObject;")
+        checks += """
+LAYOUT(PyASCIIObject, 40);
+LAYOUT(PyCompactUnicodeObject, 56);
+LAYOUT(PyUnicodeObject, 64);
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4,
+    "PyASCIIObject.state");
+_Static_assert(offsetof(PyCompactUnicodeObject, _base) == 0 &&
+    offsetof(PyUnicodeObject, _base) == 0 && offsetof(PyUnicodeObject, data) == 56,
+    "Unicode object prefixes");
+FIELD(PyUnicodeObject, data.any, void *, 56);
+"""
     for pattern in patterns:
         matches = re.findall(pattern, sources["unicodeobject.c"])
         if len(matches) != 1:
@@ -1458,7 +1608,246 @@ if module == "unicodeworker":
     ]
     for name, result, args in worker_imports:
         declarations += f"extern {result} {name}({args});\n"
-if module == "unicodechar":
+if module == "unicodenew":
+    declarations += """
+typedef unsigned long size_t;
+extern PyObject *PyExc_SystemError;
+extern PyTypeObject PyUnicode_Type;
+extern void PyErr_SetString(PyObject *, const char *);
+extern PyObject *PyErr_NoMemory(void);
+extern void *PyObject_Malloc(size_t);
+extern void _PyObject_Init(PyObject *, PyTypeObject *);
+extern PyObject *unicode_get_empty(void);
+"""
+    checks += """
+_Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
+_Static_assert(_Generic((Py_UCS2)0, unsigned short: 1, default: 0), "Py_UCS2");
+_Static_assert(_Generic((Py_UCS4)0, unsigned int: 1, default: 0), "Py_UCS4");
+_Static_assert(PyUnicode_1BYTE_KIND == 1 && PyUnicode_2BYTE_KIND == 2 &&
+    PyUnicode_4BYTE_KIND == 4, "Unicode widths");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+LAYOUT(PyASCIIObject, 40);
+LAYOUT(PyCompactUnicodeObject, 56);
+FIELD(PyASCIIObject, length, Py_ssize_t, 16);
+FIELD(PyASCIIObject, hash, long, 24);
+FIELD(PyCompactUnicodeObject, utf8_length, Py_ssize_t, 40);
+FIELD(PyCompactUnicodeObject, utf8, char *, 48);
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4 &&
+    offsetof(PyASCIIObject, ob_base) == 0 && offsetof(PyCompactUnicodeObject, _base) == 0,
+    "Unicode object prefixes and state");
+"""
+if module in ("utf8fill", "byteswriter", "latin1encoder", "bytesresize"):
+    patterns = [r"typedef struct \{\n    PyObject \*buffer;[^{}]*\} _PyBytesWriter;"]
+    source = sources["bytesobject.c" if module in ("byteswriter", "bytesresize") else "unicodeobject.c"]
+    if module in ("utf8fill", "latin1encoder"):
+        patterns.insert(0, r"typedef enum \{\n\s+_Py_ERROR_UNKNOWN=0,[^{}]*\} _Py_error_handler;")
+    for pattern in patterns:
+        matches = re.findall(pattern, source)
+        if len(matches) != 1:
+            raise SystemExit(f"missing unique writer declaration {pattern}")
+        declarations += matches[0] + "\n"
+    checks += """
+LAYOUT(_PyBytesWriter, 552);
+FIELD(_PyBytesWriter, buffer, PyObject *, 0);
+FIELD(_PyBytesWriter, allocated, Py_ssize_t, 8);
+FIELD(_PyBytesWriter, min_size, Py_ssize_t, 16);
+_Static_assert(offsetof(_PyBytesWriter, use_bytearray) == 24 &&
+    _Generic(((_PyBytesWriter *)0)->use_bytearray, int: 1, default: 0), "writer.use_bytearray");
+_Static_assert(offsetof(_PyBytesWriter, overallocate) == 28 &&
+    _Generic(((_PyBytesWriter *)0)->overallocate, int: 1, default: 0), "writer.overallocate");
+_Static_assert(offsetof(_PyBytesWriter, use_small_buffer) == 32 &&
+    _Generic(((_PyBytesWriter *)0)->use_small_buffer, int: 1, default: 0), "writer.use_small_buffer");
+_Static_assert(offsetof(_PyBytesWriter, small_buffer) == 36 &&
+    _Generic(&((_PyBytesWriter *)0)->small_buffer, char (*)[512]: 1, default: 0), "writer.small_buffer");
+"""
+if module == "latin1encoder":
+    declarations += """
+typedef unsigned char Py_UCS1;
+typedef unsigned int Py_UCS4;
+extern void _PyBytesWriter_Init(_PyBytesWriter *);
+extern void *_PyBytesWriter_Alloc(_PyBytesWriter *, Py_ssize_t);
+extern PyObject *PyErr_NoMemory(void);
+"""
+    checks += """
+_Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
+_Static_assert(_Generic((Py_UCS4)0, unsigned int: 1, default: 0), "Py_UCS4");
+_Static_assert(_Py_ERROR_STRICT == 1 && _Generic((_Py_error_handler)0, unsigned int: 1, default: 0),
+    "UTF-8 encoder error handler");
+"""
+    # RefinedC represents plain char stores as unsigned bytes. Check
+    # that the target preserves every possible output byte on a cast.
+    for value in range(256):
+        checks += f'_Static_assert((unsigned char)(char){value} == {value}, "char byte {value}");\n'
+if module == "bytesresize":
+    declarations += """
+typedef unsigned long size_t;
+extern char *PyByteArray_AS_STRING(PyObject *);
+extern char *PyBytes_AS_STRING(PyObject *);
+extern int PyByteArray_Resize(PyObject *, Py_ssize_t);
+extern int _PyBytes_Resize(PyObject **, Py_ssize_t);
+extern PyObject *PyByteArray_FromStringAndSize(const char *, Py_ssize_t);
+extern PyObject *PyBytes_FromStringAndSize(const char *, Py_ssize_t);
+extern void *memcpy(void *, const void *, size_t);
+extern void _PyBytesWriter_Dealloc(_PyBytesWriter *);
+"""
+if module == "byteswriter":
+    declarations += """
+typedef unsigned long size_t;
+extern void *memset(void *, int, size_t);
+extern void Py_DECREF(PyObject *);
+extern void *_PyBytesWriter_Resize(_PyBytesWriter *, void *, Py_ssize_t);
+extern PyObject *PyErr_NoMemory(void);
+"""
+if module == "utf8fill":
+    declarations += """
+typedef unsigned long size_t;
+extern void __builtin_unreachable(void);
+extern void *PyUnicode_DATA(PyObject *);
+extern Py_ssize_t PyUnicode_GET_LENGTH(PyObject *);
+extern void _PyBytesWriter_Dealloc(_PyBytesWriter *);
+extern void *PyMem_Malloc(size_t);
+extern PyObject *PyErr_NoMemory(void);
+extern void *memcpy(void *, const void *, size_t);
+extern void PyUnicode_SET_UTF8_LENGTH(PyObject *, Py_ssize_t);
+extern void PyUnicode_SET_UTF8(PyObject *, char *);
+"""
+    for width in [1, 2, 4]:
+        declarations += f"""extern char *ucs{width}lib_utf8_encoder(_PyBytesWriter *, PyObject *,
+    const Py_UCS{width} *, Py_ssize_t, _Py_error_handler, const char *);
+"""
+    checks += """
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4,
+    "UTF-8 writer state");
+_Static_assert(_Py_ERROR_STRICT == 1 && _Generic((_Py_error_handler)0, unsigned int: 1, default: 0),
+    "UTF-8 writer error handler");
+_Static_assert(PyUnicode_1BYTE_KIND == 1 && PyUnicode_2BYTE_KIND == 2 && PyUnicode_4BYTE_KIND == 4,
+    "UTF-8 writer storage widths");
+"""
+if module == "utf8view":
+    declarations += """
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern int PyErr_BadArgument(void);
+extern unsigned int PyUnicode_IS_ASCII(PyObject *);
+extern unsigned int PyUnicode_IS_COMPACT(PyObject *);
+extern int unicode_fill_utf8(PyObject *);
+"""
+    checks += """
+LAYOUT(PyASCIIObject, 40);
+LAYOUT(PyCompactUnicodeObject, 56);
+FIELD(PyASCIIObject, length, Py_ssize_t, 16);
+FIELD(PyCompactUnicodeObject, utf8_length, Py_ssize_t, 40);
+FIELD(PyCompactUnicodeObject, utf8, char *, 48);
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4 &&
+    offsetof(PyCompactUnicodeObject, _base) == 0, "UTF-8 cache prefix");
+"""
+if module == "widechar":
+    declarations += """
+typedef int wchar_t;
+typedef unsigned long size_t;
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern void *PyUnicode_DATA(PyObject *);
+extern void *PyMem_Malloc(size_t);
+extern void PyMem_Free(void *);
+extern PyObject *PyErr_NoMemory(void);
+extern PyObject *PyExc_ValueError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern int PyErr_BadArgument(void);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern void *memcpy(void *, const void *, size_t);
+extern size_t wcslen(const wchar_t *);
+"""
+    checks += """
+_Static_assert(_Generic((wchar_t)0, int: 1, default: 0) && sizeof(wchar_t) == 4, "wchar_t");
+_Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
+_Static_assert(_Generic((Py_UCS2)0, unsigned short: 1, default: 0), "Py_UCS2");
+_Static_assert(_Generic((Py_UCS4)0, unsigned int: 1, default: 0), "Py_UCS4");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(PyUnicode_1BYTE_KIND == 1 && PyUnicode_2BYTE_KIND == 2 &&
+    PyUnicode_4BYTE_KIND == 4, "Unicode widths");
+LAYOUT(PyASCIIObject, 40);
+FIELD(PyASCIIObject, length, Py_ssize_t, 16);
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4,
+    "PyASCIIObject.state");
+"""
+if module == "ucs4":
+    declarations += """
+typedef unsigned long size_t;
+extern Py_ssize_t PyUnicode_GET_LENGTH(PyObject *);
+extern void *PyUnicode_DATA(PyObject *);
+extern void *PyMem_Malloc(size_t);
+extern PyObject *PyErr_NoMemory(void);
+extern PyObject *PyExc_SystemError;
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern void *memcpy(void *, const void *, size_t);
+extern void __builtin_unreachable(void);
+"""
+    checks += """
+_Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
+_Static_assert(_Generic((Py_UCS2)0, unsigned short: 1, default: 0), "Py_UCS2");
+_Static_assert(_Generic((Py_UCS4)0, unsigned int: 1, default: 0), "Py_UCS4");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(PyUnicode_1BYTE_KIND == 1 && PyUnicode_2BYTE_KIND == 2 &&
+    PyUnicode_4BYTE_KIND == 4, "Unicode widths");
+LAYOUT(PyASCIIObject, 40);
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4,
+    "PyASCIIObject.state");
+"""
+if module == "unicodewrite":
+    declarations += """
+extern PyObject *PyExc_SystemError;
+extern PyObject *PyExc_ValueError;
+extern PyTypeObject PyUnicode_Type;
+extern int Py_IS_TYPE(PyObject *, PyTypeObject *);
+extern Py_ssize_t Py_REFCNT(PyObject *);
+extern unsigned int PyUnicode_IS_ASCII(PyObject *);
+extern unsigned int PyUnicode_IS_COMPACT(PyObject *);
+"""
+    checks += """
+FIELD(PyASCIIObject, hash, Py_hash_t, 24);
+"""
+if module in ("unicoderead", "unicodewrite"):
+    declarations += """
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern Py_ssize_t PyUnicode_GET_LENGTH(PyObject *);
+extern void *PyUnicode_DATA(PyObject *);
+extern PyObject *PyExc_IndexError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern int PyErr_BadArgument(void);
+"""
+    checks += """
+_Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
+_Static_assert(_Generic((Py_UCS2)0, unsigned short: 1, default: 0), "Py_UCS2");
+_Static_assert(_Generic((Py_UCS4)0, unsigned int: 1, default: 0), "Py_UCS4");
+_Static_assert(PyUnicode_1BYTE_KIND == 1 && PyUnicode_2BYTE_KIND == 2 &&
+    PyUnicode_4BYTE_KIND == 4, "Unicode widths");
+LAYOUT(PyASCIIObject, 40);
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4,
+    "PyASCIIObject.state");
+"""
+if module == "fromwide":
+    declarations += """
+typedef int wchar_t;
+typedef unsigned long size_t;
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern void Py_DECREF(PyObject *);
+extern Py_ssize_t PyUnicode_GET_LENGTH(PyObject *);
+extern PyObject *unicode_get_empty(void);
+extern PyObject *get_latin1_char(Py_UCS1);
+extern void *memcpy(void *, const void *, size_t);
+extern size_t wcslen(const wchar_t *);
+extern void __builtin_unreachable(void);
+"""
+    checks += """
+_Static_assert(_Generic((wchar_t)0, int: 1, default: 0) && sizeof(wchar_t) == 4, "wchar_t");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(PyUnicode_1BYTE_KIND == 1, "one-byte Unicode");
+"""
+if module in ("unicodechar", "fromwide"):
     declarations += """
 struct ascii_record { PyASCIIObject _ascii; unsigned char _data[2]; };
 struct latin1_record { PyCompactUnicodeObject _latin1; unsigned char _data[2]; };
@@ -1717,16 +2106,20 @@ if module == "unicodefrom":
         ("RuntimeEmpty", "empty", 48, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
-if module == "unicodechar":
+if module in ("unicodechar", "fromwide"):
     runtime_path = [
         ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
         ("RuntimeStatic", "statics", 74560, 0, "singletons"),
         ("RuntimeSingletons", "singletons", 74560, 20712, "strings"),
     ]
-if module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat", "unicodefrom", "unicodechar"):
+if bytes_constructor:
+    runtime_path = [("_PyRuntimeState", "runtime", 283408, 13864, "static_objects")]
+if bytes_constructor or module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat", "unicodefrom", "unicodechar", "fromwide"):
     leaf, leaf_size = ("PyTupleObject", 32) if module in ("memoryerror", "tuplecollect") else ("PyObject", 16)
-    if module == "unicodechar":
+    if module in ("unicodechar", "fromwide"):
         leaf, leaf_size = "struct _Py_global_strings", 53728
+    if bytes_constructor:
+        leaf, leaf_size = "struct _Py_static_objects", 74560
     child, child_size = leaf, leaf_size
     for ty, tag, size, offset, field in reversed(runtime_path):
         declarations += f"typedef struct {tag} {{\n"
@@ -1755,6 +2148,8 @@ if module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat",
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
+if module in ("utf8fill", "byteswriter", "latin1encoder", "bytesresize"):
+    native += "#include <internal/pycore_bytesobject.h>\n#include <internal/pycore_fileutils.h>\n"
 if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
 if module in ("tuplenew", "tupleslice"):
@@ -1822,7 +2217,7 @@ if module == "listconcat":
     native += "#include <internal/pycore_dict.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
-if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "sysformat", "unicodefrom", "unicodechar"):
+if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop"):
     native += "#include <internal/pycore_runtime.h>\n"
 if module == "capsule":
     # This private layout is declared only inside the implementation file.
@@ -1847,6 +2242,9 @@ def extract(texts):
     elif module == "sysformat":
         inline = [r"static inline PyThreadState\*\n_PyThreadState_GET"]
         exports = {"Python/sysmodule.c": [r"static int\nsys_pyfile_write_unicode", r"static void\nsys_format"]}
+    elif module == "badargument":
+        inline = []
+        exports = {"Python/errors.c": [r"int\nPyErr_BadArgument"]}
     elif module == "diagnostic":
         inline = [r"static inline PyThreadState\*\n_PyThreadState_GET"]
         exports = {"Python/errors.c": [r"void\n_PyErr_SetString", r"void\nPyErr_SetString",
@@ -1962,6 +2360,9 @@ def extract(texts):
     elif module == "gcnewvar":
         inline = []
         exports = {"Python/gc.c": [r"PyVarObject \*\n_PyObject_GC_NewVar"]}
+    elif module == "objectdrop":
+        exports = {"object.c": [r"void\n_Py_Dealloc"],
+                   "typeobject.c": [r"static void\nobject_dealloc"]}
     elif module == "gcnew":
         inline = [r"static inline void Py_SET_TYPE", r"static inline size_t _PyObject_SIZE",
                   r"static inline int\n_PyType_HasFeature", r"static inline size_t\n_PyType_PreHeaderSize",
@@ -1981,6 +2382,10 @@ def extract(texts):
         exports = {"methodobject.c": [r"PyCFunction\nPyCFunction_GetFunction",
                                        r"PyObject \*\nPyCFunction_GetSelf",
                                        r"int\nPyCFunction_GetFlags"]}
+    elif module == "bytesview":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE",
+                       r"static inline char\* PyBytes_AS_STRING", r"static inline Py_ssize_t PyBytes_GET_SIZE"])
+        exports = {"bytesobject.c": [r"char \*\nPyBytes_AsString", r"int\nPyBytes_AsStringAndSize"]}
     elif module == "bytesbuffer":
         inline = [r"static inline Py_ssize_t Py_SIZE"]
         exports = {"bytesobject.c": [r"static int\nbytes_buffer_getbuffer"]}
@@ -2094,6 +2499,72 @@ def extract(texts):
     elif module == "tuplepool":
         inline = []
         exports = {"tupleobject.c": [r"static inline PyTupleObject \*\nmaybe_freelist_pop"]}
+    elif module == "fromwide":
+        inline = []
+        exports = {"unicodeobject.c": [r"static PyObject\*\nunicode_result",
+                                        r"static int\nfind_maxchar_surrogates",
+                                        r"PyObject \*\nPyUnicode_FromWideChar"]}
+    elif module == "latin1encoder":
+        inline = []
+        exports = {"unicodeobject.c": [r"static inline char \*\nucs1lib_utf8_encoder"]}
+    elif bytes_constructor:
+        inline = []
+        constructors = ([r"static PyObject \*\n_PyBytes_FromSize", r"PyObject \*\nPyBytes_FromStringAndSize"]
+                        if module == "bytesnew" else [r"PyObject \*\nPyBytes_FromString"])
+        exports = {"bytesobject.c": [r"static inline PyObject\* bytes_get_empty",
+                                     r"static inline void\nset_ob_shash", *constructors]}
+    elif module == "bytesresize":
+        inline = []
+        exports = {"bytesobject.c": [r"static inline char\*\n_PyBytesWriter_AsString",
+                                     r"static inline Py_ssize_t\n_PyBytesWriter_GetSize",
+                                     r"void\*\n_PyBytesWriter_Resize"]}
+    elif module == "byteswriter":
+        inline = []
+        exports = {"bytesobject.c": [r"void\n_PyBytesWriter_Init", r"void\n_PyBytesWriter_Dealloc",
+                                     r"void\*\n_PyBytesWriter_Prepare", r"void\*\n_PyBytesWriter_Alloc"]}
+    elif module == "utf8fill":
+        inline = [r"static inline char\* PyBytes_AS_STRING"]
+        exports = {"unicodeobject.c": [r"static int\nunicode_fill_utf8"]}
+    elif module == "utf8view":
+        inline = [r"static inline int PyUnicode_IS_COMPACT_ASCII", r"static inline char\* _PyUnicode_UTF8",
+                  r"static inline char\* PyUnicode_UTF8", r"static inline void PyUnicode_SET_UTF8",
+                  r"static inline Py_ssize_t PyUnicode_UTF8_LENGTH", r"static inline void PyUnicode_SET_UTF8_LENGTH"]
+        exports = {"unicodeobject.c": [r"static int\nunicode_ensure_utf8", r"const char \*\nPyUnicode_AsUTF8AndSize",
+                                        r"const char \*\nPyUnicode_AsUTF8"]}
+    elif module == "widechar":
+        inline = []
+        exports = {"unicodeobject.c": [r"static Py_ssize_t\nunicode_get_widechar_size",
+                                        r"static void\nunicode_copy_as_widechar",
+                                        r"Py_ssize_t\nPyUnicode_AsWideChar",
+                                        r"wchar_t\*\nPyUnicode_AsWideCharString"]}
+    elif module == "ucs4":
+        inline = []
+        exports = {"unicodeobject.c": [r"static Py_UCS4\*\nas_ucs4",
+                                        r"Py_UCS4\*\nPyUnicode_AsUCS4",
+                                        r"Py_UCS4\*\nPyUnicode_AsUCS4Copy"]}
+    elif module == "unicodewrite":
+        inline = [r"static inline unsigned int PyUnicode_CHECK_INTERNED",
+                  r"static inline void PyUnicode_WRITE", r"static inline Py_UCS4 PyUnicode_MAX_CHAR_VALUE",
+                  r"static inline Py_hash_t PyUnicode_HASH",
+                  r"static inline int\n_PyObject_IsUniquelyReferenced"]
+        exports = {"unicodeobject.c": [r"static int\nunicode_modifiable",
+                                      r"static int\nunicode_check_modifiable", r"int\nPyUnicode_WriteChar"]}
+    elif module == "unicodenew":
+        inline = []
+        exports = {"unicodeobject.c": [r"PyObject \*\nPyUnicode_New"]}
+    elif module == "unicoderead":
+        inline = [r"static inline Py_UCS4 PyUnicode_READ"]
+        exports = {"unicodeobject.c": [r"Py_UCS4\nPyUnicode_ReadChar"]}
+    elif module == "unicodedata":
+        inline = [r"static inline unsigned int PyUnicode_IS_ASCII",
+                  r"static inline unsigned int PyUnicode_IS_COMPACT",
+                  r"static inline void\* _PyUnicode_COMPACT_DATA",
+                  r"static inline void\* _PyUnicode_NONCOMPACT_DATA",
+                  r"static inline void\* PyUnicode_DATA"]
+        exports = {}
+    elif module == "asciiscan":
+        inline = []
+        exports = {"unicodeobject.c": [r"static Py_ssize_t\nascii_decode"]}
     elif module == "unicodechar":
         inline = []
         exports = {"unicodeobject.c": [r"static PyObject\*\nget_latin1_char",
@@ -2264,7 +2735,9 @@ if module == "itersearch":
     # rules out the default arm by the three legal operation codes.
     if functions.count("__builtin_unreachable()") != 1:
         raise SystemExit("unexpected iterator search default branch")
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion"):
+if module == "asciiscan":
+    scan_original = functions
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -2283,6 +2756,12 @@ if module == "rawmemory":
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "fromwide": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 3)],
+    "unicodewrite": [("        ((void) (0));\n", 4), ("    ((void) (0));\n", 4)],
+    "unicodenew": [("    ((void) (0));\n", 1), ("((void) (0)), ", 7)],
+    "unicoderead": [("    ((void) (0));\n", 2)],
+    "unicodedata": [("    ((void) (0));\n", 2), ("((void) (0)), ", 5)],
+    "asciiscan": [("    ((void) (0));\n", 1)],
     "unicodechar": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 3)],
     "unicodeworker": [("            ((void) (0));\n", 1)],
     "diagnostic": [("    ((void) (0));\n", 1)],
@@ -2357,6 +2836,41 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "bytesstring": [
+        ("string_overflow", '"byte string is too long"', 1),
+    ],
+    "bytesview": [
+        ("bytes_filename", '"Objects/bytesobject.c"', 1),
+        ("bytes_format", '"expected bytes, %.200s found"', 2),
+        ("bytes_nul", '"embedded null byte"', 1),
+    ],
+    "bytesnew": [
+        ("bytes_overflow", '"byte string is too large"', 1),
+        ("bytes_negative", '"Negative size passed to PyBytes_FromStringAndSize"', 1),
+    ],
+    "fromwide": [
+        ("fromwide_filename", '"Objects/unicodeobject.c"', 1),
+        ("fromwide_range", '"character U+%x is not in range [U+0000; U+%x]"', 1),
+    ],
+    "widechar": [
+        ("widechar_filename", '"Objects/unicodeobject.c"', 2),
+        ("widechar_embedded", '"embedded null character"', 1),
+    ],
+    "ucs4": [
+        ("ucs4_filename", '"Objects/unicodeobject.c"', 1),
+        ("ucs4_short_message", '"string is longer than the buffer"', 1),
+    ],
+    "badargument": [("bad_argument_message", '"bad argument type for built-in operation"', 1)],
+    "unicodewrite": [
+        ("unicode_write_index", '"string index out of range"', 1),
+        ("unicode_write_value", '"character out of range"', 1),
+        ("unicode_write_locked", '"Cannot modify a string currently used"', 1),
+    ],
+    "unicodenew": [
+        ("unicode_bad_maximum", '"invalid maximum character passed to PyUnicode_New"', 1),
+        ("unicode_bad_size", '"Negative size passed to PyUnicode_New"', 1),
+    ],
+    "unicoderead": [("unicode_index", '"string index out of range"', 1)],
     "diagnostic": [("bad_internal_format", '"%s:%d: bad argument to internal function"', 1),
                    ("bad_internal_message", '"bad argument to internal function"', 1)],
     "hashslot": [("hash_type_error", '"__hash__ method should return an integer"', 1)],
@@ -2500,6 +3014,19 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "bytesview" and name == "bytes_filename" and functions.count(
+            "_PyErr_BadInternalCall(" + literal + ", 1268)") != 1:
+        raise SystemExit("unexpected PyBytes_AsStringAndSize error site")
+    if module == "fromwide" and name == "fromwide_filename" and functions.count(
+            "_PyErr_BadInternalCall(" + literal + ", 2012)") != 1:
+        raise SystemExit("unexpected wide character input site")
+    if module == "widechar" and name == "widechar_filename" and any(
+            functions.count(f"_PyErr_BadInternalCall({literal}, {line})") != 1
+            for line in [3236, 3278]):
+        raise SystemExit("unexpected wide-character bad-argument site")
+    if module == "ucs4" and name == "ucs4_filename" and functions.count(
+            "_PyErr_BadInternalCall(" + literal + ", 2536)") != 1:
+        raise SystemExit("unexpected UCS4 invalid output diagnostic")
     if module == "gcnewvar" and functions.count("_PyErr_BadInternalCall(" + literal + ", 1900)") != 1:
         raise SystemExit("unexpected variable GC allocation diagnostic")
     if module == "tupleslice" and functions.count("_PyErr_BadInternalCall(" + literal + ", 435)") != 1:
@@ -2572,6 +3099,98 @@ if module == "typemodule":
         raise SystemExit("explicit module checks changed native code")
     functions = adapted
 
+if module == "widechar":
+    # Cerberus and RefinedC require distinct cursor locals and standalone
+    # increments. Keep the final post-decrement when the saved size is 0.
+    original = functions
+    start = "const Py_UCS2 *s ="
+    end = "Py_ssize_t\nPyUnicode_AsWideChar"
+    if original.count(start) != 1 or original.count(end) != 1 or re.search(r"\bs2\b", original):
+        raise SystemExit("unexpected wide character copy cursors")
+    left, tail = original.split(start)
+    middle, right = tail.split(end)
+    renamed, count = re.subn(r"\bs\b", "s2", start + middle)
+    if count != 3:
+        raise SystemExit("unexpected wide character cursor uses")
+    functions = left + renamed + end + right
+    for src, remaining in [("s", "remaining"), ("s2", "remaining2")]:
+        loop = f"""for (; size--; ++{src}, ++w) {{
+            *w = *{src};
+        }}"""
+        separate = f"""for (;;) {{
+            Py_ssize_t {remaining} = size;
+            --size;
+            if (!{remaining}) break;
+            *w = *{src};
+            ++{src};
+            ++w;
+        }}"""
+        if functions.count(loop) != 1 or remaining in functions:
+            raise SystemExit("unexpected wide character loop")
+        functions = functions.replace(loop, separate)
+    if object_code(declarations + original) != object_code(declarations + functions):
+        raise SystemExit("wide character loop expansion changed native code")
+
+if module in ("ucs4", "fromwide"):
+    # The same macro is expanded twice. Cerberus and RefinedC require
+    # distinct names for the locals and standalone cursor increments.
+    original = functions
+    begin = "else if (kind == PyUnicode_2BYTE_KIND)"
+    end = "else if (kind == PyUnicode_4BYTE_KIND)"
+    if module == "fromwide":
+        begin, end = "case PyUnicode_2BYTE_KIND:", "case PyUnicode_4BYTE_KIND:"
+    if (functions.count(begin) != 1 or functions.count(end) != 1 or
+            functions.count("__builtin_unreachable()") != 1):
+        raise SystemExit("unexpected UCS4 dispatch")
+    left, tail = functions.split(begin)
+    middle, right = tail.split(end)
+    names = [("_to", 7), ("_iter", 11), ("_end", 3), ("n", 2), ("_unrolled_end", 2)]
+    if module == "ucs4":
+        names.append(("start", 3))
+    for name, count in names:
+        fresh = name + "2"
+        if re.search(r"\b" + fresh + r"\b", original):
+            raise SystemExit("unexpected UCS4 local name")
+        middle, seen = re.subn(r"\b" + name + r"\b", fresh, middle)
+        if seen != count:
+            raise SystemExit(f"unexpected UCS4 variable {name}")
+    functions = left + begin + middle + end + right
+    for suffix in ["", "2"]:
+        dst, src = "_to" + suffix, "_iter" + suffix
+        cast = "Py_UCS4" if module == "ucs4" else ("Py_UCS2" if suffix else "unsigned char")
+        advance = f"*{dst}++ = ({cast}) *{src}++;"
+        if functions.count(advance) != 1:
+            raise SystemExit("unexpected UCS4 scalar conversion")
+        functions = functions.replace(advance, f"{{ *{dst} = ({cast}) *{src}; ++{dst}; ++{src}; }}")
+    if object_code(declarations + original) != object_code(declarations + functions):
+        raise SystemExit("expanding UCS4 locals changed native code")
+
+if module == "asciiscan":
+    # RefinedC requires distinct locals even in disjoint scopes.
+    # Rename only the two variables in the initially unaligned arm.
+    anchor = "            const char *_p = p;"
+    if functions.count(anchor) != 1 or "scan_word" in functions or "scan_value" in functions:
+        raise SystemExit("unexpected ASCII scan scope")
+    prefix, tail = functions.split(anchor)
+    tail = anchor + tail
+    for name, fresh, count in [("_p", "scan_word", 6), ("value", "scan_value", 2)]:
+        tail, seen = re.subn(r"\b" + name + r"\b", fresh, tail)
+        if seen != count:
+            raise SystemExit(f"unexpected ASCII scan variable {name}")
+    functions = prefix + tail
+    # A nested postfix increment is also rejected. Source and
+    # destination cursors are distinct automatic variables.
+    advance = "            *q++ = *p++;"
+    if functions.count(advance) != 1 or re.search(r"\bto\b", functions):
+        raise SystemExit("unexpected ASCII byte copy")
+    functions = functions.replace(advance, """            Py_UCS1 *to = q;
+            ++q;
+            *to = *p;
+            ++p;""")
+    expose = "\n__typeof__(ascii_decode) *const keep_scan = ascii_decode;\n"
+    if object_code(declarations + scan_original + expose) != object_code(declarations + functions + expose):
+        raise SystemExit("expanding ASCII scan locals changed native code")
+
 if module == "unicodeworker":
     # RefinedC requires both operands of && and || to be integers.
     # Check the two pointer tests with the static worker retained.
@@ -2624,12 +3243,31 @@ if module == "protocol":
     if assembly(declarations + original) != assembly(declarations + functions):
         raise SystemExit("explicit pointer tests changed native code")
 
+if bytes_constructor:
+    # Preprocessing again removes blank lines before the pragmas
+    # emitted from _Py_COMP_DIAG_* on the hash setter.
+    if functions.count("\n\n#pragma GCC diagnostic ") != 3:
+        raise SystemExit("unexpected bytes hash diagnostic spacing")
+    functions = functions.replace("\n\n#pragma GCC diagnostic ", "\n#pragma GCC diagnostic ")
+
 unit = work / "slots.c"
 unit.write_text(declarations + functions + "\n")
 subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "badargument":
+    types = """
+#define CHECK_BAD(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+CHECK_BAD(_PyThreadState_GET, PyThreadState *, void);
+CHECK_BAD(_PyErr_SetString, void, PyThreadState *, PyObject *, const char *);
+CHECK_BAD(PyErr_BadArgument, int, void);
+"""
+    for source in [sources["Python/errors.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
 
 if module == "diagnostic":
     types = """
@@ -2770,6 +3408,773 @@ _Static_assert(_Generic(&_Py_NewReference, void (*)(PyObject *): 1, default: 0),
 """
     for header in [sources["tupleobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+if module == "unicodedata":
+    types = """
+#define DATA_FN(fn, ret) _Static_assert(_Generic(&(fn), ret (*)(PyObject *): 1, default: 0), #fn)
+DATA_FN(PyUnicode_IS_ASCII, unsigned int);
+DATA_FN(PyUnicode_IS_COMPACT, unsigned int);
+DATA_FN(_PyUnicode_COMPACT_DATA, void *);
+DATA_FN(_PyUnicode_NONCOMPACT_DATA, void *);
+DATA_FN(PyUnicode_DATA, void *);
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+    # The only union member accessed is data.any. Project it into a
+    # single-member struct at the original offset. Name the anonymous
+    # record types so proofs can refer to their layouts.
+    original = unit.read_text()
+    storage = """    union {
+        void *any;
+        Py_UCS1 *latin1;
+        Py_UCS2 *ucs2;
+        Py_UCS4 *ucs4;
+    } data;"""
+    bitfields = """    struct {
+        unsigned int interned:2;
+        unsigned int kind:3;
+        unsigned int compact:1;
+        unsigned int ascii:1;
+        unsigned int statically_allocated:1;
+        unsigned int :24;
+    } state;"""
+    if (original.count(storage) != 1 or original.count("->data") != 1 or
+            original.count("->data.any") != 1 or original.count(bitfields) != 1 or
+            original.count("->state") != 2 or "snakeeyes_unicode_" in original):
+        raise SystemExit("unexpected Unicode data projection")
+    adapted = original.replace(storage, "    struct unicode_storage { void *any; } data;")
+    adapted = adapted.replace(bitfields, "    unsigned int state;")
+    for field, name in [("PyObject ob_base", "unicode_ascii"),
+                        ("PyASCIIObject _base", "unicode_compact"),
+                        ("PyCompactUnicodeObject _base", "unicode_object")]:
+        prefix = "typedef struct {\n    " + field + ";"
+        if adapted.count(prefix) != 1:
+            raise SystemExit("unexpected Unicode data declaration")
+        adapted = adapted.replace(prefix, prefix.replace("struct {", f"struct {name} {{"))
+
+    # Use the same first-state-byte projection as the character kind
+    # accessor. Check both flags on every possible byte and require that
+    # the original callers compile to the same native code.
+    probe = "#include <Python.h>\n"
+    cases = ""
+    flags = [("compact", 5), ("ascii", 6)]
+    for flag, shift in flags:
+        read = "return (((PyASCIIObject*)((op))))->state." + flag + ";"
+        expression = f"return (((const unsigned char *)op)[32] >> {shift}) & 1;"
+        if adapted.count(read) != 1:
+            raise SystemExit(f"unexpected state.{flag} read")
+        adapted = adapted.replace(read, expression)
+        probe += f"unsigned int projected_{flag}(PyObject *op) {{ {expression} }}\n"
+        cases += f"if (projected_{flag}((PyObject *)&value) != value.state.{flag}) return 1;\n"
+    expose = """
+__typeof__(PyUnicode_IS_ASCII) *const keep_ascii = PyUnicode_IS_ASCII;
+__typeof__(PyUnicode_IS_COMPACT) *const keep_compact = PyUnicode_IS_COMPACT;
+__typeof__(_PyUnicode_COMPACT_DATA) *const keep_flat = _PyUnicode_COMPACT_DATA;
+__typeof__(_PyUnicode_NONCOMPACT_DATA) *const keep_indirect = _PyUnicode_NONCOMPACT_DATA;
+__typeof__(PyUnicode_DATA) *const keep_data = PyUnicode_DATA;
+"""
+    if object_code(original + expose) != object_code(adapted + expose):
+        raise SystemExit("projected Unicode data changed native code")
+    probe += """
+int main(void) {
+    PyASCIIObject value = {0};
+    unsigned char *state = (unsigned char *)&value.state;
+    for (int i = 0; i < 256; i++) {
+        state[0] = (unsigned char)i;
+""" + cases + """
+    }
+    return 0;
+}
+"""
+    program = work / "unicode_flags"
+    subprocess.run(cc + ["-o", str(program), "-xc", "-"], input=probe, text=True, check=True)
+    subprocess.run([str(program)], check=True)
+    # Keep caller references to the actual names and emit each flag
+    # projection separately. The linkage is an explicit proof premise.
+    for flag, _ in flags:
+        name = "PyUnicode_IS_" + flag.upper()
+        header = "static inline unsigned int " + name + "(PyObject *op)"
+        if adapted.count(header) != 1:
+            raise SystemExit("unexpected Unicode state accessor")
+        adapted = adapted.replace(header, "extern unsigned int " + name + "(PyObject *);\n" +
+                                  header.replace(name, "snakeeyes_unicode_" + flag))
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "asciiscan":
+    types = """
+_Static_assert(_Generic(&ascii_decode,
+    Py_ssize_t (*)(const char *, const char *, Py_UCS1 *): 1, default: 0), "ascii_decode");
+_Static_assert(_Generic(&memcpy,
+    void *(*)(void *, const void *, size_t): 1, default: 0), "memcpy");
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+if module == "fromwide":
+    types = """
+#define CHECK_FROM(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
+CHECK_FROM(PyErr_Format, PyObject *, PyObject *, const char *, ...);
+CHECK_FROM(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_FROM(Py_DECREF, void, PyObject *);
+CHECK_FROM(PyUnicode_GET_LENGTH, Py_ssize_t, PyObject *);
+CHECK_FROM(PyUnicode_DATA, void *, PyObject *);
+CHECK_FROM(PyUnicode_New, PyObject *, Py_ssize_t, Py_UCS4);
+CHECK_FROM(unicode_get_empty, PyObject *, void);
+CHECK_FROM(get_latin1_char, PyObject *, Py_UCS1);
+CHECK_FROM(wcslen, size_t, const wchar_t *);
+CHECK_FROM(memcpy, void *, void *, const void *, size_t);
+CHECK_FROM(unicode_result, PyObject *, PyObject *);
+CHECK_FROM(find_maxchar_surrogates, int, const wchar_t *, const wchar_t *, Py_UCS4 *, Py_ssize_t *);
+CHECK_FROM(PyUnicode_FromWideChar, PyObject *, const wchar_t *, Py_ssize_t);
+"""
+    for source in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "PyErr_Format",
+        """PyErr_Format(PyExc_ValueError,
+                             fromwide_range,
+                             ch, 0x10ffff)""", "snakeeyes_fromwide_range",
+        "PyObject *exc, const char *fmt, Py_UCS4 ch, int limit", "exc, fmt, ch, limit")
+    original = unit.read_text()
+    use_kind = "((void)0, ((((void) (0)), ((PyASCIIObject*)((unicode))))->state.kind))"
+    anchor = "static PyObject*\nunicode_result"
+    if (original.count(use_kind) != 2 or original.count("->state") != 2 or
+            original.count(anchor) != 1 or "snakeeyes_unicode_kind" in original):
+        raise SystemExit("unexpected wide character input kind")
+    adapted = original.replace(use_kind, "snakeeyes_unicode_kind(unicode)")
+    helper = "static inline int snakeeyes_unicode_kind(PyObject *unicode) { return " + use_kind + "; }\n"
+    if object_code(original) != object_code(adapted.replace(anchor, helper + anchor)):
+        raise SystemExit("projecting wide input kind changed native code")
+    adapted = adapted.replace(anchor, "extern int snakeeyes_unicode_kind(PyObject *);\n" + anchor)
+    adapted, n = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if n != 1 or "->state" in adapted:
+        raise SystemExit("unexpected unused wide input bit-fields")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+
+    # Caesium signed-to-unsigned casts require a representable input.
+    # Keep those functions and emit a second, target-specific pair that
+    # reads the corresponding unsigned type at the two sign-sensitive sites.
+    words = adapted
+    for old, new in [("ch = *iter;", "ch = *(const Py_UCS4 *)iter;"),
+                     ("(Py_UCS4)*u < 256", "*(const Py_UCS4 *)u < 256")]:
+        if words.count(old) != 1:
+            raise SystemExit("unexpected signed wchar_t load")
+        words = words.replace(old, new)
+    if object_code(adapted) != object_code(words):
+        raise SystemExit("reading wchar_t as unsigned changed native code")
+    start = "static int\nfind_maxchar_surrogates"
+    if words.count(start) != 1 or words.count("find_maxchar_surrogates(") != 2:
+        raise SystemExit("unexpected maximum character scanner")
+    extra = words[words.index(start):].replace(
+        "find_maxchar_surrogates", "snakeeyes_find_maxchar_words").replace(
+        "PyUnicode_FromWideChar", "snakeeyes_from_wide_words")
+    unit.write_text(adapted + "\n" + extra)
+
+if module == "latin1encoder":
+    types = """
+#define CHECK_ENCODE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_ENCODE(_PyBytesWriter_Init, void, _PyBytesWriter *);
+CHECK_ENCODE(_PyBytesWriter_Alloc, void *, _PyBytesWriter *, Py_ssize_t);
+CHECK_ENCODE(PyErr_NoMemory, PyObject *, void);
+CHECK_ENCODE(ucs1lib_utf8_encoder, char *, _PyBytesWriter *, PyObject *,
+    const Py_UCS1 *, Py_ssize_t, _Py_error_handler, const char *);
+"""
+    original = unit.read_text()
+    for source in [sources["unicodeobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    # RefinedC rejects post-increment inside an index or lvalue.
+    # Save the old pointer before each store and increment it once.
+    adapted = original
+    for old, new in [
+        ("typedef struct {\n    PyObject *buffer;", "typedef struct bytes_writer {\n    PyObject *buffer;"),
+        ("    ((void) (0));\n", ""),
+        ("    char *p;\n", "    char *p;\n    char *previous;\n"),
+        ("Py_UCS4 ch = data[i++];", "Py_UCS4 ch = data[i];\n        ++i;"),
+        ("*p++ = (char) ch;", "previous = p;\n            ++p;\n            *previous = (char) ch;"),
+        ("*p++ = (char)(0xc0 | (ch >> 6));", "previous = p;\n            ++p;\n            *previous = (char)(0xc0 | (ch >> 6));"),
+        ("*p++ = (char)(0x80 | (ch & 0x3f));", "previous = p;\n            ++p;\n            *previous = (char)(0x80 | (ch & 0x3f));"),
+    ]:
+        if adapted.count(old) != 1:
+            raise SystemExit(f"unexpected Latin-1 encoder expression {old}")
+        adapted = adapted.replace(old, new)
+    expose = "\n__typeof__(ucs1lib_utf8_encoder) *const keep_encoder = ucs1lib_utf8_encoder;\n"
+    if object_code(original + expose) != object_code(adapted + expose):
+        raise SystemExit("sequencing Latin-1 encoder increments changed native code")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "bytesview":
+    types = """
+#define CHECK_VIEW(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_VIEW(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_VIEW(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_VIEW(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_VIEW(PyBytes_AS_STRING, char *, PyObject *);
+CHECK_VIEW(PyBytes_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_VIEW(PyBytes_AsString, char *, PyObject *);
+CHECK_VIEW(PyBytes_AsStringAndSize, int, PyObject *, char **, Py_ssize_t *);
+CHECK_VIEW(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_VIEW(PyErr_Format, PyObject *, PyObject *, const char *, ...);
+CHECK_VIEW(PyErr_SetString, void, PyObject *, const char *);
+CHECK_VIEW(strlen, size_t, const char *);
+"""
+    original = unit.read_text()
+    for source in [sources["bytesobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    adapted = original
+    for disabled in ["    ((void) (0));\n", "((void) (0)), "]:
+        if adapted.count(disabled) != 2:
+            raise SystemExit("unexpected bytes-view assertion expansion")
+        adapted = adapted.replace(disabled, "")
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("removing bytes-view disabled assertions changed native code")
+    unit.write_text(adapted)
+    fixed_vararg_call(unit, "PyErr_Format", [
+        f"""PyErr_Format(PyExc_TypeError,
+             bytes_format, Py_TYPE(((PyObject*)(({arg}))))->tp_name)""" for arg in ["op", "obj"]],
+        "snakeeyes_bytes_type_error", "PyObject *exc, const char *fmt, const char *name",
+        "exc, fmt, name")
+
+if bytes_constructor:
+    types = """
+#define CHECK_BYTES(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyBytes_Type, PyTypeObject *: 1, default: 0), "PyBytes_Type");
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+_Static_assert(_Generic(&PyExc_OverflowError, PyObject **: 1, default: 0), "PyExc_OverflowError");
+CHECK_BYTES(bytes_get_empty, PyObject *, void);
+CHECK_BYTES(set_ob_shash, void, PyBytesObject *, Py_hash_t);
+CHECK_BYTES(PyErr_SetString, void, PyObject *, const char *);
+CHECK_BYTES(PyErr_NoMemory, PyObject *, void);
+CHECK_BYTES(PyObject_Malloc, void *, size_t);
+CHECK_BYTES(PyObject_Calloc, void *, size_t, size_t);
+CHECK_BYTES(_PyObject_InitVar, void, PyVarObject *, PyTypeObject *, Py_ssize_t);
+CHECK_BYTES(memcpy, void *, void *, const void *, size_t);
+"""
+    if module == "bytesnew":
+        types += """
+CHECK_BYTES(_PyBytes_FromSize, PyObject *, Py_ssize_t, int);
+CHECK_BYTES(PyBytes_FromStringAndSize, PyObject *, const char *, Py_ssize_t);
+"""
+    else:
+        types += """
+CHECK_BYTES(PyBytes_FromString, PyObject *, const char *);
+CHECK_BYTES(strlen, size_t, const char *);
+"""
+    original = unit.read_text()
+    for source in [sources["bytesobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    adapted = original
+    for old, new, expected in [
+        ("    ((void) (0));\n", "", 3),
+        ("__builtin_offsetof (PyBytesObject, ob_sval)", "32UL", 3 if module == "bytesnew" else 2),
+        (r"op->ob_sval[size] = '\0';", "op->ob_sval[size] = 0;", 1 if module == "bytesnew" else 0),
+        ("#pragma GCC diagnostic push\n", "", 1),
+        ('#pragma GCC diagnostic ignored "-Wdeprecated-declarations"\n', "", 1),
+        ("#pragma GCC diagnostic pop\n", "", 1),
+    ]:
+        if adapted.count(old) != expected:
+            raise SystemExit(f"unexpected bytes constructor expression {old}")
+        adapted = adapted.replace(old, new)
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("projecting bytes constructor changed native code")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "bytesresize":
+    types = """
+#define CHECK_RESIZE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_RESIZE(_PyBytesWriter_AsString, char *, _PyBytesWriter *);
+CHECK_RESIZE(_PyBytesWriter_GetSize, Py_ssize_t, _PyBytesWriter *, char *);
+CHECK_RESIZE(_PyBytesWriter_Resize, void *, _PyBytesWriter *, void *, Py_ssize_t);
+CHECK_RESIZE(_PyBytesWriter_Dealloc, void, _PyBytesWriter *);
+CHECK_RESIZE(PyByteArray_AS_STRING, char *, PyObject *);
+CHECK_RESIZE(PyBytes_AS_STRING, char *, PyObject *);
+CHECK_RESIZE(PyByteArray_Resize, int, PyObject *, Py_ssize_t);
+CHECK_RESIZE(_PyBytes_Resize, int, PyObject **, Py_ssize_t);
+CHECK_RESIZE(PyByteArray_FromStringAndSize, PyObject *, const char *, Py_ssize_t);
+CHECK_RESIZE(PyBytes_FromStringAndSize, PyObject *, const char *, Py_ssize_t);
+CHECK_RESIZE(memcpy, void *, void *, const void *, size_t);
+"""
+    original = unit.read_text()
+    for source in [sources["bytesobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    adapted = original
+    for old, new, expected in [
+        ("typedef struct {\n    PyObject *buffer;", "typedef struct bytes_writer {\n    PyObject *buffer;", 1),
+        ("    ((void) (0));\n", "", 10),
+    ]:
+        if adapted.count(old) != expected:
+            raise SystemExit(f"unexpected writer resize expression {old}")
+        adapted = adapted.replace(old, new)
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("projecting writer resize changed native code")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "byteswriter":
+    types = """
+#define CHECK_WRITER(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_WRITER(_PyBytesWriter_Init, void, _PyBytesWriter *);
+CHECK_WRITER(_PyBytesWriter_Dealloc, void, _PyBytesWriter *);
+CHECK_WRITER(_PyBytesWriter_Prepare, void *, _PyBytesWriter *, void *, Py_ssize_t);
+CHECK_WRITER(_PyBytesWriter_Alloc, void *, _PyBytesWriter *, Py_ssize_t);
+CHECK_WRITER(_PyBytesWriter_Resize, void *, _PyBytesWriter *, void *, Py_ssize_t);
+CHECK_WRITER(Py_DECREF, void, PyObject *);
+CHECK_WRITER(PyErr_NoMemory, PyObject *, void);
+CHECK_WRITER(memset, void *, void *, int, size_t);
+"""
+    original = unit.read_text()
+    for source in [sources["bytesobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    # Give the anonymous writer a tag and spell out its checked
+    # offset. Py_CLEAR infers the PyObject * field type twice.
+    adapted = original
+    for old, new, expected in [
+        ("typedef struct {\n    PyObject *buffer;", "typedef struct bytes_writer {\n    PyObject *buffer;", 1),
+        ("__builtin_offsetof (_PyBytesWriter, small_buffer)", "36UL", 1),
+        ("__typeof__(writer->buffer)", "PyObject *", 2),
+        ("    ((void) (0));\n", "", 4),
+    ]:
+        if adapted.count(old) != expected:
+            raise SystemExit(f"unexpected bytes writer expression {old}")
+        adapted = adapted.replace(old, new)
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("projecting bytes writer expressions changed native code")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "utf8fill":
+    types = """
+#define CHECK_FILL(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_FILL(PyUnicode_DATA, void *, PyObject *);
+CHECK_FILL(PyUnicode_GET_LENGTH, Py_ssize_t, PyObject *);
+CHECK_FILL(_PyBytesWriter_Dealloc, void, _PyBytesWriter *);
+CHECK_FILL(PyMem_Malloc, void *, size_t);
+CHECK_FILL(PyErr_NoMemory, PyObject *, void);
+CHECK_FILL(memcpy, void *, void *, const void *, size_t);
+CHECK_FILL(PyUnicode_SET_UTF8_LENGTH, void, PyObject *, Py_ssize_t);
+CHECK_FILL(PyUnicode_SET_UTF8, void, PyObject *, char *);
+CHECK_FILL(PyBytes_AS_STRING, char *, PyObject *);
+CHECK_FILL(unicode_fill_utf8, int, PyObject *);
+"""
+    for width in [1, 2, 4]:
+        types += f"""CHECK_FILL(ucs{width}lib_utf8_encoder, char *, _PyBytesWriter *, PyObject *,
+    const Py_UCS{width} *, Py_ssize_t, _Py_error_handler, const char *);
+"""
+    for source in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    # Project this single kind read to the existing byte accessor.
+    original = unit.read_text()
+    access = "((void)0, ((((void) (0)), ((PyASCIIObject*)((unicode))))->state.kind))"
+    anchor = "static int\nunicode_fill_utf8"
+    writer = "typedef struct {\n    PyObject *buffer;"
+    if (original.count(access) != 1 or original.count("->state") != 1 or
+            original.count(anchor) != 1 or original.count(writer) != 1 or
+            original.count("__builtin_unreachable()") != 1 or "snakeeyes_unicode_kind" in original):
+        raise SystemExit("unexpected UTF-8 writer layout or kind access")
+    adapted = original.replace(access, "snakeeyes_unicode_kind(unicode)")
+    adapted = adapted.replace(writer, writer.replace("struct {", "struct bytes_writer {"))
+    if adapted.count("((void) (0));") != 1 or adapted.count("((void) (0)), ") != 1:
+        raise SystemExit("unexpected disabled UTF-8 writer assertions")
+    adapted = adapted.replace("((void) (0));", "").replace("((void) (0)), ", "")
+    if adapted.count(r"cache[len] = '\0';") != 1:
+        raise SystemExit("unexpected UTF-8 terminator store")
+    adapted = adapted.replace(r"cache[len] = '\0';", "cache[len] = 0;")
+    # RefinedC accepts only a trailing switch default. The legal
+    # values are 1, 2 and 4, and all three cases terminate with break.
+    default = "    default:\n        __builtin_unreachable();\n"
+    last = "        break;\n    }\n    if (end == ((void *)0))"
+    if adapted.count(default) != 1 or adapted.count(last) != 1 or adapted.count("break;") != 3:
+        raise SystemExit("unexpected UTF-8 switch arms")
+    adapted = adapted.replace(default, "").replace(last, last.replace("    }", default + "    }"))
+    helper = "static inline int snakeeyes_unicode_kind(PyObject *unicode) { return " + access + "; }\n"
+    expose = "__typeof__(unicode_fill_utf8) *const keep_fill = unicode_fill_utf8;\n"
+    if object_code(original + expose) != object_code(adapted.replace(anchor, helper + anchor) + expose):
+        raise SystemExit("projecting UTF-8 writer kind changed native code")
+    adapted = adapted.replace(anchor, "extern int snakeeyes_unicode_kind(PyObject *);\n" + anchor)
+    adapted, seen = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if seen != 1 or "->state" in adapted:
+        raise SystemExit("unexpected unused UTF-8 writer bit-fields")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "utf8view":
+    types = """
+#define CHECK_VIEW(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_VIEW(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_VIEW(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_VIEW(PyErr_BadArgument, int, void);
+CHECK_VIEW(PyUnicode_IS_ASCII, unsigned int, PyObject *);
+CHECK_VIEW(PyUnicode_IS_COMPACT, unsigned int, PyObject *);
+CHECK_VIEW(PyUnicode_IS_COMPACT_ASCII, int, PyObject *);
+CHECK_VIEW(_PyUnicode_UTF8, char *, PyObject *);
+CHECK_VIEW(PyUnicode_UTF8, char *, PyObject *);
+CHECK_VIEW(PyUnicode_SET_UTF8, void, PyObject *, char *);
+CHECK_VIEW(PyUnicode_UTF8_LENGTH, Py_ssize_t, PyObject *);
+CHECK_VIEW(PyUnicode_SET_UTF8_LENGTH, void, PyObject *, Py_ssize_t);
+CHECK_VIEW(unicode_fill_utf8, int, PyObject *);
+CHECK_VIEW(unicode_ensure_utf8, int, PyObject *);
+CHECK_VIEW(PyUnicode_AsUTF8AndSize, const char *, PyObject *, Py_ssize_t *);
+CHECK_VIEW(PyUnicode_AsUTF8, const char *, PyObject *);
+"""
+    for source in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    # The left operand is exactly the expression in PyUnicode_IS_ASCII.
+    # Reuse the separately checked flag projections from UnicodeDataCode.
+    original = unit.read_text()
+    bitfields = """    struct {
+        unsigned int interned:2;
+        unsigned int kind:3;
+        unsigned int compact:1;
+        unsigned int ascii:1;
+        unsigned int statically_allocated:1;
+        unsigned int :24;
+    } state;"""
+    read = "(((void) (0)), ((PyASCIIObject*)((op))))->state.ascii"
+    if (original.count(bitfields) != 1 or original.count("->state") != 1 or
+            original.count(read + " && ") != 1 or original.count("((void) (0)), ") != 7 or
+            original.count("((void) (0));") != 2):
+        raise SystemExit("unexpected cached UTF-8 flag projection")
+    adapted = original.replace(read, "PyUnicode_IS_ASCII(op)")
+    adapted = adapted.replace("((void) (0)), ", "").replace("((void) (0));", "")
+    for field, name in [("PyObject ob_base", "unicode_ascii"), ("PyASCIIObject _base", "unicode_compact")]:
+        prefix = "typedef struct {\n    " + field + ";"
+        if adapted.count(prefix) != 1:
+            raise SystemExit("unexpected UTF-8 object declaration")
+        adapted = adapted.replace(prefix, prefix.replace("struct {", f"struct {name} {{"))
+    expose = """
+__typeof__(PyUnicode_SET_UTF8) *const keep_set_pointer = PyUnicode_SET_UTF8;
+__typeof__(PyUnicode_SET_UTF8_LENGTH) *const keep_set_length = PyUnicode_SET_UTF8_LENGTH;
+"""
+    # Expand the exact expression at this one use for the native comparison.
+    # The proof separately links the projected call to the byte accessor.
+    def inline_flags(program):
+        for field in ["ascii", "compact"]:
+            name = "PyUnicode_IS_" + field.upper()
+            declaration = f"extern unsigned int {name}(PyObject *);"
+            expr = read.replace("state.ascii", "state." + field)
+            body = f"static inline unsigned int {name}(PyObject *op) {{\n    return {expr};\n}}"
+            if sources["unicodeobject.c"].count(body) != 1 or program.count(declaration) != 1:
+                raise SystemExit("unexpected UTF-8 flag projection")
+            program = program.replace(declaration, body)
+        return program.replace("PyUnicode_IS_ASCII(op)", read) + expose
+    if object_code(inline_flags(original)) != object_code(inline_flags(adapted)):
+        raise SystemExit("UTF-8 accessor dispatch changed native code")
+    adapted = adapted.replace(bitfields, "    unsigned int state;")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "widechar":
+    types = """
+#define CHECK_WIDE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
+CHECK_WIDE(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_WIDE(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_WIDE(PyUnicode_DATA, void *, PyObject *);
+CHECK_WIDE(PyMem_Malloc, void *, size_t);
+CHECK_WIDE(PyMem_Free, void, void *);
+CHECK_WIDE(PyErr_NoMemory, PyObject *, void);
+CHECK_WIDE(PyErr_BadArgument, int, void);
+CHECK_WIDE(PyErr_SetString, void, PyObject *, const char *);
+CHECK_WIDE(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_WIDE(memcpy, void *, void *, const void *, size_t);
+CHECK_WIDE(wcslen, size_t, const wchar_t *);
+CHECK_WIDE(unicode_get_widechar_size, Py_ssize_t, PyObject *);
+CHECK_WIDE(unicode_copy_as_widechar, void, PyObject *, wchar_t *, Py_ssize_t);
+CHECK_WIDE(PyUnicode_AsWideChar, Py_ssize_t, PyObject *, wchar_t *, Py_ssize_t);
+CHECK_WIDE(PyUnicode_AsWideCharString, wchar_t *, PyObject *, Py_ssize_t *);
+"""
+    for source in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    original = unit.read_text()
+    access = "((void)0, ((((void) (0)), ((PyASCIIObject*)((unicode))))->state.kind))"
+    anchor = "static void\nunicode_copy_as_widechar"
+    if (original.count(access) != 2 or original.count("->state") != 2 or
+            original.count(anchor) != 1 or "struct wide_ascii" in original):
+        raise SystemExit("unexpected wide character kind accesses")
+    # On the target ABI the kind occupies bits 2 through 4. Test the
+    # masked state byte directly and check the resulting object code.
+    tests = [(access + " == sizeof(wchar_t)", 4), (access + " == PyUnicode_1BYTE_KIND", 1)]
+    # Give the anonymous header a stable name for the Rocq field proofs.
+    header = "typedef struct {\n    PyObject ob_base;\n    Py_ssize_t length;"
+    if original.count(header) != 1:
+        raise SystemExit("unexpected wide character header")
+    adapted = original.replace(header, header.replace("struct {", "struct wide_ascii {"))
+    for compare, width in tests:
+        if adapted.count(compare) != 1:
+            raise SystemExit("unexpected wide character kind test")
+        byte = "(*(const unsigned char *)&((PyASCIIObject *)unicode)->state)"
+        adapted = adapted.replace(compare, f"({byte} & 28) == {width * 4}")
+    adapted, seen = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if seen != 1 or adapted.count("->state") != 2 or "->state." in adapted:
+        raise SystemExit("unexpected wide character state")
+    if adapted.count("((void) (0));") != 5 or adapted.count("((void) (0)), ") != 1:
+        raise SystemExit("unexpected disabled wide character assertions")
+    adapted = adapted.replace("((void) (0));", "").replace("((void) (0)), ", "")
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("wide character kind projection changed native code")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "ucs4":
+    types = """
+#define CHECK_UCS(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+CHECK_UCS(PyUnicode_GET_LENGTH, Py_ssize_t, PyObject *);
+CHECK_UCS(PyUnicode_DATA, void *, PyObject *);
+CHECK_UCS(PyMem_Malloc, void *, size_t);
+CHECK_UCS(PyErr_NoMemory, PyObject *, void);
+CHECK_UCS(PyErr_Format, PyObject *, PyObject *, const char *, ...);
+CHECK_UCS(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_UCS(memcpy, void *, void *, const void *, size_t);
+CHECK_UCS(as_ucs4, Py_UCS4 *, PyObject *, Py_UCS4 *, Py_ssize_t, int);
+CHECK_UCS(PyUnicode_AsUCS4, Py_UCS4 *, PyObject *, Py_UCS4 *, Py_ssize_t, int);
+CHECK_UCS(PyUnicode_AsUCS4Copy, Py_UCS4 *, PyObject *);
+"""
+    for source in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "PyErr_Format",
+        """PyErr_Format(PyExc_SystemError,
+                         ucs4_short_message)""", "snakeeyes_ucs4_short",
+        "PyObject *exc, const char *fmt", "exc, fmt")
+    # As for the read and write paths, the proof links the checked
+    # kind accessor explicitly. No state field remains in this body.
+    original = unit.read_text()
+    access = "((void)0, ((((void) (0)), ((PyASCIIObject*)((string))))->state.kind))"
+    anchor = "static Py_UCS4*\nas_ucs4"
+    if (original.count(access) != 1 or original.count("->state") != 1 or
+            original.count(anchor) != 1 or "snakeeyes_unicode_kind" in original):
+        raise SystemExit("unexpected UCS4 kind access")
+    adapted = original.replace(access, "snakeeyes_unicode_kind(string)")
+    helper = "static inline int snakeeyes_unicode_kind(PyObject *string) { return " + access + "; }\n"
+    if object_code(original) != object_code(adapted.replace(anchor, helper + anchor)):
+        raise SystemExit("projecting UCS4 kind changed native code")
+    adapted = adapted.replace(anchor, "extern int snakeeyes_unicode_kind(PyObject *);\n" + anchor)
+    adapted, seen = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if seen != 1 or "->state" in adapted:
+        raise SystemExit("unexpected unused UCS4 bit-fields")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "unicodewrite":
+    types = """
+#define CHECK_WRITE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_IndexError, PyObject **: 1, default: 0), "PyExc_IndexError");
+_Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+_Static_assert(_Generic(&PyUnicode_Type, PyTypeObject *: 1, default: 0), "PyUnicode_Type");
+CHECK_WRITE(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_WRITE(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_WRITE(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_WRITE(Py_REFCNT, Py_ssize_t, PyObject *);
+CHECK_WRITE(_PyObject_IsUniquelyReferenced, int, PyObject *);
+CHECK_WRITE(PyUnicode_HASH, Py_hash_t, PyObject *);
+CHECK_WRITE(PyUnicode_CHECK_INTERNED, unsigned int, PyObject *);
+CHECK_WRITE(PyUnicode_IS_ASCII, unsigned int, PyObject *);
+CHECK_WRITE(PyUnicode_IS_COMPACT, unsigned int, PyObject *);
+CHECK_WRITE(PyUnicode_GET_LENGTH, Py_ssize_t, PyObject *);
+CHECK_WRITE(PyUnicode_DATA, void *, PyObject *);
+CHECK_WRITE(PyUnicode_MAX_CHAR_VALUE, Py_UCS4, PyObject *);
+CHECK_WRITE(PyErr_SetString, void, PyObject *, const char *);
+CHECK_WRITE(PyErr_BadArgument, int, void);
+CHECK_WRITE(unicode_modifiable, int, PyObject *);
+CHECK_WRITE(unicode_check_modifiable, int, PyObject *);
+CHECK_WRITE(PyUnicode_WRITE, void, int, void *, Py_ssize_t, Py_UCS4);
+CHECK_WRITE(PyUnicode_WriteChar, int, PyObject *, Py_ssize_t, Py_UCS4);
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+    # Factor the two uses of PyUnicode_KIND, retaining an explicit
+    # obligation for the byte projection checked by unicodechar.
+    original = unit.read_text()
+    access = "((void)0, ((((void) (0)), ((PyASCIIObject*)(({}))))->state.kind))"
+    interned = "(((void) (0)), ((PyASCIIObject*)((op))))->state.interned"
+    get_hash = "(((void) (0)), ((PyASCIIObject*)((op))))->hash"
+    anchor = "static inline unsigned int PyUnicode_CHECK_INTERNED"
+    if (original.count(access.format("op")) != 1 or original.count(access.format("unicode")) != 1 or
+            original.count(interned) != 1 or original.count(get_hash) != 1 or
+            original.count("->state") != 3 or original.count(anchor) != 1 or
+            original.count("PyUnicode_CHECK_INTERNED(") != 2 or "snakeeyes_unicode_" in original):
+        raise SystemExit("unexpected Unicode write accessors")
+    adapted = original.replace(access.format("op"), "snakeeyes_unicode_kind(op)")
+    adapted = adapted.replace(access.format("unicode"), "snakeeyes_unicode_kind(unicode)")
+    adapted = adapted.replace(get_hash, "((PyASCIIObject *)op)->hash")
+    # The two low state bits encode all interning modes.
+    projected = "(unsigned int)((((unsigned char *)op)[32] >> 0) & 3)"
+    adapted = adapted.replace(interned, projected)
+    helper = "static inline int snakeeyes_unicode_kind(PyObject *op) { return " + access.format("op") + "; }\n"
+    if object_code(original) != object_code(adapted.replace(anchor, helper + anchor)):
+        raise SystemExit("extracted Unicode write accessors changed native code")
+    probe = "#include <Python.h>\n" + """
+int main(void) {
+    PyASCIIObject x = {0};
+    PyObject *op = (PyObject *)&x;
+    for (int byte = 0; byte < 256; byte++) {
+        ((unsigned char *)op)[32] = (unsigned char)byte;
+        if (PyUnicode_CHECK_INTERNED(op) != """ + projected + """) return 1;
+    }
+    return 0;
+}
+"""
+    program = work / "check_interned"
+    subprocess.run(cc + ["-O2", "-o", str(program), "-xc", "-"], input=probe, text=True, check=True)
+    subprocess.run([str(program)], check=True)
+    adapted = adapted.replace(anchor, "extern int snakeeyes_unicode_kind(PyObject *);\n" + anchor)
+    adapted, seen = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if seen != 1 or "->state" in adapted:
+        raise SystemExit("unexpected Unicode state declaration")
+    adapted = adapted.replace("typedef struct {\n    PyObject ob_base;",
+                              "typedef struct write_ascii {\n    PyObject ob_base;")
+    adapted = adapted.replace("PyUnicode_CHECK_INTERNED(", "snakeeyes_unicode_interned(")
+    types = types.replace("PyUnicode_CHECK_INTERNED", "snakeeyes_unicode_interned")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "unicodenew":
+    types = """
+#define CHECK_NEW(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+_Static_assert(_Generic(&PyUnicode_Type, PyTypeObject *: 1, default: 0), "PyUnicode_Type");
+CHECK_NEW(PyErr_SetString, void, PyObject *, const char *);
+CHECK_NEW(PyErr_NoMemory, PyObject *, void);
+CHECK_NEW(PyObject_Malloc, void *, size_t);
+CHECK_NEW(_PyObject_Init, void, PyObject *, PyTypeObject *);
+CHECK_NEW(unicode_get_empty, PyObject *, void);
+CHECK_NEW(PyUnicode_New, PyObject *, Py_ssize_t, Py_UCS4);
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+    # All five adjacent state writes cover one byte. No read or call
+    # occurs between them. Require the exact original statement group.
+    original = unit.read_text()
+    stores = "\n".join(f"    ((((PyASCIIObject*)((unicode))))->state).{field} = {expr};"
+                       for field, expr in [("interned", "0"), ("kind", "kind"),
+                                           ("compact", "1"), ("ascii", "is_ascii"),
+                                           ("statically_allocated", "0")])
+    if (original.count(stores) != 1 or original.count("->state") != 5 or
+            "snakeeyes_unicode_store" in original):
+        raise SystemExit("unexpected Unicode state initialization")
+    helper = """static inline void
+snakeeyes_unicode_store(PyCompactUnicodeObject *unicode, int kind, int is_ascii)
+{
+    ((unsigned char *)unicode)[32] = (unsigned char)(((kind & 7) << 2) | 32 | ((is_ascii & 1) << 6));
+}
+"""
+    anchor = "PyObject *\nPyUnicode_New"
+    adapted = original.replace(stores, "    snakeeyes_unicode_store(unicode, kind, is_ascii);")
+    adapted, seen = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if seen != 1 or adapted.count(anchor) != 1 or "->state" in adapted:
+        raise SystemExit("unexpected Unicode state declaration")
+    adapted = adapted.replace(anchor, helper + anchor)
+    adapted = adapted.replace("typedef struct {\n    PyObject ob_base;",
+                              "typedef struct new_ascii {\n    PyObject ob_base;")
+    adapted = adapted.replace("typedef struct {\n    PyASCIIObject _base;",
+                              "typedef struct new_compact {\n    PyASCIIObject _base;")
+    # Check the extraction boundary with the original five bit-field
+    # stores. The separately translated byte store is checked for each
+    # reachable (kind, is_ascii) pair, including all padding bytes.
+    original_helper = helper.split("{", 1)[0] + "{\n" + stores + "\n}\n"
+    factored = original.replace(stores, "    snakeeyes_unicode_store(unicode, kind, is_ascii);")
+    if object_code(original) != object_code(factored.replace(anchor, original_helper + anchor)):
+        raise SystemExit("factoring Unicode state writes changed native code")
+    cases = [(1, 0), (1, 1), (2, 0), (4, 0)]
+    wrappers = "".join(
+        f"void put_{k}_{a}(PyCompactUnicodeObject *p) {{ snakeeyes_unicode_store(p, {k}, {a}); }}\n"
+        for k, a in cases)
+    header = "#include <Python.h>\n"
+    if object_code(header + original_helper + wrappers) != object_code(header + helper + wrappers):
+        raise SystemExit("specialized Unicode state byte changed native code")
+    probe = header + "#include <string.h>\n" + helper + original_helper.replace(
+        "snakeeyes_unicode_store", "original_store") + """
+int main(void) {
+    PyCompactUnicodeObject a = {0}, b = {0};
+    for (int kind = 0; kind < 8; kind++) {
+        for (int ascii = 0; ascii < 2; ascii++) {
+            for (int byte = 0; byte < 256; byte++) {
+                memset(&a._base.state, byte, sizeof(a._base.state));
+                memcpy(&b, &a, sizeof(a));
+                original_store(&a, kind, ascii);
+                snakeeyes_unicode_store(&b, kind, ascii);
+                if (memcmp(&a, &b, sizeof(a))) return 1;
+            }
+        }
+    }
+    return 0;
+}
+"""
+    program = work / "unicode_store"
+    subprocess.run(cc + ["-O2", "-o", str(program), "-xc", "-"], input=probe, text=True, check=True)
+    subprocess.run([str(program)], check=True)
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "unicoderead":
+    types = """
+#define CHECK_READ(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_IndexError, PyObject **: 1, default: 0), "PyExc_IndexError");
+_Static_assert((Py_UCS4)-1 == 4294967295U, "unsigned read failure");
+CHECK_READ(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_READ(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_READ(PyUnicode_GET_LENGTH, Py_ssize_t, PyObject *);
+CHECK_READ(PyUnicode_DATA, void *, PyObject *);
+CHECK_READ(PyErr_SetString, void, PyObject *, const char *);
+CHECK_READ(PyErr_BadArgument, int, void);
+CHECK_READ(PyUnicode_READ, Py_UCS4, int, const void *, Py_ssize_t);
+CHECK_READ(PyUnicode_ReadChar, Py_UCS4, PyObject *, Py_ssize_t);
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+    # Reuse the separately checked kind accessor from unicodechar.
+    # Compare the caller with an inline helper containing the original
+    # bit-field read. The generated version links that helper externally.
+    original = unit.read_text()
+    access = "((void)0, ((((void) (0)), ((PyASCIIObject*)((unicode))))->state.kind))"
+    fail = "return (Py_UCS4)-1;"
+    anchor = "static inline Py_UCS4 PyUnicode_READ"
+    if (original.count(access) != 1 or original.count("->state") != 1 or
+            original.count(fail) != 2 or original.count(anchor) != 1 or
+            "snakeeyes_unicode_kind" in original):
+        raise SystemExit("unexpected Unicode read adaptation")
+    adapted = original.replace(access, "snakeeyes_unicode_kind(unicode)")
+    # Caesium's integer cast requires the source integer to fit directly.
+    adapted = adapted.replace(fail, "return 4294967295U;")
+    helper = "static inline int snakeeyes_unicode_kind(PyObject *unicode) { return " + access + "; }\n"
+    if object_code(original) != object_code(adapted.replace(anchor, helper + anchor)):
+        raise SystemExit("extracted Unicode kind read or unsigned failure changed native code")
+    adapted = adapted.replace(anchor, "extern int snakeeyes_unicode_kind(PyObject *);\n" + anchor)
+    adapted, seen = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if seen != 1 or "->state" in adapted:
+        raise SystemExit("unexpected unused Unicode bit-fields")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
 
 if module == "unicodechar":
     types = """
@@ -4193,6 +5598,16 @@ CHECK_GCVAR(_PyObject_GC_NewVar, PyVarObject *, PyTypeObject *, Py_ssize_t);
     for header in [sources["Python/gc.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
 
+if module == "objectdrop":
+    for name, fn in [("object.c", "_Py_Dealloc"), ("typeobject.c", "object_dealloc")]:
+        types = f"""
+_Static_assert(_Generic(&Py_TYPE, PyTypeObject *(*)(PyObject *): 1, default: 0), "Py_TYPE");
+_Static_assert(_Generic(&{fn}, void (*)(PyObject *): 1, default: 0), "{fn}");
+"""
+        for header in [sources[name], unit.read_text()]:
+            subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                           text=True, check=True)
+
 if module == "gcnew":
     types = """
 _Static_assert(_Generic(&Py_SET_TYPE, void (*)(PyObject *, PyTypeObject *): 1, default: 0), "Py_SET_TYPE");
@@ -4663,7 +6078,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then

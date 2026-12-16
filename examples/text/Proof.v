@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Indexed Text.
-From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Slices CString Text.
+From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Slices CString Text
+  Ternary Stack Branch TemporaryInt.
 From SnakeEyes.Examples.Text Require Import Code.
 Local Open Scope string_scope.
 Local Open Scope list_scope.
@@ -150,3 +151,115 @@ Section Clients.
     - by iApply (wp_equal_size with "Hfn Hapi").
   Qed.
 End Clients.
+
+Local Open Scope Z_scope.
+
+Lemma promoted_octet (b : byte) :
+  val_of_Z (byte_val b) i32 None = Some (i2v (byte_val b) i32).
+Proof.
+  have Hb : val_to_Z [MByte b None] u8 = Some (byte_val b) by done.
+  have Hrange := val_to_Z_in_range _ _ _ Hb. change (0 ≤ byte_val b ≤ 255) in Hrange.
+  rewrite /i2v /val_of_Z bool_decide_true; first done.
+  change (-2147483648 ≤ byte_val b ≤ 2147483647). lia.
+Qed.
+
+Section Identity.
+  Context `{!refinedcG Σ}.
+  Implicit Types (Φ : val -> iProp Σ).
+
+  (* Either temporary can fail independently. On a hit the integer is
+     saved before releasing that frame's one owned reference. *)
+  Lemma wp_same_ordinal helper ordinal drop same p iv n Φ :
+    val_to_Z iv i32 = Some n ->
+    fntbl_entry helper (impl_same_ordinal ordinal drop same) -∗
+    WP Call (Val ordinal) [Val iv] {{ integer_steps i32 (call_pair same p) drop Φ }} -∗
+    WP call_index helper p iv {{ Φ }}.
+  Proof.
+    iIntros (Hi) "Hfn Hcall".
+    iApply (wp_call (val_of_loc helper) [val_of_loc p; iv] with "Hfn").
+    - apply val_to_of_loc.
+    - constructor; first apply val_of_loc_n_length.
+      constructor; [exact (val_to_Z_length _ _ _ Hi)|constructor].
+    - iNext. iIntros (params ls Hlayout) "Hargs Hlocals".
+      inversion Hlayout as [|a ? rest ? Ha Hr]; subst.
+      inversion Hr as [|b ? tail ? Hb Ht]; subst. inversion Ht; subst.
+      iDestruct (big_sepL2_length with "Hlocals") as %Hlen.
+      destruct ls as [|r [|c [|? ?]]]; try discriminate. simpl.
+      iDestruct "Hargs" as "(Ha & Hb & _)". iDestruct "Hlocals" as "(Hr & Hc & _)".
+      iExists (λ v, (a ↦|void*| ∗ b ↦|it_layout i32| ∗
+        r ↦|it_layout i32| ∗ c ↦|void*| ∗ Φ v)%I).
+      iSplitL; last first.
+      { iIntros (v) "(Ha & Hb & Hr & Hc & HΦ)". by iFrame. }
+      iApply wps_goto; first done. iNext. rewrite /subst_stmt /subst_l /subst /=.
+      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_int_local _ _ _ _ _ Hb Hi with "Hb"). iIntros "Hb".
+      iDestruct (forget_int _ _ _ _ Hb Hi with "Hb") as "Hb".
+      iApply (wp_wand with "Hcall"). iIntros (v) "H".
+      iApply (wps_choose_temporary i32 (call_pair same p) drop Φ with "Hc H"). iSplit.
+      + iIntros "Hc Hnull". iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        do 2 (iApply wps_goto; [done|iNext]). simpl. wps_bind.
+        iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
+        iApply wps_return. by iFrame.
+      + iIntros (q Hc) "Hc Hsame".
+        iApply wps_goto; first done. iNext. rewrite /subst_stmt /subst_l /subst /=.
+        wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+        iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+        iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+        iApply (wp_ptr_local _ _ _ Hc with "Hc"). iIntros "Hc".
+        iApply (wp_wand with "Hsame"). iIntros (z) "Hrelease".
+        iApply (wps_save_release i32 drop Φ _ _ _ _ _ _ Hc with "Hc Hr Hrelease").
+        iIntros "Hc Hr HΦ". by iFrame.
+  Qed.
+
+  Definition ascii_compare helper b p := call_index helper p (i2v (byte_val b) i32).
+
+  Theorem wp_ascii_identity client decode drop helper b Φ :
+    fntbl_entry client (impl_client_ascii_identity decode drop helper) -∗
+    (∀ a, byte_buffer a [byte_val b] -∗
+      WP call_three decode a (i2v 1 i64) NULL_loc
+        {{ v, byte_buffer a [byte_val b] ∗ integer_steps i32 (ascii_compare helper b) drop Φ v }}) -∗
+    WP Call (Val client) [Val [MByte b None]] {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcall".
+    iApply (wp_call (val_of_loc client) [[MByte b None]] with "Hfn").
+    - apply val_to_of_loc.
+    - constructor; [done|constructor].
+    - iNext. iIntros (params ls Hlayout) "Hargs Hlocals".
+      inversion Hlayout as [|a ? rest ? Ha Hr]; subst. inversion Hr; subst.
+      iDestruct (big_sepL2_length with "Hlocals") as %Hlen.
+      destruct ls as [|r [|c [|? ?]]]; try discriminate. simpl.
+      iDestruct "Hargs" as "[Ha _]". iDestruct "Hlocals" as "(Hr & Hc & _)".
+      iExists (λ v, (a ↦|it_layout u8| ∗ r ↦|it_layout i32| ∗ c ↦|void*| ∗ Φ v)%I).
+      iSplitL; last first.
+      { iIntros (v) "(Ha & Hr & Hc & HΦ)". by iFrame. }
+      iApply wps_goto; first done. iNext. rewrite /subst_stmt /subst_l /subst /=.
+      wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_cast_loc _ _ a); first apply val_to_of_loc. iNext.
+      iApply @wp_value. simpl. iApply @wp_value. simpl.
+      iDestruct (heap_mapsto_loc_in_bounds_0 with "Ha") as "#Hbounds".
+      iDestruct (loc_in_bounds_ptr_in_range with "Hbounds") as %[Hmin _].
+      rewrite /min_alloc_start in Hmin.
+      iPoseProof ("Hcall" $! a with "[Ha]") as "Hcall".
+      { iExists [b]. iFrame. iPureIntro. split; [lia|done]. }
+      iApply (wp_wand with "Hcall"). iIntros (v) "[Ha H]".
+      iDestruct "Ha" as (bs [_ Hbs]) "Ha". destruct bs as [|x [|? ?]]; try discriminate.
+      injection Hbs as Hbyte.
+      have Hv : val_to_Z [MByte x None] u8 = Some (byte_val b) by rewrite -Hbyte.
+      iApply (wps_choose_temporary i32 (ascii_compare helper b) drop Φ with "Hc H"). iSplit.
+      + iIntros "Hc Hnull". iDestruct (forget_int _ _ _ _ Ha Hv with "Ha") as "Ha".
+        do 2 (iApply wps_goto; [done|iNext]). simpl. wps_bind.
+        iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
+        iApply wps_return. by iFrame.
+      + iIntros (p Hc) "Hc Hsame".
+        iApply wps_goto; first done. iNext. rewrite /subst_stmt /subst_l /subst /=.
+        wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+        iApply (wp_ptr_local _ _ _ Hc with "Hc"). iIntros "Hc".
+        iApply wp_operand. iApply (wp_int_local _ _ _ _ _ Ha Hv with "Ha"). iIntros "Ha".
+        iDestruct (forget_int _ _ _ _ Ha Hv with "Ha") as "Ha".
+        iApply (wp_cast_int _ _ (i2v (byte_val b) i32) (byte_val b));
+          [exact Hv|exact (promoted_octet b)|]. iNext.
+        iApply (wp_wand with "Hsame"). iIntros (z) "Hrelease".
+        iApply (wps_save_release i32 drop Φ _ _ _ _ _ _ Hc with "Hc Hr Hrelease").
+        iIntros "Hc Hr HΦ". by iFrame.
+  Qed.
+End Identity.

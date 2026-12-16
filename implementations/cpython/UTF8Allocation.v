@@ -1,8 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Text.
 From SnakeEyes.CAPI Require Import Stack CString Branch.
-From SnakeEyes.CPython Require Import BufferAddress BufferMethods Thread ReferenceWrappers
-  UTF8Frame UTF8Start UTF8Single UnicodeDecode.
+From SnakeEyes.CPython Require Import BufferAddress UnicodeAllocation UTF8Frame UTF8Start.
 
 Local Open Scope string_scope.
 Local Open Scope Z_scope.
@@ -30,9 +29,7 @@ Section Allocation.
     byte_buffer p data -∗ loc_in_bounds (p +ₗ character_count data) 0.
   Proof. apply buffer_cursor. rewrite /character_count. lia. Qed.
 
-  Definition ascii_space (R : iProp Σ) K v :=
-    (⌜val_to_loc v = Some NULL_loc⌝ ∗ R ∨
-      ∃ u, ⌜v = val_of_loc u ∧ u ≠ NULL_loc⌝ ∗ wp_if_precond u ∗ K u)%I.
+  Definition ascii_space (R : iProp Σ) K v := unicode_space R K v.
 
   Definition uf_storage f p n u :=
     (⌜has_layout_loc (uf_starts f) void* ∧ has_layout_loc (uf_end f) void* ∧
@@ -71,22 +68,12 @@ Section Allocation.
     iApply (wp_int_local _ _ _ _ _ Hn Hi with "Hn"). iIntros "Hn".
     iApply (wp_cast_int _ _ (i2v 127 u32) 127); [done|done|]. iNext.
     iApply (wp_wand with "Halloc"). iIntros (v) "Hspace".
-    iDestruct "Hspace" as "[[%Hv Hfail]|Hok]".
-    - iApply (wps_store _ _ _ PtrOp with "Hu"); first exact (val_to_loc_length _ (ex_intro _ _ Hv)).
-      iIntros (Hu) "Hu". wps_bind. iApply wp_left_operand.
-      iApply (wp_reference_load _ _ _ _ Hu Hv with "Hu"). iIntros "Hu".
-      iApply (wp_is_null _ _ Hv). iApply (wps_if _ _ _ _ _ _ _ 1); first done.
-      utf8_jump. iApply wps_return.
-      iPoseProof (forget_reference _ _ _ Hu Hv with "Hu") as "Hu".
+    iApply (wps_unicode_space with "Hu Hspace"). iSplit.
+    - iIntros "Hu Hfail". utf8_jump. iApply wps_return.
       iPoseProof (forget_pointer _ _ Hbase with "Hbase") as "Hbase".
       iPoseProof (forget_pointer _ _ Hend with "Hend") as "Hend".
       by iApply (uf_close _ _ _ _ _ _ _ Hl Hi with "[$Hs $Hn $Hout] [$Hu $Hbase $Hend] Hfail").
-    - iDestruct "Hok" as (u [-> Hnz]) "[Htest Hsuccess]".
-      iApply (wps_store _ _ _ PtrOp with "Hu"); first apply val_of_loc_n_length.
-      iIntros (Hu) "Hu". wps_bind. iApply wp_left_operand.
-      iApply (wp_ptr_local _ _ _ Hu with "Hu"). iIntros "Hu".
-      iApply (wp_pointer_null with "Htest"). rewrite bool_decide_false; last done.
-      iApply (wps_if _ _ _ _ _ _ _ 0); first done. utf8_jump.
+    - iIntros (u [Hnz Hu]) "Hu Hsuccess". utf8_jump.
       by iApply ("Hnext" $! u with "[] [$Hs $Hn $Hout] [$Hbase $Hend $Hu] Hsuccess").
   Qed.
 End Allocation.

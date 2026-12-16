@@ -15,6 +15,7 @@ def bind(name, args, result):
 
 read = bind("read", [obj, size], char)
 ordinal = bind("ordinal", [integer], obj)
+ascii_identity = bind("ascii_identity", [c.c_ubyte], integer)
 substring = bind("substring", [obj, size, size], obj)
 concat = bind("concat", [obj, obj], obj)
 convert = bind("from_object", [obj], obj)
@@ -28,6 +29,17 @@ find = bind("find", [obj, obj, size, size, integer], size)
 find_char = bind("find_char", [obj, char, size, size, integer], size)
 tail = bind("tailmatch", [obj, obj, size, size, integer], size)
 count = bind("count", [obj, obj, size, size], size)
+
+# The generated client releases both references on a cache hit.
+for value in range(128):
+    assert ascii_identity(value) == 1
+for value in (128, 194, 237, 255):
+    try:
+        ascii_identity(value)
+    except UnicodeDecodeError as error:
+        assert error.object == bytes([value])
+    else:
+        raise AssertionError(value)
 
 # CPython stores two separate, immortal 128-entry character arrays.
 for value in range(256):
