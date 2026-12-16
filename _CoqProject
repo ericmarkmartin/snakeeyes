@@ -1399,6 +1399,7 @@ theories/Palladium/FrameAnalysisExamples.v
 theories/Palladium/FrameAnalysisSafety.v
 theories/Palladium/FrameBody.v
 theories/Palladium/FrameBounds.v
+theories/Palladium/FrameCaller.v
 theories/Palladium/FrameCompression.v
 theories/Palladium/FrameControl.v
 theories/Palladium/FrameEmbedding.v

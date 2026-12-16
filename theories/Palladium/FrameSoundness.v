@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Objects Result Effects Interop CallStack P
 From SnakeEyes.Iris Require Import Ownership Size Interop.
 From SnakeEyes.Palladium Require Import Language Execution Binding SequentialWP StackWP
   Expression ExpressionMachine ExpressionEffects ExpressionOwnership ExpressionBoundary
-  ExpressionFrame ExpressionEntry FrameControl FrameOperands FrameOpenTyping FrameStackWP.
+  ExpressionFrame ExpressionEntry FrameControl FrameOperands FrameSteps FrameOpenTyping FrameStackWP.
 
 Section Soundness.
   Context `{EqDecision Name} {W Frame Native C K : Type} `{Countable Id, !objectsG Σ Id,
@@ -22,7 +22,7 @@ Section Soundness.
   Variable inputs : list (datum Id).
   Variable ks : list (frame_save Id + K)%type.
   Variable Φ : api_result Id Id -> iProp Σ.
-  Hypothesis linked : call_object api = call m.
+  Local Notation effective := (replace_calls api (call m)).
 
   Local Notation python := (frame_participant api bodies).
   Local Notation p := (mixed (resolve m) python native).
@@ -41,7 +41,7 @@ Section Soundness.
      when reusing an old expression derivation, no call is discharged
      by running the specified relation as a substitute for the body. *)
   Lemma wp_frame_instruction stack op code w :
-    frame_support api table inputs γ heap policy stack op w ->
+    frame_support effective table inputs γ heap policy stack op w ->
     calls -∗ token (w,None) -∗ frame (active stack) w None -∗
     frame_next api bodies native m γ δ heap extra table inputs ks Φ stack op code w -∗
     run_body stack (op :: code).
@@ -81,7 +81,7 @@ Section Soundness.
   Qed.
 
   Theorem frame_typed_wp stack code w :
-    frame_typed api table inputs γ heap policy post stack code w ->
+    frame_typed effective table inputs γ heap policy post stack code w ->
     calls -∗ token (w,None) -∗ frame (active stack) w None -∗ frame_return -∗
     run_body stack code.
   Proof.

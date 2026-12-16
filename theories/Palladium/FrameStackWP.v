@@ -33,7 +33,8 @@ Section Steps.
   Local Notation policy := (private_roots extra).
   Local Notation frame := (protected_frame γ heap policy).
   Local Notation active := (active_roots table inputs).
-  Local Notation action := (instruction_effect api table inputs).
+  Local Notation effective := (replace_calls api (call m)).
+  Local Notation action := (instruction_effect effective table inputs).
   Local Notation calls := (call_spec m (physical δ core) (root γ) (stack_call p δ)).
 
   Lemma wp_frame_respond out w :
@@ -78,9 +79,11 @@ Section Steps.
     iMod ("Hsupport" with "Hframe") as "[%Hen Hafter]". iModIntro.
     iApply (wp_python_step _ _ _ _ _ _ (w,None) with "Ht").
     { destruct Hen as (out & after & Ha). do 2 eexists.
+      apply (proj1 (frame_independent api (call m) _ _ _ _)).
       eapply FrameContinue; first exact Hordinary. by apply InvokeStep. }
     iIntros (act after Hact) "Ht".
-    apply (ordinary_frame api table inputs stack (op :: code) _ _ _ Hordinary) in Hact as (q & err & Hmove & ->).
+    apply (proj2 (frame_independent api (call m) _ _ _ _)) in Hact.
+    apply (ordinary_frame effective table inputs stack (op :: code) _ _ _ Hordinary) in Hact as (q & err & Hmove & ->).
     apply invoke_step in Hmove as (r & next & Ha & -> & [= -> ->]).
     iMod ("Hafter" $! r next with "[//]") as "Hframe".
     by iApply ("Hnext" $! r next with "[//] Ht Hframe").
@@ -90,13 +93,12 @@ Section Steps.
      locals stay rooted until the matching ResumeBody. An error
      returns through the same continuation with its indicator set. *)
   Lemma wp_frame_request f xs rest code w :
-    call_object api = call m ->
     let stack := request_operands f xs rest in
     let op := InvokeObject (length xs) in
     calls -∗ token (w,None) -∗ frame (active stack) w None -∗
     frame_next stack op code w -∗ run_body stack (op :: code).
   Proof.
-    iIntros (Hapi stack op) "#Hcall Ht Hframe Hnext".
+    iIntros (stack op) "#Hcall Ht Hframe Hnext".
     iApply (wp_python_step _ _ _ _ _ _ (w,None) with "Ht").
     { do 2 eexists. apply FrameRequest. }
     iIntros (act after Hact) "Ht".
@@ -115,7 +117,7 @@ Section Steps.
       with "Hcore [Hf Hargs Hrest] Hr") as "Hframe".
     { rewrite Hheld list_roots_app reverse_loans list_roots_cons. by iFrame. }
     have Hmove : action op stack w (tagged_exit ObjectValue out) actual.
-    { rewrite /op /stack request_effect operands_decoded Hapi lift_value_exact. by exists out. }
+    { rewrite /op /stack request_effect operands_decoded lift_value_exact. by exists out. }
     have Hpending : pending (tagged_exit ObjectValue out) = pending out by destruct out.
     iEval (rewrite -Hpending) in "Ht Hframe".
     iMod ("Hnext" $! (tagged_exit ObjectValue out) actual with "[//] Ht Hframe") as "Hwp".
