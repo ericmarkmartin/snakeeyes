@@ -1858,6 +1858,44 @@ a run and fixes the same outcome, either the Echo argument or the
 pending exception from calling an unsupported object. Existing
 frames retain their own saved inputs if the policy changes mid-run.
 
+### Changing implementations during argument evaluation
+
+```python
+def routed(use, x):
+    return use(use(x).trigger)
+```
+
+The outer call saves `use` before evaluating the inner call.
+The [getter](../theories/Palladium/SavedGlobalModel.v) updates
+the namespace. On success it returns the same `x`. Both calls
+then receive exactly the same callable and argument identities.
+Their implementations can differ because the outer dispatch sees
+the new namespace. If the getter raises, its update survives and
+the outer call never runs.
+
+[FieldPath.v](../theories/Palladium/FieldPath.v) composes effectful
+receiver and name evaluation with attribute lookup.
+[RoutedField.v](../theories/Palladium/RoutedField.v) derives the
+result and records the seven instructions. The [sort check](../theories/Palladium/RoutedAnalysis.v)
+succeeds, but checking only calls cannot justify the field read.
+[RoutedTyping.v](../theories/Palladium/RoutedTyping.v) proves that
+operation with the original graph update rule.
+
+[FrameRedirect.v](../theories/Palladium/FrameRedirect.v) transports
+the caller's ownership proof to a new registry using inclusion of
+completed nested calls. The shared stack must still establish progress
+and ownership for each new callee. [CallbackSubstitution.v](../theories/Palladium/CallbackSubstitution.v)
+discharges those obligations for the Echo and Relay choices.
+[RoutedSafety.v](../theories/Palladium/RoutedSafety.v) obtains a
+machine run and Iris safety for every policy.
+
+One lifetime detail matters. The registry holds a separate root for
+the replacement code. [RoutedSweep.v](../theories/Palladium/RoutedSweep.v)
+proves that after rebinding, a sweep keeps code 6 exactly when it or
+the old target 5 is rooted. The registry can therefore let 5 go.
+This is a separate collector rule. The example run does not insert a
+collection into the getter.
+
 ## Keeping native state private
 
 A Python proof can describe only the public world `W`. A binding may

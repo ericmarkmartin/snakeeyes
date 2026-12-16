@@ -1970,6 +1970,7 @@ theories/Palladium/CallbackFrameSafety.v
 theories/Palladium/CallbackFrames.v
 theories/Palladium/CallbackRefinement.v
 theories/Palladium/CallbackScript.v
+theories/Palladium/CallbackSubstitution.v
 theories/Palladium/CallbackTiming.v
 theories/Palladium/Callbacks.v
 theories/Palladium/CallerSound.v
@@ -2165,6 +2166,7 @@ theories/Palladium/FallbackGraph.v
 theories/Palladium/FallbackHooks.v
 theories/Palladium/FallbackRuns.v
 theories/Palladium/FallbackWP.v
+theories/Palladium/FieldPath.v
 theories/Palladium/FinallyProgram.v
 theories/Palladium/FinallyProof.v
 theories/Palladium/FinallyResult.v
@@ -2238,6 +2240,7 @@ theories/Palladium/FrameProduct.v
 theories/Palladium/FrameProducts.v
 theories/Palladium/FrameProjection.v
 theories/Palladium/FrameReadiness.v
+theories/Palladium/FrameRedirect.v
 theories/Palladium/FrameResults.v
 theories/Palladium/FrameSafety.v
 theories/Palladium/FrameSequences.v
@@ -2662,6 +2665,11 @@ theories/Palladium/ReturnTyping.v
 theories/Palladium/ReturnUpdate.v
 theories/Palladium/RootCoverage.v
 theories/Palladium/RootOnly.v
+theories/Palladium/RoutedAnalysis.v
+theories/Palladium/RoutedField.v
+theories/Palladium/RoutedSafety.v
+theories/Palladium/RoutedSweep.v
+theories/Palladium/RoutedTyping.v
 theories/Palladium/Safety.v
 theories/Palladium/SavedGlobalGraph.v
 theories/Palladium/SavedGlobalModel.v
