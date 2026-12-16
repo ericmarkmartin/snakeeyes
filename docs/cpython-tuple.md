@@ -115,6 +115,17 @@ test in the trashcan guard explicit. The generator forces emission of
 the private destructor and compares optimized native code across these
 two edits.
 
+[TuplePoolPush.v](../implementations/cpython/TuplePoolPush.v) proves
+the insertion decision against that translation. Zero and sizes over
+20 bypass the counter read. For a supported size, a negative counter
+disables caching and a counter of at least 2000 leaves the bucket full.
+Only a counter in range reaches the exact-type test. Rejection returns
+zero and keeps the old head and slot zero untouched. On success the
+[write proof](../implementations/cpython/TuplePushWrite.v) moves the
+old head into slot zero, writes the tuple address to the head and
+increments the counter. The link carries no Python ownership. The
+rules work with a read share or full ownership of the type and size.
+
 [TupleRecycle.v](../implementations/cpython/TupleRecycle.v) discharges
 the reference reset with the extracted helper under the disabled-tracer
 condition. A recycled tuple retains its type and size. Its saved link

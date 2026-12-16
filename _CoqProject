@@ -4715,3 +4715,8 @@ implementations/cpython/ByteArrayConcatReserve.v
 implementations/cpython/ByteArrayConcatLinked.v
 implementations/cpython/ByteArrayConcatFailure.v
 implementations/cpython/ByteArrayConcatRight.v
+implementations/cpython/TuplePushFrame.v
+implementations/cpython/TuplePushCheck.v
+implementations/cpython/TuplePushWrite.v
+implementations/cpython/TuplePushIndex.v
+implementations/cpython/TuplePoolPush.v
