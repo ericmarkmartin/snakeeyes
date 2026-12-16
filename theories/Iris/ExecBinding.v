@@ -3,6 +3,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects ImportExecution ModuleMetadata.
 From SnakeEyes.Iris Require Import Contract Effects EffectConsequence OperatorPhase
   ObjectCall Loan Publication ImportExecution ModuleMetadata.
+Require SnakeEyes.Iris.FourLoans.
 
 Section Specification.
   Context {Σ : gFunctors} {W H O E : Type}.
@@ -65,20 +66,20 @@ Section Contract.
   Variable operation : binding Σ (request O) result.
   Variable publish : binding Σ result V.
 
-  Definition receive := pair_resources
-    (pair_resources (pair_resources receiver receiver) optional) optional.
-  Definition decode := pair_binding
-    (pair_binding (pair_binding required required) nullable) nullable.
-  Definition binding_for := loan_binding decode (publish_binding operation publish).
+  Definition receive := FourLoans.receive receiver receiver optional optional.
+  Definition decode := FourLoans.decode required required nullable nullable.
+  Definition binding_for := FourLoans.binding_for required required nullable nullable
+    operation publish.
 
   Lemma decode_ok :
     loan_spec runtime receiver hold required -∗
     loan_spec runtime optional (accepted_ref hold) nullable -∗
     loan_spec runtime receive (input hold) decode.
   Proof.
-    iIntros "#Hone #Hopt". unfold receive,decode.
-    iApply (loan_pair with "[] Hopt"). iApply (loan_pair with "[] Hopt").
-    by iApply (loan_pair with "Hone Hone").
+    iIntros "#Hone #Hopt".
+    iApply (FourLoans.loan_four runtime receiver receiver optional optional hold hold
+      (accepted_ref hold) (accepted_ref hold) required required nullable nullable
+      with "Hone Hone Hopt Hopt").
   Qed.
 
   (* Four borrowed C handles, including two optional paths. The newly
@@ -92,11 +93,9 @@ Section Contract.
   Proof.
     iIntros "#Hone #Hopt #Hop #Hpub".
     iPoseProof (decode_ok with "Hone Hopt") as "#Hdecode".
-    iPoseProof (publish_loan runtime receive (input hold) hold decode denotes owns publish
-      (execute p) operation with "Hdecode Hpub Hop") as "#H".
-    iIntros "!>" (n h src cp key co orig cached w _) "Hn Hh Hp Hc Hw".
-    iApply (run_unary runtime receive (execute p) (owned_binding denotes owns binding_for)
-      (n,h,src,cp) (key,co,orig,cached) w with "H [Hn Hh Hp Hc] Hw"); first by iFrame.
-    iIntros (r t Hrun) "[[[Hn Hh] Hp] Hc] Hw". iExists t. by iFrame.
+    iPoseProof (FourLoans.implement runtime receiver receiver optional optional hold hold
+      (accepted_ref hold) (accepted_ref hold) required required nullable nullable
+      hold denotes owns (execute p) operation publish (λ w a,valid w (code a))
+      with "Hdecode Hop Hpub") as "H". iExact "H".
   Qed.
 End Contract.

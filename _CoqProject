@@ -995,8 +995,10 @@ theories/Iris/BuilderSingleton.v
 theories/Iris/BuilderState.v
 theories/Iris/BuiltinTable.v
 theories/Iris/ByteArrayExports.v
+theories/Iris/ByteBinding.v
 theories/Iris/ByteEscape.v
 theories/Iris/ByteExecution.v
+theories/Iris/ByteExport.v
 theories/Iris/ByteImportExample.v
 theories/Iris/ByteImportRunner.v
 theories/Iris/ByteLifetime.v
@@ -1202,6 +1204,7 @@ theories/Iris/ForkRecovery.v
 theories/Iris/FormatStream.v
 theories/Iris/FormattedErrors.v
 theories/Iris/FormattedObjects.v
+theories/Iris/FourLoans.v
 theories/Iris/FrameScopes.v
 theories/Iris/FrozenImports.v
 theories/Iris/FunctionStorage.v
@@ -2892,6 +2895,7 @@ theories/CAPI/BuildStrings.v
 theories/CAPI/BuildValue.v
 theories/CAPI/BuildWords.v
 theories/CAPI/BuiltinTable.v
+theories/CAPI/ByteBinding.v
 theories/CAPI/ByteEscape.v
 theories/CAPI/CFunctions.v
 theories/CAPI/CString.v
@@ -3515,6 +3519,7 @@ examples/import_cache/Proof.v
 examples/import_cache/Rechecked.v
 examples/import_cache/Scenarios.v
 examples/import_cache/Traceback.v
+examples/import_execution/Bytes.v
 examples/import_execution/Cases.v
 examples/import_execution/Code.v
 examples/import_execution/Execution.v

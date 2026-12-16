@@ -216,3 +216,55 @@ finalizer and remove the cache entry without invalidating that answer.
 A weak reference also checks that a shared name and pathname survives
 removal from the cache and release of the inputs, then becomes
 unreachable after the caller releases the returned reference.
+
+## Byte-oriented entries and partial acquisition
+
+[ByteExecution](../theories/Runtime/ByteExecution.v) proves pointwise
+equivalence to the original `decode_inputs` and `exec_bytes` relations.
+The source path comes first in the C signature. CPython 3.13.15
+`PyImport_ExecCodeModuleWithPathnames` in `Python/import.c` decodes
+the compiled path first. The error label releases the name, then the
+source, then the compiled path, skipping any absent owners.
+
+| Last operation | Decoded temporaries released before return |
+| --- | --- |
+| Name decoder raises | None |
+| Compiled path decoder raises | Name |
+| Explicit source decoder raises | Name, then compiled path if present |
+| Object call returns or raises | Name, source if present, compiled path if present |
+
+[ExtendLoan](../theories/Iris/ExtendLoan.v) acquires another temporary
+while lending the arguments and the previous result to the acquisition.
+A failed step retires only the owners already acquired.
+[ProductDrop](../theories/Iris/ProductDrop.v) passes the pending exception
+and each destructor’s updated state to the next one. The
+[ledger proof](../theories/Runtime/ByteLedger.v) counts repeated occurrences
+independently, including when the result aliases a temporary.
+
+With only a compiled path, [PathDecode](../theories/Runtime/PathDecode.v)
+tries to infer a source. A failed bootstrap lookup leaves no external
+module to release. A failing `_get_sourcefile` call releases the external
+module with the error still pending. Both paths then clear the error
+and proceed without a source. An explicit path propagates its decoding
+error. The object call selects the code filename in the state after
+dictionary acquisition, so earlier callback effects can affect this
+fallback. A successful return of the Python object `None` is a present
+argument and takes a different path through the model.
+
+[ByteProgram](../theories/Iris/ByteProgram.v) combines the shared UTF-8
+name decoder with filesystem callbacks and the object implementation.
+[ByteAgreement](../theories/Runtime/ByteAgreement.v) makes the extra
+assumptions for the original public model explicit. The two decoders,
+source inference and exception clearing must meet their respective
+primitive contracts. A shared bootstrap resolver and release operation
+connect both layers.
+
+[FourLoans](../theories/Iris/FourLoans.v) adapts four independently typed
+handle loans for both the object and byte entry points. The
+[byte export](../theories/Iris/ByteExport.v) includes a logical handle
+implementation. The [Caesium specialization](../theories/CAPI/ByteBinding.v)
+retains the original arity checks, fractional strings and code-shape
+requirement. The [generated client proofs](../examples/import_execution/Bytes.v)
+cover all three arities. Given a matching C service, the graph execution
+has the same outcome and callback state. Each side keeps its own root
+multiset and all initial input loans.

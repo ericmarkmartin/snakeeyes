@@ -3,7 +3,7 @@ From SnakeEyes.Runtime Require Import FrameScopes Evaluation Compilation ImportE
 From SnakeEyes.Iris Require Import ImportExecution.
 From SnakeEyes.CAPI Require Import Unary Binary Stack Forward Reference AsciiConversion
   Compilation ImportExecution.
-Require SnakeEyes.CAPI.ExecBinding.
+Require SnakeEyes.CAPI.ExecBinding SnakeEyes.CAPI.ByteBinding.
 From SnakeEyes.Examples.ImportExecution Require Import Code.
 
 Definition bytes_client form :=
@@ -39,9 +39,10 @@ Section Clients.
     rewrite !CAPI.ExecBinding.object_equiv. apply wp_object_dispatch.
   Qed.
 
-  Lemma wp_bytes form client api :
+  Lemma wp_bytes_dispatch model valid form client api :
     fntbl_entry client (bytes_client form api) -∗
-    bytes_api m runtime receiver owned form api -∗ bytes_api m runtime receiver owned form client.
+    CAPI.ByteBinding.compact model valid runtime receiver owned form api -∗
+    CAPI.ByteBinding.compact model valid runtime receiver owned form client.
   Proof.
     iIntros "#Hfn #Hapi !>" (n h p c key co source cached w Hv) "Hn Hh Hp Hc Hw".
     iPoseProof ("Hapi" $! n h p c key co source cached w with "[//] Hn Hh Hp Hc Hw") as "Hcall".
@@ -54,6 +55,13 @@ Section Clients.
     - iApply (wp_forward [("name", PtrOp); ("code", PtrOp); ("path", PtrOp); ("cached", PtrOp)]
         client api [val_of_loc n.1; val_of_loc h; val_of_loc p.1; val_of_loc c.1]
         with "Hfn Hcall"); [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_bytes form client api :
+    fntbl_entry client (bytes_client form api) -∗
+    bytes_api m runtime receiver owned form api -∗ bytes_api m runtime receiver owned form client.
+  Proof.
+    rewrite !CAPI.ByteBinding.bytes_equiv. apply wp_bytes_dispatch.
   Qed.
 
   Variable cm : compiler W A O E T.

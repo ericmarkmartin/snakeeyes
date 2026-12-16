@@ -5,6 +5,7 @@ From SnakeEyes.Runtime Require Import Result Objects ImportExecution ModuleMetad
 From SnakeEyes.Iris Require Import Contract ObjectCall OperatorPhase Loan LoanFrame
   Ownership PrivateReply StorageRead Publication ModuleMetadata ImportExecution ExecBinding
   ExecProgram Realization RealizeEffects RealizePublication.
+Require SnakeEyes.Iris.FourLoans.
 
 Section Export.
   Context {S : Type} `{Countable Id, !objectsG Σ Id, !ghost_varG Σ (S * option Id)}.
@@ -69,9 +70,9 @@ Section Export.
     Lemma realize :
       realizable required -> realizable nullable -> realizable publish -> realizable service.
     Proof.
-      intros Hr Ho Hp. apply realize_owned,realize_loan.
-      - apply realize_pair; last done. apply realize_pair; last done. by apply realize_pair.
-      - apply realize_publication; [apply ExecProgram.realize|done].
+      intros Hr Ho Hp.
+      exact (FourLoans.realize required required nullable nullable denotes owns runner publish
+        Hr Hr Ho Ho (ExecProgram.realize c table pool γ η) Hp).
     Qed.
   End Handles.
 
