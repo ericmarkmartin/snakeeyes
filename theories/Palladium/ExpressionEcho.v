@@ -45,17 +45,17 @@ Section Call.
   Variable api : expression_runtime W Id.
   Hypothesis Hapi : call_object api = call m.
 
-  Theorem type_local_invocation f x w post :
-    call_at γ heap extra m f [x] w ->
+  Theorem type_local_call (policy : root_policy Σ W Id) f x w post :
+    (⊢ supports_expression γ heap policy [x;f;f;x] w (lift_value ObjectValue (call m f [x]))) ->
     (forall out after, call m f [x] w out after -> post (tagged_exit ObjectValue out) after) ->
-    expression_typed api table (caller_inputs f x) γ heap (private_roots extra)
+    expression_typed api table (caller_inputs f x) γ heap policy
       post [] caller_code w.
   Proof.
     intros Hcall Hpost. unfold caller_code.
     eapply type_local with (v:=ObjectValue f); first done.
     eapply type_local with (v:=ObjectValue x); first done.
     apply TypeInstruction.
-    - exact (supports_invoke_at γ heap extra api table (caller_inputs f x) m f [x] [] w Hapi Hcall).
+    - rewrite -Hapi in Hcall. exact Hcall.
     - intros v after Hrun. constructor.
       change (lift_value ObjectValue (call_object api f [x]) w (Returned v) after) in Hrun.
       rewrite Hapi lift_value_exact in Hrun. destruct Hrun as (out & Hstep & Heq).
@@ -64,6 +64,16 @@ Section Call.
       change (lift_value ObjectValue (call_object api f [x]) w (Raised e) after) in Hrun.
       rewrite Hapi lift_value_exact in Hrun. destruct Hrun as (out & Hstep & Heq).
       rewrite Heq. by apply Hpost.
+  Qed.
+
+  Theorem type_local_invocation f x w post :
+    call_at γ heap extra m f [x] w ->
+    (forall out after, call m f [x] w out after -> post (tagged_exit ObjectValue out) after) ->
+    expression_typed api table (caller_inputs f x) γ heap (private_roots extra)
+      post [] caller_code w.
+  Proof.
+    intros Hcall Hpost. apply type_local_call; last done.
+    exact (supports_call_at γ heap extra m f [x] [f;x] w Hcall).
   Qed.
 
   Corollary type_echo k f x w :
