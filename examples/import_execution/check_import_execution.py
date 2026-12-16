@@ -2,6 +2,7 @@
 
 import builtins
 import ctypes as c
+import importlib._bootstrap as bootstrap
 import importlib._bootstrap_external as external
 import os
 import sys
@@ -231,4 +232,47 @@ try:
     assert execute(key, assign) is mod
     assert mod.reached and mod.__builtins__ is held
 finally:
+    sys.modules.pop(name, None)
+
+
+# Failure while resolving the external module leaves the cache intact.
+# A successful fixup can have a result with its own finalizer.
+class FixupResult:
+    def __init__(self, namespace):
+        self.namespace = namespace
+
+    def __del__(self):
+        self.namespace["marker"] = "released"
+        events.append("released")
+
+
+def temporary_result(namespace, *paths):
+    events.append(paths)
+    return FixupResult(namespace)
+
+
+try:
+    mod = types.ModuleType(name)
+    sys.modules[name] = mod
+    previous = bootstrap._bootstrap_external
+    try:
+        del bootstrap._bootstrap_external
+        objects(name, assign, None, None)
+    except AttributeError as exc:
+        assert "_bootstrap_external" in str(exc)
+    else:
+        raise AssertionError("external lookup failure was lost")
+    finally:
+        bootstrap._bootstrap_external = previous
+    assert sys.modules[name] is mod and "reached" not in vars(mod)
+    assert mod.__builtins__ is vars(builtins)
+
+    events.clear()
+    mod.events = events
+    guarded = compile("events.append(('evaluated', marker))", "metadata.py", "exec")
+    external._fix_up_module = temporary_result
+    assert objects(name, guarded, None, None) is mod
+    assert events == [(name, "metadata.py"), "released", ("evaluated", "released")]
+finally:
+    external._fix_up_module = original_fixup
     sys.modules.pop(name, None)

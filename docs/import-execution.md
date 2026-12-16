@@ -146,3 +146,44 @@ Both cases remove the existing module and skip evaluation. Another
 case preserves an existing builtins dictionary. An expression compiled
 in eval mode returns a temporary whose finalizer replaces the cache
 entry. The C client returns that replacement.
+
+## Object-form client and graph agreement
+
+[ModuleMetadata](../theories/Runtime/ModuleMetadata.v) selects the
+explicit pathname or the code object's filename in the state after
+dictionary acquisition. Resolving the external module can run Python.
+The [snapshot loan](../theories/Iris/WorldLoan.v) pins the chosen
+arguments across that callback. The external module is released on
+both exits from `_fix_up_module`. On success the fixup result is also
+released before code execution. A failure at either importlib step
+releases the dictionary with the exception pending, without calling
+the removal handler. The native test temporarily removes the bootstrap
+attribute and checks this branch. It also returns a temporary from the
+hook and checks that its finalizer has run by the time the code starts.
+
+[ExecProgram](../theories/Runtime/ExecProgram.v) shares the cache,
+cleanup and release callbacks across the three stages. The
+[Iris implementation](../theories/Iris/ExecProgram.v) accepts four
+independent caller loans and a pinned modules table. An absent path
+requires no root. A present path requires a root, including when it
+aliases another input. The graph run accounts for each occurrence in
+the multiset. The C projection checks that absent pointers are null
+and present pointers are non-null.
+
+[ExecBinding](../theories/CAPI/ExecBinding.v) proves equivalence to
+the original object-form contract when specialized to its public
+profile and code-shape check. [ExecExport](../theories/Iris/ExecExport.v)
+supplies a logical handle implementation and a generic export rule
+for other representations. To obtain the original API specification,
+[ExecAgreement](../theories/Runtime/ExecAgreement.v) requires evidence
+that the primitive callbacks implement the selected public model,
+including frame evaluation and cache operations.
+
+The generated [client proof](../examples/import_execution/Execution.v)
+assumes a C entry satisfying the compact counted contract. From the
+same initial callback state, the C client and the graph service agree
+on the returned object or exception and on the final callback state.
+Each caller keeps its own references. Closing the graph outcome can
+trigger more callback effects while the C caller retains its result.
+This theorem leaves verification of the CPython function body and
+a physical implementation of the handle adapters open.

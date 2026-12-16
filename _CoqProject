@@ -376,6 +376,7 @@ theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionFilter.v
 theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
+theories/Runtime/ExecAgreement.v
 theories/Runtime/ExecProgram.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExportResize.v
@@ -745,6 +746,7 @@ theories/Runtime/RetainedHook.v
 theories/Runtime/RetryOnce.v
 theories/Runtime/ReturnOrDrop.v
 theories/Runtime/RootDrain.v
+theories/Runtime/RunLedger.v
 theories/Runtime/SavedIndicator.v
 theories/Runtime/SavedRetry.v
 theories/Runtime/ScalarOrder.v
@@ -1147,6 +1149,8 @@ theories/Iris/ExceptionFilter.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/ExchangeOperation.v
+theories/Iris/ExecBinding.v
+theories/Iris/ExecExport.v
 theories/Iris/ExecProgram.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
@@ -2891,6 +2895,7 @@ theories/CAPI/Evaluation.v
 theories/CAPI/Exception.v
 theories/CAPI/ExceptionFields.v
 theories/CAPI/ExceptionSetup.v
+theories/CAPI/ExecBinding.v
 theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExportResize.v
 theories/CAPI/ExtensionDef.v
@@ -3466,6 +3471,7 @@ examples/import_cache/Rechecked.v
 examples/import_cache/Scenarios.v
 examples/import_cache/Traceback.v
 examples/import_execution/Code.v
+examples/import_execution/Execution.v
 examples/import_execution/Proof.v
 examples/import_hooks/Cases.v
 examples/import_hooks/Code.v
