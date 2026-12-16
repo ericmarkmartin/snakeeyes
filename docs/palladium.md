@@ -14,7 +14,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
 | Share a tuple between clients | [Two readers of one tuple](#two-readers-of-one-tuple) and [letting an item outlive its tuple](#letting-an-item-outlive-its-tuple) |
 | Test an object and refine each branch | [Testing an object](#testing-an-object), [what the checker learns](#what-the-checker-learns) and [CPython’s truth dispatch](#following-cpythons-truth-dispatch) |
-| Follow an object returned by `and` or `or` | [Returning an operand](#returning-an-operand) and [the C clients](#keeping-the-selected-operand-in-c) |
+| Follow an object returned by `and` or `or` | [Returning an operand](#returning-an-operand), [the caller](#measuring-a-selected-operand), [the C clients](#keeping-the-selected-operand-in-c) |
 | Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
@@ -741,6 +741,72 @@ hands that same graph through a collector boundary to a second frame.
 [SelectCollectCases.v](../theories/Palladium/SelectCollectCases.v)
 also checks an error after creating a self-edge. The unreachable
 cycle is reclaimed. An external alias keeps it alive.
+
+### Measuring a selected operand
+
+Consider a second frame that receives `x or y` and returns the length
+of that object. The truth test of `x` can replace a length method
+before it returns false. Let `x` have two stored items and `y` have
+one. Assume both initially use the stored length.
+
+| Effect of the test | Relationship | Length seen by the caller |
+| --- | --- | --- |
+| Install a length method returning 7 | Distinct objects of the same class | 7 |
+| Install that method | Objects of different classes | 1 |
+| Install a length method that raises | Distinct objects of the same class | Pending exception |
+| Clear the list | Distinct objects of the same class | 1 |
+| Clear the list | Both names denote `x` | 0 |
+
+In this model a slot installation updates precisely one effective
+class entry. The effect on an unrelated class depends on that
+assumption. The more permissive `Reconfigure` action discards both
+slot predictions. The payload count of a distinct list survives
+either action.
+
+[MeasureReport.v](../theories/Palladium/MeasureReport.v) analyzes
+each candidate before joining its possible results. When an operand
+aliases `x`, it uses the facts about `x` **after** the test. For a
+distinct object it uses optional facts about the other row and
+whether the two classes agree. [MeasureTransfer.v](../theories/Palladium/MeasureTransfer.v)
+justifies the update. An unknown right operand can still be selected
+and measured. Its summary allows a bounded length or an exception.
+
+[MeasureCaller.v](../theories/Palladium/MeasureCaller.v) releases the
+caller’s one local root on either outcome of the length operation.
+An exception from the test skips the entire caller. An exception
+from length instead requires a new pending root before releasing
+the local. [MeasureSweep.v](../theories/Palladium/MeasureSweep.v)
+passes the same root ledger through collection. The tested object
+can retire while its change to the selected object's class remains
+visible.
+
+[MeasureSafety.v](../theories/Palladium/MeasureSafety.v) applies the
+typing and collection theorems to the same execution, so they see
+the same callback outcome even on nondeterministic paths. Its
+conclusion gives safety for the selection and the exact step count,
+result and final pending state for the measurement after the sweep.
+[MeasureExamples.v](../theories/Palladium/MeasureExamples.v) checks
+the cases in the table.
+
+[MeasureStages.v](../theories/Palladium/MeasureStages.v) exhibits
+both exceptional executions. The same pending exception can arise
+while selecting an operand or when measuring the selected object.
+
+The checker can also prove a useful lower bound. It needs distinct
+operands, no boolean override on `x` and evidence that both calls
+read its unchanged stored length. Then `x or y` selecting `x` implies
+a positive length for `x`. Likewise `x and y` selecting `x` proves a
+zero length. If `y` has length one and the count of `x` is unknown,
+[StableMeasure.v](../theories/Palladium/StableMeasure.v) proves that
+a successful measurement of `x or y` is at least one. It also gives
+zero-result counterexamples for aliases and boolean overrides.
+
+[DrainingLength.v](../theories/Palladium/DrainingLength.v) shows why
+the length implementation matters. A named length body reads the
+stored count, clears the list and returns its saved value. On a list
+containing only itself the truth query gets one and selects the
+list. The same body on the same receiver then returns zero. Its
+first call caused the whole change.
 
 ## Computing a refinement
 

@@ -1288,6 +1288,7 @@ theories/Palladium/DecisionTyping.v
 theories/Palladium/DecisionWP.v
 theories/Palladium/DispatchJoin.v
 theories/Palladium/DispatchPaths.v
+theories/Palladium/DrainingLength.v
 theories/Palladium/DynamicChecks.v
 theories/Palladium/DynamicMethods.v
 theories/Palladium/DynamicObjectChecks.v
@@ -1345,6 +1346,13 @@ theories/Palladium/ListPop.v
 theories/Palladium/ListTransfer.v
 theories/Palladium/Lockstep.v
 theories/Palladium/Lowering.v
+theories/Palladium/MeasureCaller.v
+theories/Palladium/MeasureExamples.v
+theories/Palladium/MeasureReport.v
+theories/Palladium/MeasureSafety.v
+theories/Palladium/MeasureStages.v
+theories/Palladium/MeasureSweep.v
+theories/Palladium/MeasureTransfer.v
 theories/Palladium/MeasuredUpdate.v
 theories/Palladium/Measurements.v
 theories/Palladium/MethodAppend.v
@@ -1472,6 +1480,7 @@ theories/Palladium/Simulation.v
 theories/Palladium/SlotBinding.v
 theories/Palladium/SlotExamples.v
 theories/Palladium/SlotProgram.v
+theories/Palladium/StableMeasure.v
 theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v
 theories/Palladium/Tactics.v
