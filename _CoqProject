@@ -2996,3 +2996,5 @@ implementations/cpython/SysFile.v
 implementations/cpython/SysFormatFrame.v
 implementations/cpython/SysFallback.v
 implementations/cpython/SysCleanup.v
+implementations/cpython/TupleAliases.v
+implementations/cpython/TupleCycle.v

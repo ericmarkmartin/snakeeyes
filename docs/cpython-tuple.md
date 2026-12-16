@@ -231,3 +231,17 @@ after which the original address map applies to the extended graph.
 [TupleCacheInspect.v](../implementations/cpython/TupleCacheInspect.v)
 carries that identity through the measurement and promotion. This
 case requires no malloc, error setter or finalizer.
+
+[TupleCycle.v](../implementations/cpython/TupleCycle.v) applies the
+three generated wrappers in sequence to a list that contains itself
+twice. Given a caller root for the nonresident list and a ready
+two-slot bucket, `wp_cached_self_pair` obtains the exact cached tuple,
+measures two elements, and promotes element 1 to a second caller root
+for the original list. [TupleAliases.v](../implementations/cpython/TupleAliases.v)
+counts the two self-edges, both tuple edges and both roots. The theorem
+lends the list's physical low count word with a lower bound of six,
+which also covers immortal and saturated counts. Returning the word
+allows two calls to the extracted `Py_DecRef` under the checked
+immortality specialization. The list remains reachable through the
+tuple and both caller roots for the list are gone. The proof keeps the
+tuple row and its root. It makes no claim about cycle collection.
