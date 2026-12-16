@@ -4087,6 +4087,7 @@ implementations/cpython/UnicodeDecode.v
 implementations/cpython/UnicodeEmpty.v
 implementations/cpython/UnicodeSized.v
 implementations/cpython/UnicodeString.v
+implementations/cpython/CapsuleAccess.v
 implementations/cpython/CapsuleCheck.v
 implementations/cpython/CapsuleDealloc.v
 implementations/cpython/CapsuleRead.v
@@ -4514,3 +4515,6 @@ implementations/cpython/ObjectNew.v
 implementations/cpython/ObjectNewReserve.v
 implementations/cpython/LeafCounts.v
 implementations/cpython/LeafRetirement.v
+implementations/cpython/CapsuleObserve.v
+implementations/cpython/CapsuleStorage.v
+implementations/cpython/CapsuleDrop.v

@@ -46,16 +46,16 @@ Section Reading.
   Context `{!refinedcG Σ}.
 
   (* The field may hold NULL, which is a successful result. *)
-  Lemma read_cap_getter e api field msg p payload value :
+  Lemma read_cap_getter_at mode e api field msg p payload value :
     fntbl_entry api (cap_getter field msg (cap_check e)) -∗ capsule_checks e -∗
-    reads_ptr (legal e p payload ∗ cap_field p (cap_attr_name field) value)
+    reads_ptr (legal_at mode e p payload ∗ cap_word mode p (cap_attr_name field) value)
       (call_ptr api p) value.
   Proof.
     rewrite cap_getter_shape.
     iIntros "#Hapi #Hcheck !>" (Φ) "[Hlegal Hfield] HΦ".
     iApply (wp_one_local "op" "capsule" with "Hapi"); [done|done|done|].
     iIntros (a m Ha) "Ha Hm". cap_local_jump.
-    wps_bind. iPoseProof (read_cap_guard e a p payload msg Ha with "Hcheck") as "#Hguard".
+    wps_bind. iPoseProof (read_cap_guard_at mode e a p payload msg Ha with "Hcheck") as "#Hguard".
     iApply ("Hguard" with "[$Ha $Hlegal]"). iIntros (v Hv) "[Ha Hlegal]".
     iApply (wps_if _ _ _ _ _ _ _ _ Hv). cap_local_jump. cap_local_jump.
     wps_bind. iPoseProof (read_local a p Ha) as "#Hlocal".
@@ -63,7 +63,7 @@ Section Reading.
     iApply ("Hcast" with "Ha"). iIntros "Ha".
     iApply (wps_store _ _ _ PtrOp with "Hm"); first apply val_of_loc_n_length.
     iIntros (Hm) "Hm". wps_bind.
-    iPoseProof (read_cap_member m p (cap_attr_name field) value Hm) as "#Hread".
+    iPoseProof (read_cap_word mode m p (cap_attr_name field) value Hm) as "#Hread".
     { destruct field; by eexists. }
     iApply ("Hread" with "[$Hm $Hfield]"). iIntros "[Hm Hfield]".
     iApply wps_return. iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
@@ -96,15 +96,15 @@ Section Reading.
 
   (* The validator checks exactly the stored payload which the final
      expression reads again. Name comparison borrows its own resources. *)
-  Lemma read_cap_pointer e api wrong msg matches p x q name R :
+  Lemma read_cap_pointer_at mode e api wrong msg matches p x q name R :
     fntbl_entry api (cap_pointer_body e wrong msg matches) -∗ capsule_checks e -∗
     reads_flag R (call_pair matches q name) true -∗
-    reads_ptr (legal e p x ∗ cap_field p "name" name ∗ R) (call_pair api p q) x.
+    reads_ptr (legal_at mode e p x ∗ cap_word mode p "name" name ∗ R) (call_pair api p q) x.
   Proof.
     iIntros "#Hapi #Hcheck #Hname !>" (Φ) "(Hlegal & Hfield & HR) HΦ".
     iApply (wp_pair_local void* "op" "name" "capsule" with "Hapi"); [done|done|done|].
     iIntros (a b m Ha Hb) "Ha Hb Hm". cap_pair_jump.
-    wps_bind. iPoseProof (read_cap_guard e a p x msg Ha with "Hcheck") as "#Hguard".
+    wps_bind. iPoseProof (read_cap_guard_at mode e a p x msg Ha with "Hcheck") as "#Hguard".
     iApply ("Hguard" with "[$Ha $Hlegal]"). iIntros (v Hv) "[Ha Hlegal]".
     iApply (wps_if _ _ _ _ _ _ _ _ Hv). cap_pair_jump. cap_pair_jump.
     wps_bind. iPoseProof (read_local a p Ha) as "#Hlocal".
@@ -112,7 +112,7 @@ Section Reading.
     iApply ("Hcast" with "Ha"). iIntros "Ha".
     iApply (wps_store _ _ _ PtrOp with "Hm"); first apply val_of_loc_n_length.
     iIntros (Hm) "Hm". wps_bind.
-    iPoseProof (read_cap_member m p "name" name Hm ltac:(by eexists)) as "#Hlabel".
+    iPoseProof (read_cap_word mode m p "name" name Hm ltac:(by eexists)) as "#Hlabel".
     iPoseProof (read_local b q Hb) as "#Harg".
     iPoseProof (flag_call_pair _ _ R _ _ matches q name true with "Harg Hlabel Hname") as "#Hsame".
     iPoseProof (flag_negate with "Hsame") as "#Hfail".
@@ -120,7 +120,7 @@ Section Reading.
     iIntros (u Hu) "([Hb Hmfield] & HR)". iDestruct "Hmfield" as "[Hm Hfield]".
     iApply (wps_if _ _ _ _ _ _ _ _ Hu). cap_pair_jump. cap_pair_jump.
     iDestruct "Hlegal" as "(Htype & Hptr & Hbound)".
-    wps_bind. iPoseProof (read_cap_member m p "pointer" x Hm ltac:(by eexists)) as "#Hread".
+    wps_bind. iPoseProof (read_cap_word mode m p "pointer" x Hm ltac:(by eexists)) as "#Hread".
     iApply ("Hread" with "[$Hm $Hptr]"). iIntros "[Hm Hptr]".
     iApply wps_return.
     iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
@@ -128,4 +128,15 @@ Section Reading.
     iSplitL "Hm"; first by iApply (forget_pointer with "Hm").
     iApply "HΦ". by iFrame.
   Qed.
+  Lemma read_cap_getter e api field msg p payload value :
+    fntbl_entry api (cap_getter field msg (cap_check e)) -∗ capsule_checks e -∗
+    reads_ptr (legal e p payload ∗ cap_field p (cap_attr_name field) value)
+      (call_ptr api p) value.
+  Proof. apply (read_cap_getter_at BorrowCapsule). Qed.
+
+  Lemma read_cap_pointer e api wrong msg matches p x q name R :
+    fntbl_entry api (cap_pointer_body e wrong msg matches) -∗ capsule_checks e -∗
+    reads_flag R (call_pair matches q name) true -∗
+    reads_ptr (legal e p x ∗ cap_field p "name" name ∗ R) (call_pair api p q) x.
+  Proof. apply (read_cap_pointer_at BorrowCapsule). Qed.
 End Reading.

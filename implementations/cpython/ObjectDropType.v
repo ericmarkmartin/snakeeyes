@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Stack.
-From SnakeEyes.CPython Require Import Fields ReserveCells UCS4Widen GCHeader ObjectDropCode.
+From SnakeEyes.CPython Require Import Fields Probe ReserveCells GCHeader ObjectDropCode.
 
 Local Open Scope string_scope.
 
@@ -30,11 +30,9 @@ Section Read.
     reads_ptr P (call_ptr api p) t -∗
     reads_ptr (pointer_word a p ∗ P) (drop_type api a) t.
   Proof.
-    iIntros "#Hread !>" (Φ) "[Ha HP] Hnext".
-    rewrite /drop_type. iApply wp_call_bind. iApply @wp_value. simpl.
-    iPoseProof (read_cursor a p) as "#Hlocal". iPoseProof (read_cast with "Hlocal") as "#Hcast".
-    iApply ("Hcast" with "Ha"). iIntros "Ha".
-    iApply ("Hread" with "HP"). iIntros "HP".
+    iIntros "#Hread !>" (Φ) "[[%Ha Ha] HP] Hnext".
+    iPoseProof (read_receiver_type_from _ a p t P Ha with "Hread") as "#Htype".
+    iApply ("Htype" with "[$Ha $HP]"). iIntros "[Ha HP]".
     by iApply ("Hnext" with "[$Ha $HP]").
   Qed.
 

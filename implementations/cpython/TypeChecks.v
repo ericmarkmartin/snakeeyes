@@ -44,10 +44,10 @@ Section TypeChecks.
     WP call_pair api p base {{ Φ }}.
   Proof. apply (wp_type_pair_named "ob" "type"). Qed.
 
-  Lemma read_Py_IS_TYPE api get_type p t base R :
+  Lemma read_Py_IS_TYPE_from api get_type p t base P R :
     valid_pointer R t -∗ valid_pointer R base -∗
-    fntbl_entry get_type impl_Py_TYPE -∗ fntbl_entry api (impl_Py_IS_TYPE get_type) -∗
-    reads_flag (object_type p t ∗ R) (call_pair api p base) (same_type t base).
+    reads_ptr P (call_ptr get_type p) t -∗ fntbl_entry api (impl_Py_IS_TYPE get_type) -∗
+    reads_flag (P ∗ R) (call_pair api p base) (same_type t base).
   Proof.
     iIntros "#Ht #Hbase #Htype #Hfn !>" (Φ) "[Hobj HR] HΦ".
     iAssert (loc_in_bounds t 0) as "#Hbt". { iDestruct ("Ht" with "HR") as "[$ _]". }
@@ -56,7 +56,7 @@ Section TypeChecks.
     iIntros (a b Ha Hb) "Ha Hb".
     iApply wps_goto; [by rewrite /local_blocks lookup_fmap /=|iNext].
     rewrite /subst_stmt /subst_l /subst /=. wps_bind. iApply wp_left_operand.
-    iPoseProof (read_receiver_type _ a p t Ha with "Htype") as "#Hget".
+    iPoseProof (read_receiver_type_from _ a p t P Ha with "Htype") as "#Hget".
     iApply ("Hget" with "[$Ha $Hobj]"). iIntros "[Ha Hobj]".
     set tv := val_of_loc t. wp_bind. subst tv. iPoseProof (read_local b base Hb) as "#Hlocal".
     iApply ("Hlocal" with "Hb"). iIntros "Hb".
@@ -68,6 +68,16 @@ Section TypeChecks.
     iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
     iSplitL "Hb"; first by iApply (forget_pointer with "Hb").
     iApply ("HΦ" with "[] [$Hobj $HR]"). by rewrite i2v_bool_Some.
+  Qed.
+
+  Lemma read_Py_IS_TYPE api get_type p t base R :
+    valid_pointer R t -∗ valid_pointer R base -∗
+    fntbl_entry get_type impl_Py_TYPE -∗ fntbl_entry api (impl_Py_IS_TYPE get_type) -∗
+    reads_flag (object_type p t ∗ R) (call_pair api p base) (same_type t base).
+  Proof.
+    iIntros "Ht Hbase Hget Hfn".
+    iApply (read_Py_IS_TYPE_from with "Ht Hbase [Hget] Hfn").
+    by iApply wp_Py_TYPE.
   Qed.
 
   Lemma flag_call_pair P Q R e e' api p q b :

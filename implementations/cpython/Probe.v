@@ -152,18 +152,25 @@ Section TypeAccess.
   Definition receiver_type (f a : loc) : expr :=
     Call (Val f) [@{expr} UnOp (CastOp PtrOp) PtrOp (use{PtrOp} (Val a))%E ].
 
+  Lemma read_receiver_type_from f a p t P :
+    has_layout_loc a void* ->
+    reads_ptr P (call_ptr f p) t -∗
+    reads_ptr (a ↦ val_of_loc p ∗ P) (receiver_type f a) t.
+  Proof.
+    intros Ha. iIntros "#Htype !>" (Φ) "[Ha Hobj] HΦ".
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iPoseProof (read_local a p Ha) as "#Hlocal".
+    iPoseProof (read_cast with "Hlocal") as "#Hcast".
+    iApply ("Hcast" with "Ha"). iIntros "Ha".
+    iApply ("Htype" with "Hobj"). iIntros "Hobj". iApply "HΦ". iFrame.
+  Qed.
   Lemma read_receiver_type f a p t :
     has_layout_loc a void* ->
     fntbl_entry f impl_Py_TYPE -∗
     reads_ptr (a ↦ val_of_loc p ∗ object_type p t) (receiver_type f a) t.
   Proof.
-    intros Ha. iIntros "#Hfn !>" (Φ) "[Ha Hobj] HΦ".
-    iApply wp_call_bind. iApply @wp_value. simpl.
-    iPoseProof (read_local a p Ha) as "#Hlocal".
-    iPoseProof (read_cast with "Hlocal") as "#Hcast".
-    iApply ("Hcast" with "Ha"). iIntros "Ha".
-    iPoseProof (wp_Py_TYPE _ p t with "Hfn") as "#Htype".
-    iApply ("Htype" with "Hobj"). iIntros "Hobj". iApply "HΦ". iFrame.
+    iIntros (Ha) "Hfn". iApply read_receiver_type_from; first done.
+    by iApply wp_Py_TYPE.
   Qed.
 End TypeAccess.
 

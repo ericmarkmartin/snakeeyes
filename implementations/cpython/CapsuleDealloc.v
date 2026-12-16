@@ -26,18 +26,18 @@ Section Dealloc.
      precede the callback, so it receives the field back and may even
      replace the function pointer. No original field value is required
      to discharge the final deletion. *)
-  Definition untracked p free (Q : iProp Σ) : iProp Σ :=
+  Definition untracked_at mode p free (Q : iProp Σ) : iProp Σ :=
     (∃ target : option addr,
       let callback := default NULL_loc (fn_loc <$> target) in
-      cap_field p "destructor" callback ∗
-      (cap_field p "destructor" callback -∗
+      cap_word mode p "destructor" callback ∗
+      (cap_word mode p "destructor" callback -∗
        if target is Some d then
          WP call_ptr (fn_loc d) p {{ _, WP call_ptr free p {{ _, Q }} }}
        else WP call_ptr free p {{ _, Q }}))%I.
 
-  Lemma wp_capsule_dealloc api free untrack p (Q : iProp Σ) :
+  Lemma wp_capsule_dealloc_at mode api free untrack p (Q : iProp Σ) :
     fntbl_entry api (impl_capsule_dealloc free untrack) -∗
-    WP call_ptr untrack p {{ _, untracked p free Q }} -∗
+    WP call_ptr untrack p {{ _, untracked_at mode p free Q }} -∗
     WP call_ptr api p {{ _, Q }}.
   Proof.
     iIntros "Hapi Huntrack".
@@ -52,7 +52,7 @@ Section Dealloc.
     iApply (wp_wand with "Huntrack"). iIntros (v) "H".
     iDestruct "H" as (target) "[Hfield Hnext]".
     iApply wps_exprs. iApply step_fupd_intro; first done. iNext.
-    wps_bind. iPoseProof (read_cap_member m p "destructor"
+    wps_bind. iPoseProof (read_cap_word mode m p "destructor"
       (default NULL_loc (fn_loc <$> target)) Hm ltac:(by eexists)) as "#Hread".
     iApply ("Hread" with "[$Hm $Hfield]"). iIntros "[Hm Hfield]".
     destruct target as [d|]; simpl.
@@ -70,4 +70,11 @@ Section Dealloc.
       rewrite (bool_decide_false (NULL_loc ≠ NULL_loc)); last by intros H; apply H.
       cap_local_jump. by iApply (wps_capsule_free with "Ha Hm (Hnext Hfield)").
   Qed.
+  Definition untracked := untracked_at BorrowCapsule.
+
+  Lemma wp_capsule_dealloc api free untrack p (Q : iProp Σ) :
+    fntbl_entry api (impl_capsule_dealloc free untrack) -∗
+    WP call_ptr untrack p {{ _, untracked p free Q }} -∗
+    WP call_ptr api p {{ _, Q }}.
+  Proof. apply (wp_capsule_dealloc_at BorrowCapsule). Qed.
 End Dealloc.
