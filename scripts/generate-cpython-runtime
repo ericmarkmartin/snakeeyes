@@ -22,6 +22,7 @@ case "$module" in
     fromwide|FromWideCode.v) module=fromwide; files=(unicodeobject.c); target=FromWideCode.v ;;
     objectnew|ObjectNewCode.v) module=objectnew; files=(object.c); target=ObjectNewCode.v ;;
     objectdrop|ObjectDropCode.v) module=objectdrop; files=(object.c typeobject.c); target=ObjectDropCode.v ;;
+    bytesrealloc|BytesReallocCode.v) module=bytesrealloc; files=(bytesobject.c object.c); target=BytesReallocCode.v ;;
     bytesconcat|BytesConcatCode.v) module=bytesconcat; files=(bytesobject.c); target=BytesConcatCode.v ;;
     appenddel|AppendDelCode.v) module=appenddel; files=(bytesobject.c unicodeobject.c); target=AppendDelCode.v ;;
     bytearrayconcat|ByteArrayConcatCode.v) module=bytearrayconcat; files=(bytearrayobject.c); target=ByteArrayConcatCode.v ;;
@@ -352,7 +353,7 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "bytesview", "bytearrayview", "bytearraynew", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice", "tuplefree", "utf8fill"):
+if module in ("container", "type", "indexed", "bytesbuffer", "bytesview", "bytesrealloc", "bytearrayview", "bytearraynew", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice", "tuplefree", "utf8fill"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     layouts.append(("PyListObject", "listobject", 40, [
@@ -831,7 +832,7 @@ extern void _PyObject_Init(PyObject *, PyTypeObject *);
 extern void _PyObject_InitVar(PyVarObject *, PyTypeObject *, Py_ssize_t);
 """
 
-if module in ("gcnew", "objectdrop"):
+if module in ("gcnew", "objectdrop", "bytesrealloc"):
     declarations += """
 typedef enum {
     PyRefTracer_CREATE = 0,
@@ -1023,7 +1024,7 @@ _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
 _Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
 _Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
 """
-if bytes_constructor or module in ("bytesbuffer", "utf8fill", "bytesview"):
+if bytes_constructor or module in ("bytesbuffer", "utf8fill", "bytesview", "bytesrealloc"):
     declarations += """
 typedef struct bytesobject {
     PyVarObject ob_base;
@@ -1037,6 +1038,28 @@ _Static_assert(offsetof(PyBytesObject, ob_base) == 0 &&
     _Generic(&((PyBytesObject *)0)->ob_base, PyVarObject *: 1, default: 0), "PyBytesObject.ob_base");
 _Static_assert(offsetof(PyBytesObject, ob_sval) == 32 &&
     _Generic(&((PyBytesObject *)0)->ob_sval, char (*)[1]: 1, default: 0), "PyBytesObject.ob_sval");
+"""
+if module == "bytesrealloc":
+    declarations += """
+typedef unsigned long size_t;
+typedef long Py_hash_t;
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern Py_ssize_t Py_REFCNT(PyObject *);
+extern Py_ssize_t PyBytes_GET_SIZE(PyObject *);
+extern char *PyBytes_AS_STRING(PyObject *);
+extern void Py_DECREF(PyObject *);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern PyObject *_PyBytes_FromSize(Py_ssize_t, int);
+extern PyObject *bytes_get_empty(void);
+extern PyObject *PyBytes_FromStringAndSize(const char *, Py_ssize_t);
+extern void *memcpy(void *, const void *, size_t);
+extern void *PyObject_Realloc(void *, size_t);
+extern void PyObject_Free(void *);
+extern PyObject *PyErr_NoMemory(void);
+extern void new_reference(PyObject *);
+extern void Py_SET_SIZE(PyVarObject *, Py_ssize_t);
+extern void set_ob_shash(PyBytesObject *, Py_hash_t);
 """
 if bytes_constructor:
     if declarations.count("unsigned char pad24[8];\n    char ob_sval[1];") != 1:
@@ -2363,7 +2386,7 @@ if module == "threadinfo":
     native += "#include <internal/pycore_interp.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
-if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop"):
+if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop", "bytesrealloc"):
     native += "#include <internal/pycore_runtime.h>\n"
 if module == "capsule":
     # This private layout is declared only inside the implementation file.
@@ -2531,6 +2554,10 @@ def extract(texts):
         exports = {"methodobject.c": [r"PyCFunction\nPyCFunction_GetFunction",
                                        r"PyObject \*\nPyCFunction_GetSelf",
                                        r"int\nPyCFunction_GetFlags"]}
+    elif module == "bytesrealloc":
+        inline = []
+        exports = {"object.c": [r"void\n_Py_NewReferenceNoTotal"],
+                   "bytesobject.c": [r"int\n_PyBytes_Resize"]}
     elif module == "bytesconcat":
         exports = {"bytesobject.c": [r"static PyObject \*\nbytes_concat", r"void\nPyBytes_Concat"]}
     elif module == "appenddel":
@@ -2921,7 +2948,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -3040,6 +3067,9 @@ diagnostics = {
         ("thread_error", '"the function must be called with the GIL held, "\n'
             '            "after Python initialization and before Python finalization, "\n'
             '            "but the GIL is released (the current Python thread state is NULL)"', 1),
+    ],
+    "bytesrealloc": [
+        ("resize_bytes_filename", '"Objects/bytesobject.c"', 1),
     ],
     "bytesconcat": [
         ("bytes_concat_error", '"can\'t concat %.100s to %.100s"', 2),
@@ -3865,6 +3895,53 @@ CHECK_ENCODE(ucs1lib_utf8_encoder, char *, _PyBytesWriter *, PyObject *,
         raise SystemExit("sequencing Latin-1 encoder increments changed native code")
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
                    text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "bytesrealloc":
+    headers = r"""
+#define CHECK_REALLOC(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_REALLOC(_Py_NewReferenceNoTotal, void, PyObject *);
+"""
+    types = headers + r"""
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
+CHECK_REALLOC(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_REALLOC(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_REALLOC(Py_REFCNT, Py_ssize_t, PyObject *);
+CHECK_REALLOC(PyBytes_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_REALLOC(PyBytes_AS_STRING, char *, PyObject *);
+CHECK_REALLOC(Py_DECREF, void, PyObject *);
+CHECK_REALLOC(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_REALLOC(_PyBytes_FromSize, PyObject *, Py_ssize_t, int);
+CHECK_REALLOC(bytes_get_empty, PyObject *, void);
+CHECK_REALLOC(PyBytes_FromStringAndSize, PyObject *, const char *, Py_ssize_t);
+CHECK_REALLOC(memcpy, void *, void *, const void *, size_t);
+CHECK_REALLOC(PyObject_Realloc, void *, void *, size_t);
+CHECK_REALLOC(PyObject_Free, void, void *);
+CHECK_REALLOC(PyErr_NoMemory, PyObject *, void);
+CHECK_REALLOC(Py_SET_SIZE, void, PyVarObject *, Py_ssize_t);
+CHECK_REALLOC(set_ob_shash, void, PyBytesObject *, Py_hash_t);
+CHECK_REALLOC(_PyBytes_Resize, int, PyObject **, Py_ssize_t);
+"""
+    helper = "CHECK_REALLOC(new_reference, void, PyObject *);"
+    original = unit.read_text()
+    for source, expected in [(sources["bytesobject.c"], types), (sources["object.c"], headers + helper),
+                             (original, types + helper)]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + expected,
+                       text=True, check=True)
+    adapted = original
+    # RefinedC otherwise keeps the 32-bit integer on the right of a
+    # pointer store. Spell out the C null pointer conversion.
+    for old, new in [
+        ("*pv = 0;", "*pv = ((void *)0);"),
+        ("__builtin_offsetof (PyBytesObject, ob_sval)", "32UL"),
+        (r"sv->ob_sval[newsize] = '\0';", "sv->ob_sval[newsize] = 0;"),
+    ]:
+        if adapted.count(old) != 1:
+            raise SystemExit(f"unexpected bytes reallocation expression: {old}")
+        adapted = adapted.replace(old, new)
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("bytes reallocation substitutions changed native code")
     unit.write_text(adapted)
 
 if module == "bytesconcat":
@@ -6541,7 +6618,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then

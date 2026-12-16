@@ -4887,3 +4887,10 @@ implementations/cpython/BytesConcatFresh.v
 implementations/cpython/BytesConcatReserve.v
 implementations/cpython/TupleWitness.v
 implementations/cpython/TupleWitnessRefinement.v
+implementations/cpython/BytesReallocCode.v
+implementations/cpython/BytesReallocFrame.v
+implementations/cpython/BytesReallocGuard.v
+implementations/cpython/BytesReallocChecked.v
+implementations/cpython/BytesReallocChoose.v
+implementations/cpython/BytesReallocMeasure.v
+implementations/cpython/BytesReallocDispatch.v
