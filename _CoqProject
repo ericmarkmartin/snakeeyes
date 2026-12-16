@@ -1399,6 +1399,7 @@ theories/Palladium/ExpressionTransition.v
 theories/Palladium/ExpressionTyping.v
 theories/Palladium/ExpressionWP.v
 theories/Palladium/FixedFrame.v
+theories/Palladium/ForcedCalls.v
 theories/Palladium/ForcedFrame.v
 theories/Palladium/ForcedStack.v
 theories/Palladium/ForcedSteps.v
@@ -1436,6 +1437,7 @@ theories/Palladium/FrameStackRuns.v
 theories/Palladium/FrameStackWP.v
 theories/Palladium/FrameSteps.v
 theories/Palladium/FrameSweep.v
+theories/Palladium/FrameTrace.v
 theories/Palladium/FrameTransfer.v
 theories/Palladium/FrameTyping.v
 theories/Palladium/FramedReturn.v
@@ -1581,6 +1583,15 @@ theories/Palladium/ReturnTrace.v
 theories/Palladium/ReturnTyping.v
 theories/Palladium/ReturnUpdate.v
 theories/Palladium/Safety.v
+theories/Palladium/SavedGlobalGraph.v
+theories/Palladium/SavedGlobalModel.v
+theories/Palladium/SavedGlobalProgram.v
+theories/Palladium/SavedGlobalRuns.v
+theories/Palladium/SavedGlobalSafety.v
+theories/Palladium/SavedGlobalSteps.v
+theories/Palladium/SavedGlobalSupport.v
+theories/Palladium/SavedGlobalSweep.v
+theories/Palladium/SavedGlobalTyping.v
 theories/Palladium/Scalars.v
 theories/Palladium/Scope.v
 theories/Palladium/ScopeExamples.v
@@ -1621,6 +1632,7 @@ theories/Palladium/StackProgram.v
 theories/Palladium/StackRuns.v
 theories/Palladium/StackWP.v
 theories/Palladium/StateExamples.v
+theories/Palladium/SuspendedRoots.v
 theories/Palladium/SweepExamples.v
 theories/Palladium/Tactics.v
 theories/Palladium/TimingExamples.v

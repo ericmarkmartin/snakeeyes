@@ -13,6 +13,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Lower a compositional expression such as `return obj.field` | [Returning an expression](#returning-an-expression) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
+| Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call) and [global rebinding](#rebinding-a-global-during-argument-evaluation) |
 | Check a recursive Python caller and a native callee | [Recursive calls on the shared stack](#recursive-calls-on-the-shared-stack) |
 | Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
@@ -212,6 +213,95 @@ same returned identity and world on unary calls. The theorem
 `run_identity_frame` exposes the three references separately.
 A [generated C implementation](../examples/c_functions/Proof.v)
 can be verified against the shared protocol on its own.
+
+## Checking a named call
+
+For `return f(x, g(x), x)`, the caller has already loaded `f` and
+the first `x` when `g(x)` runs. The following check works even if
+all three local names denote the same object.
+
+```coq
+From Stdlib Require Import String.
+From stdpp Require Import list.
+From SnakeEyes.Palladium Require Import Expression ExpressionFrame FrameChecked.
+
+Local Open Scope string_scope.
+
+Definition combine :=
+  Body 20 ["f"; "g"; "x"] (Pools [] [])
+    (Expr.Return (Expr.Call (Expr.Local "f")
+      [Expr.Local "x"; Expr.Call (Expr.Local "g") [Expr.Local "x"]; Expr.Local "x"])).
+
+Example three_parameters : check_frame combine 3 = true.
+Proof. reflexivity. Qed.
+
+Example missing_argument : check_frame combine 2 = false.
+Proof. reflexivity. Qed.
+```
+
+[FrameChecked.v](../theories/Palladium/FrameChecked.v) checks
+arity, distinct parameters and lowering. Its
+[expression check](../theories/Palladium/FrameCheck.v) accepts
+locals, constants, name literals and positional calls nested to
+arbitrary depth. Given the live code and pool identities,
+`checked_on_stack` proves readiness of that Python frame in a mixed
+program. The linker still needs proofs for the selected callees.
+A successful check allows mutation, exception and divergence.
+[FramePositional.v](../theories/Palladium/FramePositional.v)
+also proves the exact call effect for any reordering of locals and
+for repeating one argument any number of times.
+
+A rejected expression may need a proof about a runtime operation.
+[FrameExpression.v](../theories/Palladium/FrameExpression.v) tracks
+the saved operands and separate success and exception continuations.
+[FrameArguments.v](../theories/Palladium/FrameArguments.v)
+evaluates arguments left to right. [FrameOperations.v](../theories/Palladium/FrameOperations.v)
+covers global resolution, attribute lookup, raw length and boxing.
+[FrameResults.v](../theories/Palladium/FrameResults.v) connects
+these source proofs to the runtime's actual frame executions.
+
+### Rebinding a global during argument evaluation
+
+```python
+def outer(switch, x, y):
+    return target(x, switch(x), target(y), x)
+
+def switch(x):
+    return x.trigger
+
+def pick(a, b, c, d):
+    return c
+```
+
+In the [model](../theories/Palladium/SavedGlobalModel.v), the
+descriptor for `trigger` replaces the global `target` with unary
+Echo. It then returns `x` or raises. Both lookups of `target` use
+the same rooted string, object 12, which also serves as `y`.
+
+| Entry and getter behavior | Observed exit | Stack steps |
+| --- | --- | --- |
+| `target` is `pick`, getter returns | Echo returns 12, then the saved `pick(2, 2, 12, 2)` returns 12 | 31 |
+| `target` is `pick`, getter raises | Exception 7 propagates before the second lookup | 15 |
+| `target` is already Echo | Echo accepts one argument but the outer call passes four, raising 7 | 28 |
+
+Every exit leaves Echo installed.
+[SavedGlobalTyping.v](../theories/Palladium/SavedGlobalTyping.v)
+uses the checker for `pick` and source rules for the two dynamic
+[frames](../theories/Palladium/SavedGlobalProgram.v). The
+[descriptor proof](../theories/Palladium/SavedGlobalSupport.v)
+updates the graph with all callers' roots in place.
+[SavedGlobalSteps.v](../theories/Palladium/SavedGlobalSteps.v)
+exposes the suspended stack at each request.
+[SavedGlobalRuns.v](../theories/Palladium/SavedGlobalRuns.v) combines
+those forced traces with [graph safety](../theories/Palladium/SavedGlobalSafety.v)
+to prove exact results, pending state and liveness.
+
+Once the binding changes, no heap edge points to the saved picker.
+[SavedGlobalSweep.v](../theories/Palladium/SavedGlobalSweep.v)
+proves that its captured root suffices to survive a collection.
+Without it, a sweep retires the picker if no other root holds it.
+This is a separate collection proof. The step counts above omit
+collection and describe the abstract shared stack.
 
 ## Guarded callbacks
 
