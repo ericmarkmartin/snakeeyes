@@ -3256,6 +3256,7 @@ examples/c_functions/ReboundVerification.v
 examples/c_functions/RelayException.v
 examples/c_functions/RelayHistory.v
 examples/c_functions/RelayRecovery.v
+examples/c_functions/RelayWP.v
 examples/c_functions/RescueHistory.v
 examples/c_functions/RetryBounds.v
 examples/c_functions/ScopeHistory.v

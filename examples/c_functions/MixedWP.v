@@ -8,7 +8,7 @@ From SnakeEyes.Iris Require Import Contract Effects Methods ItemCalls Interop.
 From SnakeEyes.Palladium Require Import Language Execution Binding StackWP ParticipantWP StackLink.
 From SnakeEyes.CAPI Require Import NativeMachine NativeActions NativeStart NativePair NativeReturn
   NativeWP NativePairWP.
-From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions CallbackExecution.
+From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions CallbackExecution RelayWP.
 
 Section Methods.
   Context {W Id Frame A B : Type}.
@@ -99,27 +99,19 @@ Section Methods.
     iEval (rewrite /positional_refs big_sepL_singleton) in "Hxs".
     iDestruct ("Htable" with "Hr") as "[%Hcode Hr]".
     iIntros (ks Φ) "Hreturn".
-    iApply (enter_pair (relay_at syms) (code Relay) NULL_loc (address_of ptr x)
-      σ w ks Φ (proj1 Hcode Relay) eq_refl eq_refl with "Ht").
+    iApply (wp_relay_request choose python ptr syms retain fallback δ x σ w ks Φ
+      (proj1 Hcode Relay) (proj2 (proj2 Hcode)) with "Ht").
     iIntros (a b hs Hslots) "Ht".
     pose (s := entry_state σ hs). pose (rf := pair_frame (code Relay) a b).
     iSpecialize ("Hr" $! s with "[//]").
-    destruct (read_second (code Relay) _ _ _ _ _ _ eq_refl Hslots) as [Hl Hb].
-    iApply (reduce _ _ _ _ _ _ _ _ (relay_start syms a b s) with "Ht").
-    iIntros "Ht".
-    iApply (load (call_argument (invoke_at syms) (returning rf)) _ _ _ s _ _ _ _
-      Hl Hb with "Ht"). iIntros "Ht".
-    iApply (service (returning rf) _ _ s _ _ _ _ _ _ (proj2 (proj2 Hcode))
-      (invoke_effect ptr syms retain x w) with "Ht").
-    iIntros "Ht". iModIntro.
     iPoseProof ("Hlink" $! x [] (w,s) with "Hxs [] [$Ht $Hr]") as "Hcall".
     { by rewrite /positional_refs big_sepL_nil. }
     iApply ("Hcall" $! (inr (returning rf) :: ks) Φ).
     iIntros (r) "H".
     iDestruct "H" as ([u mid] Hrun) "((Hx & _ & Hout) & Ht & Hr)".
     destruct (Hretains _ _ _ _ _ _ _ _ _ Hcode Hslots Hrun) as [τ Hfree].
-    iApply (wp_resume p δ _ _ (u,mid) with "Ht"). iIntros "Ht".
-    iApply (finish rf r mid τ u _ _ Hfree with "Ht"). iIntros "Ht".
+    iApply (wp_relay_return choose python ptr syms retain fallback δ rf r mid τ u ks Φ
+      Hfree with "Ht"). iIntros "Ht".
     iDestruct ("Htable" with "Hr") as "[_ Hr]".
     iSpecialize ("Hr" $! τ with "[%]"); first exact (proj2 Hfree).
     iApply "Hreturn". iExists (u,τ). iSplit.
