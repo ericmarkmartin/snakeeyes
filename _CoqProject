@@ -3356,6 +3356,13 @@ examples/c_functions/OperandPairHistory.v
 examples/c_functions/OperandProjection.v
 examples/c_functions/OperandStorage.v
 examples/c_functions/OperandVerification.v
+examples/c_functions/PolicyAllocations.v
+examples/c_functions/PolicyBounds.v
+examples/c_functions/PolicyCases.v
+examples/c_functions/PolicyClient.v
+examples/c_functions/PolicyCost.v
+examples/c_functions/PolicySafety.v
+examples/c_functions/PolicyTrace.v
 examples/c_functions/Proof.v
 examples/c_functions/RaiseHistory.v
 examples/c_functions/RaiseVerification.v

@@ -152,6 +152,81 @@ for depth in (0, 2, 20):
 assert sys.getrefcount(value) == before
 
 
+# In PolicyCost.v, each live native callback needs one argument pair.
+# Observe the actual method boundaries independently of the C model's
+# private allocation records. The earlier Python callers stay suspended.
+def python_echo(x):
+    return x
+
+
+def python_relay(g):
+    return g()
+
+
+def policy_caller(fn, x):
+    return fn(x)
+
+
+def check_policy(depth, fails, mode):
+    def select_relay(i):
+        if mode == "python" or (mode == "alternate" and i % 2 == 0):
+            return python_relay
+        return relay
+
+    if fails:
+        target = thunk(select_relay(8), None)
+    else:
+        target = thunk(python_echo if mode == "python" else echo_fn, value)
+    for i in range(depth):
+        target = thunk(select_relay(i), target)
+
+    events = []
+
+    def profile(frame, event, fn):
+        if event.startswith("c_") and (fn is echo_fn or fn is relay):
+            events.append((event, fn))
+
+    baseline = sys.getrefcount(value)
+    previous = sys.getprofile()
+    sys.setprofile(profile)
+    try:
+        try:
+            answer = policy_caller(select_relay(depth), target)
+        except TypeError as failure:
+            assert fails
+            tb = failure.__traceback__
+            while tb.tb_next is not None:
+                tb = tb.tb_next
+            leaf = target if mode == "native" else python_relay
+            assert tb.tb_frame.f_code is leaf.__code__
+            del tb
+        else:
+            assert not fails and answer is value
+            assert sys.getrefcount(value) == baseline + 1
+            del answer
+    finally:
+        sys.setprofile(previous)
+    assert sys.getrefcount(value) == baseline
+
+    if mode == "python":
+        methods = []
+    elif mode == "native":
+        methods = [relay] * (depth + 1) + [relay if fails else echo_fn]
+    else:
+        methods = [relay] * ((depth + 1) // 2) + ([] if fails else [echo_fn])
+    closing = "c_exception" if fails else "c_return"
+    assert events == (
+        [("c_call", fn) for fn in methods]
+        + [(closing, fn) for fn in reversed(methods)]
+    ), (depth, fails, mode, events)
+
+
+for depth in (0, 1, 2, 20):
+    for fails in (False, True):
+        for mode in ("native", "python", "alternate"):
+            check_policy(depth, fails, mode)
+
+
 # Retaining the first argument matters before the outer call starts.
 # The getter unlinks itself and changes the implementation of the
 # already evaluated picker. The other field read sees the instance.

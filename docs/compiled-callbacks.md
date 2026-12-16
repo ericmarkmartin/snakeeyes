@@ -234,6 +234,45 @@ still diverge. [Native history preservation](interop.md#repeated-crossings-of-th
 keeps the table, heap bytes and existing allocation records intact
 while allowing new records for freed slots.
 
+## Choosing the implementation at each call
+
+Take [the same Python caller](palladium.md#choosing-python-or-native-callbacks)
+with a chain of thunks. It runs `return fn(x)` with Relay and the
+outer thunk. Each thunk calls Relay on the next one. At the end
+either Echo returns argument 11 or Relay tries to call object 8 and
+raises. The latter path has no increment event to reveal how many
+native bodies ran.
+
+[PolicySafety.v](../examples/c_functions/PolicySafety.v) gives the
+caller its original public contract for any choice of Python or
+generated C at each unary callback. [PolicyClient.v](../examples/c_functions/PolicyClient.v)
+also proves both directions of the terminating execution comparison
+for this caller, assuming a linked table and enough free stack
+space. The private histories can differ. Every completed generated
+callback adds exactly [two allocation records](../examples/c_functions/PolicyAllocations.v)
+for its released argument slots. Only a generated Echo adds an
+increment event. Python Echo still returns an owned reference.
+
+At depth 20 the test builds 21 thunks. The alternating policy chooses
+C for odd thunk indices and Python for even ones. It uses C for Echo
+and Python for Relay on object 8.
+
+| Policy | Native entries on success | Native entries on failure | Retained on success |
+| --- | ---: | ---: | --- |
+| Python only | 0 | 0 | No increment event |
+| Alternating | 11 | 10 | 11 |
+| Native only | 22 | 22 | 11 |
+
+Here every native caller stays suspended until the leaf answers.
+The [count of native entries](../examples/c_functions/PolicyCost.v)
+is therefore also a sufficient number of simultaneously available
+argument pairs. [PolicyCases.v](../examples/c_functions/PolicyCases.v)
+checks both depth-20 runs and proves the formula for any depth within
+the address bound. The [native test](../examples/c_functions/check_c_functions.py)
+checks profiler entry and unwind order, traceback origin and ownership
+at depths 0, 1, 2 and 20. The allocation records belong to Caesium.
+The native test observes CPython function boundaries.
+
 ## Returning from a manager
 
 The [saved-exit example](palladium.md#replacing-the-exit-in-a-getter)
