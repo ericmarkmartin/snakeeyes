@@ -1975,6 +1975,7 @@ examples/c_functions/MixedFrames.v
 examples/c_functions/MixedLink.v
 examples/c_functions/MixedPrograms.v
 examples/c_functions/MixedRefinement.v
+examples/c_functions/MixedSafety.v
 examples/c_functions/MixedWP.v
 examples/c_functions/Proof.v
 examples/c_functions/Stack.v

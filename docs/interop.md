@@ -256,3 +256,37 @@ The nested reader returns object 6 or raises exception 7 after the
 class change. Its caller is the generated C relay, whose own caller
 is a Palladium frame. Both imports remain abstract. The transferred
 pointers name opaque Python objects outside the C stack heap.
+
+### Safety of the mixed program
+
+Start with [MixedSafety.v](../examples/c_functions/MixedSafety.v).
+Each theorem pairs an execution witness with Iris adequacy for the
+same machine and initial state.
+
+| Theorem | Program | Outcome on return |
+| --- | --- | --- |
+| `echo_verified` | Call `client_echo` with object 11 | Return 11 with a separate root and record one increment |
+| `reentry_verified` | Call `client_relay` with the reader | Return the attribute name object 6 after replacing the descriptor |
+| `reentry_error_verified` | Call the same relay with the raising reader | Return through C with null and propagate the pending exception object 7 |
+
+Adequacy rules out stuck states, even along a run that never returns.
+Every completion restores the C heap bytes and function table, keeps
+the heap invariant, and leaves a closed object graph with a live
+callable, argument and result or exception. The theorem allows
+the allocation failure loop described above.
+
+[MixedWP.v](../examples/c_functions/MixedWP.v) proves the open method
+contracts for any compatible Python participant. The retain import
+creates a separate root while the original argument stays borrowed.
+The relay invokes the linked call specification with the actual C
+return context on the stack. It needs the callee to preserve enough
+storage to free the two saved slots. [MixedLink.v](../examples/c_functions/MixedLink.v)
+discharges that premise for this registry. Any zero-argument call
+selects either the reader or the error path. Both preserve C memory,
+even though the reader can change the Python graph.
+
+The ABI model covers these two unbound single-argument methods and
+uses the abstract object graph for their imported operations. It
+does not interpret the internals of CPython's vectorcall dispatcher
+or reference counter on this mixed stack. Those implementation WPs
+and their physical premises are described [above](#what-is-linked).

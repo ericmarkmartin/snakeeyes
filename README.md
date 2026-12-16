@@ -6,6 +6,13 @@ Most operations assume an initialized interpreter, one attached thread
 and a clear exception indicator on entry. Reference and exception operations can also handle
 pending errors.
 
+[Python and native calls](docs/interop.md) share a runtime-independent
+call contract. A [mixed execution proof](docs/interop.md#safety-of-the-mixed-program)
+follows a Palladium caller into a generated Caesium function and back
+into Python. It tracks the suspended C frame, object ownership, a class
+mutation and the original exception identity. The C API imports have
+abstract contracts. Separate proofs cover selected CPython bodies.
+
 [Palladium](docs/palladium.md) is an experimental runtime language that
 shares SnakeEyes' Iris ownership rules and size contract. Its typing
 theorem proves safety of a small instruction set with callbacks. For
