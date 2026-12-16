@@ -132,3 +132,50 @@ with warnings.catch_warnings():
     for fn in [lib.client_as_int, lib.client_as_long, lib.client_as_ll]:
         expect(DeprecationWarning, fn, ObservedIndex(2**90))
         assert lib.inspect_finalized() == 2
+
+
+# Both callbacks have a deliberate alias of the same ctypes int passed
+# to the C client. The read and write order is specific to this runtime.
+def aliased_output(fn, n, during=None, final=None, promote=False):
+    cell = c.c_int(42)
+    events = []
+
+    class Temporary(int):
+        def __del__(self):
+            events.append(("release", cell.value))
+            if final is not None:
+                cell.value = final
+
+    class Receiver:
+        def __index__(self):
+            events.append(("index", cell.value))
+            if during is not None:
+                cell.value = during
+            if n is None:
+                raise LookupError
+            return Temporary(n)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error" if promote else "ignore", DeprecationWarning)
+        if n is None or promote:
+            expect(LookupError if n is None else DeprecationWarning,
+                   fn, Receiver(), c.byref(cell))
+            result = None
+        else:
+            result = fn(Receiver(), c.byref(cell))
+    return result, events, cell.value
+
+
+for fn in [lib.client_long_overflow, lib.client_ll_overflow]:
+    assert aliased_output(fn, None, 17) == (None, [("index", 0)], 17)
+    for n, value, sign in [(-1, -1, 0), (-top - 1, -top - 1, 0), (top, top, 0),
+                           (-2**90, -1, -1), (2**90, -1, 1)]:
+        assert aliased_output(fn, n) == (value, [("index", 0), ("release", sign)], sign)
+        seen = sign or 17
+        trace = [("index", 0), ("release", seen)]
+        assert aliased_output(fn, n, 17) == (value, trace, seen)
+        assert aliased_output(fn, n, 17, 23) == (value, trace, 23)
+    # A rejected temporary is released inside index validation. No
+    # direction write takes place, even for an oversized integer.
+    assert aliased_output(fn, 2**90, 17, 23, promote=True) == (
+        None, [("index", 0), ("release", 17)], 23)

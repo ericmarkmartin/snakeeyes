@@ -468,6 +468,7 @@ theories/Runtime/OperatorOverride.v
 theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
+theories/Runtime/OverflowCell.v
 theories/Runtime/ParseArgs.v
 theories/Runtime/ParseChoice.v
 theories/Runtime/ParseConverters.v
@@ -1064,6 +1065,8 @@ theories/Iris/OperatorSlots.v
 theories/Iris/Operators.v
 theories/Iris/OptionalObject.v
 theories/Iris/OptionalPublication.v
+theories/Iris/OutputCell.v
+theories/Iris/OverflowCell.v
 theories/Iris/Ownership.v
 theories/Iris/PackedCall.v
 theories/Iris/ParseArgs.v
@@ -1847,6 +1850,8 @@ theories/CAPI/OperatorBinding.v
 theories/CAPI/Operators.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
+theories/CAPI/OutputCell.v
+theories/CAPI/OverflowCell.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseChoice.v
 theories/CAPI/ParseConverters.v
@@ -2128,6 +2133,7 @@ examples/integer/Code.v
 examples/integer/Proof.v
 examples/integral/Code.v
 examples/integral/Order.v
+examples/integral/Output.v
 examples/integral/Profile.v
 examples/integral/Proof.v
 examples/introspection/Code.v
