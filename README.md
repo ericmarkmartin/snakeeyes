@@ -16,13 +16,21 @@ is verified at arbitrary nesting depth for two generated extensions.
 The C API imports have abstract contracts. Separate proofs cover
 selected CPython bodies.
 
+[Compiled callbacks](docs/compiled-callbacks.md) gives a worked example
+of two lookups in the same machine. A descriptor can remove its class
+entry and the saved fallback can reenter C. Each successful callback
+returns a new root, even if it returns the original argument.
+
 [Palladium](docs/palladium.md) is an experimental runtime language that
 shares SnakeEyes' Iris ownership rules and size contract. Its typing
 theorem proves safety of a small instruction set with callbacks. For
 example, after `y = x` and a callback on `y`, the proof of `len(x)` must
 account for changes to both the payload and the class's length method.
 The [expression compiler](docs/palladium.md#returning-an-expression)
-lowers calls and field reads in evaluation order.
+lowers calls and field reads in evaluation order. It can
+[introduce named temporaries](docs/palladium.md#generating-a-block-from-an-expression),
+[short-circuit a branch](docs/palladium.md#short-circuit-expressions)
+and [bind keywords and defaults](docs/palladium.md#preparing-a-python-frame).
 [A rebinding example](docs/length-specialization.md) proves when a
 lookup of `len` can be specialized to size and integer construction.
 Other examples retain a loaded item through a list clear and catch and
@@ -264,6 +272,9 @@ failure can leave all six transferred references with the caller.
 [Argument parsing](docs/parse-args.md)
 tracks borrowed tuple elements, promotion to a strong reference and the
 outputs written before a keyword error.
+[Positional slots](docs/graph-arguments.md) and
+[reentrant keyword lookups](docs/keyword-effects.md) track whether a
+borrowed output still has an owner after a later comparison.
 [The single-object rules](docs/parse-args.md#single-object-formats) use
 the original object even when it is a tuple. [Nested groups](docs/parse-args.md#nested-sequences)
 can run a finalizer between two item reads. [Converter cleanup](docs/parse-args.md#converters-and-cleanup)
@@ -288,6 +299,8 @@ and accounts for release on both normal and exceptional exits.
 [Mixed keyword calls](docs/parse-args.md#mixed-keyword-units) can skip
 a two-pointer type check, write the later predicate result and still
 release the first view when a duplicate argument is detected.
+[Rollback proofs](docs/keyword-rollback.md) account for finalizers
+that change a dictionary or overwrite an output during release.
 
 [Exception stacks](docs/exception-stack.md) give separate roots to
 pending, handled and suspended exceptions. Clearing the current handler
@@ -865,10 +878,15 @@ provenance evidence needed to recover a usable C pointer.
   sequence operations.
 - [Number conversions](examples/conversion/Proof.v) cover `PyNumber_Index`,
   `PyNumber_Long`, `PyNumber_Float`, `PyNumber_ToBase` and
-  `PyNumber_AsSsize_t`. A null exception class requests clipping on integer
-  overflow. An exception raised during index conversion still propagates.
+  [`PyNumber_AsSsize_t`](docs/number-size.md). A null exception class
+  requests clipping on integer overflow. An exception raised during
+  index conversion still propagates.
   Together with the unary operators and `PyNumber_Check`, the clients
   exercise all 37 public `PyNumber_*` function names on this target.
+  [The base conversion client](docs/indexed-result.md) keeps a borrowed
+  UTF-8 view live while parsing the result. [Integer dispatch](docs/number-long.md)
+  covers method replacement and retry, including [text input](docs/long-input.md)
+  and [mutable exporters](docs/number-buffer.md).
 - [C integer conversions](examples/integral/Proof.v) distinguish checked
   signed conversions, checked unsigned conversions and unsigned masks.
   `PyLong_AsLongAndOverflow` and `PyLong_AsLongLongAndOverflow` report
@@ -876,6 +894,8 @@ provenance evidence needed to recover a usable C pointer.
   [The order of release and error reporting](docs/long-order.md) matters
   for `PyLong_AsLong` and `PyLong_AsLongLong`. A finalizer on the
   temporary integer can distinguish the two even on LP64.
+  [Overflow cells](docs/overflow-cell.md) model a callback reading or
+  overwriting the same `int` as the caller.
   The [runtime rules](theories/Runtime/Integral.v) also describe integer
   constructors and `PyBool_FromLong`. A strong reference may point to a
   cached integer or boolean.
@@ -887,6 +907,9 @@ provenance evidence needed to recover a usable C pointer.
   With the pinned RefinedC frontend, these proofs avoid double parameters,
   local storage, comparisons and arithmetic. A [native test adapter](examples/floating/inspect.c)
   checks the actual error sentinel alongside the exception indicator.
+  [Input parsing](docs/float-input.md), [float dispatch](docs/number-float.md)
+  and [complex methods](docs/complex-methods.md) track calls, temporary
+  ownership and errors without requiring a model of rounding.
 - [Double conversion](docs/double-conversion.md) covers decimal prefixes,
   the end pointer, special values, rendering and ownership of the output.
   Rounding and digit generation operate on the same opaque values.
@@ -1087,6 +1110,11 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 - The [CPython UTF-8 constructors](docs/cpython-unicode.md) share one
   decoder specification, including the partial-input path, the empty
   singleton and the construction of diagnostic strings.
+  The [UTF-8 view](docs/cpython-utf8-view.md) and
+  [cache fill](docs/cpython-utf8-fill.md) proofs distinguish inline,
+  cached and newly encoded bytes. The [Latin-1 encoder](docs/cpython-latin1-encoder.md)
+  uses the verified [bytes writer](docs/cpython-bytes-writer.md) and
+  [growth path](docs/cpython-bytes-resize.md).
 - [Codec clients](examples/codecs/Proof.v) exercise built-in encoders and
   decoders, filesystem and locale conversion, named codecs and error
   handlers. [The UTF-8 roundtrip](docs/codecs.md) preserves every valid
@@ -1103,12 +1131,17 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 - [Wide characters and UCS4](docs/wide-text.md) use the target's checked
   32-bit signed `wchar_t` representation. The clients cover owned copies,
   caller buffers, size queries and release through `PyMem_Free`.
+  The CPython proofs cover [construction](docs/cpython-fromwide.md),
+  [wide copies](docs/cpython-widechar.md) and [UCS4 output](docs/cpython-ucs4.md).
 - [ASCII comparison and integer scanning](docs/ascii-conversion.md) track
   byte differences, end pointers and `errno`. A C client reads the byte
   where decimal conversion stopped, including the terminating NUL.
 - [String buffer loans](docs/string-buffers.md) cover bytes, bytearrays
   and cached UTF-8. The C proofs include a byte load, a store through
   an exclusive loan and an output length read on both API outcomes.
+  A CPython proof follows [bytes allocation](docs/cpython-bytes-new.md),
+  [view acquisition](docs/cpython-bytes-view.md) and
+  [last-reference release](docs/cpython-object-drop.md).
 - [Byte escapes](docs/byte-escape.md) use an executable parser for
   `PyBytes_DecodeEscape`. The model separates malformed input, allocation
   failure and the deferred warning for an unrecognized escape.

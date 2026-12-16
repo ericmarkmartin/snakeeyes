@@ -8,6 +8,11 @@ alone, even when its previous bytes were uninitialized.
 
 ## Positional input
 
+[Argument slots](graph-arguments.md) follow successful writes, stale
+borrows and promotion with a graph-backed implementation of the
+object-only parser. A client can initialize its output to the argument
+tuple itself, then retain either that fallback or the supplied item.
+
 * `PyArg_Parse` treats its input as one object. With `O`, a tuple input
   produces the tuple itself. The compatibility path checks the minimum
   and maximum counts and rejects the newer optional form.
@@ -141,12 +146,17 @@ the rest and a separate null terminator. A `$` boundary following `|`
 marks optional keyword-only parameters. A null keyword dictionary is
 allowed.
 
-The dictionary view must be stable, with distinct string keys and
-inert comparisons between non-string keys and strings. The model
+The stable dictionary model uses distinct string keys and inert
+comparisons between non-string keys and strings. The model
 allows key construction to fail at each lookup, including the check
-for duplicate arguments. Custom comparisons that can reenter Python
-or mutate the dictionary need a richer contract. Exception construction
-also accounts for failures while formatting an error.
+for duplicate arguments. Exception construction also accounts for
+failures while formatting an error.
+
+[Reentrant keyword lookup](keyword-effects.md) handles comparisons
+that execute Python and mutate the dictionary. A later comparison
+can remove the last owner of a value already written into a borrowed
+output slot. [An independent root](keyword-effects.md#keeping-the-second-output)
+allows a client to promote the value safely after the call.
 
 The order in [`Python/getargs.c`](https://github.com/python/cpython/blob/v3.13.15/Python/getargs.c#L1487-L1756)
 matters for callers that recover their C storage after a failed call.
@@ -190,6 +200,12 @@ destinations for omitted arguments and returns each one untouched.
 [The Caesium binding](../theories/CAPI/ParseSparse.v) checks the
 number of actual C arguments for each format unit and uses the same
 list of destinations for direct calls and typed cursors.
+
+[Dynamic rollback](keyword-rollback.md) follows each comparison, conversion
+and temporary release in the current world. Its stable specialization
+recovers the earlier contract. A [generated client](keyword-rollback.md#saving-the-return-value-before-release)
+saves a result before releasing a view, so a release callback that
+overwrites the output cannot change the value returned to the caller.
 
 Two equivalences connect these rules to the earlier parsers.
 [An all-`O` format](../theories/Runtime/KeywordObjects.v) agrees with
