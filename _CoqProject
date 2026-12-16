@@ -3065,3 +3065,4 @@ implementations/cpython/BuiltinLen.v
 implementations/cpython/TupleCachedBuilder.v
 implementations/cpython/TupleObserve.v
 implementations/cpython/TuplePair.v
+implementations/cpython/DiagnosticCode.v

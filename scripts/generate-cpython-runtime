@@ -7,6 +7,7 @@ module=${4:-size}
 case "$module" in
     builtinlen|BuiltinLenCode.v) module=builtinlen; files=(Python/bltinmodule.c); target=BuiltinLenCode.v ;;
     sysformat|SysFormatCode.v) module=sysformat; files=(Python/sysmodule.c); target=SysFormatCode.v ;;
+    diagnostic|DiagnosticCode.v) module=diagnostic; files=(Python/errors.c); target=DiagnosticCode.v ;;
     formaterror|FormatErrorCode.v) module=formaterror; files=(Python/errors.c); target=FormatErrorCode.v ;;
     memoryerror|MemoryErrorCode.v) module=memoryerror; files=(exceptions.c); target=MemoryErrorCode.v ;;
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
@@ -285,7 +286,7 @@ _Static_assert(_Generic(&((PyObject *)0)->ob_refcnt_split, uint32_t (*)[2]: 1, d
                "PyObject.ob_refcnt_split");
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "low half of PyObject.ob_refcnt");
 """
-if module in ("exception", "next", "nomemory", "formaterror", "sysformat"):
+if module in ("exception", "next", "nomemory", "formaterror", "diagnostic", "sysformat"):
     layouts.append(("PyThreadState", "_ts", 312, [(112, "PyObject *", "current_exception")]))
 if module == "memoryerror":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [
@@ -430,6 +431,16 @@ _Static_assert(offsetof(PyInterpreterState, static_objects.singletons.last_resor
     _Generic(((PyInterpreterState *)0)->static_objects.singletons.last_resort_memory_error,
         PyBaseExceptionObject: 1, default: 0), "last_resort_memory_error");
 _Static_assert(_Generic(&PyExc_MemoryError, PyObject **: 1, default: 0), "PyExc_MemoryError");
+"""
+
+if module == "diagnostic":
+    declarations += """
+extern _Thread_local PyThreadState *_Py_tss_tstate;
+extern PyObject *PyExc_SystemError;
+extern PyObject *_PyErr_Format(PyThreadState *, PyObject *, const char *, ...);
+extern PyObject *PyUnicode_FromString(const char *);
+extern void _PyErr_SetObject(PyThreadState *, PyObject *, PyObject *);
+extern void Py_DECREF(PyObject *);
 """
 
 if module in ("formaterror", "sysformat"):
@@ -1648,7 +1659,7 @@ _Static_assert(PY_ITERSEARCH_COUNT == 1 && PY_ITERSEARCH_INDEX == 2 &&
 if module in ("long", "longhash"):
     native += "#include <internal/pycore_long.h>\n"
     native += '_Static_assert(PyLong_SHIFT == 30, "PyLong_SHIFT");\n'
-if module in ("exception", "next", "nomemory", "formaterror", "sysformat"):
+if module in ("exception", "next", "nomemory", "formaterror", "diagnostic", "sysformat"):
     native += "#include <internal/pycore_pyerrors.h>\n#include <internal/pycore_pystate.h>\n"
 if module == "constant":
     native += initializers[0] + "\n"
@@ -1686,6 +1697,10 @@ def extract(texts):
     elif module == "sysformat":
         inline = [r"static inline PyThreadState\*\n_PyThreadState_GET"]
         exports = {"Python/sysmodule.c": [r"static int\nsys_pyfile_write_unicode", r"static void\nsys_format"]}
+    elif module == "diagnostic":
+        inline = [r"static inline PyThreadState\*\n_PyThreadState_GET"]
+        exports = {"Python/errors.c": [r"void\n_PyErr_SetString", r"void\nPyErr_SetString",
+                                       r"void\n_PyErr_BadInternalCall", r"void\nPyErr_BadInternalCall"]}
     elif module == "formaterror":
         inline = [r"static inline PyThreadState\*\n_PyThreadState_GET"]
         exports = {"Python/errors.c": [r"static PyObject \*\n_PyErr_FormatV", r"PyObject \*\nPyErr_FormatV"]}
@@ -2090,6 +2105,7 @@ if module == "rawmemory":
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "diagnostic": [("    ((void) (0));\n", 1)],
     "builtinlen": [("        ((void) (0));\n", 1)],
     "sysformat": [("    ((void) (0));\n", 1)],
     "memoryerror": [("    ((void)0);\n", 2)],
@@ -2160,6 +2176,8 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "diagnostic": [("bad_internal_format", '"%s:%d: bad argument to internal function"', 1),
+                   ("bad_internal_message", '"bad argument to internal function"', 1)],
     "hashslot": [("hash_type_error", '"__hash__ method should return an integer"', 1)],
     "hash": [("unhashable_type", '"unhashable type: \'%.200s\'"', 1)],
     "modules": [("module_filename", '"Objects/moduleobject.c"', 1)],
@@ -2394,6 +2412,33 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "diagnostic":
+    types = """
+#define CHECK_DIAG(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&_Py_tss_tstate, PyThreadState **: 1, default: 0), "current thread");
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+CHECK_DIAG(_PyThreadState_GET, PyThreadState *, void);
+CHECK_DIAG(PyErr_SetString, void, PyObject *, const char *);
+CHECK_DIAG(_PyErr_SetString, void, PyThreadState *, PyObject *, const char *);
+CHECK_DIAG(PyErr_BadInternalCall, void, void);
+CHECK_DIAG(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_DIAG(_PyErr_Format, PyObject *, PyThreadState *, PyObject *, const char *, ...);
+CHECK_DIAG(PyUnicode_FromString, PyObject *, const char *);
+CHECK_DIAG(_PyErr_SetObject, void, PyThreadState *, PyObject *, PyObject *);
+CHECK_DIAG(Py_DECREF, void, PyObject *);
+"""
+    for source in [sources["Python/errors.c"], unit.read_text()]:
+        if source.count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:
+            raise SystemExit("unexpected diagnostic TLS declaration")
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "_PyErr_Format",
+        """_PyErr_Format(tstate, PyExc_SystemError,
+                  bad_internal_format,
+                  filename, lineno)""", "snakeeyes_bad_internal_format",
+        "PyThreadState *tstate, PyObject *exc, const char *fmt, const char *file, int line",
+        "tstate, exc, fmt, file, line")
 
 if module == "builtinlen":
     types = """
