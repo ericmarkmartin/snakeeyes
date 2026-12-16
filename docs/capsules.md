@@ -28,6 +28,11 @@ Changing the callback field during cleanup does not trigger another
 callback. The native [adapter](../examples/capsules/inspect.c) exercises
 that behavior.
 
+The [tuple observer](occupied-tuple.md#an-observer-in-the-c-api) is a
+concrete deallocation proof. CPython's capsule destructor invokes
+generated client code while `PyTuple_SetItem` is still on the stack.
+The callback reads the new occupant of the slot that owned the capsule.
+
 ## Validation and import
 
 The [find client](../examples/capsules/capsules.c) checks validity before

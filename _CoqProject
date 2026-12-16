@@ -4521,3 +4521,5 @@ implementations/cpython/CapsuleDrop.v
 implementations/cpython/LastReference.v
 implementations/cpython/TupleLastCounts.v
 implementations/cpython/TupleLast.v
+implementations/cpython/CapsuleTuple.v
+implementations/cpython/CapsuleClients.v

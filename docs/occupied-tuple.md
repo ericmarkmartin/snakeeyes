@@ -45,6 +45,31 @@ require that action on the retained path. This matters for a destructor
 which needs a writable cell exactly once. Having a slot as the only
 visible reference alone does not rule out an immortal physical count.
 
+## When the destructor must run
+
+[`last_reference`](../implementations/cpython/LastReference.v) records
+a physical count of one and an authoritative graph with one root for
+the element and no incoming edges or external references. The element
+may already be in the builder. Each initialized slot still owns its
+root until the tuple row is installed.
+
+[`prepare_private_last`](../implementations/cpython/TupleLast.v) transfers
+the new slot contents into graph edges, keeping the old root and its
+count separate. The old root has already been returned to the setter.
+If the element also appeared in the new row, that slot would require a
+second root. The uniqueness proof rules this out. The transfer preserves
+the other counts and cannot introduce an edge to the old object.
+
+`wp_client_displace_last` uses the count of one to force the decrement
+through zero. The callback supplies the exact postcondition and final
+world. Together with `wp_client_retained`, this separates three cases.
+
+| Evidence available to the setter | Possible result of the decrement |
+| --- | --- |
+| The old object still appears in a slot | It survives |
+| One remaining root, no other references, exact physical count of one | The deallocator runs |
+| Only the private builder and ordinary counted runtime | Either path |
+
 ## An observer in the C API
 
 `examples/construction/construction.c` contains the translated
@@ -56,12 +81,48 @@ capsule contracts at the C binding. `CPython/TupleObserver.wp_observe`
 links the same code to the CPython tuple getter during the zero-count
 continuation. It takes the capsule address lookups as subcalls.
 
+[`wp_client_tuple_observation`](../implementations/cpython/CapsuleClients.v)
+specializes the last-reference theorem to that observer. Starting with
+the initialized builder, a new root for the replacement and an armed
+capsule in slot zero, the client returns zero. The postcondition contains
+the completed tuple, the exact pointer in the output cell, the retired
+capsule identity and the counted runtime after retirement. The proof
+uses the following CPython paths.
+
+1. `_Py_Dealloc` reads the type and its `tp_dealloc` slot with the
+   reference tracer disabled. `capsule_dealloc` calls
+   `PyObject_GC_UnTrack` before loading the destructor. An ordinary
+   newly created capsule has clear links. The proof also covers a
+   linked capsule and restores the neighboring links on that path.
+2. The generated destructor calls `PyCapsule_GetContext` and
+   `PyCapsule_GetPointer`. The exact type and non-null payload satisfy
+   both validators. The two null names compare equal without a string
+   read. The destructor reads the installed tuple via `PyTuple_GetItem`
+   and stores its borrowed result in the context cell.
+3. [Leaf retirement](../implementations/cpython/LeafRetirement.v)
+   removes the capsule from the graph. The model treats the raw addresses
+   as borrows. The only strong edge is to the saturated capsule class.
+   No other physical count changes. The capsule has no sequence row and
+   is outside the protected resident set.
+4. [Storage reclamation](../implementations/cpython/CapsuleStorage.v)
+   combines the zero count, type, four accessed fields and two untouched
+   fields with the GC prefix. `PyObject_GC_Del` updates the generation
+   counter and hands the exact block to the object-domain free contract.
+
+The theorem requires the release policy to permit that retirement.
+It assumes the loaded function entries and the allocator contract.
+The generated decrement uses the checked sign-bit projection of the
+immortality test described in the [reference-count guide](reference-counts.md).
+
 The native fixture in `inspect.c` creates a one-slot tuple and installs
 an unnamed capsule as its sole item. It sets the context and arms the
 destructor only after insertion, then replaces the capsule with a new
 reference to the supplied Python value. `check_construction.py` checks the
 observed identity and the precise reference-count delta for an object, a
-list and a dictionary. The tuple is alive when the result cell is read.
+list and a dictionary. It checks pointer identity for the immortal values
+`None`, `True` and `42` as well. The fixture checks that the public
+capsule constructor leaves the capsule untracked. The tuple is alive
+when the result cell is read.
 The adapter that builds this scenario is native test code. The callback
 and setter wrapper are the generated C clients.
 

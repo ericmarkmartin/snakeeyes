@@ -66,6 +66,14 @@ PyObject *inspect_tuple_replace(PyObject *value, PyObject **seen)
         Py_DecRef(obj);
         return NULL;
     }
+    /* The public constructor leaves this capsule off the GC list.
+       Exercise the idle path in PyObject_GC_UnTrack. */
+    if (PyObject_GC_IsTracked(capsule)) {
+        PyCapsule_SetDestructor(capsule, NULL);
+        Py_DecRef(obj);
+        PyErr_SetString(PyExc_AssertionError, "fresh capsule is tracked");
+        return NULL;
+    }
     if (client_tuple_fill(obj, 0, Py_NewRef(value)) < 0) {
         PyCapsule_SetDestructor(capsule, NULL);
         Py_DecRef(obj);
