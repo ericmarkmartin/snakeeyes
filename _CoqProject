@@ -3022,6 +3022,7 @@ theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
 theories/CAPI/NativeActions.v
+theories/CAPI/NativeActivation.v
 theories/CAPI/NativeAdequacy.v
 theories/CAPI/NativeBlocks.v
 theories/CAPI/NativeCapacity.v
@@ -3035,6 +3036,7 @@ theories/CAPI/NativeFocus.v
 theories/CAPI/NativeFrameCheck.v
 theories/CAPI/NativeHistory.v
 theories/CAPI/NativeInitialize.v
+theories/CAPI/NativeInspect.v
 theories/CAPI/NativeLocals.v
 theories/CAPI/NativeLocalsWP.v
 theories/CAPI/NativeMachine.v
@@ -3045,6 +3047,7 @@ theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
 theories/CAPI/NativeRead.v
 theories/CAPI/NativeReplayBlocks.v
+theories/CAPI/NativeReply.v
 theories/CAPI/NativeReserve.v
 theories/CAPI/NativeResume.v
 theories/CAPI/NativeReturn.v

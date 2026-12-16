@@ -1,6 +1,6 @@
 From iris.program_logic Require Import adequacy.
 From caesium Require Import proofmode.
-From SnakeEyes.CAPI Require Import NativeStart NativeAdequacy NativeStackStorage.
+From SnakeEyes.CAPI Require Import NativeStart NativeAdequacy NativeStackStorage NativeActivation.
 
 (* Pending returns can be checked using the same rules as ReturnS.
    Frame resources are disjoint from those supplied to the callee.
@@ -15,6 +15,14 @@ Proof.
   iModIntro. iPureIntro. by exists hs.
 Qed.
 
+Lemma stacked_activation base h slots :
+  stacked base h slots -> activation base h (unwinds slots).
+Proof.
+  intros H Σ G. iIntros "Hheap".
+  iMod (protect_stack _ _ _ H with "Hheap") as "[$ Hslots]". iModIntro.
+  iIntros (φ v) "Hobs". by iApply (observe_unwind with "Hslots Hobs").
+Qed.
+
 Theorem stacked_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
     base kind ls vs start slots φ :
   heap_state_invariant base ->
@@ -25,14 +33,6 @@ Theorem stacked_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
   adequate (Λ:=c_lang) NotStuck e σ (unwinds slots φ).
 Proof.
   intros Hbase Ha Hstack Hwp.
-  eapply (native_adequacy_with Σ e σ (λ H, (@native_blocks Σ H kind ls vs ∗
-    @native_functions_at Σ H (st_fntbl σ) ∗ @protected_slots Σ H slots)%I)).
-  - iMod (initialize_from base (entry_state σ start) kind ls vs Hbase Ha)
-      as (H) "([Hheap Hfn] & Hblocks & Htable)".
-    iMod (protect_stack _ _ _ Hstack with "Hheap") as "[Hheap Hslots]".
-    iExists H. by iFrame.
-  - intros G. iIntros "(Hblocks & Htable & Hslots)".
-    iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
-    iApply (wp_wand with "Hwp"). iIntros (v) "Hobs".
-    by iApply (observe_unwind with "Hslots Hobs").
+  exact (activation_adequacy Σ e σ base kind ls vs start _ φ Hbase Ha
+    (stacked_activation _ _ _ Hstack) Hwp).
 Qed.
