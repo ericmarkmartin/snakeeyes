@@ -2,6 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Construction.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Branch Ternary Reference Status Stack Construction.
 From SnakeEyes.Examples.Construction Require Import Code.
+From SnakeEyes.Examples.Construction Require Export Setup.
 Local Open Scope string_scope.
 
 Definition creator kind :=
@@ -221,3 +222,28 @@ Section Destructor.
     iFrame "Ha Hm". iExists v. by iFrame.
   Qed.
 End Destructor.
+
+Section ObserveSetup.
+  Context `{!refinedcG Σ}.
+  Local Open Scope Z_scope.
+
+  (* A failed allocation bypasses both writes to the tuple. On
+     success the constructor supplies the resources for installation. *)
+  Theorem wp_observed_fill client make setctx arm drop retain fill observer p q cell
+      (R : loc -> iProp Σ) (Φ : val -> iProp Σ) :
+    fntbl_entry client (impl_client_observed_fill make setctx arm drop retain fill observer) -∗
+    WP call_three make p (val_of_loc NULL_loc) NULL_loc {{ v,
+      (⌜v = val_of_loc NULL_loc⌝ ∗ Φ (i2v (-1) i32)) ∨
+      ∃ r, ⌜v = val_of_loc r ∧ r.2 ≠ 0⌝ ∗ loc_in_bounds r 0 ∗ R r }} -∗
+    (∀ r, R r -∗ observe_install setctx arm retain fill observer p q cell r Φ) -∗
+    WP call_three client p (val_of_loc q) cell {{ Φ }}.
+  Proof.
+    iIntros "Hclient Hmake Hnext". iApply (wp_setup_calls with "Hclient").
+    iApply (wp_wand with "Hmake"). iIntros (v) "[[-> H]|H]".
+    - iExists NULL_loc. iSplit; first done. iSplitR; first iApply wp_if_precond_null.
+      iLeft. by iFrame.
+    - iDestruct "H" as (r [-> Hnz]) "(#Hb & HR)".
+      iExists r. iSplit; first done. iSplitR; first by iApply wp_if_precond_alloc.
+      iRight. iSplit; first done. by iApply "Hnext".
+  Qed.
+End ObserveSetup.

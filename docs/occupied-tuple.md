@@ -114,20 +114,31 @@ It assumes the loaded function entries and the allocator contract.
 The generated decrement uses the checked sign-bit projection of the
 immortality test described in the [reference-count guide](reference-counts.md).
 
-The native fixture in `inspect.c` creates a one-slot tuple and installs
-an unnamed capsule as its sole item. It sets the context and arms the
-destructor only after insertion, then replaces the capsule with a new
-reference to the supplied Python value. `check_construction.py` checks the
-observed identity and the precise reference-count delta for an object, a
-list and a dictionary. It checks pointer identity for the immortal values
-`None`, `True` and `42` as well. The fixture checks that the public
-capsule constructor leaves the capsule untracked. The tuple is alive
-when the result cell is read.
-The adapter that builds this scenario is native test code. The callback
-and setter wrapper are the generated C clients.
+## Setting up the observer
 
-The scope is a valid, in-bounds overwrite in a fully initialized private
-tuple. The caller supplies a fresh builder and an owned incoming item.
-The observer borrows the payload and context only
-for the enclosing call. This argument
-does not authorize mutation of a tuple after publication.
+The translated [`client_observed_fill`](../examples/construction/construction.c)
+takes a private tuple with one empty slot, a borrowed replacement and a
+writable output cell. It creates an unnamed capsule with the tuple as
+payload. It writes the context **before** moving the capsule into slot
+zero. Only then does it install the destructor, using the borrow from
+the private slot. It promotes the replacement with `Py_NewRef` and
+overwrites the slot.
+
+[`wp_observed_fill`](../examples/construction/Proof.v) proves the generated
+control flow from the [successive calls](../examples/construction/Setup.v).
+Allocation failure returns `-1` before either tuple write. A successful
+constructor must give the caller enough resources to prove the three
+intermediate status checks return zero. The
+[CPython setter rules](../implementations/cpython/CapsuleInstall.v)
+preserve the capsule fields across the first fill.
+
+The native tests run both the generated setup client and a version in
+[`inspect.c`](../examples/construction/inspect.c) that also checks
+`PyObject_GC_IsTracked`. Both adapters allocate the empty builder and
+keep the tuple alive while reading the result. They check identity
+and the precise reference-count delta for an object, a list and a
+dictionary. For the immortal values `None`, `True` and `42`, they check
+identity without assuming that retaining a reference changes a count.
+
+The observer borrows the payload and context only for the enclosing
+call. This argument does not authorize mutation after publication.

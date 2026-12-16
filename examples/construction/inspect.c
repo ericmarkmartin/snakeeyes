@@ -81,3 +81,19 @@ PyObject *inspect_tuple_replace(PyObject *value, PyObject **seen)
     }
     return obj;
 }
+
+int client_observed_fill(PyObject *, PyObject *, void *);
+
+PyObject *inspect_tuple_setup(PyObject *value, PyObject **seen)
+{
+    *seen = NULL;
+    PyObject *obj = client_tuple_new(1);
+    if (!obj) {
+        return NULL;
+    }
+    if (client_observed_fill(obj, value, seen) < 0) {
+        Py_DecRef(obj);
+        return NULL;
+    }
+    return obj;
+}

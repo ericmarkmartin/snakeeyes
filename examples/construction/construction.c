@@ -54,3 +54,25 @@ void client_tuple_observer(PyObject *receiver)
     PyObject **cell = PyCapsule_GetContext(receiver);
     *cell = PyTuple_GetItem(PyCapsule_GetPointer(receiver, NULL), 0L);
 }
+
+/* receiver is a private tuple with one empty slot. The cell stays
+   valid until replacement synchronously releases the old capsule. */
+int client_observed_fill(PyObject *receiver, PyObject *value, void *cell)
+{
+    PyObject *capsule = PyCapsule_New(receiver, NULL, NULL);
+    if (capsule) {
+        if (PyCapsule_SetContext(capsule, cell) < 0) {
+            Py_DecRef(capsule);
+            return -1;
+        }
+        if (client_tuple_fill(receiver, 0L, capsule) < 0) {
+            return -1;
+        }
+        /* The private slot now owns the only reference to capsule. */
+        if (PyCapsule_SetDestructor(capsule, client_tuple_observer) < 0) {
+            return -1;
+        }
+        return client_tuple_fill(receiver, 0L, (Py_NewRef)(value));
+    }
+    return -1;
+}

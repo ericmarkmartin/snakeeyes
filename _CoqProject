@@ -2830,6 +2830,7 @@ examples/construction/Builder.v
 examples/construction/Code.v
 examples/construction/Observer.v
 examples/construction/Proof.v
+examples/construction/Setup.v
 examples/conversion/BufferCases.v
 examples/conversion/Cached.v
 examples/conversion/Code.v
@@ -4616,6 +4617,7 @@ implementations/cpython/CapsuleMemory.v
 implementations/cpython/CapsuleNew.v
 implementations/cpython/CapsuleHeap.v
 implementations/cpython/CapsuleAllocation.v
+implementations/cpython/CapsuleInstall.v
 implementations/cpython/CapsuleReserved.v
 implementations/cpython/LastRetain.v
 implementations/cpython/LeafAllocation.v

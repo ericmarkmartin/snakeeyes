@@ -81,30 +81,24 @@ assert shared == (first,)
 
 # The destructor runs while the tuple remains private. It observes slot
 # zero by borrowing the exact pointer that the replacement just stored.
-lib.inspect_tuple_replace.argtypes = [ctypes.py_object, ctypes.POINTER(ctypes.c_void_p)]
-lib.inspect_tuple_replace.restype = ctypes.py_object
-
-
-def check_tuple_observer(value):
+def check_tuple_observer(build, value, *, immortal=False):
     seen = ctypes.c_void_p()
     initial = sys.getrefcount(value)
-    result = lib.inspect_tuple_replace(value, ctypes.byref(seen))
-    assert type(result) is tuple and result[0] is value
+    result = build(value, ctypes.byref(seen))
+    assert type(result) is tuple and len(result) == 1 and result[0] is value
     assert seen.value == id(value)
-    assert sys.getrefcount(value) == initial + 1
+    if not immortal:
+        assert sys.getrefcount(value) == initial + 1
     del result
     assert sys.getrefcount(value) == initial
 
 
-check_tuple_observer(object())
-check_tuple_observer([])
-check_tuple_observer({"replacement": 5})
-
-# Identity is the same guarantee for immortal values. Their reference
-# counts need not change when the tuple takes a new strong reference.
-for value in (None, True, 42):
-    seen = ctypes.c_void_p()
-    result = lib.inspect_tuple_replace(value, ctypes.byref(seen))
-    assert type(result) is tuple and len(result) == 1 and result[0] is value
-    assert seen.value == id(value)
-    del result
+# Compare the native GC inspection path with the generated setup client.
+for build in (lib.inspect_tuple_replace, lib.inspect_tuple_setup):
+    build.argtypes = [ctypes.py_object, ctypes.POINTER(ctypes.c_void_p)]
+    build.restype = ctypes.py_object
+    for value in (object(), [], {"replacement": 5}):
+        check_tuple_observer(build, value)
+    # Immortal counts need not change when a new reference is acquired.
+    for value in (None, True, 42):
+        check_tuple_observer(build, value, immortal=True)
