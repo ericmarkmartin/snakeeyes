@@ -2005,10 +2005,12 @@ examples/byte_escape/Code.v
 examples/byte_escape/Proof.v
 examples/c_functions/CallbackBridge.v
 examples/c_functions/CallbackExecution.v
+examples/c_functions/CallbackGraph.v
 examples/c_functions/CallbackInstructions.v
 examples/c_functions/CallbackProjection.v
 examples/c_functions/CallbackRealization.v
 examples/c_functions/CallbackRuns.v
+examples/c_functions/CallbackSafety.v
 examples/c_functions/Code.v
 examples/c_functions/Interop.v
 examples/c_functions/MixedCallbacks.v
