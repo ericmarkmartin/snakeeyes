@@ -3035,6 +3035,7 @@ theories/CAPI/Names.v
 theories/CAPI/NativeActions.v
 theories/CAPI/NativeActivation.v
 theories/CAPI/NativeAdequacy.v
+theories/CAPI/NativeArguments.v
 theories/CAPI/NativeBlocks.v
 theories/CAPI/NativeCapacity.v
 theories/CAPI/NativeCells.v
@@ -5778,3 +5779,10 @@ implementations/cpython/UnicodeASCIIApi.v
 implementations/cpython/UnicodeASCIIReserve.v
 implementations/cpython/UnicodeSliceConstructors.v
 implementations/cpython/FramedAgreement.v
+implementations/cpython/VectorServices.v
+implementations/cpython/DispatchStorage.v
+implementations/cpython/DispatchLabels.v
+implementations/cpython/DispatchArguments.v
+implementations/cpython/DispatchReserve.v
+implementations/cpython/DispatchResume.v
+implementations/cpython/DispatchSteps.v
