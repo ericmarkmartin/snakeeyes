@@ -707,6 +707,7 @@ theories/Iris/CallDispatch.v
 theories/Iris/CallFrame.v
 theories/Iris/Calls.v
 theories/Iris/Capsules.v
+theories/Iris/Capture.v
 theories/Iris/CapturedMethod.v
 theories/Iris/CharMap.v
 theories/Iris/CheckOverride.v
