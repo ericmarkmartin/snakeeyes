@@ -2978,6 +2978,7 @@ theories/CAPI/NativeFallback.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeFrameCheck.v
 theories/CAPI/NativeHistory.v
+theories/CAPI/NativeInitialize.v
 theories/CAPI/NativeLocals.v
 theories/CAPI/NativeLocalsWP.v
 theories/CAPI/NativeMachine.v
@@ -2999,6 +3000,7 @@ theories/CAPI/NativeSteps.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/NativeWP.v
 theories/CAPI/NativeWitness.v
+theories/CAPI/NativeWrite.v
 theories/CAPI/NextTemporary.v
 theories/CAPI/NullOutput.v
 theories/CAPI/Nullary.v
@@ -5626,3 +5628,6 @@ implementations/cpython/UnicodeWarmBlank.v
 implementations/cpython/UnicodeWarmDrop.v
 implementations/cpython/UnicodeWarmRelease.v
 implementations/cpython/UnicodeWarmZero.v
+implementations/cpython/NoArgsSteps.v
+implementations/cpython/NoArgsRelay.v
+implementations/cpython/NoArgsRelayWP.v

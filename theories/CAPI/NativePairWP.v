@@ -5,7 +5,20 @@ From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participants.
 From SnakeEyes.Palladium Require Import Language Execution StackWP.
 From SnakeEyes.CAPI Require Import NativeMachine NativeFocus NativeRuns NativeStart NativeReturn
-  NativePair NativeCells NativeRead NativeWP.
+  NativePair NativeCells NativeRead NativeWP NativeSteps.
+
+Lemma close_reduction rf v σ τ :
+  released rf σ τ -> reduces (closing rf v) σ (of_val v) τ.
+Proof.
+  intros Hfree u t. split.
+  - intros H. have Hprim := under_context [] _ _ _ _ H.
+    apply closing_instruction in Hprim as [Hu [Hf Hft]].
+    split; first done. destruct Hfree as [Hfree Hτ].
+    have Heq := free_blocks_inj _ _ _ _ _ Hf Hfree.
+    destruct τ,t. cbn in Heq,Hft,Hτ. by f_equal; congruence.
+  - intros [-> ->]. destruct τ. destruct Hfree as [Hf Hft]. cbn in Hft. subst.
+    apply (StmtStep (Return (Val v)) rf). by apply ReturnS.
+Qed.
 
 Section Pair.
   Context {W Id Frame Native A B : Type}.
@@ -53,13 +66,8 @@ Section Pair.
     run (plug K (read_pointer Na1Ord l)) ks Φ.
   Proof.
     iIntros (Hl Hb) "Ht H".
-    iApply (reduce K _ _ _ _ _ _ _ _ (read_pointer_first _ _ _ _ Hl Hb) with "Ht").
-    iIntros "Ht".
-    iApply (reduce K _ _ _ _ _ _ _ _ (read_pointer_second l obj n
-      (heap_fmap (heap_upd l (val_of_loc obj) take_read) σ) Hl
-      (bytes_read _ _ _ _ Hb)) with "Ht").
-    destruct σ as [[h m] ft]. unfold heap_fmap. cbn [st_heap hs_heap hs_allocs st_fntbl].
-    rewrite (bytes_restore _ _ _ _ Hb). done.
+    iApply (wp_proceeds choose python ptr launch imports fallback δ _ _ _ _ _ _ _ _
+      (read_in _ _ _ K l obj n σ _ _ Hl Hb (AtRest _ _ _ _ _)) with "Ht H").
   Qed.
 
   Lemma wp_free_frame rf r σ τ w ks Φ :
@@ -69,16 +77,7 @@ Section Pair.
     run (closing rf (exit_value ptr r)) ks Φ.
   Proof.
     iIntros (Hfree) "Ht H".
-    have Hred : reduces (closing rf (exit_value ptr r)) σ (of_val (exit_value ptr r)) τ.
-    { intros u t. split.
-      - intros H. have Hprim := under_context [] _ _ _ _ H.
-        apply closing_instruction in Hprim as [Hu [Hf Hft]].
-        split; first done. destruct Hfree as [Hfree Hτ].
-        have Heq := free_blocks_inj _ _ _ _ _ Hf Hfree.
-        destruct τ,t. cbn in Heq,Hft,Hτ. by f_equal; congruence.
-      - intros [-> ->]. destruct τ. destruct Hfree as [Hf Hft]. cbn in Hft. subst.
-        apply (StmtStep (Return (Val (exit_value ptr r))) rf). by apply ReturnS. }
-    iApply (reduce [] _ _ _ _ _ _ _ _ Hred with "Ht"). iIntros "Ht".
+    iApply (reduce [] _ _ _ _ _ _ _ _ (close_reduction rf (exit_value ptr r) σ τ Hfree) with "Ht"). iIntros "Ht".
     by iApply (wp_exit choose python ptr launch imports fallback δ with "Ht H").
   Qed.
 End Pair.
