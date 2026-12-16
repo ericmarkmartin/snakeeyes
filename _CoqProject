@@ -232,6 +232,7 @@ theories/Runtime/ByteEscape.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
 theories/Runtime/CFunctions.v
+theories/Runtime/CacheAccess.v
 theories/Runtime/CacheReplay.v
 theories/Runtime/CacheStatus.v
 theories/Runtime/CachedLookup.v
@@ -570,6 +571,7 @@ theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
 theories/Runtime/OptionalCheck.v
+theories/Runtime/OptionalScope.v
 theories/Runtime/OptionalStatus.v
 theories/Runtime/OverflowCell.v
 theories/Runtime/PackIndex.v
@@ -881,6 +883,7 @@ theories/Iris/ByteEscape.v
 theories/Iris/C3.v
 theories/Iris/C3Types.v
 theories/Iris/CFunctions.v
+theories/Iris/CacheInitialization.v
 theories/Iris/CachedExample.v
 theories/Iris/CachedLookup.v
 theories/Iris/CachedMembership.v
@@ -1316,6 +1319,7 @@ theories/Iris/OptionalCheck.v
 theories/Iris/OptionalObject.v
 theories/Iris/OptionalPublication.v
 theories/Iris/OptionalSample.v
+theories/Iris/OptionalScope.v
 theories/Iris/OptionalStatus.v
 theories/Iris/OutputCell.v
 theories/Iris/OverflowCell.v
@@ -3042,6 +3046,7 @@ examples/gc/Code.v
 examples/gc/Proof.v
 examples/gilstate/Code.v
 examples/gilstate/Proof.v
+examples/import_cache/Callbacks.v
 examples/import_cache/Code.v
 examples/import_cache/Proof.v
 examples/import_cache/Rechecked.v

@@ -4,6 +4,7 @@ import ctypes as c
 import importlib._bootstrap as bootstrap
 import sys
 import types
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 
@@ -210,6 +211,91 @@ def check_module_status():
         status(name, 0)
         assert name not in sys.modules
     finally:
+        sys.modules.pop(name, None)
+
+    check_init_callbacks(status, inspect)
+
+
+def check_init_callbacks(status, inspect):
+    # In a successful initialization each of the three nested references
+    # has an observable finalizer. Only the last one determines the miss.
+    events = []
+    transient = object()
+    fresh = object()
+    failure = RuntimeError("lock helper")
+
+    class Flag:
+        def __bool__(self):
+            events.append("test")
+            # Wrong return type raises in the caller, leaving no Python
+            # traceback frame holding a reference to this instance.
+            return 1 if mode == "bad flag" else True
+
+        def __del__(self):
+            events.append("drop flag")
+            sys.modules[name] = transient
+
+    class Spec:
+        @property
+        def _initializing(self):
+            events.append("flag")
+            return Flag()
+
+        def __del__(self):
+            events.append(("drop spec", sys.modules[name] is transient))
+            if mode != "bad flag":
+                sys.modules[name] = current()
+
+    class Source:
+        @property
+        def __spec__(self):
+            events.append("spec")
+            return Spec()
+
+        def __del__(self):
+            events.append("drop old")
+
+    class Waited:
+        def __del__(self):
+            events.append("drop waiter")
+            sys.modules[name] = fresh
+
+    def wait(key):
+        events.append(("wait", key, sys.modules[key] is current()))
+        if mode == "bad wait":
+            del sys.modules[key]
+            raise failure
+        return Waited()
+
+    previous = bootstrap._lock_unlock_module
+    prefix = ["spec", "flag", "test", "drop flag", ("drop spec", True)]
+    try:
+        bootstrap._lock_unlock_module = wait
+        for mode in ("replace", "bad wait", "bad flag"):
+            events.clear()
+            sys.modules[name] = Source()
+            current = weakref.ref(sys.modules[name])
+            if mode == "replace":
+                status(name, 0)
+                assert sys.modules[name] is fresh
+                assert events == prefix + [("wait", name, True), "drop waiter", "drop old"]
+            elif mode == "bad wait":
+                status(name, -1, failure)
+                assert name not in sys.modules
+                assert events == prefix + [("wait", name, True), "drop old"]
+            else:
+                recorded = c.c_int(-99)
+                try:
+                    inspect(name, recorded)
+                except TypeError as error:
+                    assert "__bool__" in str(error)
+                else:
+                    raise AssertionError("invalid truth result accepted")
+                assert recorded.value == -1 and sys.modules[name] is transient
+                assert events == prefix + ["drop old"]
+            assert current() is None
+    finally:
+        bootstrap._lock_unlock_module = previous
         sys.modules.pop(name, None)
 
 

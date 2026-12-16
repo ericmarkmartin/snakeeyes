@@ -98,3 +98,36 @@ the same exception reached Python.
 These are client proofs under the module-cache and release contracts.
 The effects of initialization, foreign calls and finalizers remain
 parameters of that model.
+
+## A nested initialization check
+
+An [optional scope](../theories/Runtime/OptionalScope.v) releases a
+temporary only when the lookup returned a strong reference. The
+[Iris rule](../theories/Iris/OptionalScope.v) keeps the input loan
+separate from the temporary. A miss can supply a default such as false.
+An error acquiring the temporary bypasses both the body and the release.
+Once acquired, the temporary is released on either exit of the body
+while preserving its result and pending exception.
+
+[CacheInitialization](../theories/Iris/CacheInitialization.v) constructs
+the initialization binding from two such scopes. The outer one reads
+`__spec__`. The inner one reads `_initializing` and runs the truth
+test. The implementation releases the flag first and the specification
+second. A true result triggers a call to the wait helper with the name.
+The implementation releases any returned object before returning the
+name and module loans. All three references can be
+aliased. The proof counts a separate ownership resource for each
+successful acquisition.
+
+[CacheAccess](../theories/Runtime/CacheAccess.v) and the
+[generated client specializations](../examples/import_cache/Callbacks.v)
+reduce a known execution to its individual primitive effects, evaluated
+at each callback's actual entry state. The native tests exercise the
+order used in `Python/import.c` and `Objects/moduleobject.c` of CPython
+3.13.15. In the success case the flag finalizer installs a transient
+entry, the specification finalizer restores the original through a weak
+reference, and the wait result's finalizer installs a replacement.
+The original stays alive until the second lookup has observed the
+change. Two other runs cover a helper that removes the entry then
+raises, and a truth test returning an invalid type. The latter reaches
+the releases with a pending error and never calls the wait helper.
