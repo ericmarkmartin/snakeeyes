@@ -26,6 +26,7 @@ def test(checker):
             (root / directory).mkdir(parents=True)
             lines.extend([f"-Q {directory} SnakeEyes.Examples.{label}",
                           f"{directory}/Code.v", f"{directory}/Proof.v"])
+        lines.append("examples/a/KeywordCode.v")
         (root / "_CoqProject").write_text("\n".join(lines) + "\n")
         for label in ("a", "b"):
             compile_module(root, f"examples/{label}/Code.v", "Definition impl_client_get := 2.\n")
@@ -38,7 +39,14 @@ Lemma by_helper : wrapper = 2. Proof. reflexivity. Qed.
             ("impl_client_get", None),
             ("2", "SnakeEyes.Examples.B.Code.impl_client_get"),
             ("impl_client_get", "unproved"),
+            ("impl_client_get", "unchecked_keyword"),
         ]:
+            # Modules with names like KeywordCode must contribute proofs.
+            keyword = "unchecked_keyword" if expected == "unchecked_keyword" else "I"
+            compile_module(root, "examples/a/KeywordCode.v", f"""
+Axiom unchecked_keyword : True.
+Lemma keyword : True. Proof. exact {keyword}. Qed.
+""")
             # A Check command alone must never count as a dependency.
             closed = "unproved" if expected == "unproved" else "I"
             compile_module(root, "examples/b/Proof.v", f"""
@@ -55,6 +63,7 @@ End Nested.
                                     capture_output=True, text=True)
             if expected is None:
                 assert result.returncode == 0 and "2 generated client bodies" in result.stdout, result
+                assert "5 named proofs closed" in result.stdout, result
             else:
                 assert result.returncode and expected in result.stderr, result
 

@@ -20,7 +20,9 @@ def inventory(project):
         if line.startswith("-Q "):
             _, directory, name = line.split()
             paths[Path(directory)] = name
-        elif line.endswith(".v") and not line.endswith("Code.v"):
+        # Scan the entire project. Generated sources normally contain only
+        # definitions, and hand-written modules can also end in Code.v.
+        elif line.endswith(".v"):
             files.append(Path(line))
 
     proofs = {}
