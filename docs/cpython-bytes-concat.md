@@ -39,3 +39,57 @@ and use `Runtime.StringMutation.append` for the precise order of
 effects. They require physical count access and a continuation for a
 last-reference deallocation. They call the extracted decrement and
 checked immortal-bit bodies without any buffer or allocator assumption.
+
+## Shared references and subtypes
+
+`BytesConcatDispatch.wp_bc_dispatch` executes the actual signed
+eight-byte `Py_REFCNT` load and compares it with one. When the count
+is shared or immortal the right-hand side of the conjunction is
+skipped. Otherwise `BytesConcatGuard.bc_known_type` derives the
+`Py_IS_TYPE` test from object and type observations. Only count one
+and an exact type reach in-place resizing.
+
+`BytesConcatCopied.wp_client_concat_copied` links the generated C
+client through `PyBytes_Concat` to the extracted `bytes_concat` for
+every other case. Its premises describe the individual buffer,
+allocation, error and cleanup operations. In particular, the caller
+can temporarily give the slot to the buffer callbacks. `bc_replace`
+takes the object *then* in the slot after `bytes_concat` returns.
+`Py_SETREF` publishes the returned value before releasing that saved
+object. `bc_counted_replace` supplies the actual count decrement from
+a release continuation.
+
+The `bytes_concat` proof shares the two `PyObject_GetBuffer` operations,
+the -1 length sentinels, the diagnostic and the release protocol with
+the bytearray implementation. A failed acquisition must provide the
+descriptor state that CPython tests at cleanup. In particular, a
+failed exporter cannot be assumed to leave the sentinel intact unless
+its own contract says so. Release of the first buffer can affect the
+second descriptor. The proof tests its length again after that call.
+
+The two empty-buffer checks are ordered. If the left length is zero
+and the right operand has exact type bytes, the result is a new
+reference to the right operand. Otherwise CPython checks the reverse
+case. The proofs include `_Py_NewRef` and `Py_INCREF` for those paths.
+The remaining cases check the sum against `PY_SSIZE_T_MAX` and call
+`PyBytes_FromStringAndSize(NULL, size)` if it fits. `ConcatCopy` checks
+the same sequence of two modeled `memcpy` calls for bytes and
+bytearrays. The bytes destination uses two separate evaluations of
+the extracted `PyBytes_AS_STRING`. The caller supplies readable
+fractional source spans, which may alias each other. Both transfers
+leave the terminator outside the copied range.
+
+`BytesConcatNew.bc_request_new` connects the positive-size operation
+to the constructor, including its additional header and terminator
+overflow check. It reuses the object allocator contract, type count,
+tracer and exception services from bytes construction. Requests for
+one through six bytes retain the constructor's additional full-record
+bounds requirement. `wp_PyBytes_FromStringAndSize_canonical` captures
+the public constructor's explicit NULL return even if an internal
+helper used another null representation. This matters when the
+client owns a slot containing a canonical pointer value.
+
+`BytesConcatSingleton.bc_request_empty` covers two empty exporters
+when neither shortcut applies. The constructor returns the static
+empty bytes object. Both copies have size zero and require valid
+addresses, with no write access to any singleton byte.

@@ -4754,6 +4754,7 @@ implementations/cpython/ByteArrayConcatRelease.v
 implementations/cpython/ByteArrayConcatDone.v
 implementations/cpython/ByteArrayConcatSum.v
 implementations/cpython/ByteArrayConcatSpan.v
+implementations/cpython/ConcatCopy.v
 implementations/cpython/ByteArrayConcatCopies.v
 implementations/cpython/ByteArrayConcatTest.v
 implementations/cpython/ByteArrayConcatOutput.v
@@ -4828,3 +4829,17 @@ implementations/cpython/BytesConcatClear.v
 implementations/cpython/BytesConcatEntry.v
 implementations/cpython/BytesConcatMissing.v
 implementations/cpython/BytesConcatNull.v
+implementations/cpython/BytesConcatPair.v
+implementations/cpython/BytesConcatDone.v
+implementations/cpython/BytesConcatGuard.v
+implementations/cpython/BytesConcatEmpty.v
+implementations/cpython/BytesConcatAlias.v
+implementations/cpython/BytesConcatOutput.v
+implementations/cpython/BytesConcatAllocate.v
+implementations/cpython/BytesConcatBoth.v
+implementations/cpython/BytesConcat.v
+implementations/cpython/BytesConcatShared.v
+implementations/cpython/BytesConcatDispatch.v
+implementations/cpython/BytesConcatCopied.v
+implementations/cpython/BytesConcatNew.v
+implementations/cpython/BytesConcatSingleton.v

@@ -42,13 +42,19 @@ Section Finish.
       (λ p, bytes_record token e p n ∗ bytes_payload p n data ∗
         low_count (bn_type e) (incremented refs) ∗ R)%I v)%I.
 
-  Lemma wps_bytes_fresh e a b c src q n data refs Err R :
+  (* The public constructor returns its own literal NULL on failure,
+     even if the internal helper supplied an equivalent encoding. A
+     caller storing the result can therefore own a canonical slot. *)
+  Definition bytes_canonical e src q n data refs Err R v :=
+    (⌜∃ r, v = val_of_loc r⌝ ∗ bytes_allocated e src q n data refs Err R v)%I.
+
+  Lemma wps_bytes_fresh_canonical e a b c src q n data refs Err R :
     (0 < n)%nat -> bytes_copy_entry e data -∗ bytes_size_entries token e -∗
     bytes_bounds token n -∗ low_count (bn_type e) refs -∗ bytes_paths e n Err R -∗
     pointer_word a src -∗ integer_field b i64 (Z.of_nat n) -∗ c ↦|void*| -∗
     bytes_argument src q n data -∗
     WPs Goto "#3" {{ bytes_new_blocks e a b c,
-      bytes_new_post a b c (bytes_allocated e src q n data refs Err R) }}.
+      bytes_new_post a b c (bytes_canonical e src q n data refs Err R) }}.
   Proof.
     iIntros (Hn) "Hcopy Hsize Hbounds Htype Hpaths Ha Hb Hc Harg".
     bytes_new_jump. wps_bind. iApply wp_operand. iApply wp_call_bind. iApply @wp_value. simpl.
@@ -61,15 +67,32 @@ Section Finish.
     - iIntros "Hc Hfail". bytes_new_jump. iApply wps_return.
       iPoseProof (forget_word with "Ha") as "Ha".
       iPoseProof (forget_integer with "Hb") as "Hb".
-      rewrite /bytes_new_post /bytes_allocated. iFrame "Ha Hb Hc Harg".
+      rewrite /bytes_new_post /bytes_canonical /bytes_allocated. iFrame "Ha Hb Hc".
+      iSplit; first by iPureIntro; exists NULL_loc. iFrame "Harg".
       iLeft. iFrame. by rewrite val_to_of_loc.
     - iIntros (p [Hnz Hc]) "Hc (Hprivate & Htype & HR)".
       iApply (wps_bytes_finish with "Hcopy Ha Hb [$Hc] Harg Hprivate"); first done.
-      iIntros "Harg Hrecord Hpayload". iFrame "Harg". iRight. iExists p.
+      iIntros "Harg Hrecord Hpayload". iSplit; first by iPureIntro; exists p.
+      iFrame "Harg". iRight. iExists p.
       iSplit; first done. iFrame "Hpayload Htype HR".
       iAssert (loc_in_bounds p 0) as "#Hp".
       { iDestruct "Hrecord" as "[(_ & #Hbound & _) _]".
         iApply (loc_in_bounds_shorten with "Hbound"). lia. }
       iFrame "Hrecord". by iApply wp_if_precond_alloc.
+  Qed.
+
+  Lemma wps_bytes_fresh e a b c src q n data refs Err R :
+    (0 < n)%nat -> bytes_copy_entry e data -∗ bytes_size_entries token e -∗
+    bytes_bounds token n -∗ low_count (bn_type e) refs -∗ bytes_paths e n Err R -∗
+    pointer_word a src -∗ integer_field b i64 (Z.of_nat n) -∗ c ↦|void*| -∗
+    bytes_argument src q n data -∗
+    WPs Goto "#3" {{ bytes_new_blocks e a b c,
+      bytes_new_post a b c (bytes_allocated e src q n data refs Err R) }}.
+  Proof.
+    iIntros (Hn) "Hcopy Hsize Hbounds Htype Hpaths Ha Hb Hc Harg".
+    iPoseProof (wps_bytes_fresh_canonical e a b c src q n data refs Err R Hn
+      with "Hcopy Hsize Hbounds Htype Hpaths Ha Hb Hc Harg") as "Hdo".
+    iApply (wps_wand with "Hdo"). iIntros (v) "(Ha & Hb & Hc & _ & Hresult)".
+    by iFrame.
   Qed.
 End Finish.
