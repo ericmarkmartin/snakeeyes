@@ -1796,6 +1796,7 @@ theories/CAPI/Names.v
 theories/CAPI/NativeActions.v
 theories/CAPI/NativeBlocks.v
 theories/CAPI/NativeCells.v
+theories/CAPI/NativeFallback.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeMachine.v
 theories/CAPI/NativePair.v
@@ -1963,8 +1964,11 @@ examples/c_functions/CallbackRuns.v
 examples/c_functions/Code.v
 examples/c_functions/Interop.v
 examples/c_functions/MixedCallbacks.v
+examples/c_functions/MixedFrames.v
+examples/c_functions/MixedLink.v
 examples/c_functions/MixedPrograms.v
 examples/c_functions/MixedRefinement.v
+examples/c_functions/MixedWP.v
 examples/c_functions/Proof.v
 examples/c_functions/Stack.v
 examples/calls/Code.v
