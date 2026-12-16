@@ -1,6 +1,7 @@
 """Check conversion order, optional arguments, cleanup and path references."""
 import ctypes as c
 import itertools
+import os
 import sys
 
 lib = c.PyDLL(sys.argv[1])
@@ -117,3 +118,119 @@ y.value = 23
 assert failure(LookupError, pair, (First(), Second()), b"O&O&", *paths) is marker
 assert (x.value, y.value) == (None, 23)
 assert trace == ["first", "second", "released"]
+
+
+def repeated_path(shape, mode):
+    """The same object is borrowed twice, across a class mutation."""
+    first, second, third = ptr(17), ptr(23), ptr(31)
+    events = []
+    drops = []
+    installed = []
+
+    def observe():
+        return first.value, second.value, third.value
+
+    class Raw(bytes):
+        def __del__(self):
+            drops.append(("first", id(self), observe()))
+
+    class Text(str):
+        def __del__(self):
+            drops.append(("second", id(self), observe()))
+
+    class Original:
+        def __get__(self, obj, owner):
+            events.append("bind")
+
+            def changed(self):
+                events.append("new")
+                out = Text("new")
+                installed.append((observe(), id(out)))
+                return out
+
+            owner.__fspath__ = changed
+            if mode == "lookup":
+                raise LookupError("lookup")
+
+            def run():
+                events.append("call")
+                if mode == "body":
+                    raise LookupError("body")
+                if mode == "bytes":
+                    return Raw(b"x\xff")
+                return {
+                    "text": "x\udcff", "bad": 3, "high": "\ud800",
+                    "nul-text": "x\0y", "nul-bytes": b"x\0y",
+                }[mode]
+
+            return run
+
+    class Base:
+        pass
+
+    if mode != "missing":
+        Base.__fspath__ = None if mode == "disabled" else Original()
+
+    class Child(Base):
+        pass
+
+    item = Child()
+    item.__fspath__ = lambda: "shadow"
+    source = {
+        "one": (item,), "two": (item, item), "rollback": (item, item, "x\0y"),
+        "few": (item,), "wrong": item,
+    }[shape]
+    fmt = b"O&|O&O&" if shape == "one" else b"O&O&|O&"
+    call = (source, fmt, encode, c.byref(first), decode, c.byref(second),
+            decode, c.byref(third))
+    if shape in ("few", "wrong"):
+        failure(TypeError if shape == "few" else SystemError, triple, *call)
+        assert (first.value, second.value, third.value) == (17, 23, 31)
+        assert not events and not drops
+        return
+
+    if mode in ("text", "bytes"):
+        if shape == "rollback":
+            failure(ValueError, triple, *call)
+            assert (first.value, second.value, third.value) == (None, None, 31)
+            # Each finalizer observes its own output pointer before
+            # clearing. The earlier slot has already been cleared by
+            # the time the second result is released.
+            [(during_call, second_id)] = installed
+            first_id, old_second, old_third = during_call
+            assert first_id and first_id != 17
+            assert (old_second, old_third) == (23, 31)
+            expected = []
+            if mode == "bytes":
+                expected.append(("first", first_id, (first_id, second_id, 31)))
+            expected.append(("second", second_id, (None, second_id, 31)))
+            assert drops == expected
+        else:
+            assert triple(*call) == 1
+            assert c.cast(first, obj).value == b"x\xff" and third.value == 31
+            if shape == "one":
+                assert second.value == 23
+            else:
+                assert c.cast(second, obj).value == "new"
+                drop(second)
+            drop(first)
+        assert events == ["bind", "call"] + ([] if shape == "one" else ["new"])
+    else:
+        kind = {"body": LookupError, "nul-text": ValueError, "nul-bytes": ValueError,
+                "high": UnicodeEncodeError}.get(mode, TypeError)
+        failure(kind, triple, *call)
+        assert (first.value, second.value, third.value) == (17, 23, 31)
+        if mode in ("missing", "disabled"):
+            assert not events
+            return
+        assert events == (["bind"] if mode == "lookup" else ["bind", "call"])
+
+    # Even a failure after installation keeps the new class member.
+    assert os.fspath(item) == "new"
+    assert events[-1] == "new"
+
+
+for scenario in ("one", "two", "rollback", "few", "wrong"):
+    for mode in ("text", "bytes", "bad", "body", "lookup", "disabled", "missing",
+                 "high", "nul-text", "nul-bytes"):
+        repeated_path(scenario, mode)

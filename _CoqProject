@@ -243,6 +243,7 @@ theories/Runtime/CheckGraph.v
 theories/Runtime/CheckOverride.v
 theories/Runtime/CheckedMethod.v
 theories/Runtime/ClassOrder.v
+theories/Runtime/CleanupTrace.v
 theories/Runtime/CodeNames.v
 theories/Runtime/CodecErrors.v
 theories/Runtime/CodecRegistry.v
@@ -277,6 +278,7 @@ theories/Runtime/ConversionDispatch.v
 theories/Runtime/ConversionExample.v
 theories/Runtime/ConversionProgram.v
 theories/Runtime/ConvertIterator.v
+theories/Runtime/ConverterFormat.v
 theories/Runtime/CopyData.v
 theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DecimalChars.v
@@ -580,8 +582,18 @@ theories/Runtime/ParseUnits.v
 theories/Runtime/ParseViews.v
 theories/Runtime/ParticipantRuns.v
 theories/Runtime/Participants.v
+theories/Runtime/PathCases.v
+theories/Runtime/PathCodec.v
 theories/Runtime/PathConversion.v
+theories/Runtime/PathDispatch.v
+theories/Runtime/PathEncoding.v
+theories/Runtime/PathGraph.v
 theories/Runtime/PathHooks.v
+theories/Runtime/PathLookup.v
+theories/Runtime/PathRun.v
+theories/Runtime/PathSchedule.v
+theories/Runtime/PathTuple.v
+theories/Runtime/PathWatch.v
 theories/Runtime/PendingCalls.v
 theories/Runtime/PendingSignals.v
 theories/Runtime/PinnedRollback.v
@@ -721,6 +733,7 @@ theories/Runtime/UTF8Roundtrip.v
 theories/Runtime/UnaryOverride.v
 theories/Runtime/UnicodeErrors.v
 theories/Runtime/UnicodeFormat.v
+theories/Runtime/UnitProgram.v
 theories/Runtime/UpdateOverride.v
 theories/Runtime/VariadicCalls.v
 theories/Runtime/VectorArguments.v
@@ -787,6 +800,7 @@ theories/Iris/AuditPlan.v
 theories/Iris/AuditPrepare.v
 theories/Iris/AuditPython.v
 theories/Iris/Bind.v
+theories/Iris/BindingScope.v
 theories/Iris/BoundedEffect.v
 theories/Iris/BoundedLoop.v
 theories/Iris/Boxing.v
@@ -840,6 +854,7 @@ theories/Iris/Capture.v
 theories/Iris/CapturedMethod.v
 theories/Iris/CellCallback.v
 theories/Iris/CellObservation.v
+theories/Iris/CellSample.v
 theories/Iris/CharMap.v
 theories/Iris/CheckOverride.v
 theories/Iris/CheckedMethod.v
@@ -887,6 +902,7 @@ theories/Iris/ConversionCases.v
 theories/Iris/ConversionExample.v
 theories/Iris/ConversionProgram.v
 theories/Iris/ConvertIterator.v
+theories/Iris/ConverterVisits.v
 theories/Iris/CountedGraph.v
 theories/Iris/CurrentProjection.v
 theories/Iris/CursorClient.v
@@ -937,6 +953,7 @@ theories/Iris/DirectMethod.v
 theories/Iris/DoubleConversion.v
 theories/Iris/EditIndicator.v
 theories/Iris/EditUpdate.v
+theories/Iris/EffectConsequence.v
 theories/Iris/EffectLoop.v
 theories/Iris/Effects.v
 theories/Iris/Embedding.v
@@ -1023,6 +1040,8 @@ theories/Iris/GraphListExample.v
 theories/Iris/GraphListExchange.v
 theories/Iris/GraphListRelease.v
 theories/Iris/GraphMeasure.v
+theories/Iris/GraphOptional.v
+theories/Iris/GraphPins.v
 theories/Iris/GraphPlainRetirement.v
 theories/Iris/GraphProxy.v
 theories/Iris/GraphRead.v
@@ -1257,8 +1276,22 @@ theories/Iris/ParseStore.v
 theories/Iris/ParseStrings.v
 theories/Iris/ParseUnits.v
 theories/Iris/ParseViews.v
+theories/Iris/PathCases.v
+theories/Iris/PathCell.v
 theories/Iris/PathConversion.v
+theories/Iris/PathDispatch.v
+theories/Iris/PathEncoding.v
+theories/Iris/PathGraph.v
 theories/Iris/PathHooks.v
+theories/Iris/PathLoans.v
+theories/Iris/PathLookup.v
+theories/Iris/PathObserved.v
+theories/Iris/PathScenario.v
+theories/Iris/PathSchedule.v
+theories/Iris/PathSlot.v
+theories/Iris/PathTuple.v
+theories/Iris/PathUnwind.v
+theories/Iris/PathWatch.v
 theories/Iris/PendingCalls.v
 theories/Iris/PendingStorage.v
 theories/Iris/PoolCall.v
@@ -1453,6 +1486,7 @@ theories/Iris/TruncRuns.v
 theories/Iris/TruncServices.v
 theories/Iris/Truth.v
 theories/Iris/TupleExample.v
+theories/Iris/TupleLoans.v
 theories/Iris/TuplePack.v
 theories/Iris/TupleProtocol.v
 theories/Iris/TupleRoots.v
@@ -1919,6 +1953,7 @@ theories/CAPI/AuditLink.v
 theories/CAPI/AuditPlan.v
 theories/CAPI/Binary.v
 theories/CAPI/Binding.v
+theories/CAPI/BindingScope.v
 theories/CAPI/Branch.v
 theories/CAPI/BufferAccess.v
 theories/CAPI/BufferCopy.v
@@ -2088,6 +2123,7 @@ theories/CAPI/ParseViewFill.v
 theories/CAPI/ParseViews.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v
+theories/CAPI/PathLoans.v
 theories/CAPI/PendingCalls.v
 theories/CAPI/PointerArray.v
 theories/CAPI/PointerCasts.v
@@ -2577,6 +2613,7 @@ examples/parse_args/Mixed.v
 examples/parse_args/Proof.v
 examples/parse_binary/Code.v
 examples/parse_binary/Proof.v
+examples/parse_converters/Callbacks.v
 examples/parse_converters/Code.v
 examples/parse_converters/Proof.v
 examples/parse_encoded/Code.v
@@ -2613,6 +2650,7 @@ examples/parse_strings/Code.v
 examples/parse_strings/Proof.v
 examples/parse_views/Code.v
 examples/parse_views/Proof.v
+examples/path_conversion/Callbacks.v
 examples/path_conversion/Code.v
 examples/path_conversion/Proof.v
 examples/path_hooks/Code.v

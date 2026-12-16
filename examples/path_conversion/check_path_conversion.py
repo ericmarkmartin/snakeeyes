@@ -118,3 +118,108 @@ for value, cls in [(None, TypeError), (object(), TypeError), (Disabled(), TypeEr
     rejected(decoder, value, cls)
     fails(cls, check, value)
     fails(cls, decode, value)
+
+
+# Both converters decrement the strong reference before clearing the
+# destination. Observe the numeric address without dereferencing it.
+def cleanup_order(fn, base, data):
+    output = ptr(1)
+    observed = []
+
+    class Result(base):
+        def __del__(self):
+            observed.append((id(self), output.value))
+
+    class Temporary:
+        def __fspath__(self):
+            return Result(data)
+
+    source = Temporary()
+    assert fn(id(source), output) == 0x20000
+    address = output.value
+    assert address and address != 1 and not observed
+    assert fn(None, output) == 1
+    assert observed == [(address, address)]
+    assert output.value is None
+
+
+cleanup_order(converter, bytes, b"raw")
+cleanup_order(decoder, str, "decoded")
+
+
+# A binding descriptor replaces itself on the child class. The
+# current invocation must still call the value it just captured.
+def switching_path(entry, mode):
+    events = []
+    values = {
+        "text": "x\udcff", "bytes": b"x\xff",
+        "text-zero": "x\0y", "bytes-zero": b"x\0y",
+        "high": "\ud800",
+    }
+
+    class Wrong:
+        def __del__(self):
+            events.append("drop result")
+
+    class Bound:
+        def __call__(self):
+            events.append("call")
+            if mode == "call":
+                raise LookupError("body")
+            if mode == "invalid":
+                return Wrong()
+            return values[mode]
+
+        def __del__(self):
+            events.append("drop bound")
+
+    class Switching:
+        def __get__(self, obj, owner):
+            events.append("get")
+
+            def updated(self):
+                events.append("next")
+                return "new"
+
+            owner.__fspath__ = updated
+            if mode == "get":
+                raise LookupError("lookup")
+            return Bound()
+
+    class Parent:
+        __fspath__ = Switching()
+
+    class Child(Parent):
+        pass
+
+    source = Child()
+    source.__fspath__ = lambda: "shadowed"
+    if mode in ("get", "invalid"):
+        fails(TypeError, entry, source)
+    elif mode == "call":
+        fails(LookupError, entry, source)
+    elif entry is not path and mode in ("text-zero", "bytes-zero"):
+        fails(ValueError, entry, source)
+    elif mode == "high" and entry is check:
+        fails(UnicodeEncodeError, entry, source)
+    elif entry is check:
+        assert entry(source) == 1
+    else:
+        value = values[mode]
+        assert entry(source) == (value if entry is path else os.fsdecode(value))
+
+    if mode == "get":
+        assert events == ["get"]
+    elif mode == "call":
+        # An exception traceback may retain the bound callable.
+        assert events[:2] == ["get", "call"]
+    else:
+        assert events == (["get", "call", "drop bound"] +
+                          (["drop result"] if mode == "invalid" else []))
+    assert entry(source) == (1 if entry is check else "new")
+    assert events.count("next") == 1
+
+
+for entry in (path, decode, check):
+    for mode in ("get", "call", "invalid", "text", "bytes", "text-zero", "bytes-zero", "high"):
+        switching_path(entry, mode)
