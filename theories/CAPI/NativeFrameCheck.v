@@ -1,12 +1,6 @@
 From caesium Require Import notation.
 From SnakeEyes.CAPI Require Import NativeMachine NativeWitness NativeSegment.
-
-Definition installed (fn : function) (args locals : list loc) :=
-  {| rf_fn := subst_function
-       (zip (fn.(f_args).*1 ++ fn.(f_local_vars).*1) (val_of_loc <$> (args ++ locals))) fn;
-     rf_locs := zip args fn.(f_args).*2 ++ zip locals fn.(f_local_vars).*2 |}.
-
-Definition start (rf : runtime_function) := to_rtstmt rf (Goto rf.(rf_fn).(f_init)).
+From SnakeEyes.CAPI Require Export NativeLocals.
 
 (* Choose argument locations followed by local locations, but initialize
    locals before arguments as required by CallS. Each successful block
@@ -23,17 +17,14 @@ Proof.
   destruct (values_fit vs fn.(f_args).*2) as [_ Hv|]; last exact Rejected.
   destruct (slots_aligned args fn.(f_args).*2) as [_ Ha|]; last exact Rejected.
   destruct (slots_aligned locals fn.(f_local_vars).*2) as [_ Hl|]; last exact Rejected.
-  destruct (stack_slots σ.(st_heap) locals
-      ((λ p, replicate p.2.(ly_size) MPoison) <$> fn.(f_local_vars)))
+  destruct (stack_slots σ.(st_heap) locals (local_values fn))
     as [hs Hlocals|]; last exact Rejected.
   destruct (stack_slots hs args vs) as [hs' Hargs|]; last exact Rejected.
   refine (Accepted (Answer (installed fn args locals)
     {| st_heap := hs'; st_fntbl := σ.(st_fntbl) |} (drop (length fn.(f_local_vars)) rest)) _).
-  subst vf. apply expression. unfold start. cbn [output final].
-  eapply (CallS args locals σ hs hs' _ vs (fn_loc a) _ fn); try done.
-  - apply val_to_of_loc.
-  - by rewrite (Forall2_length _ _ _ Ha) length_fmap.
-  - by rewrite (Forall2_length _ _ _ Hl) length_fmap.
+  subst vf. apply head_step. cbn [output final].
+  apply (frame_step a fn vs σ args locals hs' Hfn Hv).
+  split; first done. split; first done. by exists hs.
 Defined.
 
 Definition check_exit rf v σ (slots : list loc) :

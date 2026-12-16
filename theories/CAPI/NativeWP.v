@@ -58,15 +58,19 @@ Section Instructions.
     iModIntro. by iApply "H".
   Qed.
 
-  Lemma wp_failed σ w err ks Φ :
-    token ((w,σ),err) -∗ run AllocFailed ks Φ.
+  Lemma wp_failed_in K σ w err ks Φ :
+    token ((w,σ),err) -∗ run (plug K AllocFailed) ks Φ.
   Proof.
     iIntros "Ht". iLöb as "IH".
-    iApply (wp_instruction_later [] _ _ _ _ _ _ _ _ (AllocFailedStep σ) with "Ht").
+    iApply (wp_instruction_later K _ _ _ _ _ _ _ _ (AllocFailedStep σ) with "Ht").
     iNext. iIntros (q t Hstep) "Ht". inversion Hstep; subst.
     - match goal with H : to_rtexpr ?x = AllocFailed |- _ => destruct x; discriminate end.
     - iModIntro. by iApply "IH".
   Qed.
+
+  Lemma wp_failed σ w err ks Φ :
+    token ((w,σ),err) -∗ run AllocFailed ks Φ.
+  Proof. exact (wp_failed_in [] σ w err ks Φ). Qed.
 
   Lemma wp_import K a vs σ w err s u ks Φ :
     σ.(st_fntbl) !! a = None -> serves imports a vs w err s u ->

@@ -1,0 +1,93 @@
+From iris.base_logic.lib Require Import ghost_var.
+From iris.program_logic Require Import weakestpre.
+From iris.proofmode Require Import proofmode.
+From caesium Require Import notation.
+From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participants CallExecution.
+From SnakeEyes.Palladium Require Import Language Execution StackWP.
+From SnakeEyes.CAPI Require Import NativeMachine NativeActions NativeRuns NativeWP NativeCells
+  NativeRead NativeReturn.
+
+(* A deterministic stretch between two calls. Record each actual state,
+   including transient locks. A service in this stretch must return
+   immediately and preserve the shared world and exception indicator.
+   Requests to run another frame use the ordinary stack rules. *)
+Section Steps.
+  Context {W Id : Type}.
+  Variable imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop.
+  Variable w : W.
+  Variable err : option Id.
+
+  Inductive proceeds : runtime_expr -> state -> runtime_expr -> state -> Prop :=
+  | AtRest e σ : proceeds e σ e σ
+  | DoStep K e σ q τ next υ :
+      reduces e σ q τ ->
+      proceeds (plug K q) τ next υ ->
+      proceeds (plug K e) σ next υ
+  | DoImport K a vs σ v next υ :
+      σ.(st_fntbl) !! a = None ->
+      serves imports a vs w err (Immediate v err) w ->
+      proceeds (plug K (of_val v)) σ next υ ->
+      proceeds (plug K (invoke_c a vs)) σ next υ.
+
+  Lemma read_in K l obj n σ q τ :
+    has_layout_loc l (ot_layout PtrOp) ->
+    stack_bytes l (val_of_loc obj) n σ.(st_heap).(hs_heap) ->
+    proceeds (plug K (of_val (val_of_loc obj))) σ q τ ->
+    proceeds (plug K (read_pointer Na1Ord l)) σ q τ.
+  Proof.
+    intros Hl Hb Hnext.
+    refine (DoStep K _ _ _ _ _ _ (read_pointer_first _ _ _ _ Hl Hb) _).
+    refine (DoStep K _ _ _ _ _ _ (read_pointer_second l obj n
+      (heap_fmap (heap_upd l (val_of_loc obj) take_read) σ) Hl (bytes_read _ _ _ _ Hb)) _).
+    destruct σ as [[h m] ft]. unfold heap_fmap. cbn [st_heap hs_heap hs_allocs st_fntbl].
+    by rewrite (bytes_restore _ _ _ _ Hb).
+  Qed.
+End Steps.
+
+Section Calls.
+  Context {W Id Frame Native A B : Type}.
+  Variable choose : Id -> list Id -> W * state -> destination Frame Native.
+  Variable python : participant (W * state) Id Id Frame A B.
+  Variable ptr : pointers Id.
+  Variable launch : Native -> Id -> list Id -> option runtime_expr.
+  Variable imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop.
+  Variable fallback : positional W Id Id.
+  Local Notation native := (caesium_participant ptr launch imports fallback).
+  Local Notation p := (mixed choose python native).
+  Context `{!invGS Σ, !ghost_varG Σ (machine_state (W*state) Id)}.
+  Variable δ : gname.
+  Local Notation wp := (stack_wp p δ).
+  Local Notation run e ks := (wp (Executing (inr (Running e)) ks)).
+  Local Notation token := (machine_token (W:=W*state) (Id:=Id) δ).
+  Implicit Types (Φ : api_result Id Id -> iProp Σ).
+
+  Lemma wp_proceeds e σ q τ w err ks Φ :
+    proceeds imports w err e σ q τ ->
+    token ((w,σ),err) -∗
+    (token ((w,τ),err) -∗ run q ks Φ) -∗
+    run e ks Φ.
+  Proof.
+    intros H. induction H as [|K e σ u ρ next υ Hred Hrest IH|
+      K a vs σ v next υ Haddr Hs Hrest IH].
+    - iIntros "Ht Hk". by iApply "Hk".
+    - iIntros "Ht Hk". iApply (wp_reduction choose python ptr launch imports fallback δ K
+        _ _ _ _ _ _ _ _ Hred with "Ht"). iIntros "Ht". by iApply (IH with "Ht Hk").
+    - iIntros "Ht Hk". iApply (wp_import choose python ptr launch imports fallback δ K
+        _ _ _ _ _ _ _ _ _ Haddr Hs with "Ht").
+      iIntros "Ht". iModIntro. by iApply (IH with "Ht Hk").
+  Qed.
+
+  Local Notation body e := (body_run p (inr (Running e))).
+
+  Lemma proceeds_run e σ q τ w err out after :
+    proceeds imports w err e σ q τ ->
+    body e ((w,σ),err) out after <-> body q ((w,τ),err) out after.
+  Proof.
+    induction 1 as [|K e σ u ρ next υ Hred Hrest IH|
+      K a vs σ v next υ Haddr Hs Hrest IH]; first done.
+    - by rewrite (run_reduction choose python ptr launch imports fallback K
+        _ _ _ _ _ _ _ _ Hred).
+    - by rewrite (run_service choose python ptr launch imports fallback K
+        _ _ _ _ _ _ _ _ _ Haddr Hs).
+  Qed.
+End Calls.

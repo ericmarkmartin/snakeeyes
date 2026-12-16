@@ -2969,6 +2969,8 @@ theories/CAPI/NativeFallback.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeFrameCheck.v
 theories/CAPI/NativeHistory.v
+theories/CAPI/NativeLocals.v
+theories/CAPI/NativeLocalsWP.v
 theories/CAPI/NativeMachine.v
 theories/CAPI/NativeMemory.v
 theories/CAPI/NativeOperators.v
@@ -2984,6 +2986,7 @@ theories/CAPI/NativeSpace.v
 theories/CAPI/NativeStackAdequacy.v
 theories/CAPI/NativeStackStorage.v
 theories/CAPI/NativeStart.v
+theories/CAPI/NativeSteps.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/NativeWP.v
 theories/CAPI/NativeWitness.v
