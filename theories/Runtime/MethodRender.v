@@ -1,6 +1,6 @@
 From Stdlib Require Import String ssreflect.
 From stdpp Require Import gmap list.
-From SnakeEyes.Runtime Require Import Result Effects EffectTrace Guarded Methods MethodProbe
+From SnakeEyes.Runtime Require Import Result Effects EffectTrace Guarded Methods BindTarget MethodProbe
   MethodArithmetic Text Codecs Representation.
 Require SnakeEyes.Runtime.Metadata.
 
@@ -65,9 +65,7 @@ Section Rendering.
   (* _PyObject_LookupSpecial binds the descriptor before the call.
      The optimized direct plan used by lookup_maybe_method is disabled
      for these two paths. *)
-  Definition bound_methods : method_model W Id Slot E :=
-    {| method_attrs := method_attrs m; direct_plan := λ _ _ _, None;
-       call_function := call_function m; drop_target := drop_target m |}.
+  Definition bound_methods := bind_descriptors m.
 
   Definition required_method op key :=
     invoke_or bound_methods key (λ x, reject (absent profile op x)).

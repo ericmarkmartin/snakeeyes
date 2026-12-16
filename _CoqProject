@@ -178,6 +178,10 @@ theories/Runtime/AttributeWrite.v
 theories/Runtime/Attributes.v
 theories/Runtime/Audit.v
 theories/Runtime/AuditPlan.v
+theories/Runtime/BaseDigits.v
+theories/Runtime/BaseLiteral.v
+theories/Runtime/BaseRoundTrip.v
+theories/Runtime/BindTarget.v
 theories/Runtime/Boxing.v
 theories/Runtime/BufferAccess.v
 theories/Runtime/BufferCopy.v
@@ -363,7 +367,12 @@ theories/Runtime/ImportMetadata.v
 theories/Runtime/IndexDispatch.v
 theories/Runtime/IndexExample.v
 theories/Runtime/Indexed.v
+theories/Runtime/IndexedAlias.v
 theories/Runtime/IndexedInteger.v
+theories/Runtime/IndexedObservation.v
+theories/Runtime/IndexedPool.v
+theories/Runtime/IndexedProjection.v
+theories/Runtime/IndexedResult.v
 theories/Runtime/Integer.v
 theories/Runtime/IntegerWidths.v
 theories/Runtime/Integral.v
@@ -455,6 +464,9 @@ theories/Runtime/NativeStack.v
 theories/Runtime/NativeStackRuns.v
 theories/Runtime/NativeThreads.v
 theories/Runtime/Number.v
+theories/Runtime/NumberObservation.v
+theories/Runtime/NumberSize.v
+theories/Runtime/NumberSizeProjection.v
 theories/Runtime/OSPrint.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/ObjectTable.v
@@ -518,6 +530,7 @@ theories/Runtime/ProxyExample.v
 theories/Runtime/ProxyIndex.v
 theories/Runtime/ProxyLookup.v
 theories/Runtime/QueueSchedule.v
+theories/Runtime/RadixRoundTrip.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
 theories/Runtime/ReflectedComparison.v
@@ -938,6 +951,10 @@ theories/Iris/IndexExample.v
 theories/Iris/IndexLookup.v
 theories/Iris/IndexRun.v
 theories/Iris/IndexState.v
+theories/Iris/IndexedAcquisition.v
+theories/Iris/IndexedObservation.v
+theories/Iris/IndexedResult.v
+theories/Iris/IndexedRuns.v
 theories/Iris/Indicator.v
 theories/Iris/Integer.v
 theories/Iris/IntegerLength.v
@@ -961,6 +978,7 @@ theories/Iris/IteratorNext.v
 theories/Iris/IteratorProgram.v
 theories/Iris/IteratorStorage.v
 theories/Iris/Keyed.v
+theories/Iris/KeyedRefinement.v
 theories/Iris/KeyedSize.v
 theories/Iris/KeyedTemporary.v
 theories/Iris/KeyedThen.v
@@ -1054,6 +1072,8 @@ theories/Iris/NativeCall.v
 theories/Iris/NativeSignals.v
 theories/Iris/NativeThreads.v
 theories/Iris/Number.v
+theories/Iris/NumberObservation.v
+theories/Iris/NumberSize.v
 theories/Iris/OSPrint.v
 theories/Iris/ObjectCall.v
 theories/Iris/ObjectInit.v
@@ -1115,8 +1135,10 @@ theories/Iris/ProxyObservation.v
 theories/Iris/ProxyRun.v
 theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
+theories/Iris/PublishedExecution.v
 theories/Iris/QueueSchedule.v
 theories/Iris/Quiet.v
+theories/Iris/RadixRoundTrip.v
 theories/Iris/Raise.v
 theories/Iris/Realization.v
 theories/Iris/RealizeBind.v
@@ -1150,6 +1172,7 @@ theories/Iris/ResolvedExample.v
 theories/Iris/ResolvedTruth.v
 theories/Iris/Resurrection.v
 theories/Iris/ResurrectionCycle.v
+theories/Iris/RetainedBuffer.v
 theories/Iris/ReuseInput.v
 theories/Iris/RootExchange.v
 theories/Iris/RootList.v
@@ -1756,6 +1779,7 @@ theories/CAPI/CString.v
 theories/CAPI/Calls.v
 theories/CAPI/Capsules.v
 theories/CAPI/CharMap.v
+theories/CAPI/CheckedPointer.v
 theories/CAPI/CodecErrors.v
 theories/CAPI/CodecRegistry.v
 theories/CAPI/Codecs.v
@@ -1806,6 +1830,7 @@ theories/CAPI/ImportHooks.v
 theories/CAPI/ImportLevel.v
 theories/CAPI/ImportMetadata.v
 theories/CAPI/Indexed.v
+theories/CAPI/IndexedResult.v
 theories/CAPI/Indicator.v
 theories/CAPI/IntBranch.v
 theories/CAPI/Integer.v
@@ -1858,6 +1883,7 @@ theories/CAPI/NativeThreads.v
 theories/CAPI/NativeWP.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
+theories/CAPI/NumberSize.v
 theories/CAPI/OSPrint.v
 theories/CAPI/ObjectCall.v
 theories/CAPI/ObjectInit.v
@@ -1895,13 +1921,16 @@ theories/CAPI/PointerArray.v
 theories/CAPI/PointerCasts.v
 theories/CAPI/Preconfiguration.v
 theories/CAPI/Protocol.v
+theories/CAPI/RadixRoundTrip.v
 theories/CAPI/Raise.v
 theories/CAPI/Recursion.v
 theories/CAPI/Reference.v
 theories/CAPI/Reporting.v
 theories/CAPI/Representation.v
+theories/CAPI/RetainedCache.v
 theories/CAPI/Retry.v
 theories/CAPI/Scalar.v
+theories/CAPI/ScalarKey.v
 theories/CAPI/Search.v
 theories/CAPI/Send.v
 theories/CAPI/Sequence.v
@@ -1936,6 +1965,7 @@ theories/CAPI/TemporaryIndex.v
 theories/CAPI/TemporaryInt.v
 theories/CAPI/TemporaryKey.v
 theories/CAPI/TemporarySize.v
+theories/CAPI/TerminatedPrefix.v
 theories/CAPI/Termination.v
 theories/CAPI/Ternary.v
 theories/CAPI/Text.v
