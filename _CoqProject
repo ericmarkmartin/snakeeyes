@@ -1351,7 +1351,10 @@ theories/Palladium/ExpressionLower.v
 theories/Palladium/ExpressionMachine.v
 theories/Palladium/ExpressionOwnership.v
 theories/Palladium/ExpressionRuns.v
+theories/Palladium/ExpressionSafety.v
 theories/Palladium/ExpressionSequence.v
+theories/Palladium/ExpressionTyping.v
+theories/Palladium/ExpressionWP.v
 theories/Palladium/FixedFrame.v
 theories/Palladium/ForeignMeasurement.v
 theories/Palladium/ForeignReplay.v
@@ -1526,6 +1529,7 @@ theories/Palladium/SequenceImport.v
 theories/Palladium/SequenceSweep.v
 theories/Palladium/Sequences.v
 theories/Palladium/SequentialSafety.v
+theories/Palladium/SequentialWP.v
 theories/Palladium/ShareExamples.v
 theories/Palladium/SharedLength.v
 theories/Palladium/SharedReaders.v
