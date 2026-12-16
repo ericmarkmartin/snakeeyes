@@ -32,6 +32,23 @@ def fails(fn, data, *slots):
     raise AssertionError((fn, data))
 
 
+# The stateful worker needs no error handler for ASCII input.
+for value in range(128):
+    data = bytes((value,))
+    count = size(-17)
+    assert utf8(data, 1, b"unused", c.byref(count)) is chr(value)
+    assert count.value == 1
+    assert utf8(data, 1, None, None) is chr(value)
+
+# The pinned word scanner tests cursor + 8 even on a short final span.
+for n in (2, 7, 8, 9, 16, 17):
+    data = (b"A\0B\x7f" * 5)[:n]
+    storage = c.create_string_buffer(data, n + 8)
+    count = size(-17)
+    assert utf8(storage, n, b"unused", c.byref(count)) == data.decode()
+    assert count.value == n
+    assert utf8(storage, n, None, None) == data.decode()
+
 for fn, data, expected, consumed in [
     (utf8, b"", "", 0),
     (utf8, b"A\xf0\x9f", "A", 1),

@@ -29,6 +29,19 @@ find_char = bind("find_char", [obj, char, size, size, integer], size)
 tail = bind("tailmatch", [obj, obj, size, size, integer], size)
 count = bind("count", [obj, obj, size, size], size)
 
+# CPython stores two separate, immortal 128-entry character arrays.
+for value in range(256):
+    assert ordinal(value) is chr(value)
+for value in (256, 0xD7FF, 0xD800, 0xDFFF, 0xFFFF, 0x10000, 0x10FFFF):
+    assert ordinal(value) == chr(value)
+for value in (-(2**31), -1, 0x110000, 2**31 - 1):
+    try:
+        ordinal(value)
+    except ValueError as error:
+        assert str(error) == "chr() arg not in range(0x110000)"
+    else:
+        raise AssertionError(value)
+
 for s in ["", "aaa", "🐍ab🐍", "a\0é", "λ_2", "\ud800", "class", "0abc"]:
     assert identifier(s) == s.isidentifier()
     for i, ch in enumerate(s):
@@ -66,8 +79,7 @@ class Custom(str):
 
 copy = convert(Custom("s"))
 assert type(copy) is str and copy == "s"
-for error, fn, args in [(IndexError, read, ("xy", -1)), (IndexError, substring, ("xy", 0, -1)),
-                        (ValueError, ordinal, (0x110000,)), (ValueError, ordinal, (-1,))]:
+for error, fn, args in [(IndexError, read, ("xy", -1)), (IndexError, substring, ("xy", 0, -1))]:
     try:
         fn(*args)
     except error:

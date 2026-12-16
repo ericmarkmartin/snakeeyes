@@ -15,6 +15,7 @@ case "$module" in
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
     tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
+    unicodechar|UnicodeCharCode.v) module=unicodechar; files=(unicodeobject.c); target=UnicodeCharCode.v ;;
     unicodeworker|UnicodeWorkerCode.v) module=unicodeworker; files=(unicodeobject.c); target=UnicodeWorkerCode.v ;;
     unicodefrom|UnicodeFromCode.v) module=unicodefrom; files=(unicodeobject.c); target=UnicodeFromCode.v ;;
     tupleslice|TupleSliceCode.v) module=tupleslice; files=(tupleobject.c); target=TupleSliceCode.v ;;
@@ -1412,19 +1413,27 @@ _Static_assert(offsetof(struct _Py_tuple_freelist, numfree) == 160 &&
     "tuple freelist counts");
 """
 
-if module == "unicodeworker":
+if module in ("unicodeworker", "unicodechar"):
     declarations += """
 typedef unsigned char Py_UCS1;
 typedef unsigned short Py_UCS2;
 typedef unsigned int Py_UCS4;
 """
-    for pattern in [r"enum PyUnicode_Kind \{[^{}]*\};",
-                    r"typedef enum \{\n\s+_Py_ERROR_UNKNOWN=0,[^{}]*\} _Py_error_handler;",
-                    r"typedef struct \{[^{}]*\} _PyUnicodeWriter\s*;"]:
+    patterns = [r"enum PyUnicode_Kind \{[^{}]*\};"]
+    if module == "unicodeworker":
+        patterns.extend([r"typedef enum \{\n\s+_Py_ERROR_UNKNOWN=0,[^{}]*\} _Py_error_handler;",
+                         r"typedef struct \{[^{}]*\} _PyUnicodeWriter\s*;"])
+    else:
+        declarations += "typedef long Py_hash_t;\n"
+        patterns.extend([r"typedef struct \{\n    PyObject ob_base;\n    Py_ssize_t length;\n"
+                         r"    Py_hash_t hash;\n    struct \{[^{}]*\} state;\n\} PyASCIIObject;",
+                         r"typedef struct \{[^{}]*\} PyCompactUnicodeObject;"])
+    for pattern in patterns:
         matches = re.findall(pattern, sources["unicodeobject.c"])
         if len(matches) != 1:
-            raise SystemExit(f"missing unique UTF-8 worker declaration {pattern}")
+            raise SystemExit(f"missing unique Unicode declaration {pattern}")
         declarations += matches[0] + "\n"
+if module == "unicodeworker":
     worker_imports = [
         ("unicode_get_empty", "PyObject *", "void"),
         ("get_latin1_char", "PyObject *", "unsigned char"),
@@ -1449,6 +1458,43 @@ typedef unsigned int Py_UCS4;
     ]
     for name, result, args in worker_imports:
         declarations += f"extern {result} {name}({args});\n"
+if module == "unicodechar":
+    declarations += """
+struct ascii_record { PyASCIIObject _ascii; unsigned char _data[2]; };
+struct latin1_record { PyCompactUnicodeObject _latin1; unsigned char _data[2]; };
+struct _Py_global_strings {
+    unsigned char pad[39392];
+    struct ascii_record ascii[128];
+    struct latin1_record latin1[128];
+};
+extern PyObject *PyExc_ValueError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern PyObject *PyUnicode_New(Py_ssize_t, Py_UCS4);
+extern void *PyUnicode_DATA(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
+_Static_assert(_Generic((Py_UCS2)0, unsigned short: 1, default: 0), "Py_UCS2");
+_Static_assert(_Generic((Py_UCS4)0, unsigned int: 1, default: 0), "Py_UCS4");
+_Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
+_Static_assert(PyUnicode_2BYTE_KIND == 2 && PyUnicode_4BYTE_KIND == 4, "Unicode widths");
+LAYOUT(PyASCIIObject, 40);
+LAYOUT(PyCompactUnicodeObject, 56);
+LAYOUT(struct _Py_global_strings, 53728);
+_Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4,
+    "PyASCIIObject.state");
+"""
+    for field, offset, stride, base in [("ascii", 39392, 48, "PyASCIIObject"),
+                                        ("latin1", 45536, 64, "PyCompactUnicodeObject")]:
+        checks += f'''_Static_assert(offsetof(struct _Py_global_strings, {field}) == {offset}
+            && sizeof(_PyRuntime.static_objects.singletons.strings.{field}) == 128 * {stride}
+            && sizeof(_PyRuntime.static_objects.singletons.strings.{field}[0]) == {stride}
+            && offsetof(struct _Py_global_strings, {field}[0]._{field}) == {offset}
+            && offsetof(struct _Py_global_strings, {field}[0]._data) == {offset} + sizeof({base})
+            && sizeof(_PyRuntime.static_objects.singletons.strings.{field}[0]._data) == 2
+            && _Generic(&_PyRuntime.static_objects.singletons.strings.{field}[0]._{field},
+                {base} *: 1, default: 0), "{field} cache");
+'''
 if module == "unicodefrom":
     declarations += """
 typedef unsigned long size_t;
@@ -1671,8 +1717,16 @@ if module == "unicodefrom":
         ("RuntimeEmpty", "empty", 48, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
-if module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat", "unicodefrom"):
+if module == "unicodechar":
+    runtime_path = [
+        ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
+        ("RuntimeStatic", "statics", 74560, 0, "singletons"),
+        ("RuntimeSingletons", "singletons", 74560, 20712, "strings"),
+    ]
+if module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat", "unicodefrom", "unicodechar"):
     leaf, leaf_size = ("PyTupleObject", 32) if module in ("memoryerror", "tuplecollect") else ("PyObject", 16)
+    if module == "unicodechar":
+        leaf, leaf_size = "struct _Py_global_strings", 53728
     child, child_size = leaf, leaf_size
     for ty, tag, size, offset, field in reversed(runtime_path):
         declarations += f"typedef struct {tag} {{\n"
@@ -1768,7 +1822,7 @@ if module == "listconcat":
     native += "#include <internal/pycore_dict.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
-if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "sysformat", "unicodefrom"):
+if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "sysformat", "unicodefrom", "unicodechar"):
     native += "#include <internal/pycore_runtime.h>\n"
 if module == "capsule":
     # This private layout is declared only inside the implementation file.
@@ -2040,6 +2094,10 @@ def extract(texts):
     elif module == "tuplepool":
         inline = []
         exports = {"tupleobject.c": [r"static inline PyTupleObject \*\nmaybe_freelist_pop"]}
+    elif module == "unicodechar":
+        inline = []
+        exports = {"unicodeobject.c": [r"static PyObject\*\nget_latin1_char",
+            r"static PyObject\*\nunicode_char", r"PyObject \*\nPyUnicode_FromOrdinal"]}
     elif module == "unicodeworker":
         inline = []
         exports = {"unicodeobject.c": [r"static PyObject \*\nunicode_decode_utf8"]}
@@ -2225,6 +2283,7 @@ if module == "rawmemory":
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "unicodechar": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 3)],
     "unicodeworker": [("            ((void) (0));\n", 1)],
     "diagnostic": [("    ((void) (0));\n", 1)],
     "builtinlen": [("        ((void) (0));\n", 1)],
@@ -2394,6 +2453,7 @@ diagnostics = {
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
     "gcnewvar": [("gc_filename", '"Python/gc.c"', 1)],
+    "unicodechar": [("unicode_ordinal", '"chr() arg not in range(0x110000)"', 1)],
     "unicodeworker": [
         ("utf8_blank", '""', 1),
         ("utf8_end", '"unexpected end of data"', 1),
@@ -2710,6 +2770,69 @@ _Static_assert(_Generic(&_Py_NewReference, void (*)(PyObject *): 1, default: 0),
 """
     for header in [sources["tupleobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+if module == "unicodechar":
+    types = """
+#define CHECK_CHAR(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
+CHECK_CHAR(PyErr_SetString, void, PyObject *, const char *);
+CHECK_CHAR(PyUnicode_New, PyObject *, Py_ssize_t, Py_UCS4);
+CHECK_CHAR(PyUnicode_DATA, void *, PyObject *);
+CHECK_CHAR(get_latin1_char, PyObject *, Py_UCS1);
+CHECK_CHAR(unicode_char, PyObject *, Py_UCS4);
+CHECK_CHAR(PyUnicode_FromOrdinal, PyObject *, int);
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+    # Cerberus rejects C bit-fields. Isolate this one read as an
+    # explicit helper over the first state byte. Keep its own generated
+    # definition and compare both the caller and the accessor on the
+    # target ABI. Nothing in the cached-character path reads state.
+    original = unit.read_text()
+    use_kind = "((void)0, ((((void) (0)), ((PyASCIIObject*)((unicode))))->state.kind))"
+    bitfields = """    struct {
+        unsigned int interned:2;
+        unsigned int kind:3;
+        unsigned int compact:1;
+        unsigned int ascii:1;
+        unsigned int statically_allocated:1;
+        unsigned int :24;
+    } state;"""
+    helper = """static inline int
+snakeeyes_unicode_kind(PyObject *unicode)
+{
+    return (((const unsigned char *)unicode)[32] >> 2) & 7;
+}
+"""
+    if (original.count(use_kind) != 1 or original.count("->state") != 1 or
+            original.count(bitfields) != 1 or "snakeeyes_unicode_kind" in original):
+        raise SystemExit("unexpected character kind lookup")
+    adapted = original.replace(use_kind, "snakeeyes_unicode_kind(unicode)")
+    adapted = adapted.replace(bitfields, "    unsigned int state;")
+    start = "static PyObject*\nget_latin1_char"
+    if adapted.count(start) != 1:
+        raise SystemExit("unexpected Latin-1 helper")
+    adapted = adapted.replace(start, helper + start)
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("projected Unicode kind changed native code")
+    probe = "#include <Python.h>\n" + helper + """
+int main(void) {
+    PyASCIIObject value = {0};
+    unsigned char *state = (unsigned char *)&value.state;
+    for (int i = 0; i < 256; i++) {
+        state[0] = (unsigned char)i;
+        if (snakeeyes_unicode_kind((PyObject *)&value) != value.state.kind)
+            return 1;
+    }
+    return 0;
+}
+"""
+    program = work / "unicode_kind"
+    subprocess.run(cc + ["-o", str(program), "-xc", "-"], input=probe, text=True, check=True)
+    subprocess.run([str(program)], check=True)
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types, text=True, check=True)
+    unit.write_text(adapted)
 
 if module == "unicodeworker":
     types = """
