@@ -327,6 +327,68 @@ for runner in (twice, discard_twice):
         check_operand_release(runner, pin)
 
 
+# A failing final call leaves earlier results with their original identities.
+def check_late_operand(aliases):
+    seen = []
+    retained = []
+    shadow = object()
+
+    def pick(left, right):
+        return right
+
+    def first(left, right):
+        return left
+
+    class Old:
+        def __get__(self, receiver, owner):
+            Subject.field = object()
+            pick.__code__ = first.__code__
+            return echo_fn(self)
+
+        def __set__(self, receiver, value):
+            raise AssertionError("only reads expected")
+
+    class Subject:
+        field = Old()
+
+    obj = Subject()
+    vars(obj)["field"] = shadow
+    old = weakref.ref(vars(Subject)["field"])
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            if frame.f_code is sample.__code__:
+                seen.append("use")
+            else:
+                assert frame.f_code is Old.__get__.__code__
+                seen.append("getter")
+
+    previous = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        for _ in range(aliases + 1):
+            retained.append(sample(pick, obj, echo_fn))
+        retained.append(sample(pick, obj, object()))
+    except TypeError as error:
+        error.__traceback__ = None
+    else:
+        raise AssertionError("non-callable operand must fail")
+    finally:
+        sys.setprofile(previous)
+
+    assert seen == ["getter"] + ["use"] * (aliases + 1)
+    assert len(retained) == aliases + 1
+    assert retained[0] is old() and old() is not None
+    assert all(item is shadow for item in retained[1:])
+    del retained[0]
+    gc.collect()
+    assert old() is None
+
+
+for aliases in (0, 1, 31):
+    check_late_operand(aliases)
+
+
 # The old descriptor is acquired before the primary getter runs. A
 # class mutation during that getter must survive either kind of exit.
 def check_reentrant_lookup(missing, keep_owner):

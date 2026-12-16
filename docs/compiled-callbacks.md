@@ -100,7 +100,8 @@ reuses the public prediction while keeping the retain history and
 C state private. [OperandPairHistory.v](../examples/c_functions/OperandPairHistory.v)
 composes two real runs of the mixed `sample` participant, skipping
 the second on failure. The runs share one pair of stack slots.
-The outer lexical block is modeled by this composition of effects.
+The [single-job proof below](#locals-after-a-late-failure) gives an
+operational interpretation of that composition.
 
 [OperandStorage.v](../examples/c_functions/OperandStorage.v) proves
 the layout selection in the larger world.
@@ -118,6 +119,42 @@ cleanup early. With lexical storage, the test also observes cleanup
 at function exit. The lexical relation stops at the return value,
 before final disposal of the frame. With a caller pin, cleanup waits
 for the caller to release it.
+
+## Locals after a late failure
+
+[HeldClient.v](../examples/c_functions/HeldClient.v) links both
+storage choices for the two-call block to the result of one
+[shared-stack job](palladium.md#retaining-locals-through-later-calls).
+The job retains its result slots through the last call. The comparison
+projects them away at the end.
+
+`late_exception_verified n` starts from the initialized Caesium
+state and runs a longer job. The getter unlinks the descriptor
+and retains 14 through Echo. The first successful `use` retains
+13, but the picker returns 14. Each of `n` further successful calls
+saves 13. A final non-callable `use` raises 7. This explains the
+difference between the two newest-first lists at failure.
+
+| Observation | Contents |
+| --- | --- |
+| Earlier results still in the frame | `n` copies of 13 followed by 14 |
+| Echo retain history | `n + 1` copies of 13 followed by 14 |
+
+[HeldHistory.v](../examples/c_functions/HeldHistory.v) proves
+that a single pair of C stack slots suffices for any finite run
+of these sequential requests.
+[HeldVerification.v](../examples/c_functions/HeldVerification.v)
+supplies both a terminating execution and safety for every
+execution, including the pending indicator, private C state
+and logical roots at the observation point.
+
+The [native check](../examples/c_functions/check_c_functions.py)
+uses 0, 1 and 31 additional aliases. It observes the Echo calls
+with a profiler, catches the final `TypeError` and checks that
+removing just the earliest saved result lets the descriptor's
+weak reference die. The native check stores results in a Python
+list and clears the traceback. The proof observes a frame with
+an exception still pending.
 
 ## What crosses the boundary
 

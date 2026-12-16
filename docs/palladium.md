@@ -2996,6 +2996,37 @@ the complete exit world of the first to the second. The
 [mixed proof and native test](compiled-callbacks.md#reinstalling-a-getter)
 show how premature cleanup changes the generated Echo history.
 
+#### Retaining locals through later calls
+
+Suppose the first call returns the unlinked descriptor 14. Each of
+the next `n` calls returns the same object 13. A final call raises 7.
+Can a collector reclaim 14 while the frame still holds its locals?
+
+[HeldCalls.v](../theories/Palladium/HeldCalls.v) executes a finite
+list of requests with already evaluated callable and argument
+identities. Each request runs on the shared stack. A routing step
+saves successful results, stops on the first exception and leaves
+the earlier results in the frame. `Held.job_exact` relates complete
+executions in both directions to the sequence of call effects.
+[HeldSample.v](../theories/Palladium/HeldSample.v) instantiates
+that relation for the getter and connects the two-expression block
+above to a single job.
+
+[HeldWP.v](../theories/Palladium/HeldWP.v) retains one owned
+reference per success. [HeldGraph.v](../theories/Palladium/HeldGraph.v)
+starts with one pin per distinct input identity and creates separate
+loans for repeated occurrences. On failure, the frame keeps the
+designated return input and the exception indicator owns its own
+root. `held_graph_safe` proves safety and proves that any tracing
+sweep with a ledger covering this inventory preserves all its objects.
+
+[HeldLiveness.v](../theories/Palladium/HeldLiveness.v) answers the
+question for every `n`. In this heap, the first saved result alone
+keeps 14 reachable. Removing that one root permits collection even
+with all `n` aliases, input loans and the pending exception intact.
+The observation ends before unwinding the frame. See the
+[generated Echo proof and native checks](compiled-callbacks.md#locals-after-a-late-failure).
+
 #### Rebinding a caught name
 
 ```python

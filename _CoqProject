@@ -2236,6 +2236,11 @@ theories/Palladium/HandlerSafety.v
 theories/Palladium/HandlerWP.v
 theories/Palladium/Handling.v
 theories/Palladium/HandlingExamples.v
+theories/Palladium/HeldCalls.v
+theories/Palladium/HeldGraph.v
+theories/Palladium/HeldLiveness.v
+theories/Palladium/HeldSample.v
+theories/Palladium/HeldWP.v
 theories/Palladium/HookClient.v
 theories/Palladium/HookFollow.v
 theories/Palladium/HookFollowClient.v
@@ -3236,6 +3241,9 @@ examples/c_functions/GetterVerification.v
 examples/c_functions/HandledClient.v
 examples/c_functions/HandledVerification.v
 examples/c_functions/HandlerBounds.v
+examples/c_functions/HeldClient.v
+examples/c_functions/HeldHistory.v
+examples/c_functions/HeldVerification.v
 examples/c_functions/HelperMachine.v
 examples/c_functions/HelperSlots.v
 examples/c_functions/HookCallbacks.v
