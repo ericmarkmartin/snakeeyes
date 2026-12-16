@@ -397,6 +397,7 @@ theories/Runtime/GraphSplice.v
 theories/Runtime/GraphTransfer.v
 theories/Runtime/GraphTruth.v
 theories/Runtime/GraphTuple.v
+theories/Runtime/GroupLifetime.v
 theories/Runtime/Guarded.v
 theories/Runtime/GuardedAppend.v
 theories/Runtime/HashInteger.v
@@ -1091,6 +1092,9 @@ theories/Iris/GraphTransfer.v
 theories/Iris/GraphTransition.v
 theories/Iris/GraphTruth.v
 theories/Iris/GraphTuple.v
+theories/Iris/GroupBuilder.v
+theories/Iris/GroupLifetime.v
+theories/Iris/GroupState.v
 theories/Iris/Guarded.v
 theories/Iris/GuardedLoop.v
 theories/Iris/HashInteger.v
@@ -3132,6 +3136,7 @@ examples/os_print/Code.v
 examples/os_print/Proof.v
 examples/parse_args/Code.v
 examples/parse_args/Graph.v
+examples/parse_args/Groups.v
 examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
 examples/parse_args/Proof.v

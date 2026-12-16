@@ -84,3 +84,34 @@ exercise the branches.
   identity. A second build with `NN` consumes both and stores two
   edges to it. The next required parse rejects the pair. Its old
   output word survives without conferring permission to use the item.
+
+## Retiring the fresh tuple
+
+[GroupLifetime](../theories/Runtime/GroupLifetime.v) also defines an
+eager cleanup policy for an explicit, nonempty tuple group. A failed
+allocation leaves both the graph and the local unchanged. A successful
+one publishes the tuple, runs the parser and retires the fresh tuple
+on either parser exit. `retire_exact` restores the entire original
+payload map and records one tombstone in the graph. The allocator
+cannot reuse that identity. This policy applies only to the temporary
+container. Child objects still use deferred collection.
+
+[GroupState](../theories/Iris/GroupState.v) exposes the precise root
+multiset behind the shared state. [GroupBuilder](../theories/Iris/GroupBuilder.v)
+keeps the publication resource through the call to the parser.
+[The cleanup proof](../theories/Iris/GroupLifetime.v) combines the
+original graph's closure, freshness and exact multiplicities to prove
+that no root or incoming edge remains when the tuple is retired.
+The final base multiset subtracts each transfer and adds one root
+for a successful promotion. The indicator keeps its own separate
+root on failure. Empty groups still use the cached object and the
+previous execution rule.
+
+[The worked examples](../examples/parse_args/Groups.v) include two
+successive transfers of the same object into fresh tuples. Both
+promotions preserve the input root count and both temporary identities
+are retired. Another run builds a pair, whose arity the optional
+parser rejects. Its local still names the retired temporary. The
+failed-allocation example transfers a reference to
+the reserved error itself and proves that the new indicator root
+survives the transfer.
