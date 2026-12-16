@@ -3183,3 +3183,9 @@ implementations/cpython/ListDiagnosticFormat.v
 implementations/cpython/TupleFormat.v
 implementations/cpython/TupleSliceCode.v
 implementations/cpython/ListAliasAppend.v
+implementations/cpython/TupleSliceFrame.v
+implementations/cpython/TupleSliceBounds.v
+implementations/cpython/TupleSliceWhole.v
+implementations/cpython/TupleSliceCopy.v
+implementations/cpython/TupleSlice.v
+implementations/cpython/TupleSliceDispatch.v
