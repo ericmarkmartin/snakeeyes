@@ -2,9 +2,9 @@ From Stdlib Require Import String ssreflect.
 From stdpp Require Import list.
 From SnakeEyes.Runtime Require Import Result Effects EffectTrace ExceptionStack.
 From SnakeEyes.Palladium Require Import Expression ExpressionFrame ExpressionMachine
-  ExpressionEval ExpressionEffects ExpressionObservations Block Flow FlowRuns
-  StatementCheck StatementSlots StatementAssign Statements NestedCatch StoredRelease StoredExecution
-  GetterHeap GetterProgram GetterOutcome OperandProgram OperandOutcome OperandPreview OperandLayout.
+  ExpressionEval ExpressionEffects Block Flow FlowRuns
+  StatementSlots StatementAssign Statements NestedCatch StoredRelease StoredExecution
+  GetterHeap GetterProgram GetterOutcome OperandProgram OperandOutcome OperandPreview OperandLayout OperandPair.
 
 Local Open Scope string_scope.
 Local Open Scope nat_scope.
@@ -15,26 +15,15 @@ Local Notation names := twice_names.
 Local Notation rhs := (Expr.Return outer_call).
 Local Notation run := (statement_expression operand_source_api table names rhs).
 
-Local Lemma sample_checked : object_code table names rhs = Some sample_surface.
-Proof. by vm_compute. Qed.
+Local Definition actual abort := operand_calls 10 (sample_args abort).
+Local Lemma ordinary abort w r t :
+  actual abort w r t <-> flow_execution sample_source operand_source_api no_bits (sample_args abort) w r t.
+Proof. apply sample_source_run. Qed.
 
 Lemma sample_action abort w :
   effect_at (run (sample_args abort)) w (sample_result abort w) Replaced.
 Proof.
-  intros r t. rewrite -(source_sample abort w).
-  have Hvalid : is_Some (lower_routine sample_source (sample_args abort)).
-  { by exists (ExitRoute sample_surface). }
-  rewrite /flow_execution. split.
-  - intros H. split; first done.
-    change (evaluate_return operand_source_api table (zip names (body_inputs (sample_args abort)))
-      Possible rhs w (λ v u, v = mask r ∧ u = t)).
-    apply (checked_possible operand_source_api table names rhs (sample_args abort) sample_surface eq_refl sample_checked).
-    by exists r,t.
-  - intros [_ H].
-    change (evaluate_return operand_source_api table (zip names (body_inputs (sample_args abort)))
-      Possible rhs w (λ v u, v = mask r ∧ u = t)) in H.
-    apply (checked_possible operand_source_api table names rhs (sample_args abort) sample_surface eq_refl sample_checked) in H as (y & u & Hy & Heq & ->).
-    by destruct y,r; try discriminate; injection Heq as <-.
+  intros r t. rewrite -(action_sample _ _ _ (ordinary abort)). apply operand_sample.
 Qed.
 
 Local Definition once abort := (evaluate_return operand_source_api table
@@ -43,10 +32,9 @@ Local Definition once abort := (evaluate_return operand_source_api table
 Lemma once_possible abort w post :
   once abort w post <-> post (mask (sample_result abort w)) Replaced.
 Proof.
-  rewrite /once (checked_possible operand_source_api table names rhs (sample_args abort) sample_surface eq_refl sample_checked). split.
-  - intros (v & u & H & Hpost). by apply (sample_action abort w) in H as [-> ->].
-  - intros H. exists (sample_result abort w),Replaced. split; last done.
-    by apply sample_action.
+  rewrite /once /evaluate_return (observed_sample _ _ _ (ordinary abort)).
+  rewrite (observe_at _ _ _ _ _ _ _ (operand_sample abort w)).
+  by destruct (sample_result abort w).
 Qed.
 
 (* In the original block the bindings remain until return. The unused
@@ -54,22 +42,25 @@ Qed.
 Definition twice_result (abort : bool) w :=
   match sample_result abort w with Returned _ => Returned 2 | Raised e => Raised e end.
 
+Lemma twice_exact abort w :
+  effect_at (twice_effect (actual abort)) w (twice_result abort w) Replaced.
+Proof.
+  unfold twice_effect. have H := operand_sample abort w.
+  destruct (sample_result abort w) as [x|e] eqn:Hresult.
+  - eapply chain_success_at; first exact H.
+    destruct abort; first discriminate. rewrite /twice_result Hresult.
+    eapply chain_success_at with (value:=13) (mid:=Replaced);
+      [apply (operand_sample false Replaced)|done].
+  - rewrite /twice_result Hresult. by apply chain_error_at.
+Qed.
+
 Theorem lexical_twice abort w post :
   evaluate_block operand_source_api Possible twice (sample_args abort) w post <->
     post (mask (twice_result abort w)) Replaced.
 Proof.
-  let done_read := constr:(λ (r : expression_result nat) t, match r with
-    | Raised e => post (Raised e) t
-    | Returned _ => observe_effect Possible (succeed (ObjectValue 2)) t
-        (λ v, post (Returned v)) (λ e, post (Raised e))
-    end) in
-  change (once abort w (λ r u, match r with
-    | Raised e => post (Raised e) u
-    | Returned _ => once abort u done_read
-    end) <-> post (mask (twice_result abort w)) Replaced).
-  rewrite once_possible. destruct w as [[|]|], abort; try done.
-  all: cbn [tagged_exit sample_result read_outcome]; rewrite once_possible;
-    cbn [tagged_exit sample_result read_outcome]; by rewrite observe_success.
+  rewrite (twice_execution _ _ _ (ordinary abort)). split.
+  - intros (r & t & H & Hpost). by apply (twice_exact abort w) in H as [-> ->].
+  - intros H. exists (twice_result abort w),Replaced. split; last done. by apply twice_exact.
 Qed.
 
 (* A modeled last-owner callback can restore the descriptor with

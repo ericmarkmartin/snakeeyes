@@ -2981,6 +2981,21 @@ pinned in the first row, the verified choice keeps the lexical code.
 For either choice, `twice_equivalent` covers both possible outcomes
 and universal observations under the stated release contract.
 
+[StoredProjection.v](../theories/Palladium/StoredProjection.v)
+transfers these predictions through a projection from a larger
+runtime world. Each completed call must preserve the private
+invariant and project to an allowed public outcome. The same
+obligation applies to operations used by the profile.
+[OperandProjected.v](../theories/Palladium/OperandProjected.v)
+routes field reads to the registered service through the actual
+dispatcher. [FlowReturn.v](../theories/Palladium/FlowReturn.v)
+packages any checked object-valued expression as a function.
+[OperandPair.v](../theories/Palladium/OperandPair.v) uses that rule
+to relate the two lexical expressions to sequential calls, passing
+the complete exit world of the first to the second. The
+[mixed proof and native test](compiled-callbacks.md#reinstalling-a-getter)
+show how premature cleanup changes the generated Echo history.
+
 #### Rebinding a caught name
 
 ```python

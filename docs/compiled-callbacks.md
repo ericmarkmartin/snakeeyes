@@ -82,6 +82,43 @@ profiling hook check that the old descriptor is alive during the
 second call. The test distinguishes a failing getter from calling
 a non-callable. It clears tracebacks before checking collection.
 
+## Reinstalling a getter
+
+[The two-call block](palladium.md#a-getter-changes-the-next-call)
+keeps the results of two copies of `pick(obj.field, use(obj.field))`
+and returns `obj`. The unchanged names and values at entry make it
+tempting to discard both results. In this example `use` is Echo.
+
+| Lifetimes during the block | Echo retains in call order | Outcome |
+| --- | --- | --- |
+| Both result locals remain live | 14, 13, 13 | Returns the receiver 2 |
+| Discard with caller pins on 14 and 13 | 14, 13, 13 | Returns 2 |
+| Discard with a pin only on 13 | 14, 13 | The second getter raises 7 |
+
+[OperandProjection.v](../examples/c_functions/OperandProjection.v)
+reuses the public prediction while keeping the retain history and
+C state private. [OperandPairHistory.v](../examples/c_functions/OperandPairHistory.v)
+composes two real runs of the mixed `sample` participant, skipping
+the second on failure. The runs share one pair of stack slots.
+The outer lexical block is modeled by this composition of effects.
+
+[OperandStorage.v](../examples/c_functions/OperandStorage.v) proves
+the layout selection in the larger world.
+[OperandChecks.v](../examples/c_functions/OperandChecks.v) exhibits
+a compact execution and checks the log of every compact completion
+when the pins are sufficient. The last row is an explicit execution
+of the rejected layout. Its release step restores the descriptor
+with a failing getter. The model expresses this as a public state
+change without additional calls into C.
+
+The [native test](../examples/c_functions/check_c_functions.py)
+uses `__del__` to reinstall the same descriptor and restore the old
+picker. Dropping the unpinned result between statements runs that
+cleanup early. With lexical storage, the test also observes cleanup
+at function exit. The lexical relation stops at the return value,
+before final disposal of the frame. With a caller pin, cleanup waits
+for the caller to release it.
+
 ## What crosses the boundary
 
 The [shared stack](interop.md#the-shared-stack) maintains one sequence of

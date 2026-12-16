@@ -2125,6 +2125,7 @@ theories/Palladium/FlowPath.v
 theories/Palladium/FlowPrivate.v
 theories/Palladium/FlowProgram.v
 theories/Palladium/FlowProjection.v
+theories/Palladium/FlowReturn.v
 theories/Palladium/FlowRuns.v
 theories/Palladium/FlowSafety.v
 theories/Palladium/FlowServices.v
@@ -2436,10 +2437,12 @@ theories/Palladium/ObjectSound.v
 theories/Palladium/ObservedLength.v
 theories/Palladium/OperandLayout.v
 theories/Palladium/OperandOutcome.v
+theories/Palladium/OperandPair.v
 theories/Palladium/OperandPath.v
 theories/Palladium/OperandPrefix.v
 theories/Palladium/OperandPreview.v
 theories/Palladium/OperandProgram.v
+theories/Palladium/OperandProjected.v
 theories/Palladium/OperandReentry.v
 theories/Palladium/OperandSafety.v
 theories/Palladium/OperandSort.v
@@ -2733,6 +2736,7 @@ theories/Palladium/StoredLocals.v
 theories/Palladium/StoredPaths.v
 theories/Palladium/StoredPlan.v
 theories/Palladium/StoredPrediction.v
+theories/Palladium/StoredProjection.v
 theories/Palladium/StoredRelease.v
 theories/Palladium/StoredRequirements.v
 theories/Palladium/StoredSafety.v
@@ -3260,7 +3264,11 @@ examples/c_functions/NormalizedSafety.v
 examples/c_functions/NullableForward.v
 examples/c_functions/NullableReader.v
 examples/c_functions/NullaryForward.v
+examples/c_functions/OperandChecks.v
 examples/c_functions/OperandHistory.v
+examples/c_functions/OperandPairHistory.v
+examples/c_functions/OperandProjection.v
+examples/c_functions/OperandStorage.v
 examples/c_functions/OperandVerification.v
 examples/c_functions/Proof.v
 examples/c_functions/RaiseHistory.v

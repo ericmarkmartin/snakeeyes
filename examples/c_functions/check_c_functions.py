@@ -234,6 +234,99 @@ for initial in ("installed", "raise", "replaced"):
         check_operand_lifetime(initial, reject_use)
 
 
+# Two unused results can still influence later callbacks.
+def twice(pick, obj, use):
+    left = pick(obj.field, use(obj.field))
+    right = pick(obj.field, use(obj.field))
+    return obj
+
+
+def discard_twice(pick, obj, use):
+    pick(obj.field, use(obj.field))
+    pick(obj.field, use(obj.field))
+    return obj
+
+
+def check_operand_release(run, pinned):
+    seen = []
+    replacement = object()
+    shadow = object()
+
+    def pick(left, right):
+        return right
+
+    def first(left, right):
+        return left
+
+    original = pick.__code__
+
+    class Old:
+        restored = False
+
+        def __get__(self, receiver, owner):
+            assert receiver is obj and owner is Subject
+            Subject.field = replacement
+            pick.__code__ = first.__code__
+            if self.restored:
+                seen.append("raise")
+                raise LookupError("restored")
+            return echo_fn(self)
+
+        def __set__(self, receiver, value):
+            raise AssertionError("only reads expected")
+
+        def __del__(self):
+            self.restored = True
+            pick.__code__ = original
+            Subject.field = self
+            seen.append("restore")
+
+    class Subject:
+        field = Old()
+
+    obj = Subject()
+    vars(obj)["field"] = shadow
+    old = weakref.ref(vars(Subject)["field"])
+    owner = old() if pinned else None
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            if frame.f_code is run.__code__:
+                assert old() is not None
+                seen.append("use")
+            else:
+                assert frame.f_code is Old.__get__.__code__
+                seen.append("getter")
+
+    previous = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = run(pick, obj, echo_fn)
+    except LookupError as error:
+        assert run is discard_twice and not pinned and error.args == ("restored",)
+        assert seen == ["getter", "use", "restore", "raise"]
+        assert vars(Subject)["field"] is replacement
+        error.__traceback__ = None
+    else:
+        assert (run is twice or pinned) and result is obj
+        if pinned:
+            assert vars(Subject)["field"] is replacement
+            assert seen == ["getter", "use", "use"]
+            del owner
+        assert seen == ["getter", "use", "use", "restore"]
+        assert vars(Subject)["field"] is old()
+        Subject.field = replacement
+    finally:
+        sys.setprofile(previous)
+    gc.collect()
+    assert old() is None
+
+
+for runner in (twice, discard_twice):
+    for pin in (False, True):
+        check_operand_release(runner, pin)
+
+
 # The old descriptor is acquired before the primary getter runs. A
 # class mutation during that getter must survive either kind of exit.
 def check_reentrant_lookup(missing, keep_owner):
