@@ -1,34 +1,53 @@
 From caesium Require Import notation.
-From SnakeEyes.CAPI Require Import NativeMachine NativeClosed NativeWitness.
+From SnakeEyes.CAPI Require Import NativeMachine NativeClosed NativeWitness NativeExtension.
 
 (* Concatenation and contextual closure for finite Caesium paths. A
    segment may begin or end inside a call, including under a suspended
    C caller. *)
 Definition advances (e : runtime_expr) (σ : state) (q : runtime_expr) (τ : state) :=
-  ∀ K v υ, native_path (plug K q) τ v υ -> native_path (plug K e) σ v υ.
+  ∀ extra, separate_from extra τ.(st_heap) ->
+    separate_from extra σ.(st_heap) ∧
+    ∀ K v υ, native_path (plug K q) (with_caller τ extra) v υ ->
+      native_path (plug K e) (with_caller σ extra) v υ.
 
 Lemma stay e σ : advances e σ e σ.
-Proof. by intros K v υ. Qed.
+Proof. intros extra H. by split. Qed.
 
 Lemma follow e σ q τ u t :
   advances e σ q τ -> advances q τ u t -> advances e σ u t.
-Proof. intros Hfirst Hsecond K v υ H. by apply Hfirst, Hsecond. Qed.
+Proof.
+  intros Hfirst Hsecond extra Hsep.
+  destruct (Hsecond extra Hsep) as [Hmid H2].
+  destruct (Hfirst extra Hmid) as [Hbefore H1].
+  split; first done. intros K v υ H. by apply H1, H2.
+Qed.
 
 Lemma inside C e σ q τ :
   advances e σ q τ -> advances (lang_fill_item C e) σ (lang_fill_item C q) τ.
-Proof. intros H K v υ. exact (H (C :: K) v υ). Qed.
+Proof.
+  intros H extra Hsep. destruct (H extra Hsep) as [Hbefore Hrun].
+  split; first done. intros K v υ. exact (Hrun (C :: K) v υ).
+Qed.
 
 Lemma head_step e σ q τ :
-  runtime_step e σ [] q τ [] -> advances e σ q τ.
-Proof. intros H K v υ Hrun. eapply PathStep; last done. by apply under_context. Qed.
+  (∀ extra, separate_from extra τ.(st_heap) ->
+    separate_from extra σ.(st_heap) ∧
+    runtime_step e (with_caller σ extra) [] q (with_caller τ extra) []) ->
+  advances e σ q τ.
+Proof.
+  intros H extra Hsep. destruct (H extra Hsep) as [Hbefore Hstep].
+  split; first done. intros K v υ Hrun. eapply PathStep; last done. by apply under_context.
+Qed.
 
-Lemma expression e σ q τ :
-  expr_step e σ [] q τ [] -> advances (to_rtexpr e) σ q τ.
-Proof. intros H. by apply head_step, ExprStep. Qed.
+Lemma expression e σ q :
+  (∀ extra, expr_step e (with_caller σ extra) [] q (with_caller σ extra) []) ->
+  advances (to_rtexpr e) σ q σ.
+Proof. intros H. apply head_step. intros extra Hsep. split; first done. by apply ExprStep. Qed.
 
-Lemma statement s rf σ q τ :
-  stmt_step s rf σ [] q τ [] -> advances (to_rtstmt rf s) σ q τ.
-Proof. intros H. by apply head_step, StmtStep. Qed.
+Lemma statement s rf σ q :
+  (∀ extra, stmt_step s rf (with_caller σ extra) [] q (with_caller σ extra) []) ->
+  advances (to_rtstmt rf s) σ q σ.
+Proof. intros H. apply head_step. intros extra Hsep. split; first done. by apply StmtStep. Qed.
 
 Record answer (A : Type) := Answer {
   output : A;
@@ -51,7 +70,10 @@ Defined.
 
 Lemma finished e σ (r : answer val) :
   advances e σ (of_val r.(output)) r.(final) -> native_path e σ r.(output) r.(final).
-Proof. intros H. exact (H [] _ _ (PathDone _ _)). Qed.
+Proof.
+  intros H. destruct (H no_caller (empty_separate _)) as [_ Hrun].
+  rewrite !without_caller in Hrun. exact (Hrun [] _ _ (PathDone _ _)).
+Qed.
 
 Definition succeeded {e σ} (run : execution e σ) :=
   if run is Accepted _ _ then true else false.
@@ -80,14 +102,31 @@ Definition exact_execution {e σ} (run : execution e σ) v h :=
   | Rejected => False
   end.
 
-Lemma exact_path e σ (run : execution e σ) v τ :
+Lemma completed_path e σ v τ :
+  advances e σ (of_val v) τ -> native_path e σ v τ.
+Proof. exact (finished e σ (Answer v τ [])). Qed.
+
+Lemma exact_segment e σ (run : execution e σ) v τ :
   exact_execution run v τ.(st_heap) ->
-  τ.(st_fntbl) = σ.(st_fntbl) -> native_path e σ v τ.
+  τ.(st_fntbl) = σ.(st_fntbl) -> advances e σ (of_val v) τ.
 Proof.
   destruct run as [r Hr|]; last done. intros (Hv & Hheap & _) Htable.
   have Hpath := finished _ _ _ Hr. rewrite Hv in Hpath.
   have Hfn := path_table _ _ _ _ Hpath. rewrite -Htable in Hfn.
   have Hstate : final r = τ.
   { destruct (final r) as [h t], τ as [h' t']. cbn [st_heap st_fntbl] in Hheap,Hfn. by subst. }
-  by rewrite Hstate in Hpath.
+  by rewrite -Hstate -Hv.
+Qed.
+
+Lemma exact_path e σ (run : execution e σ) v τ :
+  exact_execution run v τ.(st_heap) ->
+  τ.(st_fntbl) = σ.(st_fntbl) -> native_path e σ v τ.
+Proof. intros H Htable. apply completed_path. by eapply exact_segment. Qed.
+
+Lemma replay_path e σ v τ extra :
+  advances e σ (of_val v) τ -> separate_from extra τ.(st_heap) ->
+  native_path e (with_caller σ extra) v (with_caller τ extra).
+Proof.
+  intros H Hsep. destruct (H extra Hsep) as [_ Hrun].
+  exact (Hrun [] _ _ (PathDone _ _)).
 Qed.

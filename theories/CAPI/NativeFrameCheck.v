@@ -1,5 +1,6 @@
 From caesium Require Import notation.
-From SnakeEyes.CAPI Require Import NativeMachine NativeWitness NativeSegment.
+From SnakeEyes.CAPI Require Import NativeMachine NativeWitness NativeSegment NativeExtension
+  NativeReplayBlocks.
 From SnakeEyes.CAPI Require Export NativeLocals.
 
 (* Choose argument locations followed by local locations, but initialize
@@ -23,8 +24,12 @@ Proof.
   refine (Accepted (Answer (installed fn args locals)
     {| st_heap := hs'; st_fntbl := σ.(st_fntbl) |} (drop (length fn.(f_local_vars)) rest)) _).
   subst vf. apply head_step. cbn [output final].
-  apply (frame_step a fn vs σ args locals hs' Hfn Hv).
-  split; first done. split; first done. by exists hs.
+  intros extra Hsep.
+  destruct (blocks_in_caller _ _ _ _ _ _ Hargs Hsep) as [Hmid Hargs'].
+  destruct (blocks_in_caller _ _ _ _ _ _ Hlocals Hmid) as [Hbefore Hlocals'].
+  split; first done.
+  apply (frame_step a fn vs (with_caller σ extra) args locals (with_heap hs' extra) Hfn Hv).
+  split; first done. split; first done. by exists (with_heap hs extra).
 Defined.
 
 Definition check_exit rf v σ (slots : list loc) :
@@ -32,7 +37,9 @@ Definition check_exit rf v σ (slots : list loc) :
 Proof.
   destruct (pop_slots σ.(st_heap) rf.(rf_locs)) as [hs Hs|]; last exact Rejected.
   refine (Accepted (Answer v {| st_heap := hs; st_fntbl := σ.(st_fntbl) |} slots) _).
-  by apply statement, ReturnS.
+  apply head_step. intros extra Hsep.
+  destruct (release_in_caller _ _ _ _ _ Hs Hsep) as [Hbefore Hreturn].
+  split; first done. apply StmtStep. exact (ReturnS rf (with_caller σ extra) (with_heap hs extra) v Hreturn).
 Defined.
 
 Definition in_call f vs (es : list expr) :=

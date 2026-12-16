@@ -1,47 +1,48 @@
 From caesium Require Import notation.
-From SnakeEyes.CAPI Require Import NativeWitness.
+From SnakeEyes.CAPI Require Import NativeWitness NativeExtension.
 
 Local Open Scope Z_scope.
 
-(* All results below are witnesses for the original Caesium operators.
-   The pointer comparison fragment only needs a right-hand null. *)
+(* A result is usable under any surrounding caller heap. In particular,
+   the checker never guesses the outcome of an integer-to-pointer cast
+   based on the absence of an allocation. *)
 Definition null_test (l : loc) (hs : heap_state) :
-    checked (λ b, heap_loc_eq l NULL_loc hs = Some b).
+    checked (λ b, ∀ extra, heap_loc_eq l NULL_loc (with_heap hs extra) = Some b).
 Proof.
   destruct (bounds l hs) as [_ H|].
-  - exact (Accepted false (heap_loc_eq_alloc_NULL _ _ H)).
+  - exact (Accepted false (λ extra, heap_loc_eq_alloc_NULL _ _ (bounds_extended _ _ _ extra H))).
   - destruct l as [[|p|] a]; [|exact Rejected|].
     + destruct (decide (a = 0)) as [Ha|]; last exact Rejected.
-      refine (Accepted true _). subst a. apply heap_loc_eq_NULL_NULL.
-    + refine (Accepted false _). by apply heap_loc_eq_fnptr_NULL.
+      refine (Accepted true _). subst a. intros extra. apply heap_loc_eq_NULL_NULL.
+    + refine (Accepted false _). intros extra. by apply heap_loc_eq_fnptr_NULL.
 Defined.
 
 Definition branch (ot : op_type) v hs :
-    checked (λ b, cast_to_bool ot v hs = Some b).
+    checked (λ b, ∀ extra, cast_to_bool ot v (with_heap hs extra) = Some b).
 Proof.
   destruct ot as [|it| |sl ots|ly]; [ | | |exact Rejected|exact Rejected].
   - destruct (val_to_bool v) as [b|] eqn:H; last exact Rejected.
-    exact (Accepted b H).
+    exact (Accepted b (λ _, H)).
   - destruct (val_to_Z v it) as [n|] eqn:H; last exact Rejected.
-    refine (Accepted (bool_decide (n ≠ 0)) _). by rewrite /cast_to_bool H.
+    refine (Accepted (bool_decide (n ≠ 0)) _). intros extra. by rewrite /cast_to_bool H.
   - destruct (pointer v) as [l Hl|]; last exact Rejected.
     destruct (null_test l hs) as [b Hb|]; last exact Rejected.
-    refine (Accepted (negb b) _). subst v. rewrite /cast_to_bool val_to_of_loc.
+    refine (Accepted (negb b) _). subst v. intros extra. rewrite /cast_to_bool val_to_of_loc.
     by rewrite /= Hb.
 Defined.
 
 Definition unary (op : un_op) (ot : op_type) σ v :
-    checked (eval_un_op op ot σ v).
+    checked (λ r, ∀ extra, eval_un_op op ot (with_caller σ extra) v r).
 Proof.
   destruct op as [| | |dst]; [exact Rejected|exact Rejected|exact Rejected|].
   destruct ot as [|it| |sl ots|ly]; [exact Rejected| | |exact Rejected|exact Rejected].
   - destruct dst as [|jt| | |]; [exact Rejected| |exact Rejected|exact Rejected|exact Rejected].
     destruct (val_to_Z v it) as [n|] eqn:H; last exact Rejected.
     destruct (val_of_Z n jt (val_to_byte_prov v)) as [v'|] eqn:Hr; last exact Rejected.
-    exact (Accepted v' (CastOpII jt it σ v v' n H Hr)).
+    exact (Accepted v' (λ extra, CastOpII jt it (with_caller σ extra) v v' n H Hr)).
   - destruct dst; [exact Rejected|exact Rejected| |exact Rejected|exact Rejected].
     destruct (pointer v) as [l Hl|]; last exact Rejected.
-    refine (Accepted v _). subst v. by eapply CastOpPP, val_to_of_loc.
+    refine (Accepted v _). subst v. intros extra. by eapply CastOpPP, val_to_of_loc.
 Defined.
 
 Definition arithmetic (op : bin_op) (it : int_type) (n m : Z) :=
@@ -71,7 +72,7 @@ Definition comparison (op : bin_op) (n m : Z) :=
   end.
 
 Definition integers op it jt σ x y :
-    checked (eval_bin_op op (IntOp it) (IntOp jt) σ x y).
+    checked (λ r, ∀ extra, eval_bin_op op (IntOp it) (IntOp jt) (with_caller σ extra) x y r).
 Proof.
   destruct (decide (it = jt)) as [Ht|]; last exact Rejected.
   destruct (val_to_Z x it) as [n|] eqn:Hx; last exact Rejected.
@@ -79,32 +80,34 @@ Proof.
   destruct (arithmetic op it n m) as [z|] eqn:Hop.
   - destruct (val_of_Z (if it_signed it then z else z `mod` int_modulus it) it None)
       as [v|] eqn:Hv; last exact Rejected.
-    refine (Accepted v _). subst jt. exact (ArithOpII _ _ _ _ _ _ _ _ _ Hop Hx Hy Hv).
+    refine (Accepted v _). subst jt. intros extra. exact (ArithOpII _ _ _ _ _ _ _ _ _ Hop Hx Hy Hv).
   - destruct (comparison op n m) as [[b rt]|] eqn:Hcmp; last exact Rejected.
-    refine (Accepted (i2v (bool_to_Z b) rt) _). subst jt.
+    refine (Accepted (i2v (bool_to_Z b) rt) _). subst jt. intros extra.
     exact (RelOpII _ _ _ _ _ _ _ _ _ _ Hcmp Hx Hy (val_of_Z_bool _ _)).
 Defined.
 
 Definition offset (op : bin_op) it σ x y :
-    checked (eval_bin_op op (IntOp it) PtrOp σ x y).
+    checked (λ r, ∀ extra, eval_bin_op op (IntOp it) PtrOp (with_caller σ extra) x y r).
 Proof.
   destruct (val_to_Z x it) as [n|] eqn:Hx; last exact Rejected.
   destruct (pointer y) as [l Hy|]; last exact Rejected.
   destruct op; try match goal with
-    | |- checked (eval_bin_op (PtrOffsetOp _) _ _ _ _ _) => fail 1
-    | |- checked (eval_bin_op (PtrNegOffsetOp _) _ _ _ _ _) => fail 1
+    | |- checked (λ _, ∀ _, eval_bin_op (PtrOffsetOp _) _ _ _ _ _ _) => fail 1
+    | |- checked (λ _, ∀ _, eval_bin_op (PtrNegOffsetOp _) _ _ _ _ _ _) => fail 1
     | _ => exact Rejected
     end.
   - destruct (bounds (l offset{ly}ₗ n) σ.(st_heap)) as [_ Hb|]; last exact Rejected.
-    refine (Accepted (val_of_loc (l offset{ly}ₗ n)) _). subst y.
-    exact (PtrOffsetOpIP _ _ _ n l ly it Hx (val_to_of_loc _) Hb).
+    refine (Accepted (val_of_loc (l offset{ly}ₗ n)) _). subst y. intros extra.
+    exact (PtrOffsetOpIP _ _ (with_caller σ extra) n l ly it Hx (val_to_of_loc _)
+      (bounds_extended _ _ _ extra Hb)).
   - destruct (bounds (l offset{ly}ₗ -n) σ.(st_heap)) as [_ Hb|]; last exact Rejected.
-    refine (Accepted (val_of_loc (l offset{ly}ₗ -n)) _). subst y.
-    exact (PtrNegOffsetOpIP _ _ _ n l ly it Hx (val_to_of_loc _) Hb).
+    refine (Accepted (val_of_loc (l offset{ly}ₗ -n)) _). subst y. intros extra.
+    exact (PtrNegOffsetOpIP _ _ (with_caller σ extra) n l ly it Hx (val_to_of_loc _)
+      (bounds_extended _ _ _ extra Hb)).
 Defined.
 
 Definition compare_null op σ x y :
-    checked (eval_bin_op op PtrOp PtrOp σ x y).
+    checked (λ r, ∀ extra, eval_bin_op op PtrOp PtrOp (with_caller σ extra) x y r).
 Proof.
   destruct (pointer x) as [l Hx|]; last exact Rejected.
   destruct (pointer y) as [[[|p|] a] Hy|]; [|exact Rejected|exact Rejected|exact Rejected].
@@ -115,12 +118,13 @@ Proof.
     | NeOp it => Some (negb e, it)
     | _ => None
     end) as [[b it]|] eqn:Hop; last exact Rejected.
-  refine (Accepted (i2v (bool_to_Z b) it) _). subst x y a.
-  exact (CmpOpPP _ _ _ l NULL_loc _ op e b it (val_to_of_loc _) (val_to_of_loc _) He
+  refine (Accepted (i2v (bool_to_Z b) it) _). subst x y a. intros extra.
+  exact (CmpOpPP _ _ (with_caller σ extra) l NULL_loc _ op e b it (val_to_of_loc _) (val_to_of_loc _) (He extra)
     Hop (val_of_Z_bool _ _)).
 Defined.
 
-Definition binary op ot1 ot2 σ x y : checked (eval_bin_op op ot1 ot2 σ x y) :=
+Definition binary op ot1 ot2 σ x y :
+    checked (λ r, ∀ extra, eval_bin_op op ot1 ot2 (with_caller σ extra) x y r) :=
   match ot1, ot2 with
   | IntOp it, IntOp jt => integers op it jt σ x y
   | IntOp it, PtrOp => offset op it σ x y

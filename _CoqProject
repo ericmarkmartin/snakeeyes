@@ -3015,6 +3015,7 @@ theories/CAPI/NativeCells.v
 theories/CAPI/NativeClosed.v
 theories/CAPI/NativeClosedWP.v
 theories/CAPI/NativeExecute.v
+theories/CAPI/NativeExtension.v
 theories/CAPI/NativeFallback.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeFrameCheck.v
@@ -3029,6 +3030,7 @@ theories/CAPI/NativeOperators.v
 theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
 theories/CAPI/NativeRead.v
+theories/CAPI/NativeReplayBlocks.v
 theories/CAPI/NativeResume.v
 theories/CAPI/NativeReturn.v
 theories/CAPI/NativeRuns.v

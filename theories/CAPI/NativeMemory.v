@@ -1,5 +1,5 @@
 From caesium Require Import notation.
-From SnakeEyes.CAPI Require Import NativeCells NativeWitness NativeSegment.
+From SnakeEyes.CAPI Require Import NativeCells NativeWitness NativeSegment NativeExtension.
 
 Lemma heap_at_lock l ly v k h (P : lock_state -> Prop) :
   heap_at l ly v (λ lk, lk = k) h -> P k -> heap_at l ly v P h.
@@ -38,12 +38,18 @@ Proof.
   refine (Accepted (Answer v' (heap_fmap (heap_upd l v' drop_read) mid) supply) _).
   subst addr. eapply follow with (q := to_rtexpr (Deref Na2Ord ot mc (Val (val_of_loc l))))
     (τ := mid).
-  - apply expression. apply (DerefS Na1Ord _ l ot v σ mc); first apply val_to_of_loc.
-    eapply heap_at_lock; first done. by exists 0%nat.
-  - pose proof (DerefS Na2Ord (val_of_loc l) l ot v' mid mc (val_to_of_loc _)
-      (heap_at_lock _ _ _ _ _ _ Hnext (ex_intro _ 0%nat eq_refl))) as Hstep.
-    cbn beta iota zeta in Hstep. destruct mc; [rewrite Hid in Hstep|];
-      by apply expression.
+  - apply head_step. intros extra Hsep. split; first exact Hsep. unfold mid.
+    rewrite -(update_extended _ _ v take_read σ extra _ _ Hread (proj1 (proj2 (proj2 Hread)))).
+    apply ExprStep. apply (DerefS Na1Ord _ l ot v (with_caller σ extra) mc);
+      first apply val_to_of_loc.
+    apply at_extended. eapply heap_at_lock; first exact Hread. by exists 0%nat.
+  - apply head_step. intros extra Hsep. split; first exact Hsep. cbn [final].
+    rewrite -(update_extended _ _ v' drop_read mid extra _ _ Hnext
+      (proj1 (proj2 (proj2 Hnext)))).
+    pose proof (DerefS Na2Ord (val_of_loc l) l ot v' (with_caller mid extra) mc
+      (val_to_of_loc _) (at_extended _ _ _ _ _ _
+        (heap_at_lock _ _ _ _ _ _ Hnext (ex_intro _ 0%nat eq_refl)))) as Hstep.
+    cbn beta iota zeta in Hstep. destruct mc; [rewrite Hid in Hstep|]; by apply ExprStep.
 Defined.
 
 Definition write_value rf ot addr v s σ :
@@ -60,6 +66,13 @@ Proof.
   refine (Accepted (heap_fmap (heap_upd l v (λ _, RSt 0)) mid) _).
   subst addr. eapply follow with
     (q := to_rtstmt rf (Assign Na2Ord ot (Val (val_of_loc l)) (Val v) s)) (τ := mid).
-  - apply statement. apply (AssignS Na1Ord _ _ _ _ _ l old); [apply val_to_of_loc|done|done].
-  - apply statement. apply (AssignS Na2Ord _ _ _ _ _ l held); [apply val_to_of_loc|done|done].
+  - apply head_step. intros extra Hsep. split; first exact Hsep. unfold mid.
+    rewrite -(update_extended _ _ old (λ _, WSt) σ extra _ _ Hold
+      (proj1 (proj2 (proj2 Hold)))).
+    apply StmtStep. apply (AssignS Na1Ord _ _ _ _ _ l old);
+      [apply val_to_of_loc|done|by apply at_extended].
+  - apply head_step. intros extra Hsep. split; first exact Hsep.
+    rewrite -(update_extended _ _ v (λ _, RSt 0) mid extra _ _ Hheld Hv).
+    apply StmtStep. apply (AssignS Na2Ord _ _ _ _ _ l held);
+      [apply val_to_of_loc|done|by apply at_extended].
 Defined.
