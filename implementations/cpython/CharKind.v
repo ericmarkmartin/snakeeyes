@@ -46,16 +46,25 @@ Section Kind.
 
   (* This is the generated representation-byte accessor, checked against
      state.kind in the native build. Only the first byte is inspected. *)
+  Theorem wp_kind_state_from api p n (P : iProp Σ) :
+    state_access p n P -∗
+    fntbl_entry api impl_snakeeyes_unicode_kind -∗ P -∗
+    WP call_ptr api p {{ r, ⌜val_to_Z r i32 = Some (kind_bits n)⌝ ∗ P }}.
+  Proof.
+    iIntros "#Hloan Hfn Hstate".
+    iApply (wp_unary _ _ "unicode" with "Hfn"). iIntros (a blocks Ha) "Ha".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_state_bits_from _ _ _ 2 7 _ _ Ha with "Hloan Ha Hstate"); [lia|done|done|].
+    iIntros (r Hr) "Ha Hstate". iApply wps_return.
+    iSplitL "Ha"; first by iApply (forget_pointer with "Ha"). by iFrame.
+  Qed.
+
   Theorem wp_kind_state api p n :
     fntbl_entry api impl_snakeeyes_unicode_kind -∗ state_byte p n -∗
     WP call_ptr api p {{ r, ⌜val_to_Z r i32 = Some (kind_bits n)⌝ ∗ state_byte p n }}.
   Proof.
-    iIntros "Hfn Hstate".
-    iApply (wp_unary _ _ "unicode" with "Hfn"). iIntros (a blocks Ha) "Ha".
-    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply (wp_state_bits _ _ _ 2 7 _ Ha with "Ha Hstate"); [lia|done|done|].
-    iIntros (r Hr) "Ha Hstate". iApply wps_return.
-    iSplitL "Ha"; first by iApply (forget_pointer with "Ha"). by iFrame.
+    iIntros "Hfn Hstate". iApply (wp_kind_state_from with "[] Hfn Hstate").
+    iApply state_access_byte.
   Qed.
 
   Theorem wp_snakeeyes_unicode_kind api p k :

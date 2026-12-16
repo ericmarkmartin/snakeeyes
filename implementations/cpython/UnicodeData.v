@@ -69,23 +69,33 @@ Section Data.
     all: iSplitL "Ha"; [by iApply (forget_pointer with "Ha")|done].
   Qed.
 
-  Theorem wp_PyUnicode_DATA api e p n path :
-    data_entries api e path -∗ state_byte p n -∗ data_fields p n path -∗
+  Theorem wp_PyUnicode_DATA_from api e p n path (P : iProp Σ) :
+    state_access p n P -∗
+    data_entries api e path -∗ P -∗ data_fields p n path -∗
     WP call_ptr api p {{ v,
-      ⌜v = val_of_loc (data_pointer p path)⌝ ∗ state_byte p n ∗ data_fields p n path }}.
+      ⌜v = val_of_loc (data_pointer p path)⌝ ∗ P ∗ data_fields p n path }}.
   Proof.
-    iIntros "(Hfn & Hflag & Hentry) Hstate [%Hcompact Hfields]".
+    iIntros "#Hloan (Hfn & Hflag & Hentry) Hstate [%Hcompact Hfields]".
     iApply (wp_data_dispatch _ _ _ (data_compact path) with "Hfn").
-    iPoseProof (wp_snakeeyes_unicode_compact with "Hflag Hstate") as "Htest".
+    iPoseProof (wp_snakeeyes_unicode_compact_from with "Hloan Hflag Hstate") as "Htest".
     iApply (wp_wand with "Htest"). iIntros (v) "[%Hv Hstate]".
     iSplit; first by iPureIntro; rewrite Hv Hcompact.
     destruct path as [ascii|dest].
     - iDestruct "Hentry" as "[Hinline Hascii]". iDestruct "Hfields" as "[%Hflag #Hbound]".
-      iPoseProof (wp_compact_data _ _ _ _ _ Hflag with "Hinline Hascii Hstate Hbound") as "Hrun".
+      iPoseProof (wp_compact_data_from _ _ _ _ _ _ Hflag with "Hloan Hinline Hascii Hstate Hbound") as "Hrun".
       iApply (wp_wand with "Hrun"). iIntros (r) "[$ $]".
       rewrite /data_fields. by iFrame "Hbound".
     - iPoseProof (wp_noncompact_data with "Hentry Hfields") as "Hrun".
       iApply (wp_wand with "Hrun"). iIntros (r) "[$ Hslot]".
       rewrite /data_fields. by iFrame.
+  Qed.
+
+  Theorem wp_PyUnicode_DATA api e p n path :
+    data_entries api e path -∗ state_byte p n -∗ data_fields p n path -∗
+    WP call_ptr api p {{ v,
+      ⌜v = val_of_loc (data_pointer p path)⌝ ∗ state_byte p n ∗ data_fields p n path }}.
+  Proof.
+    iIntros "Hentries Hstate Hfields".
+    iApply (wp_PyUnicode_DATA_from with "[] Hentries Hstate Hfields"). iApply state_access_byte.
   Qed.
 End Data.

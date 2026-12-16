@@ -1,0 +1,58 @@
+From caesium Require Import proofmode.
+From SnakeEyes.Runtime Require Import Memory Text.
+From SnakeEyes.CAPI Require Import Indexed.
+From SnakeEyes.CPython Require Import Increment GCHeader GCTrackFrame NoMemoryGuard
+  ReserveState ReservePool ReserveHeap InitGraph InitReserve UnicodeClass UnicodeRecord
+  UnicodeAllocation UnicodeNewFrame UnicodeAllocator UnicodeNewStorage UnicodeJoinFrame
+  UnicodeJoinAllocate UnicodeJoinSource UnicodeJoinText UnicodeCopyFrame UnicodeCopyViews
+  UnicodeResizeGuard UnicodeResizeCopy UnicodeResizePrefix UnicodeResizeWrite.
+
+Local Open Scope Z_scope.
+
+Section Reserve.
+  Context `{!refinedcG Σ}.
+  Variable token : allocation_domain -> loc -> nat -> iProp Σ.
+  Variable oom : oom_env.
+  Variable gc : track_env.
+  Variable d : reserve_env.
+  Variable t interp cls mt : loc.
+  Local Notation heap := (reserve_heap oom gc d t interp cls mt).
+  Local Notation failure := (recovered oom gc d t interp cls mt).
+
+  Definition ur_output new refs w x s n r :=
+    (ur_prefix token new r (ui_class x) n (take n s) ∗
+      low_count (nu_type new) (incremented refs) ∗ heap w None)%I.
+
+  Theorem wp_resize_copy_reserved api u p x s nv n new h N runtime tbl ascii e links refs w :
+    val_to_Z nv i64 = Some (Z.of_nat n) -> 0 < Z.of_nat n ->
+    uj_text x s -> runtime_global h = reserve_runtime d ->
+    fntbl_entry api (ur_copy_body u) -∗ uj_read_api u ascii (cc_kind e) -∗ uj_source p x -∗
+    cc_entries (uj_copy u) e links x (ui_class x) -∗
+    new_services token new h (uj_new u) N runtime tbl -∗ low_count (nu_type new) refs -∗
+    recovery_entries oom gc d (nu_nomemory new) -∗ heap w None -∗
+    WP call_index api p nv {{ v, uj_source p x ∗
+      unicode_space (failure w ∗ low_count (nu_type new) refs) (ur_output new refs w x s n) v }}.
+  Proof.
+    iIntros (Hnv Hn Htext Hrt) "Hfn #Hread Hsource Hcopy Hsvc Hcount Hentries Hheap".
+    iPoseProof (uj_allocate_reserved token oom gc d t interp cls mt new h _ N runtime tbl
+      _ (ui_class x) _ _ Hn Hrt with "Hsvc Hcount Hentries Hheap") as "Hmake".
+    iPoseProof (uj_source_limit _ _ _ p x with "Hread") as "#Hlimit".
+    iPoseProof "Hread" as "[#Hlen _]".
+    iApply (wp_resize_copy _ _ _ _ _ _ Hnv with "Hfn").
+    iExists (uj_source p x), (ui_class x), (uj_failure oom gc d t interp cls mt new refs w),
+      (uj_created token oom gc d t interp cls mt new refs w (Z.of_nat n) (ui_class x)). iFrame "Hlimit Hsource Hmake".
+    iSplit.
+    - iIntros "Hsource Hfail". iFrame "Hsource". iLeft. iFrame. by iPureIntro; apply val_to_of_loc.
+    - iIntros (r Hnz) "Hsource (%Hfit & Howner & Hcount & Hheap)".
+      iExists (ui_count x), (uj_source p x). iFrame "Hsource".
+      iSplitR; first by iApply uj_source_length.
+      iIntros "Hsource". iApply (wp_ur_write token _ _ _ _ _ _ _ _ _ _ Htext Hfit
+        with "Hcopy Hsource Howner"). iIntros "Hsource Hprefix".
+      iFrame "Hsource". iRight. iExists r. iSplit; first done.
+      iAssert (loc_in_bounds r 0) with "[Hprefix]" as "#Hb".
+      { iDestruct "Hprefix" as "(_ & _ & [#Hb _] & _)".
+        iApply (loc_in_bounds_shorten with "Hb"). lia. }
+      iSplitR; last by iFrame.
+      iApply wp_if_precond_alloc. iApply (loc_in_bounds_shorten with "Hb"). lia.
+  Qed.
+End Reserve.

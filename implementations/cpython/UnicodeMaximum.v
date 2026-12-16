@@ -25,24 +25,25 @@ Section Maximum.
 
   (* The representable limit belongs to the storage class. A compact
      one-byte record can use either the ASCII or Latin-1 limit. *)
-  Theorem wp_PyUnicode_MAX_CHAR_VALUE api ascii kind p n c :
+  Theorem wp_PyUnicode_MAX_CHAR_VALUE_from api ascii kind p n c (P : iProp Σ) :
     flag_bit n 6 = bool_to_Z (class_ascii c) -> kind_bits n = class_kind c ->
+    state_access p n P -∗
     fntbl_entry api (impl_PyUnicode_MAX_CHAR_VALUE ascii kind) -∗
     fntbl_entry ascii impl_snakeeyes_unicode_ascii -∗
-    fntbl_entry kind impl_snakeeyes_unicode_kind -∗ state_byte p n -∗
-    WP call_ptr api p {{ v, ⌜val_to_Z v u32 = Some (class_limit c)⌝ ∗ state_byte p n }}.
+    fntbl_entry kind impl_snakeeyes_unicode_kind -∗ P -∗
+    WP call_ptr api p {{ v, ⌜val_to_Z v u32 = Some (class_limit c)⌝ ∗ P }}.
   Proof.
-    iIntros (Hascii Hkind) "Hfn Hascii Hkind Hstate".
+    iIntros (Hascii Hkind) "#Hloan Hfn Hascii Hkind Hstate".
     iApply (wp_one_local_layout (it_layout i32) "op" "kind" with "Hfn"); [done|done|done|].
     iIntros (a k Ha) "Ha Hk".
-    iPoseProof (wp_snakeeyes_unicode_ascii with "Hascii Hstate") as "Htest". rewrite Hascii.
+    iPoseProof (wp_snakeeyes_unicode_ascii_from with "Hloan Hascii Hstate") as "Htest". rewrite Hascii.
     read_jump. iApply (wps_unicode_flag _ _ _ _ _ _ _ _ _ _ Ha with "Ha Htest").
     iIntros "Ha Hstate". destruct (class_ascii c) eqn:Hx.
     - read_jump. iApply wps_return.
       iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha". iFrame. by destruct c.
     - read_jump. read_jump. wps_bind.
       iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-      iPoseProof (wp_kind_state with "Hkind Hstate") as "Hread". rewrite Hkind.
+      iPoseProof (wp_kind_state_from with "Hloan Hkind Hstate") as "Hread". rewrite Hkind.
       iApply (wp_wand with "Hread"). iIntros (v) "[%Hv Hstate]".
       iApply (wps_store _ _ _ (IntOp i32) with "Hk"); first exact (val_to_Z_length _ _ _ Hv).
       iIntros (Hk) "Hk". iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
@@ -58,5 +59,17 @@ Section Maximum.
         iApply (wps_kind_eq _ _ _ 2 _ _ _ _ _ Hk Hv with "Hk"); first done. iIntros "Hk".
         read_jump. read_jump. iDestruct (forget_int _ _ _ _ Hk Hv with "Hk") as "Hk".
         iApply wps_return. by iFrame.
+  Qed.
+
+  Theorem wp_PyUnicode_MAX_CHAR_VALUE api ascii kind p n c :
+    flag_bit n 6 = bool_to_Z (class_ascii c) -> kind_bits n = class_kind c ->
+    fntbl_entry api (impl_PyUnicode_MAX_CHAR_VALUE ascii kind) -∗
+    fntbl_entry ascii impl_snakeeyes_unicode_ascii -∗
+    fntbl_entry kind impl_snakeeyes_unicode_kind -∗ state_byte p n -∗
+    WP call_ptr api p {{ v, ⌜val_to_Z v u32 = Some (class_limit c)⌝ ∗ state_byte p n }}.
+  Proof.
+    iIntros (Hascii Hkind) "Hfn Hascii Hkind Hstate".
+    iApply (wp_PyUnicode_MAX_CHAR_VALUE_from _ _ _ _ _ _ _ Hascii Hkind
+      with "[] Hfn Hascii Hkind Hstate"). iApply state_access_byte.
   Qed.
 End Maximum.

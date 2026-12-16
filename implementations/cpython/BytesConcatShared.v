@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Binary Stack.
-From SnakeEyes.CPython Require Import ReserveCells UCS4Widen BytesConcatFrame BytesConcatTemps.
+From SnakeEyes.CPython Require Import ReserveCells UCS4Widen UCS4Start BytesConcatFrame SetSlot.
 
 Local Open Scope string_scope.
 
@@ -23,13 +23,10 @@ Section Shared.
     WPs (Val (bc_result s) <-{PtrOp} Val v; Goto "#25") {{ bc_blocks e s, bc_post s Φ }}.
   Proof.
     iIntros "Ha Hb (H0 & H1 & H2 & Ht & Hr & Hsize & Hview) (%old & %r & -> & Hp & Hcall)".
-    iApply (wps_store _ _ _ PtrOp with "Hr"); first apply val_of_loc_n_length.
-    iIntros (Hr) "Hr". bc_jump.
-    iApply (wps_bc_save with "Ha Hp Ht"). iIntros "Ha Hp Hd Ho".
-    wps_bind. iApply (wp_ptr_local _ _ _ Hr with "Hr"). iIntros "Hr".
-    iPoseProof (forget_pointer _ _ Hr with "Hr") as "Hr".
-    iApply (wps_bc_change _ _ _ _ _ (Φ VOID) with "Hp Hd Ho Hcall").
-    iIntros "Ht Hpost". bc_jump. iApply (wps_if _ _ _ _ _ _ _ 0); first done.
+    iApply (wps_set_word with "Hr"). iIntros "Hr". bc_jump.
+    iApply (wps_set_local_ref _ _ _ _ _ (bc_dec e) (Φ VOID)
+      with "Ha Hr Ht [Hp Hcall]"); first by iExists old; iFrame.
+    iIntros "Ha Hr Ht Hpost". bc_jump. iApply (wps_if _ _ _ _ _ _ _ 0); first done.
     bc_jump. iApply wps_return.
     iPoseProof (forget_word with "Ha") as "Ha". iPoseProof (forget_word with "Hb") as "Hb".
     by iFrame.

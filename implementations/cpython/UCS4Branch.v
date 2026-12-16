@@ -38,18 +38,20 @@ Proof. by destruct byte, group. Qed.
 Section Test.
   Context `{!refinedcG Σ}.
 
-  Lemma wp_ucs_compare a b d width q s tail (Φ : val -> iProp Σ) :
-    length tail ≠ 0%nat ->
+  (* A nonempty suffix or a fraction of the original payload can
+     witness liveness at the one-past cursor. No load uses that cursor. *)
+  Lemma wp_native_compare a b d width q s (P : iProp Σ) (Φ : val -> iProp Σ) :
+    (P ⊢ alloc_alive_loc (source_at d width (length s))) ->
     pointer_word a d -∗ pointer_word b (source_at d width (length s)) -∗
-    d ↦{q} native_units width s -∗ source_at d width (length s) ↦{q} tail -∗
+    d ↦{q} native_units width s -∗ P -∗
     (pointer_word a d -∗ pointer_word b (source_at d width (length s)) -∗
-      d ↦{q} native_units width s -∗ source_at d width (length s) ↦{q} tail -∗
+      d ↦{q} native_units width s -∗ P -∗
       Φ (i2v (bool_to_Z (bool_decide (0 < character_count s))) i32)) -∗
     WP BinOp (LtOp i32) PtrOp PtrOp (use{PtrOp} (Val a))%E (use{PtrOp} (Val b))%E {{ Φ }}.
   Proof.
     iIntros (Htail) "[%Ha Ha] [%Hb Hb] Hsrc Htail Hnext".
     iDestruct (heap_mapsto_loc_in_bounds_0 with "Hsrc") as "#Hstart".
-    iDestruct (heap_mapsto_loc_in_bounds_0 with "Htail") as "#Hend".
+    iDestruct (source_end_bounds with "Hsrc") as "#Hend".
     iApply wp_left_operand. iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
     iApply wp_right_operand. iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
     iApply (wp_ptr_relop _ _ _ _ _ _ _ (bool_decide (0 < character_count s)) i32
@@ -59,8 +61,20 @@ Section Test.
       destruct width; cbn [unit_kind]; lia.
     - iSplit.
       + iApply (alloc_alive_loc_mono (source_at d width (length s)) d); first done.
-        by iApply (heap_mapsto_alive with "Htail").
-      + iSplit; first by iApply (heap_mapsto_alive with "Htail").
+        by iApply (Htail with "Htail").
+      + iSplit; first by iApply (Htail with "Htail").
         iNext. by iApply ("Hnext" with "[$Ha] [$Hb] Hsrc Htail").
+  Qed.
+  Lemma wp_ucs_compare a b d width q s tail (Φ : val -> iProp Σ) :
+    length tail ≠ 0%nat ->
+    pointer_word a d -∗ pointer_word b (source_at d width (length s)) -∗
+    d ↦{q} native_units width s -∗ source_at d width (length s) ↦{q} tail -∗
+    (pointer_word a d -∗ pointer_word b (source_at d width (length s)) -∗
+      d ↦{q} native_units width s -∗ source_at d width (length s) ↦{q} tail -∗
+      Φ (i2v (bool_to_Z (bool_decide (0 < character_count s))) i32)) -∗
+    WP BinOp (LtOp i32) PtrOp PtrOp (use{PtrOp} (Val a))%E (use{PtrOp} (Val b))%E {{ Φ }}.
+  Proof.
+    intros Htail. apply wp_native_compare. iIntros "Htail".
+    by iApply (heap_mapsto_alive with "Htail").
   Qed.
 End Test.

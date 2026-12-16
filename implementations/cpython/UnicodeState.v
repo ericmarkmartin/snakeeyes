@@ -20,6 +20,19 @@ Section State.
   Definition state_byte p n :=
     (∃ q v, ⌜val_to_Z v u8 = Some n⌝ ∗ (p +ₗ 32) ↦{q} v)%I.
 
+  (* A reader may open the first byte of a larger mutable structure.
+     It must return the identical value and permission fraction, even
+     when the caller owns the entire state word. *)
+  Definition state_access p n (P : iProp Σ) :=
+    (□ (P -∗ ∃ q v, ⌜val_to_Z v u8 = Some n⌝ ∗
+      (p +ₗ 32) ↦{q} v ∗ ((p +ₗ 32) ↦{q} v -∗ P)))%I.
+
+  Lemma state_access_byte p n : ⊢ state_access p n (state_byte p n).
+  Proof.
+    iIntros "!> (%q & %v & %Hv & Hbyte)". iExists q, v. iFrame.
+    iSplit; first done. iIntros "Hbyte". iExists q, v. by iFrame.
+  Qed.
+
   Lemma state_byte_agree p n m :
     state_byte p n -∗ state_byte p m -∗ ⌜n = m⌝.
   Proof.
@@ -35,16 +48,18 @@ Section State.
     iSplitL "Ha"; iExists (q/2)%Qp, v; by iFrame.
   Qed.
 
-  Lemma wp_state_bits a p n shift mask (Φ : val -> iProp Σ) :
+  Lemma wp_state_bits_from a p n shift mask (Φ : val -> iProp Σ) (P : iProp Σ) :
     has_layout_loc a void* -> 0 ≤ shift < 32 ->
     val_to_Z (i2v shift i32) i32 = Some shift ->
     val_to_Z (i2v mask i32) i32 = Some mask ->
-    a ↦ val_of_loc p -∗ state_byte p n -∗
+    state_access p n P -∗
+    a ↦ val_of_loc p -∗ P -∗
     (∀ r, ⌜val_to_Z r i32 = Some (Z.land (n ≫ shift) mask)⌝ -∗
-      a ↦ val_of_loc p -∗ state_byte p n -∗ Φ r) -∗
+      a ↦ val_of_loc p -∗ P -∗ Φ r) -∗
     WP state_bits a shift mask {{ Φ }}.
   Proof.
-    iIntros (Ha Hshift Hx Hy) "Ha (%q & %v & %Hv & Hbyte) Hnext".
+    iIntros (Ha Hshift Hx Hy) "#Hloan Ha Hstate Hnext".
+    iDestruct ("Hloan" with "Hstate") as (q v Hv) "[Hbyte Hback]".
     have Hrange := val_to_Z_in_range _ _ _ Hv. change (0 ≤ n ≤ 255) in Hrange.
     iDestruct (heap_mapsto_loc_in_bounds_0 with "Hbyte") as "#Hb".
     rewrite /state_bits. iApply wp_left_operand. iApply wp_left_operand. iApply wp_operand.
@@ -62,8 +77,22 @@ Section State.
     iIntros (w Hw). iNext.
     iApply (wp_int_arithop _ _ _ _ (n ≫ shift) mask (Z.land (n ≫ shift) mask));
       [by eapply val_to_of_Z|done|done|done|].
-    iIntros (r Hr). iNext. iApply ("Hnext" with "[] Ha [Hbyte]").
+    iIntros (r Hr). iNext. iApply ("Hnext" with "[] Ha [Hbyte Hback]").
     - iPureIntro. by eapply val_to_of_Z.
-    - iExists q, v. by iFrame.
+    - by iApply "Hback".
+  Qed.
+
+  Lemma wp_state_bits a p n shift mask (Φ : val -> iProp Σ) :
+    has_layout_loc a void* -> 0 ≤ shift < 32 ->
+    val_to_Z (i2v shift i32) i32 = Some shift ->
+    val_to_Z (i2v mask i32) i32 = Some mask ->
+    a ↦ val_of_loc p -∗ state_byte p n -∗
+    (∀ r, ⌜val_to_Z r i32 = Some (Z.land (n ≫ shift) mask)⌝ -∗
+      a ↦ val_of_loc p -∗ state_byte p n -∗ Φ r) -∗
+    WP state_bits a shift mask {{ Φ }}.
+  Proof.
+    iIntros (Ha Hshift Hx Hy) "Ha Hstate Hnext".
+    iApply (wp_state_bits_from _ _ _ _ _ _ _ Ha Hshift Hx Hy
+      with "[] Ha Hstate Hnext"). iApply state_access_byte.
   Qed.
 End State.

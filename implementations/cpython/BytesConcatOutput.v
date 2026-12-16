@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Stack Branch.
 From SnakeEyes.CPython Require Import Fields ReserveCells UCS4Widen ASCIIMask BufferStorage
-  MemCopyModel UTF8FillCode UTF8FillBuffer ByteArrayConcatFrame ByteArrayConcatRelease
+  MemCopyModel UTF8FillCode BytesAddress ByteArrayConcatFrame ByteArrayConcatRelease
   ByteArrayConcatDone ByteArrayConcatSpan ConcatCopy BytesConcatFrame BytesConcatPair
   BytesConcatDone.
 
@@ -18,12 +18,7 @@ Section Output.
     fntbl_entry (bc_start e) impl_PyBytes_AS_STRING -∗ loc_in_bounds p 40 -∗
     reads_ptr (pointer_word a p) (bc_dest e a) (p +ₗ 32).
   Proof.
-    iIntros "#Hfn #Hb !>" (Φ) "Ha Hnext".
-    rewrite /bc_dest. iApply wp_call_bind. iApply @wp_value. simpl.
-    iPoseProof (read_cursor a p) as "#Hlocal". iPoseProof (read_cast with "Hlocal") as "#Hcast".
-    iApply ("Hcast" with "Ha"). iIntros "Ha".
-    iPoseProof (wp_PyBytes_AS_STRING with "Hfn Hb") as "Hdo".
-    iApply (wp_wand with "Hdo"). iIntros (r ->). by iApply "Hnext".
+    iIntros "Hfn Hb". iApply (read_bytes_address with "Hfn Hb []"). iApply read_cursor.
   Qed.
 
   (* Even empty spans must have valid addresses for memcpy. Neither

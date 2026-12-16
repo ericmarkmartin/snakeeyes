@@ -38,6 +38,23 @@ Qed.
 Section Flags.
   Context `{!refinedcG Σ}.
 
+  Lemma wp_flag_load_from a p n shift (Φ : val -> iProp Σ) (P : iProp Σ) :
+    has_layout_loc a void* -> 0 ≤ shift < 32 ->
+    val_to_Z (i2v shift i32) i32 = Some shift ->
+    state_access p n P -∗
+    a ↦ val_of_loc p -∗ P -∗
+    (∀ r, ⌜val_to_Z r u32 = Some (flag_bit n shift)⌝ -∗
+      a ↦|void*| -∗ P -∗ Φ r) -∗
+    WP UnOp (CastOp (IntOp u32)) (IntOp i32) (state_bits a shift 1) {{ Φ }}.
+  Proof.
+    iIntros (Ha Hshift Hx) "#Hloan Ha Hstate Hnext". iApply wp_operand.
+    iApply (wp_state_bits_from _ _ _ _ 1 _ _ Ha Hshift Hx with "Hloan Ha Hstate"); first done.
+    iIntros (v Hv) "Ha Hstate". iApply (wp_integer_cast _ _ _ _ _ Hv).
+    { change (0 ≤ flag_bit n shift ≤ 4294967295). have H := flag_bit_range n shift. lia. }
+    iIntros (r Hr). iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
+    by iApply ("Hnext" with "[] Ha Hstate").
+  Qed.
+
   Lemma wp_flag_load a p n shift (Φ : val -> iProp Σ) :
     has_layout_loc a void* -> 0 ≤ shift < 32 ->
     val_to_Z (i2v shift i32) i32 = Some shift ->
@@ -46,21 +63,38 @@ Section Flags.
       a ↦|void*| -∗ state_byte p n -∗ Φ r) -∗
     WP UnOp (CastOp (IntOp u32)) (IntOp i32) (state_bits a shift 1) {{ Φ }}.
   Proof.
-    iIntros (Ha Hshift Hx) "Ha Hstate Hnext". iApply wp_operand.
-    iApply (wp_state_bits _ _ _ _ 1 _ Ha Hshift Hx with "Ha Hstate"); first done.
-    iIntros (v Hv) "Ha Hstate". iApply (wp_integer_cast _ _ _ _ _ Hv).
-    { change (0 ≤ flag_bit n shift ≤ 4294967295). have H := flag_bit_range n shift. lia. }
-    iIntros (r Hr). iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
-    by iApply ("Hnext" with "[] Ha Hstate").
+    iIntros (Ha Hshift Hx) "Ha Hstate Hnext".
+    iApply (wp_flag_load_from _ _ _ _ _ _ Ha Hshift Hx
+      with "[] Ha Hstate Hnext"). iApply state_access_byte.
+  Qed.
+
+  Theorem wp_snakeeyes_unicode_compact_from api p n (P : iProp Σ) :
+    state_access p n P -∗
+    fntbl_entry api impl_snakeeyes_unicode_compact -∗ P -∗
+    WP call_ptr api p {{ r, ⌜val_to_Z r u32 = Some (flag_bit n 5)⌝ ∗ P }}.
+  Proof.
+    iIntros "#Hloan Hfn Hstate". iApply (wp_unary _ _ "op" with "Hfn"). iIntros (a blocks Ha) "Ha".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_flag_load_from _ _ _ 5 _ _ Ha with "Hloan Ha Hstate"); [lia|done|].
+    iIntros (r Hr) "Ha Hstate". iApply wps_return. by iFrame.
   Qed.
 
   Theorem wp_snakeeyes_unicode_compact api p n :
     fntbl_entry api impl_snakeeyes_unicode_compact -∗ state_byte p n -∗
     WP call_ptr api p {{ r, ⌜val_to_Z r u32 = Some (flag_bit n 5)⌝ ∗ state_byte p n }}.
   Proof.
-    iIntros "Hfn Hstate". iApply (wp_unary _ _ "op" with "Hfn"). iIntros (a blocks Ha) "Ha".
+    iIntros "Hfn Hstate". iApply (wp_snakeeyes_unicode_compact_from with "[] Hfn Hstate").
+    iApply state_access_byte.
+  Qed.
+
+  Theorem wp_snakeeyes_unicode_ascii_from api p n (P : iProp Σ) :
+    state_access p n P -∗
+    fntbl_entry api impl_snakeeyes_unicode_ascii -∗ P -∗
+    WP call_ptr api p {{ r, ⌜val_to_Z r u32 = Some (flag_bit n 6)⌝ ∗ P }}.
+  Proof.
+    iIntros "#Hloan Hfn Hstate". iApply (wp_unary _ _ "op" with "Hfn"). iIntros (a blocks Ha) "Ha".
     rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply (wp_flag_load _ _ _ 5 _ Ha with "Ha Hstate"); [lia|done|].
+    iApply (wp_flag_load_from _ _ _ 6 _ _ Ha with "Hloan Ha Hstate"); [lia|done|].
     iIntros (r Hr) "Ha Hstate". iApply wps_return. by iFrame.
   Qed.
 
@@ -68,9 +102,7 @@ Section Flags.
     fntbl_entry api impl_snakeeyes_unicode_ascii -∗ state_byte p n -∗
     WP call_ptr api p {{ r, ⌜val_to_Z r u32 = Some (flag_bit n 6)⌝ ∗ state_byte p n }}.
   Proof.
-    iIntros "Hfn Hstate". iApply (wp_unary _ _ "op" with "Hfn"). iIntros (a blocks Ha) "Ha".
-    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply (wp_flag_load _ _ _ 6 _ Ha with "Ha Hstate"); [lia|done|].
-    iIntros (r Hr) "Ha Hstate". iApply wps_return. by iFrame.
+    iIntros "Hfn Hstate". iApply (wp_snakeeyes_unicode_ascii_from with "[] Hfn Hstate").
+    iApply state_access_byte.
   Qed.
 End Flags.

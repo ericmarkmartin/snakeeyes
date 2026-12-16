@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Stack Branch.
 From SnakeEyes.CPython Require Import ReserveCells ReferenceTemps UCS4Widen ReferenceWrappers
-  BytesConcatFrame BytesConcatTemps.
+  BytesConcatFrame ClearSlot.
 
 Local Open Scope string_scope.
 
@@ -61,33 +61,10 @@ Section Clear.
   Proof.
     iIntros "Ha Hb Hs Hp Hcall". set t := bc_select s phase.
     iDestruct (bc_take s phase with "Hs") as "[Ht Hback]".
-    iApply (wps_goto _ _ _
-      (Val (bc_dst t) <-{PtrOp} &(!{PtrOp} (Val (bc_left s)));
-       Val (bc_old t) <-{PtrOp} use{PtrOp} (!{PtrOp} (Val (bc_dst t)));
-       if{IntOp i32, None}: (use{PtrOp} (Val (bc_old t))) !={PtrOp, PtrOp, i32} (Val NULL_loc)
-       then Goto (bc_dec_pc phase) else Goto (bc_skip_pc phase))%E);
+    iApply (wps_goto _ _ _ (clear_load t (bc_left s) (bc_dec_pc phase) (bc_skip_pc phase)));
       first by destruct phase.
-    iNext. iApply (wps_bc_save with "Ha Hp Ht"). iIntros "Ha Hp Hd Ho".
-    iPoseProof (forget_word with "Ha") as "Ha".
-    wps_bind. iApply wp_left_operand. iApply (read_cursor with "Ho"). iIntros "Ho".
-    rewrite /bc_clear. case_bool_decide as Hz.
-    - subst p. iApply (wp_reference_test _ _ _ (val_to_of_loc NULL_loc));
-        first iApply wp_if_precond_null.
-      rewrite bool_decide_false; last naive_solver.
-      iApply (wps_if _ _ _ _ _ _ _ 0); first done.
-      iApply (wps_goto _ _ _ (Goto (bc_loop_pc phase))); first by destruct phase.
-      iNext. iApply (wps_bc_loop with "Ha Hb [Hback Hd Ho] (Hcall Hp)").
-      iApply "Hback". iSplitL "Hd"; by iApply forget_word.
-    - iDestruct "Hcall" as "[#Hbound Hcall]".
-      iApply (wp_reference_test _ _ _ (val_to_of_loc p));
-        first by iApply wp_if_precond_alloc.
-      rewrite bool_decide_true; last done.
-      iApply (wps_if _ _ _ _ _ _ _ 1); first done.
-      iApply (wps_goto _ _ _
-        (!{PtrOp} (Val (bc_dst t)) <-{PtrOp} Val NULL_loc;
-         expr: release_local (bc_dec e) (bc_old t); Goto (bc_loop_pc phase))%E);
-        first by destruct phase.
-      iNext. iApply (wps_bc_change _ _ _ _ _ (Φ VOID) with "Hp Hd Ho Hcall").
-      iIntros "Ht Hpost". by iApply (wps_bc_loop with "Ha Hb (Hback Ht) Hpost").
+    iNext. iApply (wps_clear_slot _ _ _ _ (bc_dec e) _ _ (bc_loop_pc phase) _ (Φ VOID) with "Ha Hp Ht Hcall");
+      [by destruct phase|by destruct phase|].
+    iIntros "Ha Ht Hpost". by iApply (wps_bc_loop with "Ha Hb (Hback Ht) Hpost").
   Qed.
 End Clear.

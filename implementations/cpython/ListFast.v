@@ -7,7 +7,7 @@ From SnakeEyes.Iris Require Import Ownership SequenceStorage.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Reference Sequence.
 From SnakeEyes.CPython Require Import ReferenceCounts ReleaseCounts ReservePool
   ReferenceCode ReferenceWrappers Retain ListRetain ListRows ListRuntime ListSetRelease
-  Fields SizeDispatch SequenceCheck TruthDispatch SequenceFast.
+  Fields SizeDispatch SequenceCheck TruthDispatch FieldValidity SequenceFast.
 
 Local Open Scope Z_scope.
 
@@ -25,12 +25,7 @@ Section Fast.
   Local Notation owned := (counted_owned γ ptr).
 
   Lemma valid_flags t flags : ⊢ valid_pointer (type_flags t flags) t.
-  Proof.
-    iIntros "!> (#Hb & _ & Hcell)". iDestruct "Hcell" as (q v Hv) "Hcell".
-    iSplit; first by iApply (loc_in_bounds_shorten with "Hb"); lia.
-    iApply (alloc_alive_loc_mono (t at{ProtocolCode.struct__typeobject}ₗ "tp_flags")); first done.
-    iApply (heap_mapsto_alive with "Hcell"). by rewrite (val_to_Z_length _ _ _ Hv).
-  Qed.
+  Proof. apply int_field_valid. Qed.
 
   Definition fast_retain f : iProp Σ :=
     (∃ inc, fntbl_entry (sf_newref f) (impl__Py_NewRef inc) ∗

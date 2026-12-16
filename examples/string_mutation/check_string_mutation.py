@@ -54,6 +54,7 @@ array_rewrite = bind("test_array_rewrite", obj, c.c_int, result=obj)
 array_resize = bind("client_array_resize", obj, size, result=c.c_int)
 grow = bind("test_grow", c.c_uint32, result=obj)
 unique_concat = bind("test_unique_concat", obj, result=obj)
+unique_concat_del = bind("test_unique_concat_del", obj, result=obj)
 pending = bind("test_pending", slot, c.c_int)
 
 
@@ -78,6 +79,20 @@ for fn in (append, append_del, append_copy):
     empty = ""
     fn(c.byref(p), owned(empty) if fn is append_del else id(empty))
     assert take(p) is rhs
+
+    p = owned(empty)
+    fn(c.byref(p), owned(empty) if fn is append_del else id(empty))
+    assert take(p) is empty
+    empty_subclass = Piece("")
+    p = owned(empty_subclass)
+    fn(c.byref(p), owned(empty) if fn is append_del else id(empty))
+    assert take(p) is empty_subclass
+    p = owned(empty_subclass)
+    fn(c.byref(p), owned(rhs) if fn is append_del else id(rhs))
+    joined = take(p)
+    assert type(joined) is str and joined == rhs and joined is not rhs
+    del joined
+
     bad = object()
     initial = sys.getrefcount(bad)
     p = owned(rhs)
@@ -86,12 +101,66 @@ for fn in (append, append_del, append_copy):
     assert sys.getrefcount(bad) == initial
     assert sys.getrefcount(rhs) == count
 
+# Keep a Python reference to force the shared-left path. Include
+# distinct storage widths and the case where both operands alias.
+samples = [s.encode().decode() for s in ("A\0z", "ÿé", "π漢", "🐍🚀")]
+for fn in (append, append_del, append_copy):
+    for left in samples:
+        for right in samples:
+            before = (sys.getrefcount(left), sys.getrefcount(right))
+            p = owned(left)
+            fn(c.byref(p), owned(right) if fn is append_del else id(right))
+            joined = take(p)
+            assert joined == left + right and joined is not left and joined is not right
+            assert before == (sys.getrefcount(left), sys.getrefcount(right))
+            del joined
+    del left, right
+
 for fn in (append, append_del):
     p = ptr()
     fails(SystemError, fn, c.byref(p), None)
     p = owned(rhs)
     fails(SystemError, fn, c.byref(p), None)
     assert p.value is None
+
+# CPython checks the address of the left slot separately from its
+# contents. The consuming variant releases the right reference even
+# if there is no writable left slot. Both paths preserve an older error.
+for fn in (append, append_del):
+    count = sys.getrefcount(rhs)
+    fails(SystemError, fn, None, owned(rhs) if fn is append_del else id(rhs))
+    p = ptr()
+    fails(SystemError, fn, c.byref(p), owned(rhs) if fn is append_del else id(rhs))
+    assert p.value is None and sys.getrefcount(rhs) == count
+fails(ValueError, pending, None, 1)
+
+
+class WatchedText(str):
+    def __del__(self):
+        observed.append(p.value)
+
+
+for fn in (append, append_del):
+    observed = []
+    p = owned(WatchedText("old"))
+    fails(SystemError, fn, c.byref(p), None)
+    assert p.value is None and observed == [None]
+
+# The copying success path in this CPython version decrements the old
+# left reference before storing the result. Inspect only the address
+# bits during the finalizer, without following the stale pointer.
+for fn in (append, append_del, append_copy):
+    observed = []
+    p = owned(WatchedText("old"))
+    old_address = p.value
+    fn(c.byref(p), owned(rhs) if fn is append_del else id(rhs))
+    assert observed == [old_address]
+    assert take(p) == "old" + rhs
+
+observed = []
+p = owned(WatchedText("pending"))
+fails(ValueError, pending, c.byref(p), 1)
+assert p.value is None and observed == [None]
 
 for code, initial in enumerate((b"left", "left")):
     p = owned(initial)
@@ -178,8 +247,21 @@ for fn in (concat, concat_del):
     right.release()
 
 
+# A fresh exact left operand takes the in-place branch. An empty
+# export still passes through _PyBytes_Resize and the zero-byte copy.
+for rhs_bytes in (b"", b"\0", b"right\0tail", bytes(range(256)) * 128):
+    before = sys.getrefcount(rhs_bytes)
+    assert unique_concat(rhs_bytes) == b"ab" + rhs_bytes
+    assert sys.getrefcount(rhs_bytes) == before
+    assert unique_concat_del(rhs_bytes) == b"fresh\0lhs" + rhs_bytes
+    assert sys.getrefcount(rhs_bytes) == before
+
 assert unique_concat(buf) == b"ab\0xy"
-fails(TypeError, unique_concat, object())
+bad = object()
+before = sys.getrefcount(bad)
+for fn in (unique_concat, unique_concat_del):
+    fails(TypeError, fn, bad)
+    assert sys.getrefcount(bad) == before
 assert array_concat(memoryview(b"b"), buf) == bytearray(b"b\0xy")
 fails(TypeError, array_concat, buf, object())
 fails(TypeError, array_concat, memoryview(b"abcd")[::2], buf)
@@ -286,6 +368,36 @@ assert take(p) is canonical
 p = owned(rhs)
 intern(c.byref(p))
 assert take(p) is rhs
+
+fails(SystemError, resize, None, 0)
+p = ptr()
+fails(SystemError, resize, c.byref(p), 0)
+assert p.value is None
+other = object()
+p = owned(other)
+fails(SystemError, resize, c.byref(p), 0)
+assert take(p) is other
+
+# The unchanged-length test precedes the length-zero shortcut.
+empty_subclass = Piece("")
+p = owned(empty_subclass)
+assert resize(c.byref(p), 0) == 0 and take(p) is empty_subclass
+for value in samples:
+    p = owned(value)
+    assert resize(c.byref(p), len(value) - 1) == 0
+    assert take(p) == value[:-1]
+    p = owned(value)
+    # The header and terminator already exceed the signed limit.
+    fails(MemoryError, resize, c.byref(p), sys.maxsize)
+    assert take(p) is value
+
+# Py_SETREF publishes the replacement before the old value is dropped.
+for length in (0, 3):
+    observed = []
+    p = owned(WatchedText("resize"))
+    assert resize(c.byref(p), length) == 0
+    assert observed == [p.value]
+    assert take(p) == "resize"[:length]
 
 p = owned(canonical)
 fails(SystemError, resize, c.byref(p), -1)

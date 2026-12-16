@@ -6,6 +6,7 @@ int client_resize(PyObject **receiver, Py_ssize_t index);
 int client_write(PyObject *receiver, Py_ssize_t index, Py_UCS4 ch);
 void client_append(PyObject **receiver, PyObject *value);
 void client_concat(PyObject **receiver, PyObject *value);
+void client_concat_del(PyObject **receiver, PyObject *value);
 
 PyObject *test_grow(Py_UCS4 ch)
 {
@@ -24,6 +25,15 @@ PyObject *test_unique_concat(PyObject *value)
     PyObject *s = PyBytes_FromStringAndSize("ab", 2);
     if (s)
         client_concat(&s, value);
+    return s;
+}
+
+PyObject *test_unique_concat_del(PyObject *value)
+{
+    static const char prefix[] = "fresh\0lhs";
+    PyObject *s = PyBytes_FromStringAndSize(prefix, sizeof prefix - 1);
+    if (s)
+        client_concat_del(&s, (Py_NewRef)(value));
     return s;
 }
 

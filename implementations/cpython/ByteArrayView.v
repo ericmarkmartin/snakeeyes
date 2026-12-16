@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Stack Unary.
-From SnakeEyes.CPython Require Import Fields ReserveCells Payload ByteArrayViewCode.
+From SnakeEyes.CPython Require Import Fields ReserveCells Payload PayloadCall ByteArrayViewCode.
 
 Local Open Scope string_scope.
 Local Open Scope Z_scope.
@@ -75,14 +75,7 @@ Section View.
     has_layout_loc a void* ->
     reads_ptr P (call_ptr api p) k -∗
     reads_ptr (a ↦ val_of_loc p ∗ P) (size_call_expr api a) k.
-  Proof.
-    intros Ha. iIntros "#Hget !>" (Φ) "[Ha HP] Hnext".
-    iApply wp_call_bind. iApply @wp_value. simpl.
-    iPoseProof (read_local a p Ha) as "#Hlocal".
-    iPoseProof (read_cast with "Hlocal") as "#Hcast".
-    iApply ("Hcast" with "Ha"). iIntros "Ha".
-    iApply ("Hget" with "HP"). iIntros "HP". by iApply ("Hnext" with "[$Ha $HP]").
-  Qed.
+  Proof. apply read_payload_call. Qed.
 
   Theorem read_PyByteArray_AsString api get empty size p q n k P :
     fntbl_entry api (impl_PyByteArray_AsString get) -∗

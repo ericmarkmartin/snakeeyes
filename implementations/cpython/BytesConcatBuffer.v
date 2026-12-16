@@ -37,14 +37,13 @@ Section Buffer.
         fntbl_entry dec (impl_Py_DECREF dealloc check) ∗
         fntbl_entry check impl_snakeeyes_immortal_bit)%I.
 
-  Lemma bc_get_bytes b h p x w yes no :
-    bc_buffer_code b -∗ receiver h x -∗ bc_heap w -∗ ac_unused p -∗
+  Lemma bc_get_bytes_view b h p x w yes no :
+    bc_buffer_code b -∗ receiver h x -∗ bc_heap w -∗ view_space p -∗
     (receiver h x -∗ bc_heap w -∗ bc_export p x -∗ yes) -∗
     ac_acquire b h p yes no.
   Proof.
     iIntros "(%Hapi & Hget & _) Hh Hw Hp Hnext".
     iDestruct (known_bytes with "Hh Hw") as %(_ & Hx & _).
-    iPoseProof (reuse_unused with "Hp") as "Hp".
     iPoseProof (wp_bytes_simple_get (T:=nat) d γ κ ptr outside rest f
       (λ _ _ _ _, True) (λ _ _ _ _, False) with "Hget") as "#Hapi".
     rewrite /ac_acquire Hapi. iApply (wp_wand with "(Hapi Hh Hp Hw)").
@@ -55,20 +54,28 @@ Section Buffer.
     iApply ("Hnext" with "Hh Hw"). iExists i. by iFrame.
   Qed.
 
-  Lemma bc_close_bytes b p x w Q :
-    0 ≤ bytes_count d x ->
-    bc_buffer_code b -∗ root γ x -∗ bc_export p x -∗ bc_heap w -∗
-    (root γ x -∗ bc_heap w -∗ Q) -∗ ac_close b p Q.
+  Lemma bc_get_bytes b h p x w yes no :
+    bc_buffer_code b -∗ receiver h x -∗ bc_heap w -∗ ac_unused p -∗
+    (receiver h x -∗ bc_heap w -∗ bc_export p x -∗ yes) -∗
+    ac_acquire b h p yes no.
   Proof.
-    iIntros (Hlen) "(_ & Hget & Hdrop) Hroot Hview Hw Hnext".
+    iIntros "Hcode Hh Hw Hp Hnext".
+    iPoseProof (reuse_unused with "Hp") as "Hp".
+    by iApply (bc_get_bytes_view with "Hcode Hh Hw Hp Hnext").
+  Qed.
+
+  Lemma bc_release_bytes b p x w Q :
+    bc_buffer_code b -∗ root γ x -∗ bc_export p x -∗ bc_heap w -∗
+    (root γ x -∗ bc_heap w -∗ Q) -∗
+    WP call_ptr (ac_release b) p {{ _, view_space p ∗ Q }}.
+  Proof.
+    iIntros "(_ & Hget & Hdrop) Hroot Hview Hw Hnext".
     iDestruct "Hget" as "(_ & Htype & _)".
     iDestruct "Hdrop" as (dec check dealloc) "(Hrelease & Hdec & Hcheck)".
     iPoseProof (wp_bytes_owner_release (T:=nat) d γ κ ptr outside rest fmt x
       with "Hrelease Htype Hdec Hcheck") as "#Hcall".
     iEval (unfold bc_export) in "Hview".
-    iDestruct (concat_export_length with "Hview") as "[Hlen Hrestore]".
-    iApply (ac_active with "Hlen"); first lia. iIntros "Hlen".
-    iDestruct ("Hrestore" with "Hlen") as (i [Howner Hcontents]) "[Hfields Hticket]".
+    iDestruct "Hview" as (i [Howner Hcontents]) "[Hfields Hticket]".
     iCombine "Hroot Hw" as "Hw".
     iEval (rewrite /bc_heap (keep_reference (T:=nat) d γ κ ptr outside rest fmt x)) in "Hw".
     iPoseProof ("Hcall" $! p i w None with "[$Hfields $Hticket] Hw") as "Hrun".
@@ -79,5 +86,16 @@ Section Buffer.
     iEval (rewrite -(keep_reference (T:=nat) d γ κ ptr outside rest fmt x)) in "Hw".
     iDestruct "Hw" as "[Hroot Hw]". iSplitL "Hp"; first by iApply reuse_view.
     by iApply ("Hnext" with "Hroot Hw").
+  Qed.
+  Lemma bc_close_bytes b p x w Q :
+    0 ≤ bytes_count d x ->
+    bc_buffer_code b -∗ root γ x -∗ bc_export p x -∗ bc_heap w -∗
+    (root γ x -∗ bc_heap w -∗ Q) -∗ ac_close b p Q.
+  Proof.
+    iIntros (Hlen) "Hcode Hroot Hview Hw Hnext".
+    iEval (unfold bc_export) in "Hview".
+    iDestruct (concat_export_length with "Hview") as "[Hlen Hrestore]".
+    iApply (ac_active with "Hlen"); first lia. iIntros "Hlen".
+    by iApply (bc_release_bytes with "Hcode Hroot (Hrestore Hlen) Hw Hnext").
   Qed.
 End Buffer.

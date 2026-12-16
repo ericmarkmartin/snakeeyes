@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Indexed StringMutation.
-From SnakeEyes.CPython Require Import Fields SequenceCheck SizeDispatch TruthDispatch TypeChecks
+From SnakeEyes.CPython Require Import Fields SequenceCheck SizeDispatch TruthDispatch FieldValidity TypeChecks
   IndexBounds UnicodeCells UnicodeClass UnicodeMaximum UnicodeModifiable UnicodeWriteFrame
   UnicodeWriteGuard UnicodeWriteSlot UnicodeWriteLimit UnicodeWrite.
 
@@ -25,11 +25,7 @@ Section Mutable.
   Lemma valid_integer_field p sl name it n (R : iProp Σ) :
     ⊢ valid_pointer (int_field p sl name it n ∗ R) p.
   Proof.
-    iIntros "!> [(#Hb & _ & %q & %v & %Hv & Hv) _]".
-    iSplit; first by iApply (loc_in_bounds_shorten with "Hb"); lia.
-    iApply (alloc_alive_loc_mono (p at{sl}ₗ name)); first done.
-    iApply (heap_mapsto_alive with "Hv"). rewrite (val_to_Z_length _ _ _ Hv).
-    by apply Nat.pow_nonzero.
+    iIntros "!> [Hfield _]". by iApply (int_field_valid with "Hfield").
   Qed.
 
   Definition mutable_text p t c flags data :=

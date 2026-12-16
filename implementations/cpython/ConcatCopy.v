@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Branch.
-From SnakeEyes.CPython Require Import Fields ASCIIMask BufferStorage MemCopyModel
+From SnakeEyes.CPython Require Import Fields Payload ASCIIMask BufferStorage MemCopyModel
   ByteArrayConcatFrame ByteArrayConcatLength ByteArrayConcatSpan.
 
 Local Open Scope string_scope.
@@ -13,20 +13,32 @@ Section Copy.
   Context `{!refinedcG Σ}.
   Implicit Types (xs ys : list byte) (Φ : val -> iProp Σ).
 
+  (* Caesium evaluates the index before the base in this expression.
+     The index can be a descriptor field or a separately saved length. *)
+  Lemma read_concat_offset P Q dest len base (n : nat) :
+    reads_ptr P dest base -∗ reads_size Q len (Z.of_nat n) -∗
+    loc_in_bounds (base +ₗ Z.of_nat n) 0 -∗
+    reads_ptr (P ∗ Q) (dest at_offset{it_layout u8, PtrOp, IntOp i64} len)%E
+      (base +ₗ Z.of_nat n).
+  Proof.
+    iIntros "#Hread #Hlen #Hdst !>" (Φ) "[HP HQ] Hnext".
+    have Heq : (base offset{it_layout u8}ₗ Z.of_nat n) = base +ₗ Z.of_nat n.
+    { change (base +ₗ (1 * Z.of_nat n) = base +ₗ Z.of_nat n). by rewrite Z.mul_1_l. }
+    iEval (rewrite -Heq) in "Hdst". wp_bind.
+    iApply ("Hlen" with "HQ"). iIntros (v Hv) "HQ".
+    iApply wp_right_operand. iApply ("Hread" with "HP"). iIntros "HP".
+    iApply (wp_ptr_offset _ _ _ _ _ (Z.of_nat n) with "Hdst");
+      [apply val_to_of_loc|done|]. iNext. rewrite Heq. by iApply ("Hnext" with "[$HP $HQ]").
+  Qed.
+
   Lemma read_concat_tail s P dest base first xs :
     reads_ptr P dest base -∗ loc_in_bounds (base +ₗ length xs) 0 -∗
     reads_ptr (P ∗ ac_span (ac_va s) first xs) (concat_tail dest s) (base +ₗ length xs).
   Proof.
-    iIntros "#Hread #Hdst !>" (Φ) "[HP Hspan] Hnext".
-    iDestruct "Hspan" as "(Hlen & Hsrc & Hbytes)".
-    have Heq : (base offset{it_layout u8}ₗ Z.of_nat (length xs)) = base +ₗ length xs.
-    { change (base +ₗ (1 * Z.of_nat (length xs)) = base +ₗ length xs). by rewrite Z.mul_1_l. }
-    iEval (rewrite -Heq) in "Hdst". rewrite /concat_tail. wp_bind.
+    iIntros "Hread Hdst". iApply (read_concat_offset with "Hread [] Hdst").
+    iIntros "!>" (Φ) "[Hlen Hrest] Hnext".
     iApply (wp_ac_length with "Hlen"). iIntros (v Hv) "Hlen".
-    iApply wp_right_operand. iApply ("Hread" with "HP"). iIntros "HP".
-    iApply (wp_ptr_offset _ _ _ _ _ (Z.of_nat (length xs)) with "Hdst");
-      [apply val_to_of_loc|done|]. iNext. rewrite Heq. iApply "Hnext".
-    iFrame "HP". by iFrame.
+    by iApply ("Hnext" with "[] [$Hlen $Hrest]").
   Qed.
 
   Lemma wps_concat_copy api p P dest dst first xs next blocks Φ :

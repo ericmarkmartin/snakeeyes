@@ -133,3 +133,75 @@ The native checks in `examples/string_mutation` exercise both wrappers
 with shared source spans and the empty shortcuts, two empty non-exact
 operands and a bytes subtype whose finalizer observes the slot on
 success, failure and cleanup.
+
+## A single reference to exact bytes
+
+`BytesAppend.wp_PyBytes_Concat_in_place` proves the remaining branch
+of `PyBytes_Concat`. It accepts the right-hand buffer operation as a
+continuation. The type and count guard apply before that call. On
+success, the proof loads the *current* object from the caller's slot,
+reads its length, checks the signed sum and passes the slot address to
+`_PyBytes_Resize`. On successful resize, it reloads both the destination
+and the source span, executes the modeled `memcpy` on the tail and
+releases the export. The address calculation reuses
+`ConcatCopy.read_concat_offset` with the saved left length.
+
+An acquisition error reads the current operand types, calls the
+diagnostic adapter and clears the slot. Overflow calls
+`PyErr_NoMemory`. Overflow and a negative resize result both release
+the export *before* clearing the slot. Each clear consults the pointer
+present after the last callback. This ordering lets a caller provide
+reentrant services. The general theorem asks for the size observation,
+buffer operations, resize and diagnostic continuations at the points
+where the body uses them.
+
+### An exact destination and a separate bytes export
+
+`BytesAppendReserve.wp_client_concat_private` verifies the generated
+`client_concat` with two nonempty payloads whose total fits a signed
+size. The caller supplies a private destination with its original
+allocator token and a rooted bytes exporter with readable source
+bytes. The proof uses the extracted type, count and size functions,
+the real simple-buffer acquisition and release path, and
+[the unique resize implementation](cpython-bytes-realloc.md).
+The reallocation may move the object. Success gives the concatenation,
+a new NUL, count one and an unset hash. The slot cannot point at any
+live input row. Failure gives a NULL slot and the reserve's recovered
+exception state. Both outcomes restore the right-hand source fraction,
+its reference and its heap.
+
+The allocator table, canonical NULL convention, buffer and destructor
+entries and disabled-tracing reserve are explicit premises. The signed
+sum check precedes the allocation-size check. A successful allocation
+also fits its 33 bytes of overhead in the signed bound. The
+`bytes_bounds` premise on the result follows from a payload length of
+at least seven. Smaller records need the separate 40-byte layout
+guarantee described in the resize notes.
+
+`BytesAppendEmpty.wp_PyBytes_Concat_unchanged` checks the zero-length
+right export through the resize fast path. The original trailing NUL
+witnesses a valid address for the zero-byte copy. The pointer and
+record are unchanged. `BytesAppendOverflow.wp_PyBytes_Concat_too_large`
+handles the signed-sum guard before allocation. It raises with the
+reserve, releases the right export, clears the slot and dispatches
+the final private decrement through the object's free slot. Both
+theorems accept the reusable exporter premise `ip_input`.
+`BytesAppendInput.ip_get_bytes` supplies it for a rooted bytes object.
+
+### The consuming caller
+
+`BytesConsumeGrow.wp_client_concat_del_private` composes the same
+resize proof with the generated `client_concat_del` and extracted
+`PyBytes_ConcatAndDel` and `Py_XDECREF`. The caller transfers one
+right reference in addition to the root in the input heap. That root
+keeps the right operand live through both decrements, one for the
+buffer export and one for the wrapper. The wrapper consumes its
+reference on both success and allocation failure. `BytesConsumeEmpty`
+checks both generated clients on a zero-length right export with no
+allocator or error-service premise.
+
+The pinned native tests use fresh two-byte and nine-byte left operands
+and exact right operands including empty bytes, embedded NULs and a
+32 KiB input. They check the result and the right-hand reference
+count. A rejected non-buffer operand also exercises error cleanup in
+both native wrappers.

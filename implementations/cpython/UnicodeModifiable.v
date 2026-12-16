@@ -43,6 +43,47 @@ Section Modify.
     (low_count p (wi_count s) ∗ upper_half p ∗ unicode_hash p (wi_hash s) ∗
       state_byte p (wi_byte s) ∗ object_type p (wi_type s))%I.
 
+  Definition unique_entries e api :=
+    (fntbl_entry api (modify_body e) ∗
+      fntbl_entry (mo_unique e) (impl__PyObject_IsUniquelyReferenced (mo_count e)) ∗
+      fntbl_entry (mo_count e) impl_Py_REFCNT)%I.
+
+  Lemma wp_modify_unique e api p n (Φ : val -> iProp Σ) :
+    unique_entries e api -∗ low_count p n -∗ upper_half p -∗
+    ((⌜bool_decide (n = 1) = false⌝ -∗ low_count p n -∗ upper_half p -∗ Φ (i2v 0 i32)) ∧
+      (⌜bool_decide (n = 1) = true⌝ -∗ ∀ a, ⌜has_layout_loc a void*⌝ -∗ a ↦ val_of_loc p -∗
+        low_count p n -∗ upper_half p -∗
+        WPs Goto "#1" {{ pointer_blocks (modify_body e) "unicode" a, λ v, a ↦|void*| ∗ Φ v }})) -∗
+    WP call_ptr api p {{ Φ }}.
+  Proof.
+    iIntros "(#Hfn & #Hunique & #Hcount) Hlo Hhi Hnext".
+    iApply (wp_pointer_blocks "unicode" with "Hfn"); [done|done|done|].
+    iIntros (a Ha) "Ha". read_jump. wps_bind. iApply wp_right_operand.
+    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iPoseProof (read_unique_reference _ _ p n with "Hunique Hcount") as "#Hread".
+    iApply ("Hread" with "[$Hlo $Hhi]"). iIntros (v Hv) "[Hlo Hhi]".
+    iApply (wp_int_eq _ _ _ 0 (bool_to_Z (bool_decide (n = 1))));
+      [done|done|]. iNext.
+    destruct (bool_decide (n = 1)) eqn:Hone; last first.
+    - iApply (wps_if _ _ _ _ _ _ _ 1); first done. read_jump. iApply wps_return.
+      iSplitL "Ha"; first by iApply (forget_pointer _ _ Ha with "Ha").
+      iDestruct "Hnext" as "[Hno _]". by iApply ("Hno" with "[] Hlo Hhi").
+    - iApply (wps_if _ _ _ _ _ _ _ 0); first done. read_jump.
+      iDestruct "Hnext" as "[_ Hyes]". by iApply ("Hyes" with "[] [] Ha Hlo Hhi").
+  Qed.
+
+  (* For shared objects the first guard decides the result. The proof
+     needs no hash, state or type field and no code for later checks. *)
+  Lemma read_unicode_shared e api p n :
+    n ≠ 1 -> unique_entries e api -∗
+    reads_flag (low_count p n ∗ upper_half p) (call_ptr api p) false.
+  Proof.
+    iIntros (Hshared) "#Hcode !>". iIntros (Φ) "[Hlo Hhi] Hnext".
+    iApply (wp_modify_unique with "Hcode Hlo Hhi"). iSplit.
+    - iIntros "_ Hlo Hhi". by iApply ("Hnext" with "[] [$Hlo $Hhi]").
+    - iIntros "%Hone". rewrite bool_decide_false in Hone; done.
+  Qed.
+
   Local Ltac modify_return Ha :=
     read_jump; iApply wps_return;
     iSplitL "Ha"; [by iApply (forget_pointer _ _ Ha with "Ha")|];
@@ -57,16 +98,10 @@ Section Modify.
   Proof.
     iIntros "(#Hfn & #Hunique & #Hcount & #Hgethash & #Hintern & #Hgettype & #Hexact)
       #Ht #Hbase !>" (Φ) "((Hlo & Hhi & Hhash & Hstate & Htype) & HR) Hnext".
-    iApply (wp_pointer_blocks "unicode" with "Hfn"); [done|done|done|].
-    iIntros (a Ha) "Ha". read_jump. wps_bind. iApply wp_right_operand.
-    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-    iPoseProof (read_unique_reference _ _ p (wi_count s) with "Hunique Hcount") as "#Hread".
-    iApply ("Hread" with "[$Hlo $Hhi]"). iIntros (v Hv) "[Hlo Hhi]".
-    iApply (wp_int_eq _ _ _ 0 (bool_to_Z (bool_decide (wi_count s = 1))));
-      [done|done|]. iNext.
-    rewrite /modifiable. destruct (bool_decide (wi_count s = 1)); last first.
-    { iApply (wps_if _ _ _ _ _ _ _ 1); first done. modify_return Ha. }
-    iApply (wps_if _ _ _ _ _ _ _ 0); first done. read_jump. read_jump.
+    iApply (wp_modify_unique e with "[$Hfn $Hunique $Hcount] Hlo Hhi"). iSplit.
+    { iIntros "%Hone Hlo Hhi". rewrite /modifiable Hone.
+      by iApply ("Hnext" with "[] [$Hlo $Hhi $Hhash $Hstate $Htype $HR]"). }
+    iIntros (Hone a Ha) "Ha Hlo Hhi". rewrite /modifiable Hone. read_jump.
     wps_bind. iApply wp_left_operand.
     iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
     iPoseProof (read_PyUnicode_HASH _ p (wi_hash s) with "Hgethash") as "#Hhash_read".

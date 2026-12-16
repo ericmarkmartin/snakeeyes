@@ -4,7 +4,7 @@ From SnakeEyes.Iris Require Import Contract ReuseInput.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Reference Text StringMutation.
 From SnakeEyes.CAPI Require Import Stack Branch BufferLayout BufferAccess.
 From SnakeEyes.Examples.StringMutation Require Import Code Prefix Fill FillApi RewriteSlot
-  History HistoryEffect.
+  History HistoryEffect AppendCopy.
 
 Definition append_client kind mode :=
   match kind, mode with
@@ -55,16 +55,7 @@ Section Clients.
        end⌝ }}.
   Proof.
     iIntros (Hx Hy) "Hfn #Hadd #Hretain Hp Hq Hw".
-    iApply (wp_pair with "Hfn"). iIntros (first second blocks Hfirst Hsecond) "Hfirst Hsecond".
-    rewrite /subst_stmt /subst_l /subst /=.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Hfirst");
-      [by right|apply val_to_of_loc|exact Hfirst|apply val_of_loc_n_length|].
-    iNext. iIntros (st) "Hfirst". rewrite mem_cast_id_loc.
-    iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Hsecond");
-      [by right|apply val_to_of_loc|exact Hsecond|apply val_of_loc_n_length|].
-    iNext. iIntros (st') "Hsecond". rewrite mem_cast_id_loc.
+    iApply (wp_append_copy_body with "Hfn").
     iApply (wp_wand with "(Hretain Hq Hw)"). iIntros (v) "(%Hv & Hq & Href & Hw)".
     iDestruct "Hq" as "[%Hnz Hq]".
     destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
@@ -72,9 +63,6 @@ Section Clients.
       first by auto.
     iApply (wp_wand with "Hcall"). iIntros (ignored) "[_ H]".
     iDestruct "H" as (result next after H) "[Hp Hw]".
-    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
-    iSplitL "Hfirst". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
-    iSplitL "Hsecond". { iExists (val_of_loc q). iFrame. eauto using val_of_loc_n_length. }
     iSplitL "Hq". { by iFrame. } iExists result, next, after. iFrame. iSplit; first done.
     iPureIntro. destruct result as [z|].
     - eapply appended_text; eassumption.

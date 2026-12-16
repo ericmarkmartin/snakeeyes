@@ -98,3 +98,58 @@ for error, fn, args in [(IndexError, read, ("xy", -1)), (IndexError, substring, 
         pass
     else:
         raise AssertionError(fn)
+
+
+# The singleton shortcut still calls PyUnicode_FromObject. Exact
+# strings are retained, and subtypes produce a plain storage copy.
+for payload in ("", "short", "a\0é", "a\u03bb", "\ud800z", "a🐍", "".join(["many", " bytes"])):
+    before = sys.getrefcount(payload)
+    assert convert(payload) is payload
+    assert concat("", payload) is payload
+    assert concat(payload, "") is payload
+    assert sys.getrefcount(payload) == before
+    custom = Custom(payload)
+    before = sys.getrefcount(custom)
+    for result in (convert(custom), concat("", custom), concat(custom, "")):
+        assert type(result) is str and result == payload
+    assert sys.getrefcount(custom) == before
+
+# Exercise non-singleton storage, including an empty subtype (which
+# uses the ordinary path) and repeated reads of the same operand.
+for payload in ("a\0b", "é\0ñ", "λ\ud800", "🐍\0🐍"):
+    before = sys.getrefcount(payload)
+    assert concat(payload, payload) == payload * 2
+    for other in ("z", "ø", "π", "🐍", Custom("")):
+        other_before = sys.getrefcount(other)
+        left = concat(payload, other)
+        right = concat(other, payload)
+        assert type(left) is type(right) is str
+        assert left == payload + other and right == other + payload
+        del left, right
+        assert sys.getrefcount(other) == other_before
+    assert sys.getrefcount(payload) == before
+
+# Repeated inputs around a group of four hit both unrolled and
+# scalar loops in every widening direction and argument order.
+for first, second in (("ÿ", "λ"), ("ß", "🐍"), ("\ud800", "🐍")):
+    for n in (1, 2, 3, 4, 5, 7, 8, 9, 31, 32, 33):
+        prefix = (first + "\0" + first * n)[:n]
+        wider = second * (n + 2)
+        for a, b in ((prefix, wider), (wider, prefix)):
+            result = concat(a, b)
+            assert len(result) == len(a) + len(b)
+            assert tuple(map(ord, result)) == tuple(map(ord, a)) + tuple(map(ord, b))
+            assert read(result, len(a) - 1) == ord(a[-1])
+            assert read(result, len(a)) == ord(b[0])
+
+for fn, args, message in (
+    (concat, (object(), 42), "must be str, not object"),
+    (concat, ("", object()), 'can only concatenate str (not "object") to str'),
+    (convert, (object(),), "Can't convert 'object' object to str implicitly"),
+):
+    try:
+        fn(*args)
+    except TypeError as error:
+        assert str(error) == message
+    else:
+        raise AssertionError((fn, args))

@@ -59,6 +59,26 @@ Section Inline.
 
   (* The compact record ends at the start of the payload. The offset
      depends on the ASCII flag, even for a one-byte character kind. *)
+  Theorem wp_compact_data_from api test p n ascii (P : iProp Σ) :
+    flag_bit n 6 = bool_to_Z ascii ->
+    state_access p n P -∗
+    fntbl_entry api (impl__PyUnicode_COMPACT_DATA test) -∗
+    fntbl_entry test impl_snakeeyes_unicode_ascii -∗ P -∗
+    loc_in_bounds (inline_data p ascii) 0 -∗
+    WP call_ptr api p {{ v, ⌜v = val_of_loc (inline_data p ascii)⌝ ∗ P }}.
+  Proof.
+    iIntros (Hflag) "#Hloan #Hfn #Htest Hstate #Hbound".
+    iApply (wp_pointer_blocks "op" with "Hfn"); [done|done|done|].
+    iIntros (a Ha) "Ha". data_jump.
+    iPoseProof (wp_snakeeyes_unicode_ascii_from with "Hloan Htest Hstate") as "Hcall". rewrite Hflag.
+    iApply (wps_unicode_flag _ _ _ _ _ _ _ _ _ _ Ha with "Ha Hcall"). iIntros "Ha Hstate".
+    destruct ascii.
+    - data_jump. wps_bind. iApply (wp_inline_data _ _ true _ Ha with "Ha Hbound").
+      iIntros "Ha". iApply wps_return. by iFrame.
+    - data_jump. data_jump. wps_bind. iApply (wp_inline_data _ _ false _ Ha with "Ha Hbound").
+      iIntros "Ha". iApply wps_return. by iFrame.
+  Qed.
+
   Theorem wp_compact_data api test p n ascii :
     flag_bit n 6 = bool_to_Z ascii ->
     fntbl_entry api (impl__PyUnicode_COMPACT_DATA test) -∗
@@ -66,15 +86,8 @@ Section Inline.
     loc_in_bounds (inline_data p ascii) 0 -∗
     WP call_ptr api p {{ v, ⌜v = val_of_loc (inline_data p ascii)⌝ ∗ state_byte p n }}.
   Proof.
-    iIntros (Hflag) "#Hfn #Htest Hstate #Hbound".
-    iApply (wp_pointer_blocks "op" with "Hfn"); [done|done|done|].
-    iIntros (a Ha) "Ha". data_jump.
-    iPoseProof (wp_snakeeyes_unicode_ascii with "Htest Hstate") as "Hcall". rewrite Hflag.
-    iApply (wps_unicode_flag _ _ _ _ _ _ _ _ _ _ Ha with "Ha Hcall"). iIntros "Ha Hstate".
-    destruct ascii.
-    - data_jump. wps_bind. iApply (wp_inline_data _ _ true _ Ha with "Ha Hbound").
-      iIntros "Ha". iApply wps_return. by iFrame.
-    - data_jump. data_jump. wps_bind. iApply (wp_inline_data _ _ false _ Ha with "Ha Hbound").
-      iIntros "Ha". iApply wps_return. by iFrame.
+    iIntros (Hflag) "Hfn Htest Hstate Hb".
+    iApply (wp_compact_data_from _ _ _ _ _ _ Hflag
+      with "[] Hfn Htest Hstate Hb"). iApply state_access_byte.
   Qed.
 End Inline.
