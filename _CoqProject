@@ -1396,6 +1396,7 @@ theories/Palladium/ForeignReplay.v
 theories/Palladium/FrameAnalysis.v
 theories/Palladium/FrameAnalysisExamples.v
 theories/Palladium/FrameAnalysisSafety.v
+theories/Palladium/FrameBody.v
 theories/Palladium/FrameBounds.v
 theories/Palladium/FrameCompression.v
 theories/Palladium/FrameControl.v
@@ -1405,11 +1406,14 @@ theories/Palladium/FrameExecution.v
 theories/Palladium/FrameFacts.v
 theories/Palladium/FrameLink.v
 theories/Palladium/FrameNameExamples.v
+theories/Palladium/FrameOpenTyping.v
 theories/Palladium/FrameOperands.v
 theories/Palladium/FrameSafety.v
 theories/Palladium/FrameSequences.v
 theories/Palladium/FrameSound.v
+theories/Palladium/FrameSoundness.v
 theories/Palladium/FrameStackRuns.v
+theories/Palladium/FrameStackWP.v
 theories/Palladium/FrameSteps.v
 theories/Palladium/FrameSweep.v
 theories/Palladium/FrameTransfer.v
