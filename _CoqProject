@@ -3145,3 +3145,5 @@ implementations/cpython/ListSelfAppend.v
 implementations/cpython/TupleSelf.v
 implementations/cpython/CursorScope.v
 implementations/cpython/ListSizeLoan.v
+implementations/cpython/DiagnosticFormatArgs.v
+implementations/cpython/DiagnosticFormat.v
