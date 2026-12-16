@@ -142,3 +142,39 @@ heap with the tuple appended to the generation list. The clients expose
 the ordinary collection postcondition, which leaves the selected fresh
 address and cache state abstract. The lower pop interface returns the
 updated head pointer and count explicitly.
+
+### Cache miss and raw allocation
+
+[TupleRaw.v](../implementations/cpython/TupleRaw.v) splits a single
+aligned allocation of `16 + 24 + 8 * n` bytes. It recovers both GC
+words, the variable header and exactly `n` inline pointer cells. The
+first array element is also the tail of the nominal 32-byte C struct.
+The proof owns those bytes once. The allocation ticket still describes
+the entire original block.
+
+[TupleMalloc.v](../implementations/cpython/TupleMalloc.v) connects
+this split to the CPython Object-domain malloc dispatcher,
+`_PyObject_GC_Link` and the [scheduling proof](cpython-gc.md#scheduling-and-the-exception-indicator).
+The prefix-overflow and failed-malloc branches use the emergency
+exception reserve. They preserve the allocation count and breaker
+bits. Successful allocation increments the count, handles scheduling
+and produces an untracked prefix. Tracking comes after initialization
+and copying.
+
+[TupleFallback.v](../implementations/cpython/TupleFallback.v) covers
+a null bucket head for sizes 1 through 20 and the direct miss for
+larger positive sizes fitting the tuple body. It lends the same
+thread-local cells to the cache lookup and allocator and splits the
+disabled-tracer permission for header initialization and recovery.
+[TupleAllocatedClients.v](../implementations/cpython/TupleAllocatedClients.v)
+links both generated clients to these paths. The direct list wrapper
+keeps the stronger physical row result.
+
+The remaining inputs include a fixed allocator table with an aligned
+malloc callback, a way to associate the resulting ticket with an
+unused graph identity, and the collector and exception resources.
+The GC allocation counter must admit one signed 32-bit increment.
+The error relation must allow the reserve's selected exception. The
+client postconditions retain the graph, reference counts and reserve
+heap. The lower memory-service proof exposes the ticket and the
+changed collector controls for clients needing those details.

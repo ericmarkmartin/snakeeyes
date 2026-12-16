@@ -2947,3 +2947,7 @@ implementations/cpython/FormatErrorFrame.v
 implementations/cpython/FormatError.v
 implementations/cpython/FormatErrorApi.v
 implementations/cpython/FormatErrorCounts.v
+implementations/cpython/TupleRaw.v
+implementations/cpython/TupleMalloc.v
+implementations/cpython/TupleFallback.v
+implementations/cpython/TupleAllocatedClients.v
