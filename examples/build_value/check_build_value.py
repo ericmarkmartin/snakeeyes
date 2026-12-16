@@ -1,6 +1,8 @@
 """Check the limited-API clients and observers against the pinned runtime."""
 import ctypes as c
+import gc
 import sys
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 obj = c.py_object
@@ -69,3 +71,34 @@ text = function("inspect_string", c.c_char_p, c.c_ssize_t)
 assert text(None, 81) == (None, None)
 assert text(b"a\0b", 3) == ("a\0b", "a\0b")
 assert text(b"a\0b", -3) == ("a", "a")
+
+
+def ownership_paths():
+    class Item(list):
+        def __iter__(self):
+            raise AssertionError("object units must not iterate over the operand")
+
+    item = Item()
+    seen = weakref.ref(item)
+    before = sys.getrefcount(item)
+    for value in (mixed(item, item), alias(item), pair(b" S,O ", item, item)):
+        assert value[0] is item is value[1]
+    del value
+    assert sys.getrefcount(item) == before
+
+    repeated = copy(item, item)
+    assert repeated[0] is not repeated[1]
+    assert sys.getrefcount(item) == before + 4
+    del repeated
+    assert sys.getrefcount(item) == before
+
+    transferred = alias(item)
+    del item
+    gc.collect()
+    assert seen() is transferred[0] is transferred[1]
+    del transferred
+    gc.collect()
+    assert seen() is None
+
+
+ownership_paths()

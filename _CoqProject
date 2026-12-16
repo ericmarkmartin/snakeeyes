@@ -217,6 +217,7 @@ theories/Runtime/BuildScalar.v
 theories/Runtime/BuildSequence.v
 theories/Runtime/BuildStack.v
 theories/Runtime/BuildStrings.v
+theories/Runtime/BuildTags.v
 theories/Runtime/BuildTrace.v
 theories/Runtime/BuildUnits.v
 theories/Runtime/BuildValue.v
@@ -542,6 +543,7 @@ theories/Runtime/NumberSize.v
 theories/Runtime/NumberSizeProjection.v
 theories/Runtime/OSPrint.v
 theories/Runtime/ObjectArguments.v
+theories/Runtime/ObjectBuild.v
 theories/Runtime/ObjectFormat.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/ObjectTable.v
@@ -843,6 +845,7 @@ theories/Iris/BuildReader.v
 theories/Iris/BuildScalar.v
 theories/Iris/BuildStack.v
 theories/Iris/BuildStrings.v
+theories/Iris/BuildTags.v
 theories/Iris/BuildValue.v
 theories/Iris/BuilderArray.v
 theories/Iris/BuilderExample.v
@@ -1256,8 +1259,12 @@ theories/Iris/NumberObservation.v
 theories/Iris/NumberSize.v
 theories/Iris/OSPrint.v
 theories/Iris/ObjectArguments.v
+theories/Iris/ObjectBuild.v
 theories/Iris/ObjectCall.v
+theories/Iris/ObjectExecution.v
 theories/Iris/ObjectInit.v
+theories/Iris/ObjectInput.v
+theories/Iris/ObjectReserve.v
 theories/Iris/ObjectTable.v
 theories/Iris/ObjectVector.v
 theories/Iris/Observation.v
@@ -2399,6 +2406,7 @@ theories/CAPI/BuildReader.v
 theories/CAPI/BuildScalar.v
 theories/CAPI/BuildStrings.v
 theories/CAPI/BuildValue.v
+theories/CAPI/BuildWords.v
 theories/CAPI/BuiltinTable.v
 theories/CAPI/ByteEscape.v
 theories/CAPI/CFunctions.v
@@ -2406,6 +2414,7 @@ theories/CAPI/CString.v
 theories/CAPI/Calls.v
 theories/CAPI/Capsules.v
 theories/CAPI/CharMap.v
+theories/CAPI/CheckedHandle.v
 theories/CAPI/CheckedPointer.v
 theories/CAPI/CodecErrors.v
 theories/CAPI/CodecRegistry.v
@@ -2522,6 +2531,7 @@ theories/CAPI/NumberLong.v
 theories/CAPI/NumberSize.v
 theories/CAPI/OSPrint.v
 theories/CAPI/ObjectArguments.v
+theories/CAPI/ObjectBuild.v
 theories/CAPI/ObjectCall.v
 theories/CAPI/ObjectInit.v
 theories/CAPI/Observation.v
@@ -2678,6 +2688,8 @@ examples/build_scalar/Proof.v
 examples/build_strings/Code.v
 examples/build_strings/Proof.v
 examples/build_value/Code.v
+examples/build_value/Execution.v
+examples/build_value/Graph.v
 examples/build_value/Inputs.v
 examples/build_value/Proof.v
 examples/builtin_table/Code.v
