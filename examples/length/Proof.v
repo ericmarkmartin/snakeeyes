@@ -14,6 +14,46 @@ Section Client.
     WP call_ptr size p {{ Φ }} -∗ WP call_ptr client p {{ Φ }}.
   Proof. apply wp_forward_ptr. Qed.
 
+  (* Only the true branch enters PyObject_Size. Both early returns
+     sign-extend the exact int returned by the truth primitive. *)
+  Lemma wp_client_guarded_length client truth size p Φ :
+    fntbl_entry client (impl_client_guarded_length truth size) -∗
+    WP call_ptr truth p {{ v, ∃ k, ⌜val_to_Z v i32 = Some k⌝ ∗
+      ((⌜k = 0 ∨ k = -1⌝ ∗ (∀ u, ⌜val_to_Z u ssize_t = Some k⌝ -∗ Φ u)) ∨
+       (⌜k = 1⌝ ∗ WP call_ptr size p {{ Φ }})) }} -∗ WP call_ptr client p {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcall".
+    iApply (wp_one_local_layout (it_layout i32) "receiver" "status" with "Hfn");
+      [done|done|done|].
+    iIntros (a m Ha) "Ha Hm". rewrite /local_blocks /frame_post.
+    iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "Hcall"). iIntros (v) "H".
+    iDestruct "H" as (k Hv) "H".
+    iApply (wps_store _ _ _ (IntOp i32) _ _ (val_to_Z_length _ _ _ Hv) with "Hm").
+    iIntros (Hm) "Hm". wps_bind. iApply wp_left_operand.
+    iApply (wp_int_local _ _ _ _ _ Hm Hv with "Hm"). iIntros "Hm".
+    iApply (wp_int_lt _ _ _ _ 1); [exact Hv|apply (i2v_bool_Some true)|].
+    iNext. iApply wps_if; first apply i2v_bool_Some.
+    iDestruct "H" as "[[%Hk Hreturn]|[-> H]]".
+    - rewrite (bool_decide_true (k < 1)); last lia. simpl.
+      iApply wps_goto. { rewrite lookup_fmap. reflexivity. } iNext. simpl.
+      wps_bind. iApply wp_operand.
+      iApply (wp_int_local _ _ _ _ _ Hm Hv with "Hm"). iIntros "Hm".
+      have Hfit : k ∈ ssize_t by destruct Hk as [-> | ->].
+      destruct (val_of_Z_is_Some (val_to_byte_prov v) ssize_t k Hfit) as [u Hu].
+      iApply (wp_cast_int _ _ u k); [exact Hv|done|]. iNext. iApply wps_return.
+      iPoseProof (forget_int _ _ _ _ Hm Hv with "Hm") as "Hm". iFrame "Hm".
+      iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
+      iApply "Hreturn". iPureIntro. exact (val_to_of_Z _ _ _ _ Hu).
+    - do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
+      wps_bind. iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_wand with "H"). iIntros (u) "H". iApply wps_return.
+      iPoseProof (forget_int _ _ _ _ Hm Hv with "Hm") as "Hm".
+      iFrame "Hm H". by iApply (forget_pointer with "Ha").
+  Qed.
+
   (* Both generated bodies first branch on the status of the
      self-append. Expose the expression returned on success. *)
   Local Ltac append_branch :=
@@ -51,6 +91,19 @@ Section Client.
       iApply (wp_wand with "H"). iIntros (result) "H". iApply wps_return.
       iFrame "H". by iApply (forget_pointer with "Ha").
     - append_error.
+  Qed.
+
+  Lemma wp_client_append_box_truth client append p Φ :
+    fntbl_entry client (impl_client_append_box_truth append) -∗
+    WP call_pair append p p {{ Φ }} -∗ WP call_ptr client p {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcall". iApply (wp_unary with "Hfn").
+    iIntros (a blocks Ha) "Ha".
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    do 2 (iApply (wp_ptr_local _ _ _ Ha with "Ha"); iIntros "Ha").
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hv".
+    iApply wps_return. iFrame "Hv". by iApply (forget_pointer with "Ha").
   Qed.
 
   Lemma wp_client_append_box_length client append p Φ :

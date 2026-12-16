@@ -158,6 +158,15 @@ else:
 lib.make_append_box_type.argtypes = []
 lib.make_append_box_type.restype = ctypes.py_object
 AppendBox = lib.make_append_box_type()
+
+# Inherited list mp_length tests storage. PyObject_Size instead uses
+# this class's overriding sq_length, which appends before returning 7.
+obj = AppendBox()
+assert not obj and lib.client_list_size(obj) == 0
+assert lib.client_length(obj) == 7 and lib.client_list_size(obj) == 1
+assert bool(obj) and obj[0] is obj and lib.client_list_size(obj) == 1
+obj.clear()
+
 obj = AppendBox([item, item])
 assert lib.client_list_size(obj) == 2
 assert lib.client_length(obj) == 7
@@ -189,3 +198,63 @@ except IndexError:
     pass
 else:
     raise AssertionError("the third element should be absent")
+
+
+# nb_bool wins over the nonzero length method. Each call appends once.
+lib.make_truth_box_type.argtypes = []
+lib.make_truth_box_type.restype = ctypes.py_object
+TruthBox = lib.make_truth_box_type()
+obj = TruthBox([item, item])
+alias = obj
+assert bool(obj) is False
+assert lib.client_list_size(alias) == 3 and alias[2] is obj
+assert not alias
+assert lib.client_list_size(obj) == 4 and obj[3] is alias
+assert lib.client_length(obj) == 7
+assert lib.client_list_size(alias) == 5 and alias[4] is obj
+obj.clear()
+
+
+# Exercise truth and size in one translated client. Either method
+# may mutate the list, and the second sees the post-test receiver.
+lib.client_guarded_length.argtypes = [ctypes.py_object]
+lib.client_guarded_length.restype = ctypes.c_ssize_t
+
+obj = AppendBox()
+assert lib.client_guarded_length(obj) == 0 and lib.client_list_size(obj) == 0
+obj = AppendBox([item, item])
+assert lib.client_guarded_length(obj) == 7 and lib.client_list_size(obj) == 3
+assert obj[0] is obj[1] is item and obj[2] is obj
+obj.clear()
+
+obj = TruthBox([item, item])
+assert lib.client_guarded_length(obj) == 0 and lib.client_list_size(obj) == 3
+assert obj[0] is obj[1] is item and obj[2] is obj
+obj.clear()
+
+
+class GuardedList(list):
+    def __bool__(self):
+        self.append("truth")
+        if self.fail_at == "truth":
+            raise failure
+        return True
+
+    def __len__(self):
+        assert self[-1] == "truth"
+        self.append("size")
+        if self.fail_at == "size":
+            raise failure
+        return list.__len__(self)
+
+
+for fail_at in (None, "truth", "size"):
+    obj = GuardedList([item])
+    obj.fail_at = fail_at
+    try:
+        n = lib.client_guarded_length(obj)
+    except ValueError as error:
+        assert fail_at and error is failure
+    else:
+        assert fail_at is None and n == 3
+    assert obj == ([item, "truth"] if fail_at == "truth" else [item, "truth", "size"])

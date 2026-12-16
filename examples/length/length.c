@@ -123,3 +123,21 @@ PyObject *client_item_after_len(PyObject *receiver)
     }
     return PyList_GetItem(receiver, 2);
 }
+
+/* The status from PyList_Append is also a legal nb_bool result.
+   Zero means false after the mutation and -1 propagates an error. */
+int client_append_box_truth(PyObject *receiver)
+{
+    return PyList_Append(receiver, receiver);
+}
+
+/* Truth can use a different effective method from PyObject_Size.
+   Return zero or the pending error immediately. */
+Py_ssize_t client_guarded_length(PyObject *receiver)
+{
+    int status = PyObject_IsTrue(receiver);
+    if (status < 1) {
+        return status;
+    }
+    return PyObject_Size(receiver);
+}

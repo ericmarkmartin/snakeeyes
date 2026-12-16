@@ -320,3 +320,30 @@ def check_reentrant_assignment():
 
 
 check_reentrant_assignment()
+
+
+# Raw projection bypasses both overrides. Each successful read acquires
+# one root, even if two different cells point at the same value.
+class GuardedPair(tuple):
+    def __len__(self):
+        raise AssertionError("unexpected length dispatch")
+
+    def __getitem__(self, index):
+        raise AssertionError("unexpected item dispatch")
+
+
+member = TupleValue()
+watch_member = weakref.ref(member)
+guarded_pair = GuardedPair((member, member, object(), IndexError()))
+before = sys.getrefcount(member)
+one = lib.client_tuple_ref(guarded_pair, 0)
+bad_index(lib.client_tuple_ref, guarded_pair, 4)
+assert sys.getrefcount(member) == before + 1
+two = lib.client_tuple_ref(guarded_pair, 1)
+assert one == two == id(member) and sys.getrefcount(member) == before + 2
+del guarded_pair, member
+assert watch_member() is not None
+decref(one)
+assert watch_member() is not None
+decref(two)
+assert watch_member() is None

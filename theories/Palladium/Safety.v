@@ -3,7 +3,7 @@ From iris.program_logic Require Import weakestpre adequacy.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects.
 From SnakeEyes.Iris Require Import Ownership RootList Size Contract Reference.
-From SnakeEyes.Palladium Require Import Language Execution Resources Typing.
+From SnakeEyes.Palladium Require Import Language Execution Resources Typing TokenAdequacy.
 
 Section StatePostcondition.
   Context {W Id Slot F : Type}.
@@ -17,24 +17,7 @@ Section StatePostcondition.
     (∀ `{!invGS Σ} δ, machine_token δ σ -∗
       program_wp m δ p (λ v, ∃ τ, machine_token δ τ ∗ ⌜φ v τ⌝)%I) ->
     adequate (Λ := palladium m) NotStuck p σ φ.
-  Proof.
-    intros Hprogram. apply adequate_alt.
-    intros threads final [n [κs Hsteps]]%erased_steps_nsteps.
-    eapply (wp_strong_adequacy Σ (palladium m) _ _ _ _ _ _ _ _ (λ _, 0)); last done.
-    iIntros (Hinv). iMod (ghost_var_alloc σ) as (δ) "[HI Hstate]".
-    iPoseProof (Hprogram Hinv δ with "Hstate") as "Hwp".
-    iExists (λ σ _ _ _, machine_token δ σ),
-      [(λ v, ∃ τ, machine_token δ τ ∗ ⌜φ v τ⌝)%I], (λ _, True%I),
-      (λ _ _ _ _, fupd_intro _ _).
-    iModIntro. simpl. iFrame "HI Hwp".
-    iIntros (initial forks -> _ Hsafe) "HI Hpost _".
-    iApply fupd_mask_intro_discard; first done. iSplit; last done.
-    iDestruct (big_sepL2_cons_inv_r with "Hpost") as (e tail ->) "[He Htail]".
-    iDestruct (big_sepL2_nil_inv_r with "Htail") as %->.
-    iIntros (out rest [= -> <-]).
-    iDestruct "He" as (τ) "[Ht %Hφ]".
-    iDestruct (ghost_var_agree with "HI Ht") as %->. done.
-  Qed.
+  Proof. exact (token_adequacy (palladium m) Σ p σ φ). Qed.
 End StatePostcondition.
 
 (* Initialization chooses the ghost names and refinements. Neither

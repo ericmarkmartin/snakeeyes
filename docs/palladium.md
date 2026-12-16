@@ -3,7 +3,7 @@
 Palladium is a small untyped runtime language for experiments with
 ownership and refinement types. Its machine executes operations on object
 identities and a runtime world. The proofs use the same Iris object graph,
-sequence storage and length contract as other SnakeEyes bindings.
+sequence storage, length and truth contracts as other SnakeEyes bindings.
 
 ## Reading guide
 
@@ -12,11 +12,16 @@ sequence storage and length contract as other SnakeEyes bindings.
 | Run a complete Rocq example | [A first proof](#a-first-proof) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
+| Share a tuple between clients | [Two readers of one tuple](#two-readers-of-one-tuple) and [letting an item outlive its tuple](#letting-an-item-outlive-its-tuple) |
+| Test an object and refine each branch | [Testing an object](#testing-an-object), [what the checker learns](#what-the-checker-learns) and [CPython’s truth dispatch](#following-cpythons-truth-dispatch) |
+| Follow an object returned by `and` or `or` | [Returning an operand](#returning-an-operand) |
 | Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
 | Use the returned object after a list mutation | [Measuring a popped object](#measuring-a-popped-object) and [checking results with post-states](#checking-results-together-with-post-states) |
 | Follow a strong reference through C and Palladium | [Returning an owned object from C](#returning-an-owned-object-from-c) and [a checked pop from a physical list](#a-checked-pop-from-a-physical-list) |
+| Understand how truth can skip a length callback | [Testing before measuring](#testing-before-measuring) |
+| Connect tuple reads to CPython | [Two owned tuple projections in C](#two-owned-tuple-projections-in-c) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
 
 ## A first proof
@@ -188,8 +193,8 @@ at raw index `n`. On success it pushes the selected identity onto the
 object stack with a fresh root. The type of `next` can depend on that
 identity. [Items.v](../theories/Palladium/Items.v) proves agreement with
 `Runtime.Indexed.array_read` and implements the ownership transfer
-by promoting a structural borrow. The caller gets the full sequence
-permission back before `next` starts.
+by promoting a structural borrow. The caller gets its original share
+of the sequence back before `next` starts.
 
 This is a direct storage instruction. Its sequence profile requires a
 published payload. Negative and out-of-range indices raise. Overloadable
@@ -220,6 +225,95 @@ from the collected world. Keeping locals 4 and 3 and the reserved
 exception 5 retires only the unrelated object 6. Omitting local 4 from
 the root set retires 4 as well and makes `InspectRecord` stuck. The
 machine does not insert collection steps implicitly.
+
+### Two readers of one tuple
+
+[TupleReaders.v](../theories/Palladium/TupleReaders.v) links two
+clients. The first reads tuple position `i` and invokes a guard that
+checks object identity against a captured identity. A match returns
+the tuple to the second client. On a mismatch the first client catches
+the exception, moves it into a local and re-raises it. The second
+client reads position `j` and turns a guard failure into zero. Both
+propagate an index error. The guard compares identities directly and
+never invokes an equality method.
+
+[TupleExamples.v](../theories/Palladium/TupleExamples.v) initializes a
+tuple subclass with payload `[4, 4, 6, 5]` and a raising length slot.
+Here the guard expects identity 4 and the reserved exception is 5.
+
+| First index | Second index | Exit | Machine steps |
+| --- | --- | --- | --- |
+| 0 | 1 | Returns 1 after reading the same object twice | 8 |
+| 1 | 2 | Returns 0 with a clear indicator | 9 |
+| 2 | 1 | Re-raises 5 before the second client starts | 5 |
+| −1 | 0 | Raises 5 on the first read | 2 |
+| 0 | 4 | Raises 5 on the second read | 6 |
+
+The examples also put the exception itself in the projected local.
+No distinctness assumptions separate the selected object, tuple,
+guard target and exception. The first client hands off one root of the
+tuple. Each client retains its own fraction of the structural permission.
+[Projection.v](../theories/Palladium/Projection.v) takes a temporary
+loan from a local. A successful projection acquires a separate root
+for the item and restores the original fraction. A miss restores the
+same fraction with an exception pending.
+[SharedReaders.v](../theories/Palladium/SharedReaders.v) recombines
+the two fractions on either exit.
+
+[SequenceImport.v](../theories/Palladium/SequenceImport.v) initializes
+an arbitrary closed graph with a consistent sequence table.
+[TupleSafety.v](../theories/Palladium/TupleSafety.v) derives safety,
+the result and the final live tuple from Iris typing. Independently,
+[TupleTrace.v](../theories/Palladium/TupleTrace.v) uses
+[FixedFrame.v](../theories/Palladium/FixedFrame.v) to characterize
+every completed execution in both directions, including its cost,
+the exact pending exception and preservation of the entire world.
+These counts include frame handoff and exception capture.
+
+### Letting an item outlive its tuple
+
+A projected item can escape by itself. The code is
+`BindItem 0 i (ReturnObject 0)`. Given a published tuple, this
+returns the item after three steps or raises on the first step.
+[ProjectionRuns.v](../theories/Palladium/ProjectionRuns.v) proves
+the ordinary fractional typing rule and the exact executions.
+[TupleRelation.v](../theories/Palladium/TupleRelation.v) proves
+equivalence to the shared graph relation
+`array_read (tuple_arrays fault)` for this profile.
+
+To reason about reclaiming the tuple, we also need to account for
+**all** remaining roots. [ProjectionRoots.v](../theories/Palladium/ProjectionRoots.v)
+proves a stronger WP that tracks an arbitrary multiset of outside
+roots. Initially the frame contributes a receiver root and the runtime
+reserves a root for the exception. On success the receiver root is
+replaced by the result root. On a miss the pending exception gets
+another root, even when it has the same identity as the reserved one.
+`projection_handoff` recovers the usual return convention from this
+precise result.
+
+[SequenceSweep.v](../theories/Palladium/SequenceSweep.v) collects
+unreachable storage owners, removing their rows and retaining
+tombstones for the object identities. The collector needs exclusive
+permissions for the candidate rows and records only.
+[BorrowSweep.v](../theories/Palladium/BorrowSweep.v) shows that those
+permissions exclude any outstanding structural borrow of a candidate.
+A borrow of a survivor can stay live across the sweep.
+
+[ProjectionSweep.v](../theories/Palladium/ProjectionSweep.v) and
+[ProjectionCaller.v](../theories/Palladium/ProjectionCaller.v) compose
+the callee, an explicit collector boundary and a second frame that
+can inspect a returned object's record. The second WP takes a fresh
+machine token for the swept world and uses the graph resources from
+the first WP. The first machine's terminal token still describes the
+original world. The step counts omit the optional collection step.
+
+[TupleEscape.v](../theories/Palladium/TupleEscape.v) projects identity
+4 from tuple 3. With no outside roots the sweep retires 3, removes
+its row and keeps 4. The resumed caller inspects 4 in two steps.
+With an outside root for 3, the row and all its items survive. A
+failed read skips the caller. Returning 5 normally and raising 5
+produce the same swept graph but different return channels, pending
+exceptions and root counts after the caller exits.
 
 ## Returning an object
 
@@ -528,6 +622,125 @@ limits of the checker. A call to clear a tuple passes the index checks
 and gets stuck because the callback requires a list. A payload miss
 with an invalid success continuation fails the structural check even
 though the Iris proof establishes that this continuation is unreachable.
+
+## Testing an object
+
+Suppose `x` and `y` denote the same list, initially `[4, 4]`. The class
+implements `__bool__` by appending the receiver to itself and returning
+`False`. Then this program returns **3**.
+
+```python
+if x:
+    return 0
+return len(y)
+```
+
+[TruthExamples.v](../theories/Palladium/TruthExamples.v) writes the
+test as `if_truth 0 (ThenRun (ReturnConstant 0)) (ThenRun (ReturnLength 1))`.
+The first local supplies the receiver for the method and the second
+one observes the updated list. Each alias has a root. Both use the
+same payload permission. In
+[TruthMutation.v](../theories/Palladium/TruthMutation.v) the method
+appends and then raises. The proof recovers the updated payload
+`[4, 4, 3]` and the pending exception. Neither continuation runs.
+
+[Decision.v](../theories/Palladium/Decision.v) adds a finite prefix
+of tests to ordinary programs. A test names a runtime query and a local
+index. It can change the heap or raise. A leaf runs a regular frame
+with the existing locals and saved scalars. This interface allows
+nested tests before a leaf, with a single selected branch per query.
+[DecisionWP.v](../theories/Palladium/DecisionWP.v) embeds an existing
+leaf WP. [DecisionTyping.v](../theories/Palladium/DecisionTyping.v)
+uses a separate environment for each reachable outcome. Both keep
+the same local identities. [DecisionSafety.v](../theories/Palladium/DecisionSafety.v)
+and the base machine share [the state agreement proof](../theories/Palladium/TokenAdequacy.v).
+
+[TruthTest.v](../theories/Palladium/TruthTest.v) implements the
+[generic truth contract](../theories/Iris/Truth.v) for a query using
+[Runtime.Truth](../theories/Runtime/Truth.v). An effective boolean
+method takes precedence over the effective truth-length method. With
+neither method, the answer is true. [TruthSequence.v](../theories/Palladium/TruthSequence.v)
+uses a fixed class table of effective boolean methods. Each method
+calls a hook, then returns a boolean or raises the reserved exception.
+The hook can update the payload and replace the length method. This
+profile uses the ordinary length slot for truth as well. The shared
+contract permits different effective slots for the two operations.
+
+### What the checker learns
+
+[DecisionAnalysis.v](../theories/Palladium/DecisionAnalysis.v) and
+[DecisionProof.v](../theories/Palladium/DecisionProof.v) accept a
+query analyzer and a separate analyzer for the leaves. The query
+predicts new facts for each possible branch and records whether an
+error can escape. [DecisionScope.v](../theories/Palladium/DecisionScope.v)
+checks indices even in branches that cannot execute. A missing receiver
+or a query with no legal successor would still prevent a machine step.
+
+[TruthPredict.v](../theories/Palladium/TruthPredict.v) uses that interface
+with the existing alias and length analysis. A false result from the
+stored-length route establishes that the payload is empty. Neither
+an override returning zero nor a boolean method returning false
+justifies that inference. Unknown length dispatch keeps both answers
+and the possibility of error. [TruthFallback.v](../theories/Palladium/TruthFallback.v)
+proves the fallback through the Iris contract.
+[QueryTransfer.v](../theories/Palladium/QueryTransfer.v) accounts for
+the callback's effects and any changes to the pending exception during
+result conversion. [TruthType.v](../theories/Palladium/TruthType.v)
+uses both proofs to type checked programs, and
+[TruthSafety.v](../theories/Palladium/TruthSafety.v) starts from a closed
+heap with an arbitrary number of aliases and an explicit method table.
+
+[DecisionTrace.v](../theories/Palladium/DecisionTrace.v) preserves the
+step count of the selected leaf. [TruthRun.v](../theories/Palladium/TruthRun.v)
+proves a two-way correspondence to the runtime relation for a test
+returning 0 or 1. One instruction performs the query and a second
+returns the scalar. An exceptional test takes only the first step.
+[DecisionObserve.v](../theories/Palladium/DecisionObserve.v) combines
+these execution facts with a typing proof and bounds the instructions
+needed to finish.
+
+### Returning an operand
+
+For two already evaluated locals, `return x or y` tests only `x` and
+returns an **object**. It returns `x` if the test succeeds with true
+and `y` on false. For `return x and y`, swap the two branches. A
+failed test propagates its exception.
+
+[DecisionObject.v](../theories/Palladium/DecisionObject.v) combines
+the decision and object-return rules. [Select.v](../theories/Palladium/Select.v)
+proves the operational correspondence for selecting any two locals.
+[SelectType.v](../theories/Palladium/SelectType.v) transfers one root
+to the caller after a successful test. The input roots can alias.
+
+Consider a list `x` whose truth method reads its stored count.
+If `x or y` returns a distinct `y`, we learn that `x` was empty.
+When both names denote the same list, returning that identity tells
+us nothing about its size. [SelectReport.v](../theories/Palladium/SelectReport.v)
+retains one candidate per possible path, including repeated identities.
+Each candidate carries facts about the **tested receiver**.
+[SelectChecks.v](../theories/Palladium/SelectChecks.v) proves these
+reports sound. [SelectSafety.v](../theories/Palladium/SelectSafety.v)
+and [SelectExamples.v](../theories/Palladium/SelectExamples.v) take
+the checker through to the machine and give the nonempty counterexample.
+
+The test itself can remove the last edges to the eventual result.
+Start with `x = [y, y]` and let `x.__bool__` clear the list and return
+false. With no outside roots, the caller observes the following after
+a sweep.
+
+| Expression | Returned object | Object eligible for collection |
+| --- | --- | --- |
+| `x or y` | The detached item `y` | The list `x` |
+| `x and y` | The empty list `x` | The old item `y` |
+
+[SelectUpdate.v](../theories/Palladium/SelectUpdate.v) updates the
+object graph and storage snapshot together. [SelectRoots.v](../theories/Palladium/SelectRoots.v)
+counts both local roots separately and replaces them with a single
+output or pending root. [SelectCollect.v](../theories/Palladium/SelectCollect.v)
+hands that same graph through a collector boundary to a second frame.
+[SelectCollectCases.v](../theories/Palladium/SelectCollectCases.v)
+also checks an error after creating a self-edge. The unreachable
+cycle is reclaimed. An external alias keeps it alive.
 
 ## Computing a refinement
 
@@ -1289,6 +1502,143 @@ the same pointer and one payload permission. The examples assume the
 corresponding method tables have been set up. Executing a callback
 across the two machines would need a separate interoperability proof.
 
+### Following CPython's truth dispatch
+
+[PairedTruth.v](../examples/length/PairedTruth.v) proves an equivalence
+between a C truth postcondition and an execution of the Palladium
+truth program. It also links both [generated clients](../examples/truth/truth.c)
+through the [CPython dispatch proof](../implementations/cpython/Truth.v).
+The abstract version assumes a correspondence between the current heap
+and the selected method, plus specifications for the chosen callbacks.
+The correspondence covers the full post-call world on both normal
+and exceptional returns. It compares separate executions. A C caller
+executing a Palladium callback would require an additional interoperability
+theorem.
+
+The concrete example uses a list subclass with two generated methods.
+Its length method appends the list to itself and returns 7. The boolean
+method [returns the status of the same append](../examples/length/length.c).
+On success, status 0 means **false**, even though the list now holds
+three elements. Both tests propagate an allocation failure as `-1`.
+[TruthAppend.v](../theories/Palladium/TruthAppend.v) proves safety and
+the two possible heap outcomes of the corresponding Palladium program.
+
+[TruthFields.v](../examples/length/TruthFields.v) derives CPython's
+table reads and singleton pointer validity from concrete header and
+method fields. [TruthCallback.v](../examples/length/TruthCallback.v)
+uses those fields to select the generated boolean callback. It gets
+the header back before the call to `PyList_Append`.
+[TruthAllocated.v](../examples/length/TruthAllocated.v) supplies that
+operation from [CPython's list and allocator services](../implementations/cpython/ListServices.v).
+Spare capacity preserves the block address. Starting full at capacity
+two, success grows the block to eight slots. Failure rolls back the
+reference count and preserves the old two pointers. The assumptions
+include function entries, an ordinary list pointer distinct from the
+three singletons, the initial fields, a suitable allocator callback
+and a prepared exception reserve.
+
+The [native fixture](../examples/length/inspect.c) registers the two
+methods. [The test](../examples/length/check_length.py) observes both
+aliases. A separate [full-header probe](../examples/length/probe.c)
+forces failure of the selected item block's reallocation, checks
+`MemoryError` and retries both operations. It also checks the spare
+capacity case. Only the client and fixture are included in the Stable
+ABI library.
+
+### Testing before measuring
+
+```python
+return len(x) if x else 0
+```
+
+For this expression CPython can consult two different length methods.
+The [generated C caller](../examples/length/length.c) first invokes
+`PyObject_IsTrue`. A zero or negative result returns directly. Only
+a positive result calls `PyObject_Size`. The examples install a
+sequence length method that appends the receiver to itself and returns
+7. The inherited mapping length reads the list's stored count.
+
+| Receiver | Truth test | Ordinary length | Return on success | Final count |
+| --- | --- | --- | --- | --- |
+| Empty `AppendBox` | Mapping count is zero | Skipped | 0 | 0 |
+| Two-item `AppendBox` | Mapping count is two | Appends once | 7 | 3 |
+| Two-item `TruthBox` | Boolean method appends and returns false | Skipped | 0 | 3 |
+
+[TruthPriority.v](../theories/Palladium/TruthPriority.v) proves the
+execution rule, including the intermediate world passed to the second
+method. [SeparateTruth.v](../theories/Palladium/SeparateTruth.v) models
+a fixed effective table for truth in the absence of a boolean method.
+The [typing rule](../theories/Palladium/SeparateTyping.v) preserves
+the separate evidence about ordinary length. The
+[checker](../theories/Palladium/DecisionMethod.v) can then run the
+ordinary method analysis only on the true branch. In particular,
+an empty payload verifies even when that method is unknown.
+
+[TruthPriorityRun.v](../theories/Palladium/TruthPriorityRun.v) and
+[TruthPriorityExamples.v](../theories/Palladium/TruthPriorityExamples.v)
+establish the first two cases from initialized heaps.
+[TruthPriorityBool.v](../theories/Palladium/TruthPriorityBool.v)
+establishes the last case without any precondition on the stored
+count or ordinary method in the typing derivation. Each successful
+append creates a self-edge. A failed allocation leaves the two
+original items and a pending exception.
+
+On the C side, [TruthMapping.v](../examples/length/TruthMapping.v)
+reads the real list length through the mapping table and returns the
+writable size field. [TruthGuarded.v](../examples/length/TruthGuarded.v)
+reuses it for sequence dispatch and a possible resize at capacity two.
+[TruthComparison.v](../examples/length/TruthComparison.v) links the
+boolean case with either spare or full capacity. Neither short-circuit
+proof requires code for the skipped size call. The
+[probe](../examples/length/probe.c) checks the actual slot pointers
+for both classes, forces each allocation failure and retries. The
+[Python tests](../examples/length/check_length.py) also exercise
+Python-defined callbacks that mutate before raising, checking both
+exception identity and the state left by each call.
+
+### Two owned tuple projections in C
+
+[PairedTuple.v](../examples/length/PairedTuple.v) pairs
+`client_tuple_ref` from [indexed.c](../examples/indexed/indexed.c)
+with the [item-returning program](#letting-an-item-outlive-its-tuple).
+The generated C client calls CPython's `PyTuple_GetItem` and then
+`Py_XNewRef`. [TupleHeap.v](../examples/length/TupleHeap.v) supplies
+the physical reads from the tuple feature flag, stored size and one
+inline pointer cell per position. A read restores all three resources.
+The same item can occupy several positions.
+
+[TupleCall.v](../examples/length/TupleCall.v) proves the in-range
+path using those cells and the translated function bodies. This path
+needs no exception globals or setter. A miss requires the error
+diagnostic and a setter satisfying the reserved-exception profile.
+The profile models one pending fault and preserves the graph. A
+different setter could allocate a new exception or trigger callbacks.
+
+[TwoProjections.v](../theories/Palladium/TwoProjections.v) sequences
+two WPs with the same graph. An input root and a positive read fraction
+go to each invocation. A successful first call keeps its item through
+the second call. [ProjectionPair.v](../theories/Palladium/ProjectionPair.v)
+and [PairEscape.v](../theories/Palladium/PairEscape.v) check the
+results and liveness across an optional sweep after both calls.
+If the first call returns 5 and the second raises 5, the runtime
+reserve, first result and pending exception need three roots of 5.
+
+[TupleTwice.v](../examples/length/TupleTwice.v) sequences two calls
+of the generated C client. [TupleCases.v](../examples/length/TupleCases.v)
+uses the same tuple `[4, 4, 6, 5]` as the Palladium examples.
+Reads at 0 and 1 produce the same non-null pointer and two independent
+owned references. The two incoming edges and two retained roots imply
+a physical count of at least four. [TupleCounts.v](../examples/length/TupleCounts.v)
+keeps this as a lower bound to allow saturation in the pinned build.
+Reading position 4 after position 0 returns `NULL` with an exception
+pending and the first reference still owned.
+
+The correspondence concerns the graph before collection, the raw signed
+index and the result. The C receiver remains borrowed. Palladium consumes
+its frame's input root. The set of outside roots at Palladium's optional
+collection boundary is an explicit parameter. The comparison does not
+run CPython's collector or transfer a live pointer between interpreters.
+
 ### Returning an owned object from C
 
 The [Limited API client](../examples/list_pop/list_pop.c) implements
@@ -1673,6 +2023,6 @@ separate proof above. The machine has no Python source parser,
 recursive call stack, thread interleaving within an operation or
 ABI-specific value layout.
 The examples use deferred collection and a single reserved error
-object. The instruction bound counts each callback or length action
-as a single completed step.
+object. The instruction bound counts each callback, length action or truth
+test as a single completed step.
 It gives no bound on an implementation's work within that operation.

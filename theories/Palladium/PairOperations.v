@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result Len
 From SnakeEyes.Iris Require Import Contract Ownership Reference Publication Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typing Sequences Length
   Scope Analysis Infer AbstractCalls Identity IdentityFacts PairAnalysis PairFacts FrameFacts
-  FrameAnalysis ObjectAnalysis Items ActionUpdate Refinement.
+  FrameAnalysis ObjectAnalysis Items IdentityGuard ActionUpdate Refinement.
 
 Section Operations.
   Context `{Countable Id, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
@@ -103,39 +103,15 @@ Section Operations.
         (λ y, at_index (pick rows s) n = Some y) (result r)).
   Proof.
     intros Herror.
-    have Hmiss : at_index (pick rows s) n = None -> ∀ w,
-      evidence (initial (Σ := Σ) γ η (rec s) (hdr s) (kind s) (pick rows s)
-        (known_slot (pick info s))) w -∗ result r w (Raised fault).
-    { intros Hnone w. iIntros "_". iPureIntro. split; [by apply Herror|done]. }
-    have Hupdate := proj1 (operation_update (ghost_varG0 := ghost_varG0) γ objects aux (item_action fault n) _ _ _)
-      (λ token, item_operation limit fault γ η token (rec s) (hdr s) (kind s)
-        (pick rows s) (known_slot (pick info s)) n (result r) Hmiss).
-    apply typed_by_update. iIntros (w) "Hx Hw Henv".
-    iEval (rewrite (pair_evidence _ _ _ _ s)) in "Henv".
-    iDestruct "Henv" as "[Hrow Hother]".
-    iDestruct (Hupdate w with "Hx Hw [Hrow]") as "[$ Hstep]".
-    { by rewrite /evidence /initial big_sepL_singleton. }
-    iIntros (out after Hact). iMod ("Hstep" $! out after with "[]") as "(Hx & Hw & Hpost)";
-      first done.
-    destruct Hact as (h & k & xs & _ & _ & ->). iModIntro. iFrame "Hx Hw".
-    destruct out as [y|e]; last done.
-    iDestruct "Hpost" as "($ & $ & Hrow)".
-    rewrite (pair_evidence _ _ _ _ s). iFrame "Hother". by rewrite loaded_evidence.
+    eapply (projection limit fault γ η δ _ _ 1 (hdr s) (kind s) (pick rows s)).
+    - intros w. rewrite (pair_evidence _ _ _ _ s) /row_permission /sequence_type.
+      iIntros "[[$ %Hslot] Hother] Hpub". by iFrame.
+    - intros Hnone w. iIntros "_". iPureIntro. split; [by apply Herror|done].
   Qed.
 
   Lemma pair_guard ys rows info s y :
     operation_typed γ δ objects aux (guard_action fault receivers s) (pair_env ys rows info) y
       (try_post (pair_env ys rows info) (λ e, pair_env (e::ys) rows info)
         (y = rec s) (λ e, e = fault ∧ y ≠ rec s)).
-  Proof.
-    apply typed_by_update. iIntros (w) "Hy Hw Henv".
-    iSplit.
-    { iPureIntro. destruct (decide (y = rec s)).
-      - exists (Returned tt), w. split; last left; done.
-      - exists (Raised fault), w. split; last right; done. }
-    iIntros (out after [-> [[Heq ->]|[Hne ->]]]).
-    - iModIntro. rewrite /try_post. by iFrame.
-    - iMod (raise_fault with "Hw") as "Hw". iModIntro. iFrame "Hy Hw".
-      rewrite /try_post /pair_env !receiver_evidence. by iFrame.
-  Qed.
+  Proof. by apply (compare_identity fault γ η δ receivers _ s y). Qed.
 End Operations.

@@ -40,6 +40,21 @@ Section Read.
   Qed.
 End Read.
 
+(* The ledger records a fresh root for this occurrence even when the
+   chosen identity is already among the roots or equals the source. *)
+Lemma retain_projection `{Countable Id, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id)}
+    {E : Type} (effects : sequence_effects Id E) γ η w rs x q header family items n y :
+  at_index items n = Some y ->
+  sequence_store γ η w rs -∗ published γ η x q header family items ==∗
+  sequence_store γ η w (rs ⊎ {[+ y +]}) ∗ published γ η x q header family items ∗ root γ y.
+Proof.
+  iIntros (Hindex) "Hs Hpub".
+  iDestruct (borrow_index _ _ _ _ _ _ _ _ _ Hindex with "Hpub") as "[Hpub Hb]".
+  iMod (promote_borrow effects with "Hs Hb") as "(Hs & Hb & Hy)".
+  iDestruct (return_borrow with "Hpub Hb") as "[Hpub _]".
+  iEval (rewrite Qp.div_2) in "Hpub". iModIntro. by iFrame.
+Qed.
+
 Section Items.
   Context `{Countable Id, !objectsG Σ Id, !ghost_mapG Σ Id (sequence_entry Id),
     !ghost_varG Σ (machine_state (sequence_state Id) Id)}.
@@ -64,8 +79,42 @@ Section Items.
     published γ η x 1 header family items ∗ ⌜slot_evidence w (sequence_class header) slot⌝.
   Proof. by rewrite /evidence /loaded /initial !big_sepL_cons big_sepL_nil /= left_id right_id. Qed.
 
-  (* Read through the structural borrow, promote to a root, then
-     restore the full structural permission before running next. *)
+  (* A reader may access a fraction of the published row through
+     any refinement in the frame. Replacing that fraction reconstructs
+     all the original evidence, including linear permissions for other
+     objects. This is a loan in the same world. *)
+  Definition row_loan (Γ : env) x q header family items :=
+    ∀ w, evidence Γ w -∗ published γ η x q header family items ∗
+      (published γ η x q header family items -∗ evidence Γ w).
+
+  Lemma projection (Γ : env) x q header family items n Q :
+    row_loan Γ x q header family items ->
+    (at_index items n = None -> ∀ w, evidence Γ w -∗ Q w (Raised fault)) ->
+    operation_typed γ δ objects aux (item_action fault n) Γ x
+      (object_post γ (λ y, (y,unknown)::Γ) (λ y, at_index items n = Some y) Q).
+  Proof.
+    intros Hloan Hmiss. apply typed_by_update. iIntros (w) "Hx Hw Htypes".
+    iDestruct (Hloan w with "Htypes") as "[Hpub Hclose]".
+    iAssert ⌜payloads (storage w) !! x = Some (header,Published family items)⌝%I as %Hrow.
+    { iEval (rewrite state_store) in "Hw". iDestruct "Hw" as (rs) "[Hs _]".
+      by iApply (payload_lookup with "Hs Hpub"). }
+    iSplit.
+    { iPureIntro. exists (item_result fault items n), w. by exists header, family, items. }
+    iIntros (out after Hread). apply (item_exact _ _ _ _ _ _ _ _ _ Hrow) in Hread as [-> ->].
+    rewrite /item_result. destruct (at_index items n) as [y|] eqn:Hindex.
+    - iEval (rewrite state_store) in "Hw". iDestruct "Hw" as (rs) "(Hs & Hfault & _)".
+      set profile := BuilderProfile (λ _, sequence_class header) (λ _, limit) (λ _, fault) (λ _, fault).
+      iMod (retain_projection (builder_effects profile) _ _ _ _ _ _ _ _ _ _ _ Hindex
+        with "Hs Hpub") as "(Hs & Hpub & Hy)".
+      iModIntro. iFrame "Hx". iSplitL "Hs Hfault".
+      + rewrite state_store. iExists _. by iFrame.
+      + rewrite /object_post /evidence big_sepL_cons /= left_id.
+        iFrame "Hy". iSplit; first done. by iApply "Hclose".
+    - iMod (raise_fault with "Hw") as "Hw". iModIntro. iFrame "Hx Hw".
+      iApply (Hmiss eq_refl w). by iApply "Hclose".
+  Qed.
+
+  (* The original one-local rule is the full-share case. *)
   Lemma item_operation x header family items slot n Q :
     (at_index items n = None -> ∀ w, evidence (start x header family items slot) w -∗
       Q w (Raised fault)) ->
@@ -74,26 +123,9 @@ Section Items.
       (object_post γ (λ y, loaded y x header family items slot)
         (λ y, at_index items n = Some y) Q).
   Proof.
-    intros Hmiss. apply typed_by_update. iIntros (w) "Hx Hw Htypes".
-    iEval (rewrite /evidence /initial big_sepL_singleton /= /sequence_type) in "Htypes".
-    iDestruct "Htypes" as "[Hpub %Hslot]".
-    iDestruct (observe_sequence with "Hw Hpub") as %[_ Hrow].
-    iSplit.
-    { iPureIntro. exists (item_result fault items n), w. by exists header, family, items. }
-    iIntros (out after Hread). apply (item_exact _ _ _ _ _ _ _ _ _ Hrow) in Hread as [-> ->].
-    rewrite /item_result. destruct (at_index items n) as [y|] eqn:Hindex.
-    - iEval (rewrite state_store) in "Hw". iDestruct "Hw" as (rs) "(Hs & Hfault & _)".
-      iDestruct (borrow_index _ _ _ _ _ _ _ _ _ Hindex with "Hpub") as "[Hpub Hb]".
-      set profile := BuilderProfile (λ _, sequence_class header) (λ _, limit) (λ _, fault) (λ _, fault).
-      iMod (promote_borrow (builder_effects profile) with "Hs Hb") as "(Hs & Hb & Hy)".
-      iDestruct (return_borrow with "Hpub Hb") as "[Hpub _]".
-      iEval (rewrite Qp.div_2) in "Hpub".
-      iModIntro. iFrame "Hx". iSplitL "Hs Hfault".
-      + rewrite state_store. iExists _. by iFrame.
-      + rewrite /object_post loaded_evidence. by iFrame.
-    - iMod (raise_fault with "Hw") as "Hw". iModIntro. iFrame "Hx Hw".
-      iApply (Hmiss eq_refl w). rewrite /evidence /initial big_sepL_singleton /= /sequence_type.
-      by iFrame.
+    intros Hmiss. apply (projection _ x 1 header family items n Q); last done.
+    intros w. rewrite /evidence /initial big_sepL_singleton /= /sequence_type.
+    by iIntros "[$ %Hslot] $".
   Qed.
 
   Lemma bind_item x header family items slot n zs next Q :

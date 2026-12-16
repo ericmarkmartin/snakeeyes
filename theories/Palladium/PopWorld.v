@@ -3,8 +3,8 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Tracing.
 From SnakeEyes.Iris Require Import Ownership Size SequenceStorage.
 From SnakeEyes.Palladium Require Import Resources Typing Sequences Length Framing.
-From SnakeEyes.Iris Require Import RootList Collection Tracing GraphBootstrap.
-From SnakeEyes.Palladium Require Import PopMeasurement.
+From SnakeEyes.Iris Require Import RootList Collection Tracing.
+From SnakeEyes.Palladium Require Import PopMeasurement SequenceImport.
 
 Section Initial.
   Context `{Countable Id}.
@@ -34,19 +34,15 @@ Section Initial.
   Proof.
     intros Hclosed Hconsistent Hx Hy Hfault.
     have Hrecord := Hconsistent _ _ _ Hx.
-    iMod (bootstrap_graph h ∅ Hclosed) as (γ) "([Hs Hfacts] & _ & _)".
-    { intros z Hz. multiset_solver. }
-    iMod (root_acquire γ h ∅ x (ex_intro _ _ Hrecord) with "Hs") as "[Hs Hx]".
-    iMod (root_acquire γ h _ fault Hfault with "Hs") as "[Hs Hfault]".
-    iMod (ghost_map_alloc (payloads w)) as (η) "[Ha Hrows]".
-    iModIntro. iExists γ, η. iSplitL "Hx"; first by rewrite /list_roots big_sepL_singleton.
-    iSplitL "Hs Hfault Ha".
-    { rewrite state_store. iExists _. iFrame "Hfault".
-      rewrite /sequence_store. by iFrame. }
+    have Hlive : Forall (live h) [x].
+    { constructor; last constructor. exact (ex_intro _ _ Hrecord). }
+    iMod (bootstrap_snapshot w methods [x] fault Hclosed Hconsistent Hlive Hfault)
+      as (γ η) "(Hx & Hw & Hfacts & Hrows)".
+    iModIntro. iExists γ, η. iFrame "Hx Hw".
     have Hlx : records h !! x = Some (sequence_record header (Published ListPayload items))
       by rewrite /records lookup_omap Hrecord.
     iEval (rewrite /group_facts (big_sepM_delete _ _ _ _ Hlx)) in "Hfacts".
-    iEval (rewrite (big_sepM_delete _ _ _ _ Hx)) in "Hrows".
+    iEval (rewrite /payload_permissions (big_sepM_delete _ _ _ _ Hx)) in "Hrows".
     iDestruct "Hfacts" as "[Hdx Hfacts]". iDestruct "Hrows" as "[Hpx Hrows]".
     rewrite resource_evidence; last done.
     iSplitL "Hdx Hpx".
