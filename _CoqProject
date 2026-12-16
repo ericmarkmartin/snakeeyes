@@ -5697,3 +5697,11 @@ implementations/cpython/ErrorNesting.v
 implementations/cpython/NestedErrorSafety.v
 implementations/cpython/NestedAgreement.v
 implementations/cpython/WrappedRefinement.v
+implementations/cpython/UnicodeSliceCode.v
+implementations/cpython/UnicodeSliceFrame.v
+implementations/cpython/UnicodeSliceBounds.v
+implementations/cpython/UnicodeSliceMeasure.v
+implementations/cpython/UnicodeSliceOffset.v
+implementations/cpython/UnicodeSliceInput.v
+implementations/cpython/UnicodeSliceBranches.v
+implementations/cpython/UnicodeSubstring.v
