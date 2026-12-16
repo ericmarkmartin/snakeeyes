@@ -3032,6 +3032,7 @@ theories/CAPI/NativeCapacity.v
 theories/CAPI/NativeCells.v
 theories/CAPI/NativeClosed.v
 theories/CAPI/NativeClosedWP.v
+theories/CAPI/NativeCondition.v
 theories/CAPI/NativeExecute.v
 theories/CAPI/NativeExtension.v
 theories/CAPI/NativeFallback.v

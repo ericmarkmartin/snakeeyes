@@ -2,17 +2,64 @@ From caesium Require Import notation tactics.
 From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participants CallExecution.
 From SnakeEyes.CAPI Require Import NativeMachine NativeFocus NativeRuns NativeCells.
 
-Definition read_pointer o l := to_rtexpr (Deref o PtrOp true (Val (val_of_loc l))).
+Definition read_value ot o l := to_rtexpr (Deref o ot true (Val (val_of_loc l))).
+
+Lemma slot_at ot l v n h P :
+  has_layout_val v (ot_layout ot) -> has_layout_loc l (ot_layout ot) ->
+  stack_bytes l v n h ->
+  P (RSt n) ->
+  heap_at l (ot_layout ot) v P h.
+Proof.
+  intros Hv Hl Hb HP. split.
+  - destruct Hb as (aid & Hl' & _). by exists aid.
+  - split; first done. split; first done. by eapply bytes_lookup.
+Qed.
+
+Lemma read_value_first ot l v n σ :
+  has_layout_val v (ot_layout ot) -> has_layout_loc l (ot_layout ot) ->
+  stack_bytes l v n σ.(st_heap).(hs_heap) ->
+  reduces (read_value ot Na1Ord l) σ (read_value ot Na2Ord l)
+    (heap_fmap (heap_upd l v take_read) σ).
+Proof.
+  intros Hv Hl Hb next τ. split.
+  - intros H. apply runtime_expr_inv in H. inv_expr_step.
+    match goal with H : val_to_loc (val_of_loc _) = _ |- _ =>
+      rewrite val_to_of_loc in H end. simplify_eq.
+    have Hvalue : v = v' by eapply heap_at_inj_val;
+      [eapply (slot_at _ _ _ _ _ (λ _, True) Hv Hl Hb);done|eassumption].
+    subst v'. done.
+  - intros [-> ->]. apply ExprStep. apply (DerefS Na1Ord _ l ot v σ true).
+    + apply val_to_of_loc.
+    + eapply slot_at; eauto.
+Qed.
+
+Lemma read_value_second ot l v n σ :
+  has_layout_val v (ot_layout ot) -> has_layout_loc l (ot_layout ot) ->
+  mem_cast_id v ot -> stack_bytes l v (S n) σ.(st_heap).(hs_heap) ->
+  reduces (read_value ot Na2Ord l) σ (of_val v)
+    (heap_fmap (heap_upd l v drop_read) σ).
+Proof.
+  intros Hv Hl Hcast Hb next τ. split.
+  - intros H. apply runtime_expr_inv in H. inv_expr_step.
+    match goal with H : val_to_loc (val_of_loc _) = _ |- _ =>
+      rewrite val_to_of_loc in H end. simplify_eq.
+    have Hvalue : v = v' by eapply heap_at_inj_val;
+      [eapply (slot_at _ _ _ _ _ (λ _, True) Hv Hl Hb);done|eassumption].
+    unfold end_expr. rewrite -Hvalue Hcast. done.
+  - intros [-> ->].
+    have H := DerefS Na2Ord (val_of_loc l) l ot v σ true (val_to_of_loc l)
+      (slot_at ot l v (S n) _ (λ lk, ∃ m, lk = RSt (S m)) Hv Hl Hb ltac:(by exists n)).
+    cbn beta iota zeta in H. rewrite Hcast in H. by apply ExprStep.
+Qed.
+
+Definition read_pointer o l := read_value PtrOp o l.
 
 Lemma cell_at l p n h P :
   has_layout_loc l (ot_layout PtrOp) ->
   stack_bytes l (val_of_loc p) n h ->
   P (RSt n) ->
   heap_at l (ot_layout PtrOp) (val_of_loc p) P h.
-Proof.
-  intros Hl Hb HP. split.
-  - destruct Hb as (aid & Hl' & _). by exists aid.
-  - split; first done. split; first apply val_of_loc_n_length. by eapply bytes_lookup.
+Proof. by apply slot_at, val_of_loc_n_length.
 Qed.
 
 Lemma read_pointer_first l p n σ :
@@ -20,17 +67,7 @@ Lemma read_pointer_first l p n σ :
   stack_bytes l (val_of_loc p) n σ.(st_heap).(hs_heap) ->
   reduces (read_pointer Na1Ord l) σ (read_pointer Na2Ord l)
     (heap_fmap (heap_upd l (val_of_loc p) take_read) σ).
-Proof.
-  intros Hl Hb next τ. split.
-  - intros H. apply runtime_expr_inv in H. inv_expr_step.
-    match goal with H : val_to_loc (val_of_loc _) = _ |- _ =>
-      rewrite val_to_of_loc in H end. simplify_eq.
-    have Hvalue : val_of_loc p = v' by eapply heap_at_inj_val;
-      [eapply (cell_at _ _ _ _ (λ _, True) Hl Hb);done|eassumption].
-    subst v'. done.
-  - intros [-> ->]. apply ExprStep. apply (DerefS Na1Ord _ l PtrOp (val_of_loc p) σ true).
-    + apply val_to_of_loc.
-    + eapply cell_at; eauto.
+Proof. by apply read_value_first, val_of_loc_n_length.
 Qed.
 
 Lemma read_pointer_second l p n σ :
@@ -39,17 +76,7 @@ Lemma read_pointer_second l p n σ :
   reduces (read_pointer Na2Ord l) σ (of_val (val_of_loc p))
     (heap_fmap (heap_upd l (val_of_loc p) drop_read) σ).
 Proof.
-  intros Hl Hb next τ. split.
-  - intros H. apply runtime_expr_inv in H. inv_expr_step.
-    match goal with H : val_to_loc (val_of_loc _) = _ |- _ =>
-      rewrite val_to_of_loc in H end. simplify_eq.
-    have Hvalue : val_of_loc p = v' by eapply heap_at_inj_val;
-      [eapply (cell_at _ _ _ _ (λ _, True) Hl Hb);done|eassumption].
-    unfold end_expr. rewrite -Hvalue mem_cast_id_loc. done.
-  - intros [-> ->].
-    have H := DerefS Na2Ord (val_of_loc l) l PtrOp (val_of_loc p) σ true (val_to_of_loc l)
-      (cell_at l p (S n) _ (λ lk, ∃ m, lk = RSt (S m)) Hl Hb ltac:(by exists n)).
-    cbn beta iota zeta in H. rewrite mem_cast_id_loc in H. by apply ExprStep.
+  intros Hl Hb. by apply (read_value_second _ _ _ n); [apply val_of_loc_n_length| |apply mem_cast_id_loc|].
 Qed.
 
 Section Reads.

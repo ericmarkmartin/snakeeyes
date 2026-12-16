@@ -29,18 +29,28 @@ Section Steps.
       proceeds (plug K (of_val v)) σ next υ ->
       proceeds (plug K (invoke_c a vs)) σ next υ.
 
+  Lemma read_value_in K ot l v n σ q τ :
+    has_layout_val v (ot_layout ot) -> has_layout_loc l (ot_layout ot) -> mem_cast_id v ot ->
+    stack_bytes l v n σ.(st_heap).(hs_heap) ->
+    proceeds (plug K (of_val v)) σ q τ ->
+    proceeds (plug K (read_value ot Na1Ord l)) σ q τ.
+  Proof.
+    intros Hv Hl Hcast Hb Hnext.
+    refine (DoStep K _ _ _ _ _ _ (read_value_first ot l v n σ Hv Hl Hb) _).
+    refine (DoStep K _ _ _ _ _ _ (read_value_second ot l v n
+      (heap_fmap (heap_upd l v take_read) σ) Hv Hl Hcast (bytes_read _ _ _ _ Hb)) _).
+    destruct σ as [[h m] ft]. unfold heap_fmap. cbn [st_heap hs_heap hs_allocs st_fntbl].
+    by rewrite (bytes_restore _ _ _ _ Hb).
+  Qed.
+
   Lemma read_in K l obj n σ q τ :
     has_layout_loc l (ot_layout PtrOp) ->
     stack_bytes l (val_of_loc obj) n σ.(st_heap).(hs_heap) ->
     proceeds (plug K (of_val (val_of_loc obj))) σ q τ ->
     proceeds (plug K (read_pointer Na1Ord l)) σ q τ.
   Proof.
-    intros Hl Hb Hnext.
-    refine (DoStep K _ _ _ _ _ _ (read_pointer_first _ _ _ _ Hl Hb) _).
-    refine (DoStep K _ _ _ _ _ _ (read_pointer_second l obj n
-      (heap_fmap (heap_upd l (val_of_loc obj) take_read) σ) Hl (bytes_read _ _ _ _ Hb)) _).
-    destruct σ as [[h m] ft]. unfold heap_fmap. cbn [st_heap hs_heap hs_allocs st_fntbl].
-    by rewrite (bytes_restore _ _ _ _ Hb).
+    intros Hl Hb. exact (read_value_in K PtrOp l _ n σ q τ (val_of_loc_n_length _ _)
+      Hl (mem_cast_id_loc _) Hb).
   Qed.
 End Steps.
 
