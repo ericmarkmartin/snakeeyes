@@ -21,6 +21,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Use the returned object after a list mutation | [Measuring a popped object](#measuring-a-popped-object) and [checking results with post-states](#checking-results-together-with-post-states) |
 | Follow a strong reference through C and Palladium | [Returning an owned object from C](#returning-an-owned-object-from-c) and [a checked pop from a physical list](#a-checked-pop-from-a-physical-list) |
 | Understand how truth can skip a length callback | [Testing before measuring](#testing-before-measuring) |
+| Allow a length method to change its own answer | [A length method that clears its receiver](#a-length-method-that-clears-its-receiver) |
 | Connect tuple reads to CPython | [Two owned tuple projections in C](#two-owned-tuple-projections-in-c) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
 
@@ -801,12 +802,47 @@ zero length. If `y` has length one and the count of `x` is unknown,
 a successful measurement of `x or y` is at least one. It also gives
 zero-result counterexamples for aliases and boolean overrides.
 
+## A length method that clears its receiver
+
 [DrainingLength.v](../theories/Palladium/DrainingLength.v) shows why
 the length implementation matters. A named length body reads the
 stored count, clears the list and returns its saved value. On a list
 containing only itself the truth query gets one and selects the
 list. The same body on the same receiver then returns zero. Its
 first call caused the whole change.
+
+The proof separates the primitive count from the method that other
+clients see. [DrainProgram.v](../theories/Palladium/DrainProgram.v)
+proves that the named body implements
+[the effect](../theories/Palladium/DrainProfile.v) of reading the old
+count and clearing the row on success. A failure in that first read
+leaves the row unchanged. The profile gives the designated receiver
+this method and assumes no independent boolean method. Other objects in
+this small profile lack a length method.
+
+[DrainOwnership.v](../theories/Palladium/DrainOwnership.v) keeps one
+writable row in the runtime. A local owns a root, so `x` and `y` can
+refer to the same list without duplicating the right to change it.
+Clearing detaches all old edges before releasing them. This primitive
+models a release without reentrant finalizers. The proof reuses the
+length contract for truth by mapping its result to a boolean and
+preserving its complete effect on the heap and pending exception.
+
+[DrainResults.v](../theories/Palladium/DrainResults.v) computes the
+effects of the guard and the selected operand.
+[DrainTyping.v](../theories/Palladium/DrainTyping.v) uses them in the
+typing rules. In `draining_caller_wp` the selected root becomes the
+caller's only local. The general
+[decision handoff](../theories/Palladium/DecisionCaller.v) requires the
+caller's machine token for the delivered world. It propagates a pending
+exception directly if selection failed.
+
+[DrainSafety.v](../theories/Palladium/DrainSafety.v) proves operational
+safety of the guard and selection from a closed heap.
+[DrainCases.v](../theories/Palladium/DrainCases.v) checks aliased
+operands, a successful guard returning zero with an empty list, and a
+deliberately small count bound that forces the first read to raise.
+That last case retains the original self-edge and a live exception.
 
 ## Computing a refinement
 

@@ -4,7 +4,7 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Length Truth Indexed SequenceStorage.
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.Palladium Require Import Language Sequences Examples Named NamedEvaluation
-  SlotProgram TruthTest Select FrameExecution MeasuredUpdate.
+  SlotProgram TruthTest Select FrameExecution MeasuredUpdate DrainProfile DrainProgram.
 
 Local Open Scope string_scope.
 
@@ -12,42 +12,17 @@ Local Open Scope string_scope.
    The body calls the primitive count, clears the same list and
    returns the saved scalar. The outer runtime dispatches through
    this body both for truth and for ordinary length. *)
-Definition draining_body (x : nat) :=
-  NamedFrame [("self",x)] []
-    (NBindLength "saved" "self" (NCall ClearList "self" (NReturnScalar "saved"))).
-
-Local Notation base := example_model.
-Local Notation named_code := (named_machine (Name := string) base).
+Definition draining_body := saved_count_body (Id := nat).
 Local Notation drain w := (clear_payload w 3 receiver_header).
-
-Definition invoke_drain x w out after :=
-  ∃ raw k, language.nsteps (Λ := named_code) k ([draining_body x],(w,None)) []
-    ([NamedFinished raw],(after,pending_error raw)) ∧ out = convert_scalar 100%Z 5 raw.
+Definition invoke_drain := invoke_saved_count 100%Z 5.
 
 Lemma drain_computes w items n :
   payloads (storage w) !! 3 = Some (receiver_header,Published ListPayload items) ->
   inspect_length 100%Z 5 w 3 = Returned n ->
-  computes base (draining_body 3) (w,None) 3 (Returned (length_Z n)) (drain w,None).
+  computes example_model (draining_body 3) (w,None) 3 (Returned (length_Z n)) (drain w,None).
 Proof.
-  intros Hrow Hcount. eapply computes_step.
-  - eapply NBindLengthStep with (v := 3) (r := Returned n) (after := w);
-      [done|by apply size_exact].
-  - intros p σ Hstep. inversion Hstep; subst.
-    lazymatch goal with
-    | Hfetch : fetch _ _ = Some _, Hsize : size_action _ _ _ _ _ |- _ =>
-      simpl in Hfetch; injection Hfetch as <-;
-      apply size_exact in Hsize as [-> ->]; by rewrite Hcount
-    end.
-  - eapply computes_call with (x := 3) (after := drain w).
-    + done.
-    + by exists receiver_header, items.
-    + intros r final (hd & ys & Heq & Hr & ->). rewrite Hrow in Heq.
-      injection Heq as <- <-. done.
-    + eapply computes_step; [apply NScalarStep; done| |apply computes_final].
-      intros p σ Hstep. inversion Hstep; subst.
-      lazymatch goal with
-      | Hfetch : fetch _ _ = Some _ |- _ => simpl in Hfetch; by injection Hfetch as <-
-      end.
+  intros Hrow Hcount.
+  exact (saved_count_computes 100%Z 5 3 receiver_header w items _ Hrow Hcount).
 Qed.
 
 Lemma drain_exact w items z out after :
@@ -63,13 +38,8 @@ Proof.
   - intros [-> ->]. exists (Returned (length_Z n)), 3. by split; first apply Hrun.
 Qed.
 
-Definition draining_model : runtime_model (sequence_state nat) nat unit hook :=
-  RuntimeModel 100%Z (λ _ x, if Nat.eqb x 3 then Some tt else None)
-    (missing_length base) (λ _, invoke_drain) (invoke_callback base)
-    (read_payload base) (exception_instance base).
-Definition draining_test :=
-  ask_truth (λ w x, (None, lookup_length draining_model w x))
-    (λ _ _ _ _ _, False) (invoke_length draining_model).
+Definition draining_model := saved_count_model 100%Z 5 3.
+Definition draining_test := count_question draining_model.
 
 (* Start with the one-element list [self]. The distinct fallback
    operand is never tested. No class changes occur. *)

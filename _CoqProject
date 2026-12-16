@@ -1281,6 +1281,7 @@ theories/Palladium/Correspondence.v
 theories/Palladium/Counterexamples.v
 theories/Palladium/Decision.v
 theories/Palladium/DecisionAnalysis.v
+theories/Palladium/DecisionCaller.v
 theories/Palladium/DecisionMethod.v
 theories/Palladium/DecisionObject.v
 theories/Palladium/DecisionObserve.v
@@ -1292,6 +1293,13 @@ theories/Palladium/DecisionTyping.v
 theories/Palladium/DecisionWP.v
 theories/Palladium/DispatchJoin.v
 theories/Palladium/DispatchPaths.v
+theories/Palladium/DrainCases.v
+theories/Palladium/DrainOwnership.v
+theories/Palladium/DrainProfile.v
+theories/Palladium/DrainProgram.v
+theories/Palladium/DrainResults.v
+theories/Palladium/DrainSafety.v
+theories/Palladium/DrainTyping.v
 theories/Palladium/DrainingLength.v
 theories/Palladium/DynamicChecks.v
 theories/Palladium/DynamicMethods.v
