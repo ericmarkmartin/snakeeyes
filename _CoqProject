@@ -2638,6 +2638,7 @@ theories/CAPI/ThreadStart.v
 theories/CAPI/Traceback.v
 theories/CAPI/Truth.v
 theories/CAPI/TuplePack.v
+theories/CAPI/TwoArgs.v
 theories/CAPI/TypeChecks.v
 theories/CAPI/TypeInfo.v
 theories/CAPI/TypeSpec.v
