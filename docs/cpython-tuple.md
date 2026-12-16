@@ -245,3 +245,23 @@ allows two calls to the extracted `Py_DecRef` under the checked
 immortality specialization. The list remains reachable through the
 tuple and both caller roots for the list are gone. The proof keeps the
 tuple row and its root. It makes no claim about cycle collection.
+
+## Creating private tuples
+
+The `tuplenew` extraction takes `PyTuple_New`, `PyTuple_SetItem` and
+the inline type, count and size readers from the same pinned
+`Objects/tupleobject.c` unit. It checks the projected layouts and
+function types against that unit. For `Py_XSETREF`, RefinedC requires
+the two occurrences of `__typeof__(*p)` to be written as `PyObject *`.
+The generator checks the destination declaration, the number of
+occurrences and equal native object code before accepting that change.
+
+[TupleNew.v](../implementations/cpython/TupleNew.v) proves
+`wp_PyTuple_New` for every signed size with separate continuations for
+the empty singleton and `tuple_alloc`. A null allocation returns
+immediately. A non-null one supplies a positive size, a bounded header
+and writable inline cells. [TupleZero.v](../implementations/cpython/TupleZero.v)
+verifies the actual initialization loop by advancing a prefix of null
+pointers over the old bytes. At the call to `_PyObject_GC_TRACK` every
+slot has been written, including on a cache hit. The rule exposes that
+call as a separate obligation.

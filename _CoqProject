@@ -3009,3 +3009,6 @@ implementations/cpython/SysCleanup.v
 implementations/cpython/TupleAliases.v
 implementations/cpython/TupleCycle.v
 implementations/cpython/TupleNewCode.v
+implementations/cpython/TupleNewFrame.v
+implementations/cpython/TupleZero.v
+implementations/cpython/TupleNew.v
