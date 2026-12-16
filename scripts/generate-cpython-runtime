@@ -19,6 +19,7 @@ case "$module" in
     fromwide|FromWideCode.v) module=fromwide; files=(unicodeobject.c); target=FromWideCode.v ;;
     objectnew|ObjectNewCode.v) module=objectnew; files=(object.c); target=ObjectNewCode.v ;;
     objectdrop|ObjectDropCode.v) module=objectdrop; files=(object.c typeobject.c); target=ObjectDropCode.v ;;
+    bytearrayconcat|ByteArrayConcatCode.v) module=bytearrayconcat; files=(bytearrayobject.c); target=ByteArrayConcatCode.v ;;
     bytearraynew|ByteArrayNewCode.v) module=bytearraynew; files=(bytearrayobject.c); target=ByteArrayNewCode.v ;;
     bytearrayview|ByteArrayViewCode.v) module=bytearrayview; files=(bytearrayobject.c); target=ByteArrayViewCode.v ;;
     bytesstring|BytesStringCode.v) module=bytesstring; files=(bytesobject.c); target=BytesStringCode.v ;;
@@ -166,7 +167,7 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview") else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview", "bytearrayconcat") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
         *([(48, "destructor", "tp_dealloc")] if module in ("objectdrop", "bytearraynew") else []),
@@ -342,7 +343,7 @@ if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "
     layouts.append(("PyListObject", "listobject", 40, [
         (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
     ]))
-if module in ("bytearrayview", "bytearraynew"):
+if module in ("bytearrayview", "bytearraynew", "bytearrayconcat"):
     layouts.append(("PyByteArrayObject", "bytearrayobject", 56, [
         (24, "Py_ssize_t", "ob_alloc"), (32, "char *", "ob_bytes"),
         (40, "char *", "ob_start"), (48, "Py_ssize_t", "ob_exports"),
@@ -909,6 +910,19 @@ _Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
 """
 if module == "bytesstring":
     declarations += "extern size_t strlen(const char *);\n"
+if module == "bytearrayconcat":
+    declarations += """
+typedef unsigned long size_t;
+extern PyTypeObject PyByteArray_Type;
+extern PyObject *PyExc_TypeError;
+extern PyObject *PyObject_CallOneArg(PyObject *, PyObject *);
+extern int PyObject_GetBuffer(PyObject *, Py_buffer *, int);
+extern void PyBuffer_Release(Py_buffer *);
+extern PyObject *PyByteArray_FromStringAndSize(const char *, Py_ssize_t);
+extern PyObject *PyErr_Format(PyObject *, const char *, ...);
+extern PyObject *PyErr_NoMemory(void);
+extern void *memcpy(void *, const void *, size_t);
+"""
 if module == "bytearraynew":
     declarations += """
 typedef unsigned long size_t;
@@ -1011,7 +1025,7 @@ _Static_assert(_Generic(&PyBuffer_FillInfo,
     int (*)(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int): 1, default: 0), "PyBuffer_FillInfo");
 """
 
-if module in ("geometry", "buffer"):
+if module in ("geometry", "buffer", "bytearrayconcat"):
     # Py_buffer is an anonymous struct in CPython. Complete the forward
     # declaration locally, including the two adjacent four-byte fields.
     view_fields = [
@@ -2430,6 +2444,10 @@ def extract(texts):
         exports = {"methodobject.c": [r"PyCFunction\nPyCFunction_GetFunction",
                                        r"PyObject \*\nPyCFunction_GetSelf",
                                        r"int\nPyCFunction_GetFlags"]}
+    elif module == "bytearrayconcat":
+        exports = {"bytearrayobject.c": [
+            r"PyObject \*\nPyByteArray_FromObject", r"PyObject \*\nPyByteArray_Concat",
+        ]}
     elif module == "bytearraynew":
         exports = {"bytearrayobject.c": [
             r"PyObject \*\nPyByteArray_FromStringAndSize", r"static void\nbytearray_dealloc",
@@ -2795,7 +2813,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -2894,6 +2912,9 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "bytearrayconcat": [
+        ("array_concat_error", '"can\'t concat %.100s to %.100s"', 1),
+    ],
     "bytearraynew": [
         ("array_negative", '"Negative size passed to PyByteArray_FromStringAndSize"', 1),
         ("array_deallocated", '"deallocated bytearray object has exported buffers"', 1),
@@ -3675,6 +3696,32 @@ CHECK_ENCODE(ucs1lib_utf8_encoder, char *, _PyBytesWriter *, PyObject *,
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
                    text=True, check=True)
     unit.write_text(adapted)
+
+if module == "bytearrayconcat":
+    types = """
+#define CHECK_CONCAT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(_Generic(&PyByteArray_Type, PyTypeObject *: 1, default: 0), "PyByteArray_Type");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+CHECK_CONCAT(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_CONCAT(PyObject_CallOneArg, PyObject *, PyObject *, PyObject *);
+CHECK_CONCAT(PyObject_GetBuffer, int, PyObject *, Py_buffer *, int);
+CHECK_CONCAT(PyBuffer_Release, void, Py_buffer *);
+CHECK_CONCAT(PyByteArray_FromStringAndSize, PyObject *, const char *, Py_ssize_t);
+CHECK_CONCAT(PyErr_Format, PyObject *, PyObject *, const char *, ...);
+CHECK_CONCAT(PyErr_NoMemory, PyObject *, void);
+CHECK_CONCAT(memcpy, void *, void *, const void *, size_t);
+CHECK_CONCAT(PyByteArray_FromObject, PyObject *, PyObject *);
+CHECK_CONCAT(PyByteArray_Concat, PyObject *, PyObject *, PyObject *);
+"""
+    for header in [sources["bytearrayobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    fixed_vararg_call(unit, "PyErr_Format",
+        """PyErr_Format(PyExc_TypeError, array_concat_error,
+                         Py_TYPE(((PyObject*)((b))))->tp_name, Py_TYPE(((PyObject*)((a))))->tp_name)""",
+        "snakeeyes_array_concat_error", "PyObject *exc, const char *fmt, const char *right, const char *left",
+        "exc, fmt, right, left")
 
 if module == "bytearraynew":
     source = sources["bytearrayobject.c"]
@@ -6235,7 +6282,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then
