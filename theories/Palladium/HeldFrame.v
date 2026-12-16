@@ -16,20 +16,28 @@ Section Runs.
   Variable x : Id.
   Variable calls : list (Held.request Id).
 
-  Lemma plan_block (b : local_block Name Id) invoke w out t :
-    CallPlan.lower b xs = Some (x,calls) ->
+  Lemma prepared_block rule (valid : W -> Prop) (b : local_block Name Id) invoke w out t :
+    CallPlan.faithful rule invoke valid -> valid w ->
+    CallPlan.prepare rule b xs = Some (x,calls) ->
     block_execution b (replace_calls api invoke) xs w out t <->
     ∃ saved, Held.execute invoke x calls [] w (saved,out) t.
   Proof.
-    intros Hplan. destruct (plan_compiles _ _ _ Hplan) as [program Hcode].
+    intros Hrule Hw Hplan. destruct (prepared_compiles _ _ _ _ Hplan) as [program Hcode].
     apply object_block_iff in Hcode as [Hlower _].
-    rewrite /block_execution (CallPlan.lower_checked _ _ _ _ _ _ _ _ Hplan) observe_possible.
+    rewrite /block_execution (CallPlan.specialized (replace_calls api invoke) _ _ _ _ Hrule
+      _ _ _ _ w Hw Hplan) observe_possible.
     split.
     - intros [_ ([saved r] & u & Hexec & He & ->)].
       exists saved. destruct out,r; inversion He; subst; done.
     - intros (saved & Hexec). split; first by exists program.
       by exists (saved,out),t.
   Qed.
+
+  Lemma plan_block (b : local_block Name Id) invoke w out t :
+    CallPlan.lower b xs = Some (x,calls) ->
+    block_execution b (replace_calls api invoke) xs w out t <->
+    ∃ saved, Held.execute invoke x calls [] w (saved,out) t.
+  Proof. apply (prepared_block CallPlan.none _ _ _ _ _ _ (CallPlan.none_faithful _) I). Qed.
 
   Context {Frame Native C K : Type}.
   Variable bodies : Frame -> local_block Name Id.
@@ -41,16 +49,23 @@ Section Runs.
 
   (* Every nested dispatch takes place in exactly the same registry
      on both sides, including recursive calls back into this block. *)
-  Theorem plan_execution key f w out t :
-    CallPlan.lower (bodies key) xs = Some (x,calls) ->
+  Theorem prepared_execution rule (valid : W -> Prop) key f w out t :
+    CallPlan.faithful rule (call m) valid -> valid w ->
+    CallPlan.prepare rule (bodies key) xs = Some (x,calls) ->
     enter m (PythonFrame key) f xs w out t <->
       ∃ saved, job_finishes (Held.job p x calls []) (w,None) (saved,out) (t,pending out).
   Proof.
-    intros Hplan. rewrite executed_block (plan_block _ _ _ _ _ Hplan).
+    intros Hrule Hw Hplan. rewrite executed_block (prepared_block _ _ _ _ _ _ _ Hrule Hw Hplan).
     split; intros (saved & H); exists saved.
     - apply Held.job_exact. by exists t.
     - by apply Held.job_exact in H as (u & Hrun & [= ->]).
   Qed.
+
+  Theorem plan_execution key f w out t :
+    CallPlan.lower (bodies key) xs = Some (x,calls) ->
+    enter m (PythonFrame key) f xs w out t <->
+      ∃ saved, job_finishes (Held.job p x calls []) (w,None) (saved,out) (t,pending out).
+  Proof. apply (prepared_execution CallPlan.none _ _ _ _ _ _ (CallPlan.none_faithful _) I). Qed.
 End Runs.
 
 Section Ownership.
@@ -73,6 +88,27 @@ Section Ownership.
   (* The compiler's origin proof supplies the full set of argument
      loans. Keep unused inputs too, since releasing them might have
      observable effects at a callback. *)
+  Theorem prepared_graph_safe rule (valid : W -> Prop) w reserve :
+    CallPlan.faithful rule (call m) valid -> valid w ->
+    CallPlan.prepare rule b xs = Some (x,calls) ->
+    heap_closed (heap w) -> Forall (live (heap w)) (reserve ++ pins) ->
+    (∀ γ, group_facts γ (records (heap w)) -∗ prior_retirements γ (heap w) -∗
+      list_roots γ reserve ==∗ extra γ w None) ->
+    (∀ `{!invGS Σ} γ δ, ⊢ call_spec m (physical δ (rt γ)) (root γ) (stack_call p δ)) ->
+    adequate (Λ:=sequential_language machine) NotStuck (job_start client) (w,None)
+      (λ out σ, held_exit m heap pins x calls w out σ ∧
+        block_execution b (replace_calls api (call m)) xs w out.2 σ.1).
+  Proof.
+    intros Hrule Hw Hplan Hclosed Hlive Hinit Hlink.
+    pose proof (held_graph_safe p m heap Σ extra x calls pins w reserve
+      Hclosed Hlive (prepared_origins _ _ _ _ _ Hplan) Hinit Hlink) as Hsafe.
+    destruct Hsafe as [Hdone Hsteps]. constructor; last done.
+    intros threads σ [saved r] Hrun. destruct (Hdone threads _ _ Hrun) as (He & Hr & Hsweep).
+    split; first by split; [done|split].
+    apply (prepared_block api xs x calls _ _ _ _ _ _ _ Hrule Hw Hplan).
+    by exists saved.
+  Qed.
+
   Theorem plan_graph_safe w reserve :
     CallPlan.lower b xs = Some (x,calls) ->
     heap_closed (heap w) -> Forall (live (heap w)) (reserve ++ pins) ->
@@ -82,13 +118,5 @@ Section Ownership.
     adequate (Λ:=sequential_language machine) NotStuck (job_start client) (w,None)
       (λ out σ, held_exit m heap pins x calls w out σ ∧
         block_execution b (replace_calls api (call m)) xs w out.2 σ.1).
-  Proof.
-    intros Hplan Hclosed Hlive Hinit Hlink.
-    pose proof (held_graph_safe p m heap Σ extra x calls pins w reserve
-      Hclosed Hlive (plan_origins _ _ _ _ Hplan) Hinit Hlink) as Hsafe.
-    destruct Hsafe as [Hdone Hsteps]. constructor; last done.
-    intros threads σ [saved r] Hrun. destruct (Hdone threads _ _ Hrun) as (He & Hr & Hsweep).
-    split; first by split; [done|split]. apply (plan_block api xs x calls _ _ _ _ _ Hplan).
-    by exists saved.
-  Qed.
+  Proof. apply (prepared_graph_safe CallPlan.none _ _ _ (CallPlan.none_faithful _) I). Qed.
 End Ownership.

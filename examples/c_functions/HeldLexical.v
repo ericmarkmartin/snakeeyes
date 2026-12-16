@@ -11,7 +11,7 @@ From SnakeEyes.Palladium Require Import Language Expression ExpressionEval Expre
 From SnakeEyes.CAPI Require Import NativeMachine NativeHistory NativeCapacity.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection CallbackGraph
   MixedPrograms NestedSafety RetryBounds OperandHistory OperandProjection OperandVerification
-  HeldHistory HeldVerification.
+  HeldHistory HeldVerification HeldBound.
 
 Local Open Scope nat_scope.
 Local Notation world := ((access_state * list nat) * state)%type.
@@ -32,19 +32,13 @@ Section Source.
     linked syms σ -> capacity σ 1 ->
     represents_calls erase operand_calls (call m) (samples choices) ((w,log),σ).
   Proof.
-    induction choices as [|b more IH] in w,log,σ |- *; first done.
     intros Hlink Hspace.
-    destruct (operand_history ptr syms b w log σ Hlink) as [Hall Hex].
-    split.
-    - intros r u. split.
-      + intros Hr. apply (operand_sample b w) in Hr as [-> ->].
-        have Hcap : operand_capacity b w ≤ 1 by destruct w as [[|]|],b; cbn; lia.
-        destruct (Hex (capacity_down _ _ _ Hcap Hspace)) as (τ & Hrun & Hp).
-        by eexists.
-      + intros (t & Hcall & <-). exact (proj1 (project_operands ptr syms _ _ _ _ _ Hcall Hlink)).
-    - intros y [[u saved] τ] Hy.
-      destruct (Hall _ _ _ Hy) as (_ & _ & Hp).
-      apply IH; [by eapply preserved_link|by eapply capacity_after].
+    refine (bounded_requests syms fst operand_calls (call m) 1 _ _ _ _ Hlink Hspace).
+    induction choices as [|b more IH]; first constructor.
+    constructor; last done. intros [u saved].
+    exists (operand_capacity b u),(sample_result b u),(Replaced,operand_log b u saved).
+    split; first by destruct u as [[|]|],b; cbn; lia.
+    split; [apply operand_sample|apply operand_history].
   Qed.
 
   Theorem source_refinement choices mode w log σ post :

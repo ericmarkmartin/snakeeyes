@@ -396,8 +396,7 @@ def overwrite_callee(use, obj):
     return obj
 
 
-def check_overwrite_callee():
-    obj = object()
+def check_overwrite_callee(obj):
     seen = []
 
     def observe(frame, event, fn):
@@ -408,20 +407,22 @@ def check_overwrite_callee():
     previous = sys.getprofile()
     try:
         sys.setprofile(observe)
-        overwrite_callee(echo_fn, obj)
+        result = overwrite_callee(echo_fn, obj)
     except TypeError as error:
+        assert obj is not echo_fn
         failed = error.__traceback__.tb_next
         assert failed.tb_frame.f_code is overwrite_callee.__code__
         assert failed.tb_frame.f_locals["use"] is obj
         error.__traceback__ = None
     else:
-        raise AssertionError("the second call must use the non-callable result")
+        assert obj is result is echo_fn
     finally:
         sys.setprofile(previous)
-    assert seen == ["echo"]
+    assert seen == ["echo"] * (2 if obj is echo_fn else 1)
 
 
-check_overwrite_callee()
+check_overwrite_callee(object())
+check_overwrite_callee(echo_fn)
 
 
 # The old descriptor is acquired before the primary getter runs. A

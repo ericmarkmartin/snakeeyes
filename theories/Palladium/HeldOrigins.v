@@ -5,8 +5,9 @@ From SnakeEyes.Palladium Require Import Named Expression ExpressionFrame
   Block StoredRelease HeldCalls HeldLower.
 
 (* Each captured reference comes from an argument or a pool entry.
-   Locals initialized by callbacks are deliberately outside this set
-   even when a later proof might identify their returned value. *)
+   A learned identity is selected from the previous arguments.
+   This is a structural check, independent of whether the prediction
+   about successful returns is semantically justified. *)
 Section Origins.
   Context `{EqDecision Name} {Id : Type}.
   Implicit Types (table : pools Id) (env : Name -> option Id)
@@ -50,42 +51,62 @@ Section Origins.
       + by eapply IH.
   Qed.
 
-  Lemma gather_origins table env pins bs stmt x calls :
+  Lemma within_result (rule : CallPlan.forecast Id) env pins n f xs :
+    within pins env -> covered_by pins xs ->
+    within pins (CallPlan.update env n (CallPlan.learned rule (f,xs))).
+  Proof.
+    intros Henv Hxs name x. unfold CallPlan.update. case_decide; last by apply Henv.
+    unfold CallPlan.learned. intros (i & _ & Hindex)%bind_Some.
+    apply Hxs. by eapply list_elem_of_lookup_2.
+  Qed.
+
+  Lemma scan_origins rule table env pins bs stmt x calls :
     within pins env -> covered_by pins (pool_roots table) ->
-    CallPlan.gather table env bs stmt = Some (x,calls) ->
+    CallPlan.scan rule table env bs stmt = Some (x,calls) ->
     covered_by pins (x :: Held.inputs calls).
   Proof.
     intros Henv Hpool. induction bs as [|[n rhs] more IH] in env,Henv,calls |- *.
-    - destruct stmt as [e]. cbn [CallPlan.gather]. intros (y & Hy & [= -> ->])%fmap_Some.
+    - destruct stmt as [e]. cbn [CallPlan.scan]. intros (y & Hy & [= -> ->])%fmap_Some.
       intros z Hz. cbn [Held.inputs] in Hz. rewrite elem_of_cons elem_of_nil in Hz.
       destruct Hz as [->|[]].
       exact (capture_origin _ _ _ _ _ Henv Hpool Hy).
-    - cbn [CallPlan.gather]. intros ([f xs] & Hcall & Htail)%bind_Some.
+    - cbn [CallPlan.scan]. intros ([f xs] & Hcall & Htail)%bind_Some.
       apply fmap_Some in Htail as ([y rest] & Hrest & [= -> ->]).
-      have Hnext := IH (CallPlan.mask env n) rest
-        (ltac:(intros name z; unfold CallPlan.mask; case_decide; [done|by apply Henv])) Hrest.
       destruct rhs; try discriminate.
       apply bind_Some in Hcall as (fn & Hfn & Hargs).
       apply fmap_Some in Hargs as (ys & Hys & [= -> ->]).
+      have Hargs := vector_origin _ _ _ _ _ Henv Hpool Hys.
+      have Hupdate := within_result rule env pins n fn ys Henv Hargs.
+      have Hnext := IH _ rest Hupdate Hrest.
       intros z Hz. cbn [Held.inputs fst snd] in Hz.
       rewrite !elem_of_cons elem_of_app in Hz.
       destruct Hz as [->|[->|[Hz|Hz]]].
       + apply Hnext. by left.
       + exact (capture_origin _ _ _ _ _ Henv Hpool Hfn).
-      + exact (vector_origin _ _ _ _ _ Henv Hpool Hys _ Hz).
+      + by apply Hargs.
       + apply Hnext. by right.
   Qed.
+
+  Lemma gather_origins table env pins bs stmt x calls :
+    within pins env -> covered_by pins (pool_roots table) ->
+    CallPlan.gather table env bs stmt = Some (x,calls) ->
+    covered_by pins (x :: Held.inputs calls).
+  Proof. apply (scan_origins CallPlan.none). Qed.
 
   Definition caller_roots (b : local_block Name Id) xs :=
     xs ++ pool_roots (body_pool (returning b)).
 
-  Theorem plan_origins (b : local_block Name Id) xs x calls :
-    CallPlan.lower b xs = Some (x,calls) ->
+  Theorem prepared_origins rule (b : local_block Name Id) xs x calls :
+    CallPlan.prepare rule b xs = Some (x,calls) ->
     covered_by (caller_roots b xs) (x :: Held.inputs calls).
   Proof.
-    unfold CallPlan.lower. case_bool_decide; last done. intros Hplan.
-    eapply gather_origins; last done.
+    unfold CallPlan.prepare. case_bool_decide; last done. intros Hplan.
+    eapply scan_origins; last done.
     - intros name y Hy. unfold caller_roots. apply elem_of_app; left. by eapply known_origin.
     - intros y Hy. unfold caller_roots. apply elem_of_app; by right.
   Qed.
+  Theorem plan_origins (b : local_block Name Id) xs x calls :
+    CallPlan.lower b xs = Some (x,calls) ->
+    covered_by (caller_roots b xs) (x :: Held.inputs calls).
+  Proof. apply (prepared_origins CallPlan.none). Qed.
 End Origins.

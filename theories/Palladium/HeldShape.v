@@ -67,30 +67,39 @@ Section Sorts.
     by rewrite length_replicate bool_decide_true.
   Qed.
 
-  Lemma reference_gather env slots bs stmt plan :
+  Lemma reference_scan rule env slots bs stmt plan :
     reference_env env slots ->
-    CallPlan.gather table env bs stmt = Some plan ->
+    CallPlan.scan rule table env bs stmt = Some plan ->
     static_result nc nn bs slots stmt = Some RefSort.
   Proof.
     intros Henv. destruct stmt as [e].
     induction bs as [|[name rhs] more IH] in env,slots,Henv,plan |- *.
-    - cbn [CallPlan.gather]. intros (x & Hx & _)%fmap_Some.
+    - cbn [CallPlan.scan]. intros (x & Hx & _)%fmap_Some.
       exact (reference_capture _ _ _ _ Henv Hx).
-    - cbn [CallPlan.gather]. intros (req & Hreq & Htail)%bind_Some.
+    - cbn [CallPlan.scan]. intros (req & Hreq & Htail)%bind_Some.
       apply fmap_Some in Htail as (p & Hp & _).
       cbn [static_result static_bindings].
       rewrite (reference_invocation _ _ _ _ Henv Hreq).
-      eapply IH; last done. intros n y. unfold CallPlan.mask.
+      eapply IH; last done. intros n y. unfold CallPlan.update.
       cbn [fetch]. case_decide; first done. by apply Henv.
   Qed.
+  Lemma reference_gather env slots bs stmt plan :
+    reference_env env slots ->
+    CallPlan.gather table env bs stmt = Some plan ->
+    static_result nc nn bs slots stmt = Some RefSort.
+  Proof. apply (reference_scan CallPlan.none). Qed.
 End Sorts.
 
-Theorem plan_compiles `{EqDecision Name} {Id} (b : local_block Name Id) xs plan :
-  CallPlan.lower b xs = Some plan -> is_Some (object_block b (length xs)).
+Theorem prepared_compiles `{EqDecision Name} {Id} rule (b : local_block Name Id) xs plan :
+  CallPlan.prepare rule b xs = Some plan -> is_Some (object_block b (length xs)).
 Proof.
-  unfold CallPlan.lower. case_bool_decide as Hparams; last done. intros Hplan.
+  unfold CallPlan.prepare. case_bool_decide as Hparams; last done. intros Hplan.
   pose proof (static_block b (length xs)) as H. rewrite bool_decide_true in H; last done.
-  rewrite (reference_gather _ _ _ _ _ _ (known_refs _ _) Hplan) in H.
+  rewrite (reference_scan _ _ _ _ _ _ _ (known_refs _ _) Hplan) in H.
   unfold object_block. destruct (analyze_block b (length xs)) as [[[|] code]|];
     try discriminate. by eexists.
 Qed.
+
+Theorem plan_compiles `{EqDecision Name} {Id} (b : local_block Name Id) xs plan :
+  CallPlan.lower b xs = Some plan -> is_Some (object_block b (length xs)).
+Proof. apply (prepared_compiles CallPlan.none). Qed.

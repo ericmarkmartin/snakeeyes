@@ -3048,8 +3048,8 @@ requests up front because each operand is a reference it already holds.
 and formal names. It captures locals, constants and literal names,
 then dispatches each captured callee in the world left by the
 previous call. A global read, attribute read or nested call in an
-operand needs the ordinary evaluator. The same applies when the
-block reads a name assigned by a previous call. For example, after
+operand needs the ordinary evaluator. Without further evidence,
+the same applies when a later expression reads an assigned name. For example, after
 `use = use(obj)`, the next `use(obj)` might try to call `obj`.
 `Masked.observed` proves this exception for Echo. `Masked.stale`
 shows that using the original `use` twice would return successfully.
@@ -3078,6 +3078,36 @@ call every private result must project to a public result, and every
 public result must have a private witness. The
 [generated C proof](compiled-callbacks.md#checking-the-source-caller)
 discharges both obligations with a finite stack-space bound.
+
+#### Learning a result identity
+
+```python
+def overwrite_callee(use, obj):
+    use = use(obj)
+    saved = use(obj)
+    return obj
+```
+
+Here the first result becomes a callee. If `use` starts as Echo,
+the first successful call establishes `use is obj`. The second
+dispatch now has a known identity even though it can still fail.
+
+`CallPlan.prepare` accepts candidate argument positions for successful
+results. [HeldForecast.v](../theories/Palladium/HeldForecast.v) uses
+the same callable and arity table as the storage checker. The proof
+obligation `CallPlan.faithful` requires that actual successful calls
+preserve the world invariant and return the predicted identity.
+An absent rule or invalid position leaves the assigned name unknown.
+`CallPlan.lower` uses the empty profile. Both versions keep every
+invocation, effect, owned result and exception exit.
+
+[HeldAliases.v](../theories/Palladium/HeldAliases.v) proves the
+unary Echo rule and rejects a prediction of its missing second
+argument. It also shows a limit of a fixed rule. Picker 22 called
+with `[13, 2]` returns 2 before the class edit and 13 afterward.
+No fixed argument position is sound across those worlds. A caller
+can instead use [state-dependent predictions](#a-getter-changes-the-next-call)
+or retain dynamic lookup. See the [generated C cases](compiled-callbacks.md#calling-the-returned-object).
 
 #### Rebinding a caught name
 

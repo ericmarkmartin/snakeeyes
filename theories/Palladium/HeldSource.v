@@ -49,12 +49,14 @@ Module Many.
   Proof.
     induction choices as [|abort more IH] in env,i |- *; intros Henv.
     - destruct Henv as (_ & _ & H & _).
-      cbn [lines CallPlan.gather body body_statement CallPlan.capture]. by rewrite H.
+      cbn [lines CallPlan.gather CallPlan.scan body body_statement CallPlan.capture]. by rewrite H.
     - have Hreq : CallPlan.invocation table env (rhs abort) = Some (10,sample_args abort).
       { destruct Henv as (Hrun & Hp & Ho & Hu & Hr).
         destruct abort; cbn [rhs CallPlan.invocation CallPlan.capture CallPlan.vector];
           by rewrite Hrun Hp Ho ?Hu ?Hr. }
-      cbn [lines CallPlan.gather]. by rewrite Hreq (IH _ _ (preserve _ _ Henv)).
+      cbn [lines CallPlan.gather CallPlan.scan]. rewrite Hreq. cbn [mbind option_bind].
+      apply fmap_Some. exists (2,samples more). split; last done.
+      exact (IH _ (S i) (preserve env i Henv)).
   Qed.
 
   Theorem checked choices : CallPlan.lower (source choices) args = Some (2,samples choices).

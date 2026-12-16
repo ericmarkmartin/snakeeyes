@@ -172,10 +172,30 @@ operand. The observation is exactly error 7 in the changed world.
 `lexical_safe` gives the separate machine safety proof. It retains
 both possible `use` operands even when the program never reads one.
 
+## Calling the returned object
+
+The [overwrite example](palladium.md#learning-a-result-identity)
+supplies Echo as `use` and tries to call the object returned by
+`use(obj)`. The second call passes the callee to itself.
+
+| Initial `obj` | Generated Echo entries | Saved results | Exit |
+| --- | --- | --- | --- |
+| Echo itself | Two | Two independent roots for 8 | Returns 8 |
+| Non-callable receiver | One | One root for 2 | Raises 7 |
+
+[HeldBound.v](../examples/c_functions/HeldBound.v) transfers
+a per-call capacity bound through sequential calls.
+[HeldAliasHistory.v](../examples/c_functions/HeldAliasHistory.v)
+uses that bound to show that each public outcome has a matching
+C execution. The generated Echo rule only applies when the
+dispatch actually selects Echo.
+
+[`saved_alias_verified`](../examples/c_functions/HeldAliasClient.v)
+combines this correspondence with a terminating witness, safety,
+the exact retain history and reachability of the saved roots.
 The [native test](../examples/c_functions/check_c_functions.py)
-also tries overwriting `use` with the result of `use(obj)` before
-calling it again. The profiler sees one Echo. The traceback shows
-that the second call tried to invoke the non-callable receiver.
+checks both profiler counts. On failure, the traceback also shows
+that the overwritten local held the non-callable receiver.
 
 ## What crosses the boundary
 
