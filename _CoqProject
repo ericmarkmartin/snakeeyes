@@ -621,6 +621,7 @@ theories/Runtime/TypeCall.v
 theories/Runtime/TypeChecks.v
 theories/Runtime/TypeInfo.v
 theories/Runtime/TypeSpec.v
+theories/Runtime/UTF8Parse.v
 theories/Runtime/UTF8Roundtrip.v
 theories/Runtime/UnaryOverride.v
 theories/Runtime/UnicodeErrors.v
