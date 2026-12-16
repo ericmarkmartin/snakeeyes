@@ -24,49 +24,60 @@ Section Truth.
   Local Notation available := SignedScript.available.
   Local Notation sq := (AppendLength.callbacks cfg profile m reported).
   Local Notation mp := (AppendLength.mapping cfg m).
-  Local Notation self := (AppendLength.self cfg profile γ η δ ζ).
+  Local Notation answer := (AppendLength.answer cfg profile γ η δ ζ).
   Local Notation appended := (AppendLength.callback cfg profile m reported γ η δ ζ).
   Local Notation counter := (GraphMeasure.measure cfg γ η δ ζ m ListPayload).
   Local Notation on := (AppendTruth.has_bool enabled).
-  Local Notation test := (AppendTruth.predicate cfg profile).
+  Local Notation invoke := (respond cfg profile).
+  Local Notation method := (AppendTruth.test cfg profile m reported enabled).
   Local Notation action := (AppendTruth.action cfg profile m reported enabled).
   Local Notation no_singleton := (λ _ : Id, @None bool).
 
-  Definition callback := chain_binding self (pure_binding (λ _, false)).
-  Definition read := GraphTruth.read cfg m γ η δ ζ sq available no_singleton on
-    appended counter callback.
+  Definition callback := answer false.
+  Definition test (b : bool) := GraphTruth.read cfg m γ η δ ζ sq available no_singleton on
+    appended counter (answer b).
+  Definition read := test false.
 
   Lemma realize_callback : realizable callback.
-  Proof. apply realize_chain; [apply realize_self|apply realize_pure]. Qed.
+  Proof. apply realize_answer. Qed.
 
-  Lemma realize_read : realizable read.
+  Lemma realize_test b : realizable (test b).
   Proof.
     exact (GraphTruth.realize_read cfg m γ η δ ζ sq available no_singleton on
-      appended counter callback (AppendLength.realize_callback cfg profile m reported γ η δ ζ)
-      (realize_measure cfg γ η δ ζ m ListPayload) realize_callback).
+      appended counter (answer b) (AppendLength.realize_callback cfg profile m reported γ η δ ζ)
+      (realize_measure cfg γ η δ ζ m ListPayload)
+      (realize_answer cfg profile γ η δ ζ b)).
+  Qed.
+
+  Lemma realize_read : realizable read.
+  Proof. apply realize_test. Qed.
+
+  Lemma status_contract (b : bool) :
+    ⊢ GraphTruth.predicate_spec cfg γ η δ ζ no_singleton on (invoke b) (answer b).
+  Proof.
+    iPoseProof (answer_contract cfg profile γ η δ ζ b) as "#Hanswer".
+    iIntros "!>" (x w (_ & _ & Henabled)) "Hx Hw".
+    apply andb_true_iff in Henabled as [_ Hyes].
+    iPoseProof ("Hanswer" $! x x w with "[//] [Hx] Hw") as "H"; first by iFrame.
+    iApply (run_effect_wand active (answer b) with "H"). by iIntros (out after _) "[_ Hx]".
   Qed.
 
   Lemma predicate_contract :
-    ⊢ GraphTruth.predicate_spec cfg γ η δ ζ no_singleton on test callback.
+    ⊢ GraphTruth.predicate_spec cfg γ η δ ζ no_singleton on (AppendTruth.predicate cfg profile)
+      callback.
+  Proof. apply status_contract. Qed.
+
+  Lemma test_contract b : ⊢ unary_spec active loan (method b) (test b).
   Proof.
-    iPoseProof (self_contract cfg profile γ η δ ζ) as "#Hself".
-    iIntros "!>" (x w (_ & _ & Henabled)) "Hx Hw".
-    apply andb_true_iff in Henabled as [_ Hyes].
-    iPoseProof ("Hself" $! x x w with "[//] [Hx] Hw") as "H"; first by iFrame.
-    iApply (run_chain active self _ x (related (AppendLength.append cfg profile x))
-      (λ _, succeed false) w (λ _ _, loan x x) with "H []").
-    - by iIntros (e last _) "[_ Hx]".
-    - iIntros ([] last _) "[_ Hx] Hw". by iApply (run_succeed with "Hw Hx").
+    iApply (GraphTruth.contract cfg m γ η δ ζ sq available mp no_singleton on (invoke b)
+      appended counter (answer b) with "[] [] []").
+    - iApply AppendLength.sequence_contract.
+    - iApply AppendLength.mapping_contract.
+    - iApply status_contract.
   Qed.
 
   Lemma contract : ⊢ unary_spec active loan action read.
-  Proof.
-    iApply (GraphTruth.contract cfg m γ η δ ζ sq available mp no_singleton on test
-      appended counter callback with "[] [] []").
-    - iApply AppendLength.sequence_contract.
-    - iApply AppendLength.mapping_contract.
-    - iApply predicate_contract.
-  Qed.
+  Proof. apply test_contract. Qed.
 
   Lemma execute x w out last :
     effect_at (action x) w out last ->

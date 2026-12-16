@@ -233,6 +233,7 @@ theories/Runtime/CollisionTrace.v
 theories/Runtime/Comparison.v
 theories/Runtime/ComparisonTrace.v
 theories/Runtime/Compilation.v
+theories/Runtime/Condition.v
 theories/Runtime/Constants.v
 theories/Runtime/Construction.v
 theories/Runtime/ConstructorCases.v
@@ -338,6 +339,7 @@ theories/Runtime/GraphTransfer.v
 theories/Runtime/GraphTruth.v
 theories/Runtime/GraphTuple.v
 theories/Runtime/Guarded.v
+theories/Runtime/GuardedAppend.v
 theories/Runtime/HashInteger.v
 theories/Runtime/HashOverride.v
 theories/Runtime/HashProbe.v
@@ -737,6 +739,7 @@ theories/Iris/Comparison.v
 theories/Iris/ComparisonDispatch.v
 theories/Iris/ComparisonResult.v
 theories/Iris/Compilation.v
+theories/Iris/Condition.v
 theories/Iris/Constants.v
 theories/Iris/Construction.v
 theories/Iris/ConstructionStorage.v
@@ -846,6 +849,7 @@ theories/Iris/GraphCollection.v
 theories/Iris/GraphCollectionAPI.v
 theories/Iris/GraphCollectionDrop.v
 theories/Iris/GraphCollectionExample.v
+theories/Iris/GraphCondition.v
 theories/Iris/GraphConvert.v
 theories/Iris/GraphConvertExample.v
 theories/Iris/GraphCopy.v
@@ -1957,6 +1961,7 @@ examples/legacy_tls/Code.v
 examples/legacy_tls/Proof.v
 examples/length/AppendLength.v
 examples/length/Code.v
+examples/length/Condition.v
 examples/length/DrainingClient.v
 examples/length/GraphSize.v
 examples/length/GuardPair.v

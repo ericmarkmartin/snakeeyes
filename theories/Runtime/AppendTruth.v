@@ -24,11 +24,11 @@ Section Truth.
   Variable enabled : state -> Id -> bool.
 
   Definition has_bool w x := (enabled w x && available w x)%bool.
-  Definition predicate x := chain (related (AppendLength.append cfg profile x))
-    (λ _, succeed false).
+  Definition predicate := respond cfg profile false.
   Definition slots := GraphTruth.slots cfg m sq available (λ _, None) has_bool.
-  Definition action := GraphTruth.truth cfg m sq available mapping
-    (λ _, None) has_bool predicate.
+  Definition test (b : bool) := GraphTruth.truth cfg m sq available mapping
+    (λ _, None) has_bool (respond cfg profile b).
+  Definition action := test false.
 
   Lemma route w x h xs :
     subclass cfg w x h xs ->
@@ -45,21 +45,24 @@ Section Truth.
   Local Notation growth w x xs := (admit_size profile w x (S (length xs))).
   Local Notation grown w x h xs := (edit w x h (xs ++ [x])).
 
+  Lemma by_status (b : bool) w x h xs :
+    subclass cfg w x h xs -> enabled w x = true ->
+    effect_at (test b x) w
+      (if growth w x xs then Returned b else Raised (memory cfg))
+      (if growth w x xs then grown w x h xs else w).
+  Proof.
+    intros Hsub Hb. have Hroute := route w x h xs Hsub. rewrite Hb in Hroute.
+    intros out after. rewrite /test (GraphTruth.by_boolean cfg m sq available mapping
+      (λ _, None) has_bool (respond cfg profile b) Predicate w x out after Hroute).
+    exact (response_at cfg profile b w x h xs (proj1 Hsub) out after).
+  Qed.
+
   Lemma by_append w x h xs :
     subclass cfg w x h xs -> enabled w x = true ->
     effect_at (action x) w
       (if growth w x xs then Returned false else Raised (memory cfg))
       (if growth w x xs then grown w x h xs else w).
-  Proof.
-    intros Hsub Hb. have Hroute := route w x h xs Hsub. rewrite Hb in Hroute.
-    have Ha := related_ok (AppendLength.append cfg profile x) w.
-    rewrite (append_at cfg profile w x h xs (proj1 Hsub)) in Ha.
-    intros out after. rewrite /action (GraphTruth.by_boolean cfg m sq available mapping
-      (λ _, None) has_bool predicate Predicate w x out after Hroute).
-    cbn [GraphTruth.predicate]. unfold predicate. destruct (growth w x xs).
-    - exact (chain_success_at _ _ tt w _ _ _ Ha (λ _ _, iff_refl _) out after).
-    - exact (chain_error_at _ _ (memory cfg) w w Ha out after).
-  Qed.
+  Proof. apply by_status. Qed.
 
   Lemma by_mapping w x h xs :
     subclass cfg w x h xs -> enabled w x = false ->

@@ -28,19 +28,23 @@ Section Typed.
   Variable m : Z.
   Variable reported : length_value m.
   Local Notation first := (λ x, related (AppendLength.append cfg profile x)).
-  Local Notation second := (λ _ : unit, succeed reported).
+  Lemma return_after {A} (value : A) append :
+    list_call first append -∗
+    list_call (respond cfg profile value)
+      (chain_binding append (pure_binding (λ _, value))).
+  Proof.
+    iIntros "#H !>" (p x w Hrow) "Hp Hw".
+    iApply (run_chain active append _ p (first x) (λ _, succeed value) w (λ _ _, receiver p x)
+      with "(H [//] Hp Hw) []").
+    - by iIntros (e after _) "Hp".
+    - iIntros (a after _) "Hp Hw". by iApply (run_succeed with "Hw Hp").
+  Qed.
 
   Lemma report_on_success append :
     list_call first append -∗
     list_call (method cfg profile m reported)
       (chain_binding append (pure_binding (λ _, reported))).
-  Proof.
-    iIntros "#H !>" (p x w Hrow) "Hp Hw".
-    iApply (run_chain active append _ p (first x) second w (λ _ _, receiver p x)
-      with "(H [//] Hp Hw) []").
-    - by iIntros (e after _) "Hp".
-    - iIntros (a after _) "Hp Hw". by iApply (run_succeed with "Hw Hp").
-  Qed.
+  Proof. apply return_after. Qed.
 End Typed.
 
 Section Services.
@@ -66,7 +70,8 @@ Section Services.
   Local Notation count := (GraphMeasure.measure cfg γ η δ ζ m ListPayload).
 
   Definition self := reindex_binding work (λ x, (x,x)).
-  Definition callback := chain_binding self (pure_binding (λ _, reported)).
+  Definition answer {A} (value : A) := chain_binding self (pure_binding (λ _, value)).
+  Definition callback := answer reported.
 
   Lemma realize_self : realizable self.
   Proof.
@@ -74,8 +79,11 @@ Section Services.
       (GraphListAPI.realize_append cfg γ η δ ζ profile)).
   Qed.
 
-  Lemma realize_callback : realizable callback.
+  Lemma realize_answer {A} (value : A) : realizable (answer value).
   Proof. apply realize_chain; [exact realize_self|apply realize_pure]. Qed.
+
+  Lemma realize_callback : realizable callback.
+  Proof. apply realize_answer. Qed.
 
   Lemma self_contract : ⊢ list_call active loan first self.
   Proof.
@@ -91,10 +99,15 @@ Section Services.
     iSplitL "Hx"; first by iFrame. by iExists rs.
   Qed.
 
+  Lemma answer_contract {A} (value : A) :
+    ⊢ list_call active loan (respond cfg profile value) (answer value).
+  Proof.
+    iApply (return_after active loan cfg profile value self with "[]"). iApply self_contract.
+  Qed.
+
   Lemma sequence_contract : ⊢ sequence_spec cfg m γ η δ ζ sq callback.
   Proof.
-    iPoseProof (report_on_success active loan cfg profile m reported self
-      with "[]") as "#H"; first iApply self_contract.
+    iPoseProof (answer_contract reported) as "#H".
     iIntros "!>" (x w Henabled) "Hx Hw".
     iPoseProof ("H" $! x x w with "[//] [Hx] Hw") as "Hcall"; first by iFrame.
     iApply (run_effect_wand active callback with "Hcall"). by iIntros (out after _) "[_ Hx]".

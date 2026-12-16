@@ -36,19 +36,28 @@ Section Methods.
     intros Hrow. rewrite /append (proj2 (target_exact _ _ _ _) Hrow). apply append_result.
   Qed.
 
-  Definition method x := chain (related (append x)) (λ _, succeed reported).
+  Definition respond {A} (value : A) x := chain (related (append x)) (λ _, succeed value).
+
+  Lemma response_at {A} (value : A) w x h xs :
+    row w x h xs ->
+    effect_at (respond value x) w
+      (if admitted w x xs then Returned value else Raised (memory cfg))
+      (if admitted w x xs then grown w x h xs else w).
+  Proof.
+    intros Hrow. have Ha := related_ok (append x) w.
+    rewrite (append_at _ _ _ _ Hrow) in Ha. unfold respond. destruct (admitted w x xs).
+    - exact (chain_success_at _ _ tt w _ _ _ Ha (λ _ _, iff_refl _)).
+    - exact (chain_error_at _ _ (memory cfg) w w Ha).
+  Qed.
+
+  Definition method x := respond reported x.
 
   Lemma method_at w x h xs :
     row w x h xs ->
     effect_at (method x) w
       (if admitted w x xs then Returned reported else Raised (memory cfg))
       (if admitted w x xs then grown w x h xs else w).
-  Proof.
-    intros Hrow. have Ha := related_ok (append x) w.
-    rewrite (append_at _ _ _ _ Hrow) in Ha. unfold method. destruct (admitted w x xs).
-    - exact (chain_success_at _ _ tt w _ _ _ Ha (λ _ _, iff_refl _)).
-    - exact (chain_error_at _ _ (memory cfg) w w Ha).
-  Qed.
+  Proof. apply response_at. Qed.
 
   Definition callbacks : sequence_model state Id Id m := {|
     has_seq_length := has_seq_length base;
