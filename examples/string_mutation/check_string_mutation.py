@@ -123,6 +123,45 @@ fails(TypeError, array_concat, memoryview(b"abcd")[::2], buf)
 buf.append(0)  # no stale buffer exports, even on failure
 
 
+# The two descriptors for a self-concatenation are distinct. Releasing
+# both must restore the input count and allow its next resize.
+for raw in (b"", b"\0", b"left\0right"):
+    original = bytearray(raw)
+    empty = bytearray()
+    before = sys.getrefcount(original), sys.getrefcount(empty)
+    doubled = array_concat(original, original)
+    assert type(doubled) is bytearray and doubled == raw + raw
+    assert doubled is not original
+    assert array_concat(empty, original) == raw
+    assert array_concat(original, empty) == raw
+    assert (sys.getrefcount(original), sys.getrefcount(empty)) == before
+    original.append(33)
+    empty.append(42)
+    assert doubled == raw + raw
+
+
+class Rejecting:
+    def __init__(self, left):
+        self.left = left
+        self.calls = 0
+
+    def __buffer__(self, flags):
+        self.calls += 1
+        self.left[0] = 65
+        raise ValueError("rejected")
+
+
+left = bytearray(b"ab")
+rejected = Rejecting(left)
+fails(TypeError, array_concat, object(), rejected)
+assert rejected.calls == 0 and left == b"ab"
+before = sys.getrefcount(left)
+fails(TypeError, array_concat, left, rejected)
+assert rejected.calls == 1 and left == b"Ab"
+assert sys.getrefcount(left) == before
+left.append(33)
+
+
 class ChangesLeft:
     def __buffer__(self, flags):
         buf[0] = 65

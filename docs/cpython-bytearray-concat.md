@@ -64,3 +64,37 @@ The proof leaves the exporter, constructor, OOM handler, variadic adapter
 and release calls as separate obligations on their respective paths.
 `ByteArrayConcatOutput` produces an initialized row containing exactly the
 concatenated byte sequences before the callbacks release either export.
+
+## Known bytearrays and self-concatenation
+
+`ByteArrayConcatLinked.wp_array_concat_pair` specializes the generated
+caller to two rooted bytearray exporters. `wp_array_self_concat` uses
+one input handle, one root and one source fraction. The source fraction
+is split for the two simultaneous reads and recombined on return. Two
+independent descriptor addresses still enter the active registry. The
+first release returns the pin before the second release needs it.
+
+The concrete instantiation uses the [counted buffer runtime](cpython-bytearray.md)
+for both `PyObject_GetBuffer` and `PyBuffer_Release`, including the actual
+slots and `PyBuffer_FillInfo`. Both zero-flag acquisitions succeed. These
+proofs need no formatting service and no finalizer for either input.
+`ac_state` holds the input reference counts, export table, slot data, and
+format string. The separate reserve heap owns the pending exception
+indicator, which these pinned release paths leave untouched. The
+caller supplies backing storage permissions for each input, including
+a valid address for an empty view.
+
+The constructor side uses the checked allocator tables, the zero final
+word restriction from [the bytearray allocation proof](cpython-bytearray-new.md),
+and the actual `PyErr_NoMemory` recovery path. The same copy function and
+OOM handler serve both CPython bodies. Both outcomes restore the input
+owners and bytes. Success returns a private count-one bytearray with its
+allocation tickets, exact concatenation and trailing NUL when nonempty.
+The caller can publish or free this allocation separately. Failure
+returns NULL and the reserve state with the selected exception pending.
+
+The native Stable ABI test in `examples/string_mutation` checks aliased
+inputs, either side empty, embedded zeros, resize after release, skipped
+second callbacks, replacement of an exporter error and effects on the
+left input. The known-array theorems cover the built-in slots. Custom
+exporters must satisfy the more general callback obligations above.

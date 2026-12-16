@@ -4679,3 +4679,10 @@ implementations/cpython/CapsuleRegister.v
 implementations/cpython/CapsuleBuild.v
 implementations/cpython/CapsuleLinked.v
 implementations/cpython/TupleFreeCode.v
+implementations/cpython/ByteArrayConcatExport.v
+implementations/cpython/ByteArrayConcatBuffer.v
+implementations/cpython/ByteArrayConcatViews.v
+implementations/cpython/ByteArrayConcatPair.v
+implementations/cpython/ByteArrayConcatKnown.v
+implementations/cpython/ByteArrayConcatReserve.v
+implementations/cpython/ByteArrayConcatLinked.v
