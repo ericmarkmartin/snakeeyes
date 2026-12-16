@@ -28,6 +28,33 @@ requires no duplication of the caller's root. Publication produces a new
 root for the tuple and a fact about its complete contents.
 `index_after_pack` relates this fact to an indexed read.
 
+## A graph implementation with a size limit
+
+[The executable policy](../theories/Runtime/Packing.v) uses a cached
+empty tuple and a per-allocation limit. For a nonempty request within
+the limit, the policy selects an identity outside the graph domain,
+fills the private slots and publishes the tuple. Over the limit, it
+leaves the sequence store unchanged and sets the allocation exception.
+`refines` proves that each prediction satisfies the original relation
+when the tuple class, singleton and supplied objects are available.
+
+The [Iris implementation](../theories/Iris/Packing.v) checks the count,
+decodes each handle under a temporarily opened loan and
+[builds the result](../theories/Iris/PackBuilder.v). The
+[logical execution](../theories/Iris/PackExecution.v) establishes the
+same result for arbitrary argument lists covered by the input roots.
+The two proof layers let a client use the portable contract or reason
+about the exact identity and error policy of this implementation.
+
+[One complete execution](../examples/tuple_pack/Execution.v) starts
+with an initialized list and gets the empty tuple twice. Both results
+own a root to the same singleton. Next the example packs the list
+twice, [releases the original list root](../theories/Iris/PackProjection.v),
+acquires a new root from the second tuple slot and drops the tuple
+root. Finally, a three-slot request exceeds the two-slot limit. All
+caller roots survive that failure. This example defers collection
+after a root is dropped.
+
 ## Clients
 
 The [generated C proofs](../examples/tuple_pack/Proof.v) use
@@ -35,4 +62,12 @@ The [generated C proofs](../examples/tuple_pack/Proof.v) use
 including a client that loads the same local twice. The
 [native tests](../examples/tuple_pack/check_tuple_pack.py) check object
 identity, count both new references on CPython and use a weak reference
-to check that a single surviving tuple keeps the element alive.
+to check that a single surviving tuple keeps the element alive. A second
+test retains a tuple element, then observes that it outlives the tuple.
+
+[The linked client proofs](../examples/tuple_pack/Graph.v) use a
+[typed entry link](../theories/CAPI/PackLink.v) and a stable table of
+opaque pointers. The empty client gets the singleton's exact address.
+The repeated client gets the fresh tuple address or null with the
+allocation error pending. The proof that an actual foreign body
+realizes this link remains an implementation obligation.

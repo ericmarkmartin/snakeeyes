@@ -40,3 +40,31 @@ assert ref() is both[1]
 del both
 gc.collect()
 assert ref() is None
+
+
+def project_after_release():
+    class Input(list):
+        def __iter__(self):
+            raise AssertionError("packing should never iterate over an element")
+
+        def __len__(self):
+            raise AssertionError("packing should never ask for an element's length")
+
+    left, right = empty(), empty()
+    assert left is right
+    item = Input([object()])
+    seen = weakref.ref(item)
+    packed = repeat(item)
+    del item
+    gc.collect()
+    projected = packed[1]
+    assert projected is seen() is packed[0]
+    del packed
+    gc.collect()
+    assert seen() is projected
+    del projected
+    gc.collect()
+    assert seen() is None
+
+
+project_after_release()

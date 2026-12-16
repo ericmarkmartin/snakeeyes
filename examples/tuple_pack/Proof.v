@@ -14,17 +14,25 @@ Section Clients.
   Local Notation ref := (argument receiver).
   Local Notation result := (object_post runtime owned).
 
+  Lemma wp_empty_call client api Φ :
+    fntbl_entry client (impl_client_empty api) -∗
+    WP pack_call api (i2v 0 ssize_t,[]) {{ Φ }} -∗ WP Call (Val client) [] {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcall". iApply (wp_nullary with "Hfn"). iIntros (blocks).
+    rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_cast_int _ _ (i2v 0 ssize_t) 0); [done|done|]. iNext.
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hv". by iApply wps_return.
+  Qed.
+
   Theorem wp_empty client api w :
     fntbl_entry client (impl_client_empty api) -∗ spec 0%nat api -∗ runtime w None -∗
     WP Call (Val client) [] {{ r, result (pack m [] w) r }}.
   Proof.
-    iIntros "Hfn Hapi Hw". iApply (wp_nullary with "Hfn"). iIntros (blocks).
-    rewrite /subst_stmt /subst_l /subst /=.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_cast_int _ _ (i2v 0 ssize_t) 0); [done|done|]. iNext.
+    iIntros "Hfn Hapi Hw". iApply (wp_empty_call with "Hfn").
     iPoseProof (wp_pack m runtime receiver owned 0%nat api (i2v 0 ssize_t) [] [] w
       eq_refl eq_refl (covers_self _) with "Hapi [] Hw") as "Hcall"; first by rewrite /borrowed_list /=.
-    iApply (wp_wand with "Hcall"). iIntros (v) "[_ Hv]". by iApply wps_return.
+    iApply (wp_wand with "Hcall"). iIntros (v) "[_ $]".
   Qed.
 
   Theorem wp_single client api p x w :
@@ -64,22 +72,31 @@ Section Clients.
     by iApply (forget_pointer with "Hb").
   Qed.
 
+  Lemma wp_repeat_call client api p Φ :
+    fntbl_entry client (impl_client_repeat api) -∗
+    WP pack_call api (i2v 2 ssize_t,[p;p]) {{ Φ }} -∗ WP call_ptr client p {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcall". iApply (wp_unary with "Hfn"). iIntros (a blocks Ha) "Ha".
+    rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_cast_int _ _ (i2v 2 ssize_t) 2); [done|done|]. iNext.
+    do 2 (iApply (wp_ptr_local _ _ _ Ha with "Ha"); iIntros "Ha").
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hv".
+    iApply wps_return. iFrame "Hv". by iApply (forget_pointer with "Ha").
+  Qed.
+
   (* A single incoming reference justifies reading the pointer twice. *)
   Theorem wp_repeat client api p x w :
     fntbl_entry client (impl_client_repeat api) -∗ spec 2%nat api -∗
     ref p x -∗ runtime w None -∗
     WP call_ptr client p {{ r, ref p x ∗ result (pack m [x;x] w) r }}.
   Proof.
-    iIntros "Hfn Hapi Hp Hw". iApply (wp_unary with "Hfn"). iIntros (a blocks Ha) "Ha".
-    rewrite /subst_stmt /subst_l /subst /=.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_cast_int _ _ (i2v 2 ssize_t) 2); [done|done|]. iNext.
-    do 2 (iApply (wp_ptr_local _ _ _ Ha with "Ha"); iIntros "Ha").
+    iIntros "Hfn Hapi Hp Hw". iApply (wp_repeat_call with "Hfn").
     iPoseProof (wp_pack m runtime receiver owned 2%nat api (i2v 2 ssize_t) [(p,x);(p,x)] _ w
       eq_refl eq_refl (covers_twice (p,x)) with "Hapi [Hp] Hw") as "Hcall".
     { by rewrite /borrowed_list /= right_id. }
     iApply (wp_wand with "Hcall"). iIntros (v) "[Hp Hr]".
     iEval (rewrite /borrowed_list /= right_id) in "Hp".
-    iApply wps_return. iFrame "Hp Hr". by iApply (forget_pointer with "Ha").
+    by iFrame.
   Qed.
 End Clients.

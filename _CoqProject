@@ -557,6 +557,7 @@ theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
 theories/Runtime/OverflowCell.v
+theories/Runtime/Packing.v
 theories/Runtime/ParseArgs.v
 theories/Runtime/ParseChoice.v
 theories/Runtime/ParseConverters.v
@@ -1271,7 +1272,12 @@ theories/Iris/OptionalPublication.v
 theories/Iris/OutputCell.v
 theories/Iris/OverflowCell.v
 theories/Iris/Ownership.v
+theories/Iris/PackBuilder.v
+theories/Iris/PackExecution.v
+theories/Iris/PackProjection.v
+theories/Iris/PackState.v
 theories/Iris/PackedCall.v
+theories/Iris/Packing.v
 theories/Iris/ParseArgs.v
 theories/Iris/ParseBinary.v
 theories/Iris/ParseChoice.v
@@ -2503,6 +2509,7 @@ theories/CAPI/Output.v
 theories/CAPI/OutputCall.v
 theories/CAPI/OutputCell.v
 theories/CAPI/OverflowCell.v
+theories/CAPI/PackLink.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseChoice.v
 theories/CAPI/ParseConverters.v
@@ -3176,6 +3183,8 @@ examples/truth/Code.v
 examples/truth/GraphTruth.v
 examples/truth/Proof.v
 examples/tuple_pack/Code.v
+examples/tuple_pack/Execution.v
+examples/tuple_pack/Graph.v
 examples/tuple_pack/Proof.v
 examples/type_info/Code.v
 examples/type_info/Proof.v
