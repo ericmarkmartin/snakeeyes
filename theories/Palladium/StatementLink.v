@@ -13,7 +13,8 @@ From SnakeEyes.Runtime Require Import Attributes.
 From SnakeEyes.Palladium Require Import ManagerCalls ManagerExit ManagerCleanup
   ManagerSimple ManagerSimpleWP WithTyping.
 From SnakeEyes.Palladium Require Import StatementSlots WithTail WithTailRuns WithTailWP
-  Statements StatementCheck StatementRuns StatementRecoveryWP StatementFinallyWP StatementTyping WithLink.
+  Statements StatementCheck StatementRuns StatementRecoveryWP StatementFinallyWP StatementRaise StatementRaiseWP
+  StatementTyping WithLink.
 
 Definition fixed_slots {Id} (identity : Id) (table : pools Id) := identity :: pool_roots table.
 Definition statement_services {W} `{Countable Id, !objectsG Σ Id}
@@ -83,25 +84,30 @@ Section Execution.
   Variable code : Stmt.code.
   Variable xs : list Id.
   Variable w : W.
-  Local Notation ready := (statement_needs actual model table needs s names source code xs w).
-  Local Notation action := (evaluate_statement actual model table s names source).
-  Local Notation proof := (job_wp δ (program code xs)
+  Section Service.
+  Variable missing : inactive_service W Id.
+  Local Notation ready := (statement_needs_with actual model table needs missing s names source code xs w).
+  Local Notation action := (evaluate_statement_with actual model table missing s names source).
+  Local Notation proof := (job_wp δ
+    (statement_stack_with p s config (embed_code seg) table missing code xs)
     (statement_post managed hold fixed action xs w)).
 
-  Theorem link_statement :
+  Theorem link_statement_with :
     returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
     check_parameters table names (length xs) source = Some code -> ready ->
     (∀ t, exit_inputs_ready heap (model t) (none_value config)) ->
-    (□ ∀ t, linked_at t) -∗
+    inactive_control γ heap extra missing -∗ (□ ∀ t, linked_at t) -∗
     (□ ∀ t, method_spec (model t) (state t) hold (ops t lookup_job)) -∗
     (□ ∀ t, scoped_test_spec (model t) state hold t (ops t verdict_job)) -∗
     fixed -∗ refs xs -∗ managed w None -∗ proof.
   Proof.
     intros Hr Hp Hcheck Hready Hargs.
     apply parameters_valid in Hcheck as (_ & Hlen & Hemit).
-    iIntros "#Hcalls #Hlookup #Htest".
+    iIntros "#Hinactive #Hcalls #Hlookup #Htest".
     iApply (typed_statement actual model table needs state hold fixed δ protocol execute
-      s names source code xs w Hlen Hemit Hready with "[] [] []"); last iApply managed_finally.
+      missing s names source code xs w Hlen Hemit Hready with "[] [] [] []").
+    4: iApply (managed_raise with "Hinactive").
+    3: iApply managed_finally.
     2: iApply managed_recovery.
     iIntros "!>" (t).
     iPoseProof ("Hcalls" $! t) as "#Hbase".
@@ -121,6 +127,42 @@ Section Execution.
       iApply (implement_scoped_leave with "Hexit Hverdict Hrestore Hdrop").
   Qed.
 
+  Theorem link_direct_statement_with :
+    returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
+    check_parameters table names (length xs) source = Some code -> ready ->
+    (∀ t, exit_inputs_ready heap (model t) (none_value config)) ->
+    graph (special_methods config) = heap -> no_binding_needed config ->
+    (∀ which x u, live (heap u) (missing_error config which x u)) ->
+    verdict_ready config heap ->
+    inactive_control γ heap extra missing -∗ (□ ∀ t, linked_at t) -∗ fixed -∗ refs xs -∗ managed w None -∗ proof.
+  Proof.
+    intros Hr Hp Hcheck Hneeded Hargs Hgraph Hd Hmissing Htest.
+    iIntros "#Hinactive #Hcalls".
+    iApply (link_statement_with Hr Hp Hcheck Hneeded Hargs with "Hinactive Hcalls [] []").
+    - iIntros "!>" (t). by iApply (stack_lookup_direct _ _ _ _ _ _ _ _ _ Hgraph Hd Hmissing).
+    - iIntros "!>" (t). by iApply (stack_test_direct _ _ _ _ _ _ _ _ _ Htest).
+  Qed.
+  End Service.
+
+  Local Notation ready := (statement_needs actual model table needs s names source code xs w).
+  Local Notation action := (evaluate_statement actual model table s names source).
+  Local Notation proof := (job_wp δ (program code xs)
+    (statement_post managed hold fixed action xs w)).
+
+  Theorem link_statement :
+    returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
+    check_parameters table names (length xs) source = Some code -> ready ->
+    (∀ t, exit_inputs_ready heap (model t) (none_value config)) ->
+    (□ ∀ t, linked_at t) -∗
+    (□ ∀ t, method_spec (model t) (state t) hold (ops t lookup_job)) -∗
+    (□ ∀ t, scoped_test_spec (model t) state hold t (ops t verdict_job)) -∗
+    fixed -∗ refs xs -∗ managed w None -∗ proof.
+  Proof.
+    intros Hr Hp Hcheck Hneeded Hargs.
+    iApply (link_statement_with inactive_unavailable Hr Hp Hcheck Hneeded Hargs
+      with "[]"). iApply no_inactive_control.
+  Qed.
+
   Theorem link_direct_statement :
     returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
     check_parameters table names (length xs) source = Some code -> ready ->
@@ -131,9 +173,7 @@ Section Execution.
     (□ ∀ t, linked_at t) -∗ fixed -∗ refs xs -∗ managed w None -∗ proof.
   Proof.
     intros Hr Hp Hcheck Hneeded Hargs Hgraph Hd Hmissing Htest.
-    iIntros "#Hcalls".
-    iApply (link_statement Hr Hp Hcheck Hneeded Hargs with "Hcalls [] []").
-    - iIntros "!>" (t). by iApply (stack_lookup_direct _ _ _ _ _ _ _ _ _ Hgraph Hd Hmissing).
-    - iIntros "!>" (t). by iApply (stack_test_direct _ _ _ _ _ _ _ _ _ Htest).
+    iApply (link_direct_statement_with inactive_unavailable Hr Hp Hcheck Hneeded Hargs
+      Hgraph Hd Hmissing Htest with "[]"). iApply no_inactive_control.
   Qed.
 End Execution.

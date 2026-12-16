@@ -44,6 +44,7 @@ Section Check.
      remain visible by explicit write-back. *)
   Fixpoint check_statement names (s : Stmt.statement Name) : option Stmt.code :=
     match s with
+    | Stmt.Raise => Some Stmt.Propagate
     | Stmt.End result => Stmt.Finish <$> object_code table names result
     | Stmt.With operand name suite next =>
         object_code table names (Expr.Return operand) ≫= λ header,

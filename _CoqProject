@@ -2208,6 +2208,9 @@ theories/Palladium/ProjectionRuns.v
 theories/Palladium/ProjectionSweep.v
 theories/Palladium/PublicBinding.v
 theories/Palladium/QueryTransfer.v
+theories/Palladium/RaiseProgram.v
+theories/Palladium/RaiseProof.v
+theories/Palladium/RaiseResult.v
 theories/Palladium/RaisingExamples.v
 theories/Palladium/RecursiveBody.v
 theories/Palladium/RecursiveCases.v
@@ -2378,6 +2381,8 @@ theories/Palladium/StatementFinallyWP.v
 theories/Palladium/StatementGraph.v
 theories/Palladium/StatementLink.v
 theories/Palladium/StatementProjection.v
+theories/Palladium/StatementRaise.v
+theories/Palladium/StatementRaiseWP.v
 theories/Palladium/StatementRecovery.v
 theories/Palladium/StatementRecoveryWP.v
 theories/Palladium/StatementRuns.v
@@ -2844,6 +2849,8 @@ examples/c_functions/NormalizedNested.v
 examples/c_functions/NormalizedRelay.v
 examples/c_functions/NormalizedSafety.v
 examples/c_functions/Proof.v
+examples/c_functions/RaiseHistory.v
+examples/c_functions/RaiseVerification.v
 examples/c_functions/RelayException.v
 examples/c_functions/RelayHistory.v
 examples/c_functions/RelayRecovery.v

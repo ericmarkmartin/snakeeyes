@@ -3,22 +3,67 @@ From iris.program_logic Require Import weakestpre adequacy.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Result Effects ContextManager ExceptionStack Tracing.
 From SnakeEyes.Iris Require Import Ownership RootList Collection Tracing GraphBootstrap
-  ExceptionStack ContextManager.
-From SnakeEyes.Palladium Require Import Language Expression ExpressionGraph Lockstep
+  ExceptionStack ContextManager ContextScope.
+From SnakeEyes.Palladium Require Import Language Expression ExpressionMachine ExpressionGraph Lockstep
   SequentialWP HandlerAssets Phases PhaseWP ManagerAssets ScopedCompletion SortServices
-  StatementSlots Statements StatementCheck StatementRuns StatementTyping StatementLink WithTailWP.
+  StatementSlots StatementRaise Statements StatementCheck StatementRuns StatementTyping StatementLink WithTailWP.
 
 (* This syntactic test discharges operation requirements for programs
    using only local and literal loads, scalar constants and shared
    stack calls. A method proof is still needed for the calls. *)
-Fixpoint statement_sites (c : Stmt.code) :=
+Inductive statement_request :=
+  | ExpressionRequest (op : instruction)
+  | InactiveRaise.
+
+Definition statement_ops ops := ExpressionRequest <$> service_sites SharedCalls ops.
+
+(* A handler always has an active error. A cleanup can also run
+   after a normal return, so it only inherits a known handler. *)
+Fixpoint sites_under (active : bool) (c : Stmt.code) :=
   match c with
-  | Stmt.Finish ops => service_sites SharedCalls ops
+  | Stmt.Finish ops => statement_ops ops
   | Stmt.Manage ops _ body next =>
-      service_sites SharedCalls ops ++ statement_sites body ++ statement_sites next
-  | Stmt.Handle body recover | Stmt.Ensure _ body recover =>
-      statement_sites body ++ statement_sites recover
+      statement_ops ops ++ sites_under active body ++ sites_under active next
+  | Stmt.Handle body recover => sites_under active body ++ sites_under true recover
+  | Stmt.Ensure _ body cleanup => sites_under active body ++ sites_under active cleanup
+  | Stmt.Propagate => if active then [] else [InactiveRaise]
   end.
+Definition statement_sites := sites_under false.
+
+Lemma no_statement_ops ops : statement_ops ops = [] -> service_sites SharedCalls ops = [].
+Proof. rewrite /statement_ops. by destruct (service_sites SharedCalls ops). Qed.
+
+Lemma services_under `{EqDecision Name} {W Slot}
+    `{Countable Id, !objectsG Σ Id} (api : handler_stack Id -> expression_runtime W Id)
+    (model : handler_stack Id -> context_model W Id Slot Id) table γ heap (extra : W -> iProp Σ)
+    (missing : inactive_service W Id) t names (s : Stmt.statement Name) code xs w active :
+  (active = true -> ∀ u, raise_ready missing t u) ->
+  check_statement table names s = Some code -> sites_under active code = [] ->
+  statement_needs_with api model table (λ scope, statement_services (api scope) table γ heap extra)
+    missing t names s code xs w.
+Proof.
+  revert t names code xs w active. induction s as
+    [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
+     suite IHbody clause IHcleanup|] using Stmt.statement_cases; intros t names code xs w active Hv.
+  - intros Hcheck Hsites. apply fmap_Some in Hcheck as (ops & _ & ->).
+    by apply no_services, no_statement_ops.
+  - intros Hcheck Hsites. apply check_manager_statement in Hcheck
+      as (header & body & follow & -> & Hh & Hb & Hn).
+    apply app_eq_nil in Hsites as [Hheader [Hbody Hnext]%app_eq_nil].
+    split; first by apply no_services, no_statement_ops.
+    intros saved v u _. split; first by apply (IHbody _ _ _ _ _ active).
+    intros. by apply (IHnext _ _ _ _ _ active).
+  - intros Hcheck Hsites. apply check_attempt in Hcheck as (body & recover & -> & Hb & Hr).
+    apply app_eq_nil in Hsites as [Hbody Hrecover].
+    split; first by apply (IHbody _ _ _ _ _ active). intros ys e u _.
+    apply (IHhandler _ _ _ _ _ true); try done. intros _ z. by apply (raise_active _ _ _ e).
+  - intros Hcheck Hsites. apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
+    apply app_eq_nil in Hsites as [Hbody Hcleanup].
+    apply needs_finally_with. split; first by apply (IHbody _ _ _ _ _ active).
+    intros ys prior mid Hwork. apply (IHcleanup _ _ _ _ _ active); try done.
+    intros Hactive z. destruct prior as [x|e]; [by apply Hv|by apply (raise_active _ _ _ e)].
+  - intros [= <-] Hsites. apply Hv. by destruct active.
+Qed.
 
 Lemma no_statement_services `{EqDecision Name} {W Slot}
     `{Countable Id, !objectsG Σ Id} (api : handler_stack Id -> expression_runtime W Id)
@@ -27,23 +72,7 @@ Lemma no_statement_services `{EqDecision Name} {W Slot}
   check_statement table names s = Some code -> statement_sites code = [] ->
   statement_needs api model table (λ scope, statement_services (api scope) table γ heap extra)
     t names s code xs w.
-Proof.
-  revert t names code xs w. induction s as
-    [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
-     suite IHbody clause IHcleanup] using Stmt.statement_cases; intros t names code xs w.
-  - intros Hcheck Hsites. apply fmap_Some in Hcheck as (ops & _ & ->). by apply no_services.
-  - intros Hcheck Hsites. apply check_manager_statement in Hcheck
-      as (header & body & follow & -> & Hh & Hb & Hn).
-    apply app_eq_nil in Hsites as [Hheader [Hbody Hnext]%app_eq_nil].
-    split; first by apply no_services. intros saved v u _.
-    split; first by apply IHbody. intros. by apply IHnext.
-  - intros Hcheck Hsites. apply check_attempt in Hcheck as (body & recover & -> & Hb & Hr).
-    apply app_eq_nil in Hsites as [Hbody Hrecover].
-    split; first by apply IHbody. intros. by apply IHhandler.
-  - intros Hcheck Hsites. apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
-    apply app_eq_nil in Hsites as [Hbody Hcleanup].
-    apply needs_finally. split; first by apply IHbody. intros. by apply IHcleanup.
-Qed.
+Proof. intros. by apply (services_under _ _ _ _ _ _ inactive_unavailable _ _ _ _ _ _ false). Qed.
 
 Definition local_observation {Id} (r : local_result Id Id Id) :=
   match r.2 with Returned x => Returned (Completed x) | Raised e => Raised e end.

@@ -11,7 +11,7 @@ From SnakeEyes.Palladium Require Import Language Binding Expression ExpressionFr
   StackProgram ManagerStack ManagerAssets ManagerSimple ManagerMethodSafety
   SavedGlobalModel GetterHeap ManagerHeap ManagerMethod ManagerMethodTyping
   Phases PhaseWP StatementSlots Statements StatementRuns StatementTyping WithTailWP StatementLink
-  StatementGraph StatementCheck ShadowProgram.
+  StatementGraph StatementCheck StatementRaise StatementRaiseWP ShadowProgram.
 
 Local Open Scope nat_scope.
 
@@ -48,27 +48,29 @@ Section Verified.
 
   (* The installed Python and native entries are shared by any
      checked statement whose expressions use only loads and calls. *)
-  Theorem link_shadow_statement identity (names : list string) source code xs w :
+  Theorem link_shadow_statement_with s missing identity (names : list string) source code xs w :
     check_parameters shadow_table names (length xs) source = Some code ->
-    statement_sites code = [] ->
-    list_roots γ (fixed_slots identity shadow_table) -∗ list_roots γ xs -∗ rt w None -∗
-    job_wp δ (statement_stack (shadow_stack fails) outer_scope (shadow_config fails)
-      id shadow_table code xs)
-      (statement_post rt (root γ) (list_roots γ (fixed_slots identity shadow_table))
-        (evaluate_statement (shadow_effective fails) (shadow_models fails)
-          shadow_table outer_scope names source) xs w).
+    statement_needs_with (shadow_effective fails) (shadow_models fails) shadow_table
+      (λ t, statement_services (shadow_effective fails t) shadow_table γ manager_heap extra)
+      missing s names source code xs w ->
+    inactive_control γ manager_heap extra missing -∗
+    list_roots γ (fixed_slots identity shadow_table) -∗ list_roots γ xs -∗ managed_runtime γ η δ manager_heap extra s w None -∗
+    job_wp δ (statement_stack_with (shadow_stack fails) s (shadow_config fails)
+      id shadow_table missing code xs)
+      (statement_post (managed_runtime γ η δ manager_heap extra s) (root γ) (list_roots γ (fixed_slots identity shadow_table))
+        (evaluate_statement_with (shadow_effective fails) (shadow_models fails)
+          shadow_table missing s names source) xs w).
   Proof.
-    iIntros (Hcheck Hsites) "Hf Hxs Hw".
-    iApply (link_direct_statement (shadow_stack fails) outer_scope (shadow_config fails)
+    iIntros (Hcheck Hneeds) "#Hinactive Hf Hxs Hw".
+    iApply (link_direct_statement_with (shadow_stack fails) s (shadow_config fails)
       shadow_dispatch (shadow_api fails) (frame_participant (shadow_api fails) manager_bodies)
       (single_segment (shadow_api fails) manager_bodies) (λ t, callbacks (reject_call (scoped_error t)))
-      shadow_table identity γ η δ manager_heap extra names source code xs w
-      with "[] Hf Hxs Hw").
+      shadow_table identity γ η δ manager_heap extra names source code xs w missing
+      with "Hinactive [] Hf Hxs Hw").
     - apply frame_returns.
     - done.
     - done.
-    - apply no_statement_services; last done.
-      by apply parameters_valid in Hcheck as (_ & _ & Hcheck).
+    - exact Hneeds.
     - intros t. apply (ready_exit_inputs ExitSuppresses).
     - done.
     - exact direct_special.
@@ -80,6 +82,24 @@ Section Verified.
       + intros u. rewrite /scoped_error. by case_bool_decide; exists (global_plain []).
       + by iIntros (u) "$".
       + apply shadow_ready.
+  Qed.
+
+  Theorem link_shadow_statement identity (names : list string) source code xs w :
+    check_parameters shadow_table names (length xs) source = Some code ->
+    statement_sites code = [] ->
+    list_roots γ (fixed_slots identity shadow_table) -∗ list_roots γ xs -∗ rt w None -∗
+    job_wp δ (statement_stack (shadow_stack fails) outer_scope (shadow_config fails)
+      id shadow_table code xs)
+      (statement_post rt (root γ) (list_roots γ (fixed_slots identity shadow_table))
+        (evaluate_statement (shadow_effective fails) (shadow_models fails)
+          shadow_table outer_scope names source) xs w).
+  Proof.
+    intros Hcheck Hsites.
+    iApply (link_shadow_statement_with outer_scope inactive_unavailable identity
+      names source code xs w Hcheck with "[]").
+    - apply no_statement_services; last done.
+      by apply parameters_valid in Hcheck as (_ & _ & Hcheck).
+    - iApply no_inactive_control.
   Qed.
 
   Theorem shadow_link w :

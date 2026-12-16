@@ -223,6 +223,15 @@ or raised object on CPython. The test uses the same C Echo for the
 body and successful retry. The rejecting callee inspects
 `sys.exception()` in Python.
 
+[RaiseVerification.v](../examples/c_functions/RaiseVerification.v)
+uses the same increment history as the bare handler. The difference
+is an additional [bare raise](palladium.md#bare-raise) in cleanup.
+After entry raises 13, a retry with Echo on that same identity still
+increments it. The caller sees pending 13 instead of a returned
+object. [RaiseHistory.v](../examples/c_functions/RaiseHistory.v)
+proves that re-raising itself makes no C call. If the retry raises
+17 while handling 13, cleanup propagates 17.
+
 ## More examples
 
 | Python behavior | Consequence checked with generated C |

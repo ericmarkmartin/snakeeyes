@@ -18,14 +18,15 @@ Definition manager_class w :=
 (* The two outer with-statements use distinct code identities.
    Both hold the same immutable name tuple as the entry frame.
    The nested example at 22, handler at 23 and three cleanup
-   examples at 24–26 use only their parameters. *)
+   examples at 24–26 use only their parameters. The re-raise
+   examples at 27–29 also need no constants or names. *)
 Definition manager_base : object_heap nat :=
   <[20 := Some (global_plain [10])]> (<[21 := Some (global_plain [10])]>
   (<[0 := Some global_meta]> (<[2 := Some global_receiver]>
   (<[3 := Some (global_plain [4])]> (<[4 := Some (global_plain [2;10])]>
   (<[5 := Some (global_plain [15])]> (<[15 := Some (global_plain [8])]>
   (<[10 := Some (global_names [6])]>
-    (gset_to_gmap (Some (global_plain [])) ({[6;7;8;9;11;12;13;14;16;17;18;19;22;23;24;25;26]} : gset nat)))))))))).
+    (gset_to_gmap (Some (global_plain [])) ({[6;7;8;9;11;12;13;14;16;17;18;19;22;23;24;25;26;27;28;29]} : gset nat)))))))))).
 Definition manager_heap w := <[1 := Some (manager_class w)]> manager_base.
 
 Lemma manager_closed w : heap_closed (manager_heap w).

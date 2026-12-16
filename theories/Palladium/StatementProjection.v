@@ -3,7 +3,7 @@ From stdpp Require Import list countable.
 From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack.
 From SnakeEyes.Iris Require Import ContextScope.
 From SnakeEyes.Palladium Require Import Expression FrameProjection WithProjection
-  StatementSlots WithTail Statements StatementCheck StatementRecovery.
+  StatementSlots WithTail Statements StatementCheck StatementRecovery StatementRaise.
 
 (* One direction is sufficient. A binding may implement fewer
    outcomes than the specification. Its safety and any concrete
@@ -51,8 +51,12 @@ Section Projection.
   Variable Hlink : scope_projection.
   Context `{EqDecision Name}.
   Variable table : pools Id.
-  Local Notation public := (evaluate_statement high model table).
-  Local Notation private := (evaluate_statement low actual table).
+  Section Service.
+  Variable spec : inactive_service W Id.
+  Variable impl : inactive_service V Id.
+  Hypothesis Hmissing : projects spec impl.
+  Local Notation public := (evaluate_statement_with high model table spec).
+  Local Notation private := (evaluate_statement_with low actual table impl).
   Local Notation expression api s := (statement_expression (api s) table).
 
   Lemma projects_result s (names : list Name) result code xs :
@@ -79,13 +83,13 @@ Section Projection.
   (* Both the result and the updated local vector are preserved.
      In particular a handler or a suppression continuation resumes
      with the local vector from the concrete exceptional completion. *)
-  Theorem project_statement s (names : list Name) source code xs :
+  Theorem project_statement_with s (names : list Name) source code xs :
     length xs = length names -> check_statement table names source = Some code ->
     projects (public s names source xs) (private s names source xs).
   Proof.
     revert s names code xs. induction source as
       [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
-       suite IHbody clause IHcleanup] using Stmt.statement_cases; intros s names code xs; intros Hlen Hcheck v out t Hv Hrun.
+       suite IHbody clause IHcleanup|] using Stmt.statement_cases; intros s names code xs; intros Hlen Hcheck v out t Hv Hrun.
     - apply fmap_Some in Hcheck as (ops & Hcode & ->). destruct Hrun as [Hxs Hanswer].
       destruct (projects_result s _ _ _ xs Hlen Hcode _ _ _ Hv Hanswer) as [Hok Ht].
       by split.
@@ -101,7 +105,7 @@ Section Projection.
       have Hrest : after_leave (public s (name::names) next) ys answer
           (view z) current (view t) ∧ valid t.
       { destruct answer as [[a|]|e]; try by destruct Hnext as [-> ->].
-        have He : length ys = length (x::xs) := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+        have He : length ys = length (x::xs) := statement_layout_with _ _ _ _ _ _ _ _ _ _ _ Hwork.
         exact (IHnext s _ _ ys (eq_trans He Hslots) Hn _ _ _ Hz Hnext). }
       destruct Hrest as [Hcontinue Ht]. split; last done.
       exists (Returned (saved,x)),(view mid). split; first done.
@@ -111,17 +115,32 @@ Section Projection.
       destruct (IHbody s _ _ _ Hlen Hb _ _ _ Hv Hwork) as [Hbody Hmid].
       destruct reason as [x|e].
       + destruct Hnext as [-> ->]. split; last done. by exists ys,(Returned x),(view mid).
-      + have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+      + have He : length ys = length xs := statement_layout_with _ _ _ _ _ _ _ _ _ _ _ Hwork.
         destruct (IHhandler (push_frame (Some e) s) names recover ys
           (eq_trans He Hlen) Hr _ _ _ Hmid Hnext) as [Hhandler Ht].
         split; last done. by exists ys,(Raised e),(view mid).
     - apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
-      rewrite evaluate_finally in Hrun. rewrite evaluate_finally.
+      rewrite evaluate_finally_with in Hrun. rewrite evaluate_finally_with.
       destruct Hrun as (ys & prior & mid & current & Hwork & Hlast & ->).
       destruct (IHbody s _ _ _ Hlen Hb _ _ _ Hv Hwork) as [Hbody Hmid].
-      have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+      have He : length ys = length xs := statement_layout_with _ _ _ _ _ _ _ _ _ _ _ Hwork.
       destruct (IHcleanup (exit_stack s prior) names cleanup ys
         (eq_trans He Hlen) Hc _ _ _ Hmid Hlast) as [Hcleanup Ht].
       split; last done. by exists ys,prior,(view mid),current.
+    - destruct Hrun as (e & He & ->).
+      unfold raise_error in He. destruct (visible_handler s) as [x|] eqn:Hvis.
+      + destruct He as [-> ->]. split; last done.
+        exists x. by rewrite /raise_error Hvis.
+      + destruct (Hmissing _ _ _ Hv He) as [Hpub Ht]. split; last done.
+        exists e. by rewrite /raise_error Hvis.
+  Qed.
+  End Service.
+
+  Theorem project_statement s (names : list Name) source code xs :
+    length xs = length names -> check_statement table names source = Some code ->
+    projects (evaluate_statement high model table s names source xs)
+      (evaluate_statement low actual table s names source xs).
+  Proof.
+    apply (project_statement_with inactive_unavailable inactive_unavailable); done.
   Qed.
 End Projection.

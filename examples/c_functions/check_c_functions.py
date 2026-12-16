@@ -440,9 +440,9 @@ for failing_entry in (None, 1, 2):
     check_nested_binding(failing_entry)
 
 
-# All four clients protect the same manager operation. A normal
+# These clients protect the same manager operation. A normal
 # cleanup preserves its exit, an explicit return overrides it, and
-# the last client catches an exception raised by cleanup itself.
+# recovery or re-raising can nest inside a cleanup or a handler.
 def rescue(manager, x, echo, retry):
     try:
         with manager as x:
@@ -480,6 +480,18 @@ def recover_again(manager, x, echo, retry):
             return retry(x)
         except:
             return echo(x)
+
+
+def propagate_retry(manager, x, echo, retry):
+    try:
+        with manager as x:
+            return echo(x)
+        return x
+    except:
+        try:
+            return retry(x)
+        finally:
+            raise
 
 
 def check_cleanup(client, installed, abort, reject):
@@ -552,7 +564,7 @@ def check_cleanup(client, installed, abort, reject):
     expected = [] if abort else [(x, previous)]
     if installed and not abort:
         expected.append((None, previous))
-    if client is not rescue or pending is not None:
+    if client not in (rescue, propagate_retry) or pending is not None:
         argument = echo_fn if client is return_instead else x
         expected.append((argument if reject else x, pending if pending is not None else previous))
         if reject:
@@ -560,7 +572,7 @@ def check_cleanup(client, installed, abort, reject):
             if client is recover_again:
                 expected.append((x, pending))
                 pending = None
-        elif client is not discard_answer:
+        elif client not in (discard_answer, propagate_retry):
             pending = None
             x = argument
     assert seen == expected
@@ -568,8 +580,58 @@ def check_cleanup(client, installed, abort, reject):
     assert outcome is (pending if raised else x)
 
 
-for routine in (rescue, discard_answer, return_instead, recover_again):
+for routine in (rescue, discard_answer, return_instead, recover_again, propagate_retry):
     for saved in (False, True):
         for abort_getter in (False, True):
             for reject_call in (False, True):
                 check_cleanup(routine, saved, abort_getter, reject_call)
+
+
+def no_active_handler(x, echo):
+    try:
+        raise
+    except:
+        try:
+            return echo(x)
+        finally:
+            raise
+
+
+def inherited_handler(x, echo):
+    try:
+        return echo(x)
+    finally:
+        raise
+
+
+def check_active(client, x):
+    seen = []
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            assert frame.f_code is client.__code__
+            seen.append((frame.f_locals["x"], sys.exception()))
+
+    profile = sys.getprofile()
+    enclosing = sys.exception()
+    try:
+        sys.setprofile(observe)
+        client(x, echo_fn)
+    except RuntimeError as error:
+        assert seen == [(x, error)]
+        if client is inherited_handler:
+            assert error is enclosing is x
+        else:
+            assert enclosing is None
+    else:
+        raise AssertionError("bare raise returned normally")
+    finally:
+        sys.setprofile(profile)
+    assert sys.exception() is enclosing
+
+
+check_active(no_active_handler, "field")
+try:
+    raise RuntimeError()
+except RuntimeError as outer:
+    check_active(inherited_handler, outer)

@@ -5,7 +5,8 @@ From SnakeEyes.Runtime Require Import Objects Result Effects ContextManager Exce
 From SnakeEyes.Iris Require Import Ownership ContextScope.
 From SnakeEyes.Palladium Require Import Expression ExpressionBoundary ExpressionFrame
   FrameProjection SortServices SortProjection SortLift PublicBinding SequentialWP Phases PhaseWP
-  StatementSlots WithTailWP Statements StatementCheck StatementTyping StatementLink StatementProjection.
+  StatementSlots WithTailWP Statements StatementCheck StatementTyping StatementLink StatementProjection
+  StatementRaise.
 
 Section Requirements.
   Context `{EqDecision Name} {V W PublicSlot PrivateSlot : Type}
@@ -27,7 +28,6 @@ Section Requirements.
   Local Notation visible t := (statement_services (high t) table γ heap extra).
   Local Notation concrete t := (statement_services (low t) table γ (λ z, heap (view z))
     (λ z, (extra (view z) ∗ private z)%I)).
-  Local Notation body_projects := (project_statement _ _ _ _ _ _ _ Hlink table).
 
   Lemma project_site_services s xs code v :
     valid v -> visible s xs code (view v) -> concrete s xs code v.
@@ -37,18 +37,29 @@ Section Requirements.
     apply shared_covered. exact (projects_frames _ _ _ _ _ _ _ Hlink s).
   Qed.
 
+  Section Service.
+  Variable spec : inactive_service W Id.
+  Variable impl : inactive_service V Id.
+  Hypothesis Hmissing : projects_answer view valid spec impl.
+  (* Projection of completed calls alone cannot rule out a stuck
+     binding when there is no active handler. *)
+  Hypothesis Hready : ∀ v, valid v ->
+    (∃ e t, spec (view v) e t) -> ∃ e u, impl v e u.
+  Local Notation body_projects :=
+    (project_statement_with _ _ _ _ _ _ _ Hlink table spec impl Hmissing).
+
   (* The private state can change across calls. To transfer the
      services for the rest of a suite, project the actual execution
      prefix, including any local assignment before an exception. *)
-  Theorem project_statement_services s (names : list Name) source code xs v :
+  Theorem project_statement_services_with s (names : list Name) source code xs v :
     length xs = length names -> check_statement table names source = Some code ->
     valid v ->
-    statement_needs high model table (λ t, visible t) s names source code xs (view v) ->
-    statement_needs low actual table (λ t, concrete t) s names source code xs v.
+    statement_needs_with high model table (λ t, visible t) spec s names source code xs (view v) ->
+    statement_needs_with low actual table (λ t, concrete t) impl s names source code xs v.
   Proof.
     revert s names code xs v. induction source as
       [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
-       suite IHbody clause IHcleanup] using Stmt.statement_cases; intros s names code xs v; intros Hlen Hcheck Hv Hneeded.
+       suite IHbody clause IHcleanup|] using Stmt.statement_cases; intros s names code xs v; intros Hlen Hcheck Hv Hneeded.
     - apply fmap_Some in Hcheck as (ops & Hcode & ->). by apply project_site_services.
     - apply check_manager_statement in Hcheck as (header & body & follow & -> & Hh & Hb & Hn).
       destruct Hneeded as [Hhead Hsuite]. split; first by apply project_site_services.
@@ -61,23 +72,39 @@ Section Requirements.
       intros ys reason u t Hwork Hleave.
       destruct (body_projects s _ _ _ _ Hslots Hb _ _ _ Hmid Hwork) as [Hr Hu].
       destruct (projects_exit _ _ _ _ _ _ _ Hlink s _ _ _ _ _ Hu Hleave) as [Hl Ht].
-      have He : length ys = length (x::xs) := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+      have He : length ys = length (x::xs) := statement_layout_with _ _ _ _ _ _ _ _ _ _ _ Hwork.
       exact (IHnext s _ _ _ _ (eq_trans He Hslots) Hn Ht (Htail _ _ _ _ Hr Hl)).
     - apply check_attempt in Hcheck as (body & recover & -> & Hb & Hr).
       destruct Hneeded as [Hbody Hhandler]. split; first by apply IHbody.
       intros ys e mid Hwork.
       destruct (body_projects s _ _ _ _ Hlen Hb _ _ _ Hv Hwork) as [Hstep Hmid].
-      have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+      have He : length ys = length xs := statement_layout_with _ _ _ _ _ _ _ _ _ _ _ Hwork.
       exact (IHhandler (push_frame (Some e) s) _ _ _ _ (eq_trans He Hlen)
         Hr Hmid (Hhandler _ _ _ Hstep)).
     - apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
-      apply needs_finally in Hneeded as [Hbody Hcleanup].
-      apply needs_finally. split; first by apply IHbody.
+      apply needs_finally_with in Hneeded as [Hbody Hcleanup].
+      apply needs_finally_with. split; first by apply IHbody.
       intros ys prior mid Hwork.
       destruct (body_projects s _ _ _ _ Hlen Hb _ _ _ Hv Hwork) as [Hstep Hmid].
-      have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+      have He : length ys = length xs := statement_layout_with _ _ _ _ _ _ _ _ _ _ _ Hwork.
       exact (IHcleanup (exit_stack s prior) _ _ _ _ (eq_trans He Hlen)
         Hc Hmid (Hcleanup _ _ _ Hstep)).
+    - injection Hcheck as <-. change (raise_ready spec s (view v)) in Hneeded.
+      change (raise_ready impl s v).
+      destruct (visible_handler s) as [e|] eqn:Hvis.
+      + by apply (raise_active _ _ _ e).
+      + rewrite /raise_ready /raise_error Hvis in Hneeded |- *. by apply Hready.
+  Qed.
+  End Service.
+
+  Theorem project_statement_services s (names : list Name) source code xs v :
+    length xs = length names -> check_statement table names source = Some code ->
+    valid v ->
+    statement_needs high model table (λ t, visible t) s names source code xs (view v) ->
+    statement_needs low actual table (λ t, concrete t) s names source code xs v.
+  Proof.
+    apply (project_statement_services_with inactive_unavailable inactive_unavailable); first done.
+    by intros u _ (e & t & []).
   Qed.
 End Requirements.
 

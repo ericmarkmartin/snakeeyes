@@ -33,6 +33,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | See which `x` survives a nested `with` | [Following a rebound local through suppression](#following-a-rebound-local-through-suppression) |
 | Run new calls after catching a failure | [Calling from a bare exception handler](#calling-from-a-bare-exception-handler) |
 | Keep, replace or suppress a pending exit during cleanup | [Returning through finally](#returning-through-finally) |
+| Re-raise the active exception or request a runtime error | [Bare raise](#bare-raise) |
 | Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
@@ -2380,6 +2381,58 @@ at this point.
 the exits from the call relation. [FinallyProof.v](../theories/Palladium/FinallyProof.v)
 proves completion and all-run safety. The [generated C version](compiled-callbacks.md#calling-from-finally)
 also records the native calls made on the way to the final answer.
+
+#### Bare raise
+
+```python
+try:
+    with manager as x:
+        return echo(x)
+    return x
+except:
+    try:
+        return retry(x)
+    finally:
+        raise
+```
+
+The cleanup in [RaiseProgram.v](../theories/Palladium/RaiseProgram.v)
+always re-raises the exception **active at cleanup time**. If the
+body raised 13 and the retry returns 13, the return is discarded
+and 13 becomes pending. If the retry raises 17, the same instruction
+propagates 17. [RaiseResult.v](../theories/Palladium/RaiseResult.v)
+derives both outcomes, including the updates to `x`. The [generated
+C proof](compiled-callbacks.md#calling-from-finally) also preserves the
+record of completed calls.
+
+[StatementRaiseWP.v](../theories/Palladium/StatementRaiseWP.v)
+uses [the handler resource](../theories/Iris/ExceptionStack.v) to
+copy a root from the visible handler to the pending indicator. This
+leaves the handled slot in place until control exits its scope.
+[RaiseProof.v](../theories/Palladium/RaiseProof.v) also checks the
+case where lookup passes through two empty slots and finds the
+exception in an enclosing frame.
+
+With **no active exception**, a bare `raise` requires an error service.
+[StatementRaise.v](../theories/Palladium/StatementRaise.v) allows the
+service to change the world. The example assigns a live, reserved
+object 16 to the role of `RuntimeError`. This choice models the
+identity and ownership of the error. It abstracts away construction,
+message and traceback. The [native test](../examples/c_functions/check_c_functions.py)
+checks the actual exception type and object identity across a fresh
+C call and a second bare `raise`.
+
+Use `evaluate_statement_with`, `statement_stack_with` and
+`link_direct_statement_with` to supply a service. The binding must
+make progress when needed and account for the pending root on every
+allowed transition. The ordinary entry points supply no service.
+They need evidence that every reached bare `raise` has a visible
+handler. [StatementGraph.v](../theories/Palladium/StatementGraph.v)
+can infer this inside `except`. It conservatively marks an unguarded
+occurrence with `InactiveRaise`, even when dynamic evidence will
+later suffice. [StatementServices.v](../theories/Palladium/StatementServices.v)
+keeps the binding's progress evidence separate from projection of
+completed calls.
 
 #### Using one proof across bindings
 
