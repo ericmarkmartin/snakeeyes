@@ -178,3 +178,56 @@ The error relation must allow the reserve's selected exception. The
 client postconditions retain the graph, reference counts and reserve
 heap. The lower memory-service proof exposes the ticket and the
 changed collector controls for clients needing those details.
+
+## Reading a published tuple
+
+[TupleReadLoans.v](../implementations/cpython/TupleReadLoans.v) connects
+the published sequence row to the inline tuple cells. The row can
+belong to a subclass. The caller supplies the tuple feature bit,
+the object's class field and a matching share of the published row
+and pointer array. A successful read returns that same share. The
+publication proves the selected item is live and its physical count
+establishes the validity of the pointer.
+
+[TupleReadApi.v](../implementations/cpython/TupleReadApi.v) uses the
+extracted `PyTuple_GetItem` signed bounds checks. Negative indices are
+out of bounds. The diagnostic path needs the global error data and
+the exception setter. A known hit needs neither. The
+[generated clients](../implementations/cpython/TupleReadClients.v)
+cover both a borrowed result and promotion through `Py_XNewRef`.
+On a hit, the latter follows the actual reference helpers down to
+`Py_INCREF`, returning the selected address and an additional root.
+On a miss, it receives a null pointer and preserves the pending
+exception.
+
+[TupleSizeApi.v](../implementations/cpython/TupleSizeApi.v) verifies
+the generated `client_tuple_size` on the same physical row. The
+stored length establishes the signed bound. The direct C operation
+checks the class feature and reads the payload, so a subclass's
+overridden length slot never runs.
+
+### Copying, measuring and retaining
+
+[TupleInspect.v](../implementations/cpython/TupleInspect.v) composes
+three separately generated C wrappers. After a successful
+`client_list_tuple`, it runs `client_tuple_size` on the returned object
+and `client_tuple_ref` at a known valid index. The proof keeps the
+source handle, the tuple row, the new tuple's root and the promoted
+element's root. On allocation failure the original row and pending
+exception are available immediately. The sequencing is expressed in
+Iris, with each call tied to its own generated C body.
+
+[TupleCacheExact.v](../implementations/cpython/TupleCacheExact.v)
+strengthens the populated-cache case to guaranteed success at the
+address of the bucket head. The same proof of the extracted bodies
+works with an impossible allocation-error relation on this branch.
+[Address agreement](../implementations/cpython/ListRuntimeAddresses.v)
+shows the runtime only depends on the addresses of live identities.
+During this call the proof assigns `NULL` to every unused identity
+except the known cache head. The result owns actual tuple storage and
+therefore has a non-null address. This identifies the returned object,
+after which the original address map applies to the extended graph.
+
+[TupleCacheInspect.v](../implementations/cpython/TupleCacheInspect.v)
+carries that identity through the measurement and promotion. This
+case requires no malloc, error setter or finalizer.

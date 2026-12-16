@@ -487,7 +487,10 @@ clear path for nonpositive multipliers. [In-place concatenation](docs/cpython-li
 handles self-extension and distinct exact lists. [List conversion](docs/cpython-list.md#sequence-list-conversion)
 verifies a strong item read through cleanup of the temporary. [Tuple
 conversion](docs/cpython-tuple.md) transfers the copied references to
-tuple slots and handles the empty singleton.
+tuple slots and handles the empty singleton. [A subsequent size check
+and item read](docs/cpython-tuple.md#copying-measuring-and-retaining)
+use those slots to retain an item. On a free-list hit the proof also
+identifies the returned tuple's address.
 [Reference increments](implementations/cpython/Increment.v) check both
 the ordinary increment and the no-store path for a saturated count.
 [Reference counts](docs/reference-counts.md) connect these memory

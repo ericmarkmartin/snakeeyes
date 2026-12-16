@@ -2977,3 +2977,11 @@ implementations/cpython/TupleRaw.v
 implementations/cpython/TupleMalloc.v
 implementations/cpython/TupleFallback.v
 implementations/cpython/TupleAllocatedClients.v
+implementations/cpython/ListRuntimeAddresses.v
+implementations/cpython/TupleCacheExact.v
+implementations/cpython/TupleReadLoans.v
+implementations/cpython/TupleReadApi.v
+implementations/cpython/TupleReadClients.v
+implementations/cpython/TupleSizeApi.v
+implementations/cpython/TupleInspect.v
+implementations/cpython/TupleCacheInspect.v
