@@ -1789,6 +1789,7 @@ theories/CAPI/NativeCells.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeMachine.v
 theories/CAPI/NativePair.v
+theories/CAPI/NativePairWP.v
 theories/CAPI/NativeRead.v
 theories/CAPI/NativeReturn.v
 theories/CAPI/NativeRuns.v
@@ -1796,6 +1797,7 @@ theories/CAPI/NativeSignals.v
 theories/CAPI/NativeSpace.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeThreads.v
+theories/CAPI/NativeWP.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
 theories/CAPI/OSPrint.v
