@@ -231,6 +231,7 @@ theories/Runtime/BuilderOutcome.v
 theories/Runtime/BuilderProfile.v
 theories/Runtime/BuilderSuccess.v
 theories/Runtime/BuiltinTable.v
+theories/Runtime/ByteAgreement.v
 theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
 theories/Runtime/ByteExecution.v
@@ -239,6 +240,7 @@ theories/Runtime/ByteImportScene.v
 theories/Runtime/ByteImportSchedule.v
 theories/Runtime/ByteLedger.v
 theories/Runtime/ByteLifetime.v
+theories/Runtime/ByteProgram.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
 theories/Runtime/CFunctions.v
@@ -998,6 +1000,7 @@ theories/Iris/ByteExecution.v
 theories/Iris/ByteImportExample.v
 theories/Iris/ByteImportRunner.v
 theories/Iris/ByteLifetime.v
+theories/Iris/ByteProgram.v
 theories/Iris/C3.v
 theories/Iris/C3Types.v
 theories/Iris/CFunctions.v
