@@ -1094,6 +1094,7 @@ theories/Iris/GraphTransition.v
 theories/Iris/GraphTruth.v
 theories/Iris/GraphTuple.v
 theories/Iris/GroupBuilder.v
+theories/Iris/GroupEntry.v
 theories/Iris/GroupLifetime.v
 theories/Iris/GroupState.v
 theories/Iris/Guarded.v
@@ -2493,6 +2494,7 @@ theories/CAPI/FrameScopes.v
 theories/CAPI/FrozenImports.v
 theories/CAPI/GC.v
 theories/CAPI/GILState.v
+theories/CAPI/GroupLink.v
 theories/CAPI/HandleDrop.v
 theories/CAPI/HandleTable.v
 theories/CAPI/ImportCache.v
@@ -3138,6 +3140,7 @@ examples/os_print/Code.v
 examples/os_print/Proof.v
 examples/parse_args/Code.v
 examples/parse_args/Counted.v
+examples/parse_args/Eager.v
 examples/parse_args/Graph.v
 examples/parse_args/Groups.v
 examples/parse_args/Linked.v

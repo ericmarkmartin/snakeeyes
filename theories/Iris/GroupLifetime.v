@@ -3,7 +3,7 @@ From iris.base_logic.lib Require Import ghost_map ghost_var.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Result Effects Indexed SequenceStorage
   BuilderProfile Packing BuildValue ObjectBuild ParseArgs ArgumentChoice GroupLifetime.
-From SnakeEyes.Iris Require Import Ownership RootList Allocation ArgumentList Methods
+From SnakeEyes.Iris Require Import Contract Realization GraphHandles Ownership RootList Allocation ArgumentList Methods
   SequenceStorage GraphRoots CountedGraph CursorState ArgumentHold SnapshotRetirement
   GroupState GroupBuilder.
 
@@ -52,6 +52,54 @@ Section Execution.
   Local Notation header := (fresh_header (builder_effects policy) TuplePayload).
   Implicit Types (w : sequence_world Id) (rs : gmultiset Id) (args : list (ownership * Id)).
 
+  Definition disposable w rs args :=
+    let out := selected typ args.*2 in
+    consistent w ∧ no_incoming (heap (make args.*2 w)) (fresh w) ∧
+    fresh w ∉ with_indicator (with_return Some rs out) (pending out).
+
+  Lemma disposable_after w rs args :
+    consistent w -> heap_closed (heap w) -> (∀ x, x ∈ rs -> live (heap w) x) ->
+    live (heap w) typ -> items_live w args.*2 -> disposable w rs args.
+  Proof.
+    intros Hc Hclosed Hroots Htyp Hitems. split; first done. split.
+    - rewrite assembled_once. apply fresh_no_incoming; first done. apply fresh_sequence_absent.
+    - by apply (unrooted_after typ w rs args.*2 Hroots Htyp Hitems).
+  Qed.
+
+  Definition dispose : binding Σ Id unit.
+  Proof.
+    refine {| run := λ t Φ, run (graph_drop γ) (Some t) (λ _, run (retire_entry γ η) t Φ) |}.
+    iIntros (t Φ Ψ) "H Hk". iApply (run_wand with "H"). iIntros (_) "H".
+    by iApply (run_wand with "H Hk").
+  Defined.
+
+  Lemma realize_dispose : realizable dispose.
+  Proof.
+    iIntros (t Φ) "H". iMod (realize_drop γ (Some t) _ with "H") as (_) "H".
+    by iApply realize_retire.
+  Qed.
+
+  Lemma run_dispose w rs args :
+    disposable w rs args ->
+    let t := fresh w in
+    let out := selected typ args.*2 in
+    state (make args.*2 w) (with_return Some (rs ⊎ {[+ t +]}) out) (pending out) -∗
+    complete policy γ η w args -∗ hold t -∗
+    run dispose t (λ _, state (released w) (with_return Some rs out) (pending out) ∗ retired γ t)%I.
+  Proof.
+    iIntros ([Hc [Hiso Hfree]] t out) "[Hw Hmeta] Hd Ht".
+    iEval (rewrite return_swap) in "Hw".
+    iApply (counted_drop γ ρ id (GraphArguments.reserve γ system typ) _ _ _ t _ with "Ht Hw").
+    iIntros "Hw".
+    iAssert (state (make args.*2 w) (with_return Some rs out) (pending out))
+      with "[Hw Hmeta]" as "Hw"; first by iFrame.
+    iEval (rewrite storage) in "Hw". iDestruct "Hw" as "[Hs Hr]".
+    iExists (make args.*2 w),_,header,(Published TuplePayload args.*2).
+    iSplit; first done. iSplit; first done. iFrame "Hs Hd".
+    iIntros "Hs $". iEval (rewrite (retire_exact _ _ _ Hc)) in "Hs".
+    rewrite storage. by iFrame.
+  Qed.
+
   Lemma consume w rs args u p old :
     args ≠ [] -> matches (shape allow) u ->
     consistent w -> heap_closed (heap w) -> (∀ x, x ∈ rs -> live (heap w) x) ->
@@ -65,23 +113,18 @@ Section Execution.
   Proof.
     iIntros (Hne Hu Hc Hclosed Hroots Htyp Hitems t out) "[Hw Hmeta] Hd Ht Hp".
     have Hargs : args.*2 ≠ [] by destruct args.
-    have Hfree : fresh w ∉ with_indicator (with_return Some rs out) (pending out).
-    { by apply (unrooted_after typ w rs args.*2 Hroots Htyp Hitems). }
-    have Hiso : no_incoming (heap (make args.*2 w)) t.
-    { rewrite assembled_once. apply fresh_no_incoming; first done. apply fresh_sequence_absent. }
-    iMod (execute_hold γ ρ system typ allow t u p old (heap (make args.*2 w)) rs Hu
-      with "Ht Hp Hw") as "(_ & Hp & Hout & Hw)".
+    have Hready := disposable_after w rs args Hc Hclosed Hroots Htyp Hitems.
+    iPoseProof (run_hold γ ρ system typ allow t u p old (heap (make args.*2 w))
+      (rs ⊎ {[+ t +]}) Hu with "Ht Hp Hw") as "H".
+    iMod (hold_real γ ρ system typ allow (t,u,p) _ with "H") as (v) "[Ht H]".
+    iDestruct "H" as "(-> & Hp & Hout & Hw)".
     unfold t.
     iEval (rewrite (parsed policy system typ allow args.*2 w Hargs)) in "Hw".
     iEval (rewrite (parsed policy system typ allow args.*2 w Hargs)) in "Hout".
     iEval (rewrite (parsed_word policy system typ allow args.*2 w old Hargs)) in "Hp".
-    iAssert (state (make args.*2 w) (with_return Some rs out) (pending out))
-      with "[Hw Hmeta]" as "Hw"; first by iFrame.
-    iEval (rewrite storage) in "Hw". iDestruct "Hw" as "[Hs Hr]".
-    iMod (retire_store γ η _ _ (fresh w) header (Published TuplePayload args.*2) Hfree Hiso
-      with "Hs Hd") as "[Hs Hd]".
-    iEval (rewrite (retire_exact _ _ _ Hc)) in "Hs".
-    iModIntro. rewrite storage. iFrame "Hs Hr Hd Hp". unfold out. by destruct (selected typ args.*2).
+    iPoseProof (run_dispose w rs args Hready with "[Hw Hmeta] Hd Ht") as "H"; first by iFrame.
+    iMod (realize_dispose t _ with "H") as (_) "[Hw Hd]".
+    iModIntro. iFrame "Hw Hd Hp". unfold out. by destruct (selected typ args.*2).
   Qed.
 
   Definition retired_group w args : iProp Σ :=

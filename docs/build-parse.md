@@ -115,3 +115,23 @@ parser rejects. Its local still names the retired temporary. The
 failed-allocation example transfers a reference to
 the reserved error itself and proves that the new indicator root
 survives the transfer.
+
+### Eager cleanup in the C client
+
+[GroupEntry](../theories/Iris/GroupEntry.v) provides a builder binding
+for nonempty explicit groups. Its realization proves that the graph
+can deliver the promised publication resource, exact root count and
+exception state. [GroupLink](../theories/CAPI/GroupLink.v) connects
+this worker to the format decoder and checked pointer table. The
+release link consumes the temporary root and its full publication
+share in sequence.
+
+[The eager client proof](../examples/parse_args/Eager.v) uses those
+links and the [counted parser](../examples/parse_args/Counted.v).
+`wp_eager` verifies the same `client_build_and_hold` body under the
+fresh-group policy. On allocation failure it preserves the original
+world, consumes any transfer and returns null. On success it returns
+a checked pointer to the promoted object and proves the temporary is
+retired. The foreign links are obligations on the chosen implementation.
+The graph worker and release are realizable independently of the C
+calling convention.
