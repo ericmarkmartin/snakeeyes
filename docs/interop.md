@@ -554,3 +554,35 @@ gives two ways of using the installed wrapper.
   Each abstract answer has a physical execution reaching the specified
   heap and each such execution gives an abstract answer. The
   `projection` lemma also covers executions with other stack addresses.
+
+#### Which abstract answers have a finite C execution?
+
+[StackAgreement.v](../implementations/cpython/StackAgreement.v)
+proves both directions for every depth satisfying a stack bound.
+`installed_agreement` uses the extracted wrapper. `imported_agreement`
+uses the public import. The two programs agree on returned object and
+exception identities, and preserve the input log. Both theorems hide
+the choice of stack slots. They complement `projection`, which gives
+the physical postcondition on every completion without a space premise.
+
+At depth `d`, success uses `d + 1` relays. Failure uses `d + 2`. A
+sufficient free interval starts at address 8192 in this example and
+needs 16 bytes per relay for the public import, or 32 bytes with the
+wrapper installed. The upper endpoint must fit the Caesium address
+range. This is an existence result. The operational semantics still
+permits divergence on allocation failure.
+
+1. [NativeSegment.v](../theories/CAPI/NativeSegment.v) checks the
+   Echo execution once for each function table. The caller may add
+   disjoint memory. [NativeReplayBlocks.v](../theories/CAPI/NativeReplayBlocks.v)
+   uses the final allocation records to check separation throughout
+   the execution, including the stack slots already released.
+2. [NativeReserve.v](../theories/CAPI/NativeReserve.v) chooses fresh
+   locations above those records. It keeps the reserved identities
+   available for the pending Echo call. The wrapper starts with a
+   poisoned local and writes its thread pointer before dispatch.
+3. [NestedRealization.v](../implementations/cpython/NestedRealization.v)
+   builds a call at each depth. It uses the Iris proof at the leaf
+   to release all pending frames in the resulting heap. The caller's
+   header contains the incremented count after Echo or its original
+   bytes after a missing call.

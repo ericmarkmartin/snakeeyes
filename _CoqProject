@@ -5731,3 +5731,5 @@ implementations/cpython/UnicodeSliceApi.v
 implementations/cpython/UnicodeSliceWhole.v
 implementations/cpython/UnicodeSliceIdentity.v
 implementations/cpython/UnicodeSliceClients.v
+implementations/cpython/NestedRealization.v
+implementations/cpython/StackAgreement.v
