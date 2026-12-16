@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Memory SequenceStorage Codecs Errors FormattedErrors.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
 Require SnakeEyes.Iris.MessageError.
-From SnakeEyes.CAPI Require Import Unary Codecs Errors.
+From SnakeEyes.CAPI Require Import Unary Binding Codecs Errors.
 From SnakeEyes.CPython Require Import Thread ReservePool ReferenceCounts ReleaseCode Release
   CountedIdentity ListRuntime ListSetRelease ListDiagnostics DiagnosticString DiagnosticServices.
 
@@ -46,22 +46,18 @@ Section Counts.
     (∀ x err w after, on_item_release effects x w after ->
       release_message model x err w after).
 
-  Definition list_text_helpers e t :=
-    (unsized_spec (message_codec model) runtime owned (DecodeText UTF8) (str_decode e) ∗
-     MessageError.set_spec em runtime receiver owned (install_text e t) ∗
-     ∃ dealloc check,
-       fntbl_entry (str_drop e) (ReleaseCode.impl_Py_DECREF dealloc check) ∗
-       fntbl_entry check impl_snakeeyes_immortal_bit ∗
-       list_finalizer token γ η ptr outside resident reserve effects dealloc)%I.
+  Definition list_message_entries dec :=
+    (∃ dealloc check, fntbl_entry dec (ReleaseCode.impl_Py_DECREF dealloc check) ∗
+      fntbl_entry check impl_snakeeyes_immortal_bit ∗
+      list_finalizer token γ η ptr outside resident reserve effects dealloc)%I.
 
   (* The count bound belongs to the post-installation world. A
      last-reference deallocator receives that world's pending indicator. *)
-  Lemma list_string_services e t :
-    message_effects -> list_text_helpers e t -∗ string_services em runtime receiver owned e t.
+  Lemma list_message_release dec :
+    message_effects -> list_message_entries dec -∗
+    MessageError.release_spec em runtime owned (projected_binding (call_ptr dec) (λ _, tt)).
   Proof.
-    iIntros ([Hsame Hcompatible])
-      "(Hdecode & Hset & %dealloc & %check & #Hd & #Hcheck & #Hfree)".
-    iFrame "Hdecode Hset". iSplit; first iApply list_message_test.
+    iIntros ([Hsame Hcompatible]) "(%dealloc & %check & #Hd & #Hcheck & #Hfree)".
     iPoseProof (list_release_counts token γ η ptr outside resident reserve effects dealloc
       Hsame with "Hfree") as "#Hcounts".
     iIntros "!>" (p x err w) "Hmsg Hw".
@@ -73,6 +69,19 @@ Section Counts.
     iApply (wp_wand with "Hcall"). iIntros (v) "H".
     iDestruct "H" as (after Hrelease) "Hw".
     iExists after. iFrame. by iPureIntro; apply Hcompatible.
+  Qed.
+
+  Definition list_text_helpers e t :=
+    (unsized_spec (message_codec model) runtime owned (DecodeText UTF8) (str_decode e) ∗
+     MessageError.set_spec em runtime receiver owned (install_text e t) ∗
+     list_message_entries (str_drop e))%I.
+
+  Lemma list_string_services e t :
+    message_effects -> list_text_helpers e t -∗ string_services em runtime receiver owned e t.
+  Proof.
+    iIntros (Hmessage) "(Hdecode & Hset & Hdrop)".
+    iFrame "Hdecode Hset". iSplit; first iApply list_message_test.
+    by iApply (list_message_release with "Hdrop").
   Qed.
 
   Theorem wp_list_set_string e api fn get tls t :

@@ -384,3 +384,12 @@ loses it on rejection and retains the original tuple. This works for
 every signed index. The native test exercises an empty and a nonempty
 tuple, both endpoints of `Py_ssize_t` and index zero. It checks that
 `SystemError` wins over any bounds error and the count is unchanged.
+
+[TupleFormat.v](../implementations/cpython/TupleFormat.v) continues
+both file-and-line reports through the [formatted setter](cpython-diagnostics.md#formatting-the-internal-diagnostic).
+`wp_tuple_self_rendered` and `wp_tuple_negative_rendered` verify that
+a successfully produced message contains `Objects/tupleobject.c`, the
+correct source line and the fixed explanation. If rendering fails, the
+postcondition propagates that error instead. The self-assignment proof
+uses an identity effect for the stolen alias alone. Release of the
+temporary message can still run an independent destructor.

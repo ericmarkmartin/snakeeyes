@@ -3152,3 +3152,6 @@ implementations/cpython/CursorScope.v
 implementations/cpython/ListSizeLoan.v
 implementations/cpython/DiagnosticFormatArgs.v
 implementations/cpython/DiagnosticFormat.v
+implementations/cpython/DiagnosticOutcome.v
+implementations/cpython/ListDiagnosticFormat.v
+implementations/cpython/TupleFormat.v

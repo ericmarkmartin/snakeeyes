@@ -49,6 +49,37 @@ lookup. It checks prototypes and the TLS declaration against both the
 preprocessed source and the extracted unit. It removes one disabled
 assertion, names the two checked string literals and specializes the sole
 `_PyErr_Format` call to its fixed five-argument shape. The generator checks
-native object code for the adapter on the pinned target. The proof of the
-file-and-line path stops at this adapter's contract. General C variadic
-calling conventions remain outside that proof.
+native object code for the adapter on the pinned target. The initial
+file-and-line rule takes this adapter as a service.
+
+## Formatting the internal diagnostic
+
+[DiagnosticFormat.v](../implementations/cpython/DiagnosticFormat.v)
+derives that service from a fixed call to the extracted
+`_PyErr_FormatV` worker. The external
+[cursor scope](../implementations/cpython/CursorScope.v) supplies a
+`VaList.active` cursor to the worker and recovers it afterward. This
+premise covers the wrapper's variadic entry and exit, including
+`va_start` and `va_end`. It says nothing about exceptions, rendering or
+the contents of arguments. General C variadic calling conventions remain
+outside the proof.
+
+[DiagnosticFormatArgs.v](../implementations/cpython/DiagnosticFormatArgs.v)
+proves that `"%s:%d: bad argument to internal function"` parses into
+the selected fields and requests a narrow string pointer followed by
+a signed `int`. The call separately borrows the format string, the
+filename bytes and the live exception class. If rendering succeeds,
+the Unicode formatting semantics determines the message contents.
+The proof tracks the decoded filename temporary through its release and
+combines it with the signed line number and literal suffix.
+
+[TupleFormat.v](../implementations/cpython/TupleFormat.v) applies
+this result to negative allocation and rejected self-assignment.
+The sequence runtime owns the diagnostic data throughout both clients.
+The non-ABI services are clearing the indicator, rendering via
+`PyUnicode_FromFormatV`, installing the exception with
+`_PyErr_SetObject` and possibly destroying the message on its last
+reference. The proof runs the actual temporary `Py_DECREF`.
+`list_format_reset` also lifts a reserve-only `_PyErr_Clear` service
+when the model permits that operation to leave the sequence graph
+unchanged.
