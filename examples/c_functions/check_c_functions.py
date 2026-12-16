@@ -366,3 +366,75 @@ def check_manager_header(early, abort):
 for before_entry in (True, False):
     for abort_getter in (True, False):
         check_manager_header(before_entry, abort_getter)
+
+
+# Both "as x" assignments target the same function local. An inner
+# exit failure keeps the newer assignment. An entry failure skips it.
+def check_nested_binding(fail_at):
+    events, calls = [], []
+    old_handler = RuntimeError()
+    second = "field"
+
+    class Enter:
+        def __call__(self):
+            return manager.field
+
+    class Leave:
+        def __call__(self, cls, value, tb):
+            assert value is sys.exception() and tb is value.__traceback__
+            assert cls is (LookupError if fail_at == 2 else TypeError)
+            events.append("suppress")
+            return echo_fn(value)
+
+    class Manager:
+        __enter__ = Enter()
+        __exit__ = Leave()
+
+        @property
+        def field(self):
+            Manager.__exit__ = replacement
+            events.append("get")
+            if fail_at == len(events):
+                raise LookupError
+            return self if len(events) == 1 else second
+
+    def nested(manager, x, echo):
+        with manager as x:
+            with manager as x:
+                return echo(x)
+            return x
+        return echo(x)
+
+    def record(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            if frame.f_code is nested.__code__:
+                calls.append(frame.f_locals["x"])
+            else:
+                assert frame.f_code is Leave.__call__.__code__
+                calls.append("exception")
+
+    manager, replacement = Manager(), object()
+    previous = sys.getprofile()
+    try:
+        raise old_handler
+    except RuntimeError:
+        try:
+            sys.setprofile(record)
+            result = nested(manager, None, echo_fn)
+        except LookupError:
+            assert fail_at == 1 and not calls and events == ["get"]
+        else:
+            assert events == ["get", "get", "suppress"]
+            assert fail_at != 1
+            if fail_at == 2:
+                assert result is manager and calls == ["exception", manager]
+            else:
+                assert result is second and calls == [second, "exception", second]
+        finally:
+            sys.setprofile(previous)
+        assert sys.exception() is old_handler
+        assert Manager.__exit__ is replacement
+
+
+for failing_entry in (None, 1, 2):
+    check_nested_binding(failing_entry)

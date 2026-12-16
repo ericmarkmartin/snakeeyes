@@ -14,25 +14,43 @@ Definition closing_slots {Id E} (value : Id) (reason : api_result Id E)
   | _,_ => [value]
   end.
 
+Definition abandoned_return {Id E} (reason : api_result Id E)
+    (out : api_result (completion Id) E) :=
+  match reason,out with
+  | Returned a,Raised _ => [a]
+  | _,_ => []
+  end.
+
 Section Transfer.
   Context {Σ : gFunctors} {W Slot E : Type} `{Countable Id}.
   Variable model : context_model W Id Slot E.
   Variable hold : Id -> iProp Σ.
   Local Notation refs xs := ([∗ list] x ∈ xs, hold x)%I.
 
+  (* The result can be settled independently of an enclosing frame.
+     A suppressed exception discards no ordinary return slot. *)
+  Lemma return_balance saved reason w out u :
+    leave_context model saved reason w out u ->
+    transfer hold reason ⊣⊢
+      completion_resources hold out ∗ refs (abandoned_return reason out).
+  Proof.
+    intros ([obj|err] & mid & _ & Hfinish).
+    all: destruct reason as [a|e].
+    - destruct Hfinish as [-> _]. by rewrite /= right_id.
+    - destruct Hfinish as ([[|]|err] & ready & _ & -> & _); by rewrite /= right_id.
+    - destruct Hfinish as [-> _]. by rewrite /= left_id right_id.
+    - destruct Hfinish as [-> _]. by rewrite /= right_id.
+  Qed.
+
   Lemma closing_balance value saved reason w out u :
     leave_context model saved reason w out u ->
     transfer hold reason ∗ hold value ⊣⊢
       completion_resources hold out ∗ refs (closing_slots value reason out).
   Proof.
-    intros ([obj|err] & mid & _ & Hfinish).
-    all: destruct reason as [a|e].
-    - destruct Hfinish as [-> _]. by rewrite big_sepL_singleton.
-    - destruct Hfinish as ([[|]|err] & ready & _ & -> & _);
-        by rewrite big_sepL_singleton.
-    - destruct Hfinish as [-> _].
-      by rewrite big_sepL_cons big_sepL_singleton /completion_resources left_id.
-    - destruct Hfinish as [-> _]. by rewrite big_sepL_singleton.
+    intros Hleave.
+    have He : closing_slots value reason out = abandoned_return reason out ++ [value]
+      by destruct reason,out.
+    by rewrite (return_balance _ _ _ _ _ Hleave) He big_sepL_app big_sepL_singleton assoc.
   Qed.
 
   Variable runtime : W -> option E -> iProp Σ.

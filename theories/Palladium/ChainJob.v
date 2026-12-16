@@ -2,7 +2,7 @@ From iris.base_logic.lib Require Import ghost_var.
 From iris.program_logic Require Import weakestpre.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects.
-From SnakeEyes.Palladium Require Import SequentialWP Phases PhaseRuns PhaseWP ManagerJobs.
+From SnakeEyes.Palladium Require Import SequentialWP Phases PhaseRuns PhaseWP ManagerJobs StageJob.
 
 (* Operational counterpart of Runtime.Effects.chain. The first job
    may return the input that determines which second job to run.
@@ -13,19 +13,12 @@ Section Chain.
   Variable second : A -> sequential_job State (api_result B E).
   Local Notation outcome := (api_result B E).
 
-  Definition chain_answer (x : option A) :=
-    match x with None => api_result A E | Some _ => outcome end.
-  Definition chain_work (x : option A) : sequential_job State (chain_answer x) :=
-    match x as t return sequential_job State (chain_answer t) with
-    | None => first
-    | Some a => second a
-    end.
-  Definition chain_next (x : option A) : chain_answer x -> outcome + option A :=
-    match x as t return chain_answer t -> outcome + option A with
-    | None => λ r, match r with Returned a => inr (Some a) | Raised e => inl (Raised e) end
-    | Some _ => inl
-    end.
-  Definition chain_job := phase_job chain_answer chain_work chain_next None.
+  Definition chain_select (r : api_result A E) : outcome + A :=
+    match r with Returned a => inr a | Raised e => inl (Raised e) end.
+  Definition chain_answer := @stage_answer (api_result A E) A outcome.
+  Definition chain_work := stage_work first second.
+  Definition chain_next := stage_next chain_select.
+  Definition chain_job := stage_job first second chain_select.
 
   Lemma chain_finishes σ r τ :
     job_finishes chain_job σ r τ <->
@@ -35,13 +28,8 @@ Section Chain.
       | Raised e => r = Raised e ∧ τ = mid
       end.
   Proof.
-    rewrite /chain_job phase_finishes. split.
-    - intros ([a|e] & mid & Hrun & Hnext); last by exists (Raised e),mid.
-      apply (phase_finishes chain_answer chain_work chain_next (Some a)) in Hnext
-        as (v & u & Hlast & -> & ->). by exists (Returned a),mid.
-    - intros ([a|e] & mid & Hrun & Hnext); last by exists (Raised e),mid.
-      exists (Returned a),mid. split; first done.
-      apply (phase_finishes chain_answer chain_work chain_next (Some a)). by exists r,τ.
+    rewrite /chain_job stage_finishes.
+    split; intros (a & mid & H & Hnext); exists a,mid; split; first done; by destruct a.
   Qed.
 
   Context `{!invGS Σ, !ghost_varG Σ State}.
@@ -53,11 +41,8 @@ Section Chain.
       | Raised e => Φ (Raised e)
       end) -∗ job_wp δ chain_job Φ.
   Proof.
-    iIntros "H". iApply (wp_phase_job chain_answer chain_work chain_next δ None).
-    iApply (sequential_wand with "H"). iIntros ([a|e]) "H".
-    - iApply (wp_phase_job chain_answer chain_work chain_next δ (Some a)).
-      iApply (sequential_wand with "H"). iIntros (v) "H". by iApply sequential_done.
-    - by iApply sequential_done.
+    iIntros "H". iApply wp_stage_job.
+    iApply (sequential_wand with "H"). by iIntros ([a|e]) "H".
   Qed.
 End Chain.
 

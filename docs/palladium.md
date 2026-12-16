@@ -30,6 +30,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
 | Compare `with x` to `with x.field` | [Checking the manager expression](#checking-the-manager-expression) |
+| See which `x` survives a nested `with` | [Following a rebound local through suppression](#following-a-rebound-local-through-suppression) |
 | Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
@@ -2219,6 +2220,65 @@ derives the exact two-block result using only the public contract.
 Its two jobs can use different implementations of the same contract.
 [The generated version](compiled-callbacks.md#returning-from-a-manager)
 uses this proof unchanged with the C state hidden.
+
+#### Following a rebound local through suppression
+
+A caught exception can tell you *why* a suite stopped without telling
+you which assignment succeeded. [ShadowProgram.v](../theories/Palladium/ShadowProgram.v)
+checks a named program with two assignments to the same local.
+
+```python
+def nested(manager, x, echo):
+    with manager as x:
+        with manager as x:
+            return echo(x)
+        return x
+    return echo(x)
+```
+
+The first entry reads a descriptor which replaces the class's exit
+method. The outer scope already saved the original exit. The inner
+scope captures the replacement, a noncallable object. If its entry
+succeeds, the first `echo(x)` finishes and calling the replacement
+raises. The original exit calls Echo on the exception and suppresses
+it. The final `echo(x)` uses the current assignment.
+
+| Execution | Last value of `x` | Result |
+| --- | --- | --- |
+| Both entries succeed, inner exit fails | Field 6 | Returns 6 |
+| Inner entry fails | Manager 2 | Returns 2 |
+| Outer entry fails | Original argument 12 | Raises 11 |
+
+[ShadowResult.v](../theories/Palladium/ShadowResult.v) distinguishes the first
+two rows even when both inner errors have identity 13.
+[ShadowLink.v](../theories/Palladium/ShadowLink.v) discharges the call
+obligations using Python frames and the abstract native Echo.
+[ShadowProof.v](../theories/Palladium/ShadowProof.v) proves a completed run
+and safety of every run. It checks the entire returned local vector,
+the result or pending exception, code and enclosing handler roots.
+The [native test](../examples/c_functions/check_c_functions.py) checks
+the branches with a C Echo, including the current exception in the
+saved exit and the restored exception in the caller.
+
+[Statements.v](../theories/Palladium/Statements.v) pairs each completion
+with its updated locals. The [checker](../theories/Palladium/StatementCheck.v)
+lowers both suites and checks all expression result sorts. Each suite
+attempts to return an object. Only suppression reaches the code after a
+`with`. An inner assignment writes back to the nearest earlier slot of
+the same name, including on exceptional completion. A new name is available
+within that scope's suite and its continuation. An enclosing continuation
+cannot use it unless it already has a slot. This excludes some programs
+where a new name would always be assigned at runtime.
+
+[StatementSlots.v](../theories/Palladium/StatementSlots.v) accounts for
+each root even if the old and new values alias. The proof keeps the
+overwritten root until writeback and uses logical releases. It assumes
+no observable finalizer callbacks from releasing those slots.
+[StatementRuns.v](../theories/Palladium/StatementRuns.v) proves exact
+agreement on completed runs with the named program.
+[StatementLink.v](../theories/Palladium/StatementLink.v) and
+[StatementGraph.v](../theories/Palladium/StatementGraph.v) add the
+ownership and safety obligations for reachable operations.
 
 ### Reusing a proof with a partial runtime
 

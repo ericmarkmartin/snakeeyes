@@ -24,6 +24,25 @@ Section Manager.
     iApply (wp_phase_job manager_answer (manager_work jobs) next_manager δ phase);
     iApply (sequential_wand with "H").
 
+  Lemma wp_manager_leave g r Φ :
+    run (leave_binding release exit test restore) (g,r) Φ -∗
+    job_wp δ (manager_part jobs (CallExit g r)) Φ.
+  Proof.
+    iIntros "H".
+    step_manager (CallExit g r). iIntros (reply) "H".
+    destruct r as [a|e],reply as [obj|err].
+    - step_manager (ReleaseExit g obj a). iIntros ([]) "H".
+      step_manager (ReleaseReply obj a). iIntros ([]) "H".
+      by iApply (sequential_done machine δ).
+    - step_manager (DropOnError g err). iIntros ([]) "H".
+      by iApply (sequential_done machine δ).
+    - step_manager (TestReply g e obj). iIntros (b) "H".
+      step_manager (RestoreScope g e b). iIntros ([]) "H".
+      by iApply (sequential_done machine δ).
+    - step_manager (RestoreScope g e (Raised err)). iIntros ([]) "H".
+      by iApply (sequential_done machine δ).
+  Qed.
+
   (* Each case consumes exactly one matching primitive from the
      existing binding. The machine exposes the order of releases. *)
   Theorem wp_manager x Φ :
@@ -35,18 +54,7 @@ Section Manager.
       + step_manager (DropManager x (Returned (f,g))). iIntros ([]) "H".
         step_manager (CallEnter f g). iIntros ([v|e]) "H".
         * step_manager (ExecuteBlock g v). iIntros (r) "H".
-          step_manager (CallExit g r). iIntros (reply) "H".
-          destruct r as [a|e],reply as [obj|err].
-          -- step_manager (ReleaseExit g obj a). iIntros ([]) "H".
-             step_manager (ReleaseReply obj a). iIntros ([]) "H".
-             by iApply (sequential_done machine δ).
-          -- step_manager (DropOnError g err). iIntros ([]) "H".
-             by iApply (sequential_done machine δ).
-          -- step_manager (TestReply g e obj). iIntros (b) "H".
-             step_manager (RestoreScope g e b). iIntros ([]) "H".
-             by iApply (sequential_done machine δ).
-          -- step_manager (RestoreScope g e (Raised err)). iIntros ([]) "H".
-             by iApply (sequential_done machine δ).
+          by iApply (wp_manager_leave g r).
         * step_manager (DropOnError g e). iIntros ([]) "H".
           by iApply (sequential_done machine δ).
       + step_manager (DropUnusedEnter x f e). iIntros ([]) "H".

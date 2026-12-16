@@ -2011,6 +2011,8 @@ theories/Palladium/ManagerAssets.v
 theories/Palladium/ManagerCalls.v
 theories/Palladium/ManagerCleanup.v
 theories/Palladium/ManagerControl.v
+theories/Palladium/ManagerEntry.v
+theories/Palladium/ManagerEntryRuns.v
 theories/Palladium/ManagerExit.v
 theories/Palladium/ManagerHeap.v
 theories/Palladium/ManagerJobs.v
@@ -2301,6 +2303,11 @@ theories/Palladium/ServiceRuns.v
 theories/Palladium/ServiceStack.v
 theories/Palladium/ServiceTests.v
 theories/Palladium/ServiceUse.v
+theories/Palladium/ShadowEffects.v
+theories/Palladium/ShadowLink.v
+theories/Palladium/ShadowProgram.v
+theories/Palladium/ShadowProof.v
+theories/Palladium/ShadowResult.v
 theories/Palladium/ShareExamples.v
 theories/Palladium/SharedLength.v
 theories/Palladium/SharedReaders.v
@@ -2338,7 +2345,16 @@ theories/Palladium/StackNative.v
 theories/Palladium/StackProgram.v
 theories/Palladium/StackRuns.v
 theories/Palladium/StackWP.v
+theories/Palladium/StageJob.v
 theories/Palladium/StateExamples.v
+theories/Palladium/StatementCheck.v
+theories/Palladium/StatementGraph.v
+theories/Palladium/StatementLink.v
+theories/Palladium/StatementRuns.v
+theories/Palladium/StatementSlots.v
+theories/Palladium/StatementTrace.v
+theories/Palladium/StatementTyping.v
+theories/Palladium/Statements.v
 theories/Palladium/StaticBlock.v
 theories/Palladium/StaticEval.v
 theories/Palladium/SuppressionClient.v
@@ -2397,6 +2413,9 @@ theories/Palladium/WithProgram.v
 theories/Palladium/WithProjection.v
 theories/Palladium/WithSafety.v
 theories/Palladium/WithSource.v
+theories/Palladium/WithTail.v
+theories/Palladium/WithTailRuns.v
+theories/Palladium/WithTailWP.v
 theories/Palladium/WithTransfer.v
 theories/Palladium/WithTyping.v
 theories/Palladium/WithWP.v

@@ -1,0 +1,75 @@
+From iris.base_logic.lib Require Import ghost_map ghost_var.
+From iris.program_logic Require Import weakestpre adequacy.
+From iris.proofmode Require Import proofmode.
+From SnakeEyes.Runtime Require Import Objects Result Effects ContextManager ExceptionStack Tracing.
+From SnakeEyes.Iris Require Import Ownership RootList Collection Tracing GraphBootstrap
+  ExceptionStack ContextManager.
+From SnakeEyes.Palladium Require Import Language Expression ExpressionGraph Lockstep
+  SequentialWP HandlerAssets Phases PhaseWP ManagerAssets ScopedCompletion SortServices
+  StatementSlots Statements StatementCheck StatementRuns StatementTyping StatementLink WithTailWP.
+
+(* This syntactic test discharges operation requirements for programs
+   using only local and literal loads, scalar constants and shared
+   stack calls. A method proof is still needed for the calls. *)
+Fixpoint statement_sites (c : Stmt.code) :=
+  match c with
+  | Stmt.Finish ops => service_sites SharedCalls ops
+  | Stmt.Manage ops _ body next =>
+      service_sites SharedCalls ops ++ statement_sites body ++ statement_sites next
+  end.
+
+Lemma no_statement_services `{EqDecision Name} {W Slot}
+    `{Countable Id, !objectsG Σ Id} (api : expression_runtime W Id)
+    (model : context_model W Id Slot Id) table γ heap (extra : W -> iProp Σ)
+    names (s : Stmt.statement Name) code xs w :
+  check_statement table names s = Some code -> statement_sites code = [] ->
+  statement_needs api model table (statement_services api table γ heap extra) names s code xs w.
+Proof.
+  induction s as [result|operand name suite IHbody next IHnext] in names,code,xs,w |- *.
+  - intros Hcheck Hsites. apply fmap_Some in Hcheck as (ops & _ & ->). by apply no_services.
+  - intros Hcheck Hsites. apply check_manager_statement in Hcheck
+      as (header & body & follow & -> & Hh & Hb & Hn).
+    apply app_eq_nil in Hsites as [Hheader [Hbody Hnext]%app_eq_nil].
+    split; first by apply no_services. intros saved v u _.
+    split; first by apply IHbody. intros. by apply IHnext.
+Qed.
+
+Definition local_observation {Id} (r : local_result Id Id Id) :=
+  match r.2 with Returned x => Returned (Completed x) | Raised e => Raised e end.
+
+Section Adequacy.
+  Context {W : Type} `{Countable Id}.
+  Variable s : handler_stack Id.
+  Variable heap : W -> object_heap Id.
+  Variable caller fixed xs : list Id.
+  Variable action : local_effect W Id Id Id.
+  Variable job : sequential_job (W * option Id) (local_result Id Id Id).
+  Variable w : W.
+  Context (Σ : gFunctors) `{!invGpreS Σ, !objectsG Σ Id, !ghost_varG Σ (machine_state W Id),
+    !ghost_mapG Σ nat (handler_stack Id)}.
+  Variable extra : object_names -> W -> iProp Σ.
+  Local Notation rt γ η δ := (managed_runtime γ η δ heap (extra γ) s).
+
+  (* The output locals may differ from the inputs. Their final
+     liveness is checked along with the output or pending exception,
+     fixed code and pool, caller references and enclosing scopes. *)
+  Theorem statement_graph_safe reserve :
+    heap_closed (heap w) ->
+    Forall (live (heap w)) (reserve ++ (fixed ++ xs) ++ caller ++ handled_ids s) ->
+    (∀ γ, group_facts γ (records (heap w)) -∗ prior_retirements γ (heap w) -∗
+      list_roots γ reserve ==∗ extra γ w) ->
+    (∀ `{!invGS Σ} γ η δ, list_roots γ fixed -∗ list_roots γ xs -∗ rt γ η δ w None -∗
+      job_wp δ job (statement_post (rt γ η δ) (root γ) (list_roots γ fixed) action xs w)) ->
+    adequate (Λ:=sequential_language (job_machine job)) NotStuck (job_start job) (w,None)
+      (scoped_exit s heap caller local_observation (λ r, fixed ++ r.1) (action xs w)).
+  Proof.
+    intros Hclosed Hlive Hinit Hrule.
+    apply (scoped_completion_safe s heap caller _ _ _ job w (fixed ++ xs) Σ extra reserve);
+      try done.
+    intros Hinv γ η δ. rewrite list_roots_app.
+    iIntros "[Hf Hxs] Hw". iPoseProof (Hrule _ γ η δ with "Hf Hxs Hw") as "H".
+    iApply (sequential_wand with "H"). iIntros ([ys r]) "H".
+    iDestruct "H" as (u Hrun) "(Hf & Hys & Hr & Hw)".
+    iExists u. rewrite list_roots_app. iSplit; first done. by destruct r; iFrame.
+  Qed.
+End Adequacy.
