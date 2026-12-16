@@ -19,6 +19,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Check a scalar or object argument before a call | [Checking scalar and object operands](#checking-scalar-and-object-operands) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
 | Retain the first argument while evaluating the second | [An object on the operand stack](#an-object-on-the-operand-stack) and [the generated C execution](compiled-callbacks.md#holding-an-earlier-argument) |
+| Keep earlier results live when a later call raises | [Planning calls from a lexical block](#planning-calls-from-a-lexical-block) and [the generated C proof](compiled-callbacks.md#checking-the-source-caller) |
 | Run a descriptor getter on the shared call stack | [Calling a descriptor](#calling-a-descriptor) |
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
 | Connect a frame to the runtime evaluation contracts | [Entering a frame or code object](#entering-a-frame-or-code-object) and [passing keywords](#evaluating-code-with-keyword-arguments) |
@@ -3017,8 +3018,8 @@ reference per success. [HeldGraph.v](../theories/Palladium/HeldGraph.v)
 starts with one pin per distinct input identity and creates separate
 loans for repeated occurrences. On failure, the frame keeps the
 designated return input and the exception indicator owns its own
-root. `held_graph_safe` proves safety and proves that any tracing
-sweep with a ledger covering this inventory preserves all its objects.
+root. `held_graph_safe` establishes safety and preservation of these
+objects by any tracing sweep with a ledger covering this inventory.
 
 [HeldLiveness.v](../theories/Palladium/HeldLiveness.v) answers the
 question for every `n`. In this heap, the first saved result alone
@@ -3026,6 +3027,57 @@ keeps 14 reachable. Removing that one root permits collection even
 with all `n` aliases, input loans and the pending exception intact.
 The observation ends before unwinding the frame. See the
 [generated Echo proof and native checks](compiled-callbacks.md#locals-after-a-late-failure).
+
+#### Planning calls from a lexical block
+
+```python
+def many(run, pick, obj, use, reject):
+    saved = run(pick, obj, use)
+    saved_ = run(pick, obj, use)
+    saved__ = run(pick, obj, reject)
+    return obj
+```
+
+[HeldSource.v](../theories/Palladium/HeldSource.v) builds this
+block for any finite list of choices between `use` and `reject`.
+Here `run` evaluates `pick(obj.field, use(obj.field))`. That function
+can still run arbitrary callbacks. The outer block can prepare its
+requests up front because each operand is a reference it already holds.
+
+[HeldLower.v](../theories/Palladium/HeldLower.v) checks the arity
+and formal names. It captures locals, constants and literal names,
+then dispatches each captured callee in the world left by the
+previous call. A global read, attribute read or nested call in an
+operand needs the ordinary evaluator. The same applies when the
+block reads a name assigned by a previous call. For example, after
+`use = use(obj)`, the next `use(obj)` might try to call `obj`.
+`Masked.observed` proves this exception for Echo. `Masked.stale`
+shows that using the original `use` twice would return successfully.
+
+[HeldShape.v](../theories/Palladium/HeldShape.v) proves every
+accepted plan passes the ordinary block compiler.
+[HeldOrigins.v](../theories/Palladium/HeldOrigins.v) locates its
+roots among the arguments and code tables.
+[HeldFrame.v](../theories/Palladium/HeldFrame.v) uses those roots
+for the Iris proof, including unused inputs. It also relates the
+block participant to the job on the same stack, so recursive calls
+use the same registry on each side.
+
+[HeldObservation.v](../theories/Palladium/HeldObservation.v)
+keeps two questions separate. `Possible` needs a completed execution.
+`Required` checks the postcondition on all completions and demands a
+possible answer at every reachable request. `MissingSuffix` in
+[HeldSource.v](../theories/Palladium/HeldSource.v) exhibits a branch
+with no answer even though one execution completes and every completed
+execution has the expected result. These checks concern the call
+relation. Machine safety is a separate `NotStuck` proof.
+
+[HeldRefinement.v](../theories/Palladium/HeldRefinement.v) transfers
+both observations through a private-state extension. At each reachable
+call every private result must project to a public result, and every
+public result must have a private witness. The
+[generated C proof](compiled-callbacks.md#checking-the-source-caller)
+discharges both obligations with a finite stack-space bound.
 
 #### Rebinding a caught name
 

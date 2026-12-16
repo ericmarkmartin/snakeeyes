@@ -389,6 +389,41 @@ for aliases in (0, 1, 31):
     check_late_operand(aliases)
 
 
+# A saved identity can shadow the callee of a later invocation.
+def overwrite_callee(use, obj):
+    use = use(obj)
+    saved = use(obj)
+    return obj
+
+
+def check_overwrite_callee():
+    obj = object()
+    seen = []
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            assert frame.f_code is overwrite_callee.__code__
+            seen.append("echo")
+
+    previous = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        overwrite_callee(echo_fn, obj)
+    except TypeError as error:
+        failed = error.__traceback__.tb_next
+        assert failed.tb_frame.f_code is overwrite_callee.__code__
+        assert failed.tb_frame.f_locals["use"] is obj
+        error.__traceback__ = None
+    else:
+        raise AssertionError("the second call must use the non-callable result")
+    finally:
+        sys.setprofile(previous)
+    assert seen == ["echo"]
+
+
+check_overwrite_callee()
+
+
 # The old descriptor is acquired before the primary getter runs. A
 # class mutation during that getter must survive either kind of exit.
 def check_reentrant_lookup(missing, keep_owner):

@@ -156,6 +156,27 @@ weak reference die. The native check stores results in a Python
 list and clears the traceback. The proof observes a frame with
 an exception still pending.
 
+## Checking the source caller
+
+[HeldLexical.v](../examples/c_functions/HeldLexical.v) starts
+from a [lexical block](palladium.md#planning-calls-from-a-lexical-block)
+with ordinary calls to `run(pick, obj, use)` and a final `return obj`.
+`source_refinement` proves that observations of the public result and
+world agree with the mixed execution for every finite sequence.
+This requires the generated methods to be installed and space for
+one pair of argument slots. Each nested Echo restores those bytes.
+Fresh allocation records and the retain history remain private.
+
+`lexical_late` instantiates that result with the final non-callable
+operand. The observation is exactly error 7 in the changed world.
+`lexical_safe` gives the separate machine safety proof. It retains
+both possible `use` operands even when the program never reads one.
+
+The [native test](../examples/c_functions/check_c_functions.py)
+also tries overwriting `use` with the result of `use(obj)` before
+calling it again. The profiler sees one Echo. The traceback shows
+that the second call tried to invoke the non-callable receiver.
+
 ## What crosses the boundary
 
 The [shared stack](interop.md#the-shared-stack) maintains one sequence of
