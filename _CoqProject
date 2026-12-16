@@ -3046,3 +3046,4 @@ implementations/cpython/TupleCreate.v
 implementations/cpython/TupleFill.v
 implementations/cpython/TuplePublish.v
 implementations/cpython/TupleConstructionClients.v
+implementations/cpython/BuiltinLen.v

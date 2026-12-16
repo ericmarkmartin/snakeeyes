@@ -109,6 +109,24 @@ tests, indirect calls and return paths. The protocol-specific routines
 inspect the other method table on failure to choose the diagnostic.
 That second lookup never calls a length slot.
 
+### From scalar length to the builtin result
+
+[`wp_linked_builtin_len`](../implementations/cpython/BuiltinLen.v)
+checks [the actual `builtin_len` body](https://github.com/python/cpython/blob/v3.13.15/Python/bltinmodule.c#L1761-L1781)
+with the translated size dispatcher. On a size exception the function
+returns a null pointer immediately. Otherwise it passes the bytes
+of the nonnegative scalar to `PyLong_FromSsize_t` in the world left by
+the length method. This constructor is a premise. It can raise or
+return a new reference to an exact integer, including a cached one.
+The [shared action](../theories/Runtime/Boxing.v) and
+[Iris contract](../theories/Iris/Boxing.v) also support a separate
+composition of size and construction bindings.
+
+This theorem concerns calls to the identified builtin. A Python
+expression with a global named `len` still needs to resolve the
+callable and establish which body it will invoke. Scalar clients of
+`PyObject_Size` keep their existing contract.
+
 ### What remains a premise
 
 - The runtime exposes the receiver's `ob_type`, the relevant
