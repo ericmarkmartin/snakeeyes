@@ -10,6 +10,9 @@ case "$module" in
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
+    tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
+    tuplecollect|TupleCollectCode.v) module=tuplecollect; files=(abstract.c listobject.c tupleobject.c); target=TupleCollectCode.v ;;
+    listcollect|ListCollectCode.v) module=listcollect; files=(abstract.c listobject.c); target=ListCollectCode.v ;;
     listextend|ListExtendCode.v) module=listextend; files=(abstract.c listobject.c); target=ListExtendCode.v ;;
     listconcat|ListConcatCode.v) module=listconcat; files=(abstract.c listobject.c); target=ListConcatCode.v ;;
     listrepeat|ListRepeatCode.v) module=listrepeat; files=(abstract.c listobject.c); target=ListRepeatCode.v ;;
@@ -45,6 +48,7 @@ case "$module" in
     gcschedule|GCScheduleCode.v) module=gcschedule; files=(Python/gc.c); target=GCScheduleCode.v ;;
     gcalloc|GCAllocCode.v) module=gcalloc; files=(Python/gc.c); target=GCAllocCode.v ;;
     gctrack|GCTrackCode.v) module=gctrack; files=(Python/gc.c); target=GCTrackCode.v ;;
+    gcnewvar|GCNewVarCode.v) module=gcnewvar; files=(Python/gc.c); target=GCNewVarCode.v ;;
     gcnew|GCNewCode.v) module=gcnew; files=(Python/gc.c object.c); target=GCNewCode.v ;;
     vectorcount|VectorCountCode.v) module=vectorcount; files=(call.c); target=VectorCountCode.v ;;
     cfunctionnew|CFunctionNewCode.v) module=cfunctionnew; files=(methodobject.c); target=CFunctionNewCode.v ;;
@@ -281,9 +285,9 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend"):
+if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
-if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend"):
+if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     layouts.append(("PyListObject", "listobject", 40, [
         (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
     ]))
@@ -671,6 +675,17 @@ extern PyObject *_PyErr_Occurred(PyThreadState *);
 extern void _Py_ScheduleGC(PyThreadState *);
 """
 
+if module == "gcnewvar":
+    declarations += """
+typedef unsigned long size_t;
+typedef struct opaque_varobject PyVarObject;
+extern void _PyErr_BadInternalCall(const char *, int);
+extern size_t _PyType_PreHeaderSize(PyTypeObject *);
+extern size_t _PyObject_VAR_SIZE(PyTypeObject *, Py_ssize_t);
+extern PyObject *gc_alloc(PyTypeObject *, size_t, size_t);
+extern void _PyObject_InitVar(PyVarObject *, PyTypeObject *, Py_ssize_t);
+"""
+
 if module == "gcnew":
     declarations += """
 typedef enum {
@@ -957,7 +972,7 @@ _Static_assert(_Generic(&PyErr_Format,
     PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend"):
+if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -1033,7 +1048,7 @@ if module == "given":
 _Static_assert(_Generic(&PyTuple_Size, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyTuple_Size");
 """
 
-if module in ("promote", "indexed", "listappend", "listinsert", "listrepeat", "listconcat", "listextend"):
+if module in ("promote", "indexed", "listappend", "listinsert", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     declarations += "extern PyObject *_Py_NewRef(PyObject *);\n"
     checks += """
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
@@ -1293,6 +1308,60 @@ extern int _Py_IsImmortal(PyObject *);
     checks += """
 _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
 """
+if module == "tuplepool":
+    declarations += """
+struct _Py_tuple_freelist {
+    PyTupleObject *items[20];
+    int numfree[20];
+};
+struct _Py_object_freelists {
+    unsigned char pad0[16];
+    struct _Py_tuple_freelist tuples;
+    unsigned char pad256[3280];
+};
+extern struct _Py_object_freelists *_Py_object_freelists_GET(void);
+extern void _Py_NewReference(PyObject *);
+"""
+    checks += """
+LAYOUT(struct _Py_object_freelists, 3536);
+LAYOUT(struct _Py_tuple_freelist, 240);
+_Static_assert(offsetof(struct _Py_object_freelists, tuples) == 16 &&
+    _Generic(&((struct _Py_object_freelists *)0)->tuples, struct _Py_tuple_freelist *: 1, default: 0),
+    "tuple freelist");
+_Static_assert(offsetof(struct _Py_tuple_freelist, items) == 0 &&
+    _Generic(&((struct _Py_tuple_freelist *)0)->items, PyTupleObject *(*)[20]: 1, default: 0),
+    "tuple freelist heads");
+_Static_assert(offsetof(struct _Py_tuple_freelist, numfree) == 160 &&
+    _Generic(&((struct _Py_tuple_freelist *)0)->numfree, int (*)[20]: 1, default: 0),
+    "tuple freelist counts");
+"""
+
+if module == "tuplecollect":
+    declarations += """
+typedef unsigned long size_t;
+extern PyTypeObject PyList_Type, PyTuple_Type;
+extern PyObject *PyObject_GetIter(PyObject *);
+extern Py_ssize_t PyObject_LengthHint(PyObject *, Py_ssize_t);
+extern PyObject *PyTuple_New(Py_ssize_t);
+extern PyObject *PyIter_Next(PyObject *);
+extern PyObject *PyErr_Occurred(void);
+extern PyObject *PyErr_NoMemory(void);
+extern int _PyTuple_Resize(PyObject **, Py_ssize_t);
+extern void Py_DECREF(PyObject *);
+extern void Py_XDECREF(PyObject *);
+extern void PyTuple_SET_ITEM(PyObject *, Py_ssize_t, PyObject *);
+extern void _PyErr_BadInternalCall(const char *, int);
+extern PyTupleObject *maybe_freelist_pop(Py_ssize_t);
+extern PyVarObject *_PyObject_GC_NewVar(PyTypeObject *, Py_ssize_t);
+extern void _PyObject_GC_TRACK(PyObject *);
+"""
+if module == "listcollect":
+    declarations += """
+typedef struct opaque_list PyListObject;
+extern PyObject *PyList_New(Py_ssize_t);
+extern void Py_DECREF(PyObject *);
+extern int _list_extend(PyListObject *, PyObject *);
+"""
 if module == "listextend":
     declarations += """
 typedef struct _ts PyThreadState;
@@ -1435,7 +1504,7 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
         ("RuntimeError", "list_error", 64, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
-if module == "memoryerror":
+if module in ("memoryerror", "tuplecollect"):
     runtime_path = [
         ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
         ("RuntimeStatic", "statics", 74560, 0, "singletons"),
@@ -1451,8 +1520,8 @@ if module == "hashslot":
         ("RuntimeHashName", "hash_name", 56, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
-if module in ("indexed", "memoryerror", "hashslot"):
-    leaf, leaf_size = ("PyTupleObject", 32) if module == "memoryerror" else ("PyObject", 16)
+if module in ("indexed", "memoryerror", "hashslot", "tuplecollect"):
+    leaf, leaf_size = ("PyTupleObject", 32) if module in ("memoryerror", "tuplecollect") else ("PyObject", 16)
     child, child_size = leaf, leaf_size
     for ty, tag, size, offset, field in reversed(runtime_path):
         declarations += f"typedef struct {tag} {{\n"
@@ -1481,7 +1550,7 @@ if module in ("indexed", "memoryerror", "hashslot"):
 cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Include"),
       "-I" + str(work / "Include/internal"), "-I" + include]
 native = "#include <Python.h>\n"
-if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend"):
+if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
 if module == "hash":
     native += "#include <internal/pycore_typeobject.h>\n"
@@ -1546,7 +1615,7 @@ if module == "listconcat":
     native += "#include <internal/pycore_dict.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
-if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew"):
+if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool"):
     native += "#include <internal/pycore_runtime.h>\n"
 for header in [native, declarations]:
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + checks,
@@ -1656,6 +1725,9 @@ def extract(texts):
                   r"static inline PyGC_Head\* _Py_AS_GC", r"static inline void _PyGCHead_SET_NEXT",
                   r"static inline void _PyGCHead_SET_PREV", r"static inline void _PyObject_GC_TRACK"]
         exports = {}
+    elif module == "gcnewvar":
+        inline = []
+        exports = {"Python/gc.c": [r"PyVarObject \*\n_PyObject_GC_NewVar"]}
     elif module == "gcnew":
         inline = [r"static inline void Py_SET_TYPE", r"static inline size_t _PyObject_SIZE",
                   r"static inline int\n_PyType_HasFeature", r"static inline size_t\n_PyType_PreHeaderSize",
@@ -1785,6 +1857,21 @@ def extract(texts):
     elif module == "repeathelpers":
         inline = [r"static inline void _Py_RefcntAdd", r"static inline void\n_Py_memory_repeat"]
         exports = {}
+    elif module == "tuplepool":
+        inline = []
+        exports = {"tupleobject.c": [r"static inline PyTupleObject \*\nmaybe_freelist_pop"]}
+    elif module == "tuplecollect":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE",
+                       r"static inline Py_ssize_t Py_SIZE"])
+        exports = {"tupleobject.c": [r"static PyTupleObject \*\ntuple_alloc",
+                                     r"static inline PyObject \*\ntuple_get_empty",
+                                     r"PyObject \*\n_PyTuple_FromArray"],
+                   "listobject.c": [r"PyObject \*\nPyList_AsTuple"],
+                   "abstract.c": [r"PyObject \*\nPySequence_Tuple"]}
+    elif module == "listcollect":
+        inline = []
+        exports = {"listobject.c": [r"static PyObject \*\nlist_extend", r"PyObject \*\n_PyList_Extend"],
+                   "abstract.c": [r"PyObject \*\nPySequence_List"]}
     elif module == "listextend":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE",
                        r"static inline Py_ssize_t Py_SIZE", r"static inline void Py_SET_SIZE",
@@ -1970,6 +2057,8 @@ noops = {
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
     "repeathelpers": [("    ((void) (0));\n", 1), ("    ((void)0);\n", 1)],
+    "tuplepool": [("    ((void) (0));\n", 1), ("            ((void)0);\n", 1)],
+    "tuplecollect": [("    ((void) (0));\n", 2)],
     "listextend": [("    ((void) (0));\n", 7), ("((void) (0)), ", 2)],
     "listconcat": [("        ((void) (0));\n", 3)],
     "listrepeat": [("        ((void) (0));\n", 3)],
@@ -2090,6 +2179,9 @@ diagnostics = {
         ("set_filename", '"Objects/setobject.c"', 1),
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
+    "gcnewvar": [("gc_filename", '"Python/gc.c"', 1)],
+    "tuplecollect": [("tuple_filename", '"Objects/tupleobject.c"', 1),
+                     ("list_filename", '"Objects/listobject.c"', 1)],
     "listextend": [("iterable_message", '"argument must be iterable"', 1)],
     "listconcat": [
         ("list_filename", '"Objects/listobject.c"', 1),
@@ -2119,6 +2211,12 @@ diagnostics = {
 for name, literal, count in diagnostics.get(module, []):
     if functions.count(literal) != count:
         raise SystemExit(f"unexpected {name} diagnostic")
+    if module == "gcnewvar" and functions.count("_PyErr_BadInternalCall(" + literal + ", 1900)") != 1:
+        raise SystemExit("unexpected variable GC allocation diagnostic")
+    if module == "tuplecollect":
+        line = {"tuple_filename": 38, "list_filename": 3207}[name]
+        if functions.count(f"_PyErr_BadInternalCall({literal}, {line})") != 1:
+            raise SystemExit("unexpected tuple conversion diagnostic")
     if module == "listextend" and functions.count("PySequence_Fast(iterable, " + literal + ")") != 1:
         raise SystemExit("unexpected fast iterable diagnostic")
     if module == "listconcat" and name == "list_filename" and functions.count(
@@ -2260,6 +2358,67 @@ CHECK_BULK(memcpy, void *, void *, const void *, size_t);
 """
     for header in [sources["listobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
+if module == "tuplepool":
+    types = """
+_Static_assert(_Generic(&maybe_freelist_pop, PyTupleObject *(*)(Py_ssize_t): 1, default: 0), "maybe_freelist_pop");
+_Static_assert(_Generic(&_Py_object_freelists_GET,
+    struct _Py_object_freelists *(*)(void): 1, default: 0), "_Py_object_freelists_GET");
+_Static_assert(_Generic(&_Py_NewReference, void (*)(PyObject *): 1, default: 0), "_Py_NewReference");
+"""
+    for header in [sources["tupleobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+if module == "tuplecollect":
+    common = """
+#define CHECK_TUPLE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_TUPLE(_PyTuple_FromArray, PyObject *, PyObject *const *, Py_ssize_t);
+CHECK_TUPLE(PyList_AsTuple, PyObject *, PyObject *);
+CHECK_TUPLE(PySequence_Tuple, PyObject *, PyObject *);
+CHECK_TUPLE(PyObject_GetIter, PyObject *, PyObject *);
+CHECK_TUPLE(PyObject_LengthHint, Py_ssize_t, PyObject *, Py_ssize_t);
+CHECK_TUPLE(PyTuple_New, PyObject *, Py_ssize_t);
+CHECK_TUPLE(PyIter_Next, PyObject *, PyObject *);
+CHECK_TUPLE(PyErr_Occurred, PyObject *, void);
+CHECK_TUPLE(PyErr_NoMemory, PyObject *, void);
+CHECK_TUPLE(_PyTuple_Resize, int, PyObject **, Py_ssize_t);
+CHECK_TUPLE(Py_DECREF, void, PyObject *);
+CHECK_TUPLE(Py_XDECREF, void, PyObject *);
+CHECK_TUPLE(PyTuple_SET_ITEM, void, PyObject *, Py_ssize_t, PyObject *);
+CHECK_TUPLE(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_TUPLE(_PyObject_GC_NewVar, PyVarObject *, PyTypeObject *, Py_ssize_t);
+CHECK_TUPLE(_PyObject_GC_TRACK, void, PyObject *);
+_Static_assert(_Generic(&PyList_Type, PyTypeObject *: 1, default: 0), "PyList_Type");
+_Static_assert(_Generic(&PyTuple_Type, PyTypeObject *: 1, default: 0), "PyTuple_Type");
+"""
+    abstract = "CHECK_TUPLE(null_error, PyObject *, void);\n"
+    tuples = """
+CHECK_TUPLE(tuple_alloc, PyTupleObject *, Py_ssize_t);
+CHECK_TUPLE(tuple_get_empty, PyObject *, void);
+CHECK_TUPLE(maybe_freelist_pop, PyTupleObject *, Py_ssize_t);
+"""
+    for header, extra in [(sources["tupleobject.c"], tuples), (sources["listobject.c"], ""),
+                          (sources["abstract.c"], abstract), (unit.read_text(), abstract + tuples)]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + common + extra,
+                       text=True, check=True)
+
+if module == "listcollect":
+    common = """
+#define CHECK_COLLECT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_COLLECT(PyList_New, PyObject *, Py_ssize_t);
+CHECK_COLLECT(Py_DECREF, void, PyObject *);
+CHECK_COLLECT(_PyList_Extend, PyObject *, PyListObject *, PyObject *);
+CHECK_COLLECT(PySequence_List, PyObject *, PyObject *);
+"""
+    abstract = "CHECK_COLLECT(null_error, PyObject *, void);\n"
+    lists = """
+CHECK_COLLECT(_list_extend, int, PyListObject *, PyObject *);
+CHECK_COLLECT(list_extend, PyObject *, PyListObject *, PyObject *);
+"""
+    for header, extra in [(sources["listobject.c"], lists), (sources["abstract.c"], abstract),
+                          (unit.read_text(), abstract + lists)]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + common + extra,
                        text=True, check=True)
 
 if module == "listextend":
@@ -3442,6 +3601,19 @@ void verify_previous(PyGC_Head *p, PyGC_Head *q) { _PyGCHead_SET_PREV(p, q); }
         raise SystemExit("GC mask specialization changed native object code")
     specialized = helpers[0].replace(mask, "3UL").replace("_PyGCHead_SET_PREV", "snakeeyes_gc_set_prev")
     unit.write_text(original + specialized + "\n")
+
+if module == "gcnewvar":
+    types = """
+#define CHECK_GCVAR(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_GCVAR(_PyErr_BadInternalCall, void, const char *, int);
+CHECK_GCVAR(_PyType_PreHeaderSize, size_t, PyTypeObject *);
+CHECK_GCVAR(_PyObject_VAR_SIZE, size_t, PyTypeObject *, Py_ssize_t);
+CHECK_GCVAR(gc_alloc, PyObject *, PyTypeObject *, size_t, size_t);
+CHECK_GCVAR(_PyObject_InitVar, void, PyVarObject *, PyTypeObject *, Py_ssize_t);
+CHECK_GCVAR(_PyObject_GC_NewVar, PyVarObject *, PyTypeObject *, Py_ssize_t);
+"""
+    for header in [sources["Python/gc.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
 
 if module == "gcnew":
     types = """

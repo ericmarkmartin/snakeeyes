@@ -1,5 +1,5 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import ObjectInit.
+From SnakeEyes.Runtime Require Import ObjectInit TypeInfo.
 From SnakeEyes.CAPI Require Import Indexed Stack Branch ObjectInit.
 From SnakeEyes.CPython Require Import Fields TruthOps SequenceCheck GenericCode GenericFrame GenericBounds.
 
@@ -13,15 +13,17 @@ Section Size.
     (int_field h struct__typeobject "tp_basicsize" i64 (basicsize l) ∗
      int_field h struct__typeobject "tp_itemsize" i64 (itemsize l))%I.
 
-  (* The caller passes n + 1. CPython reserves space for the extra
-     item before rounding the object extent to an eight-byte multiple. *)
-  Lemma wp__PyObject_VAR_SIZE api h i l n :
-    val_to_Z i i64 = Some (n+1) -> generic_fits c_target l n ->
+  (* The helper receives the actual item count. Generic allocation
+     adds a spare item, while _PyObject_GC_NewVar passes nitems unchanged. *)
+  Lemma wp_variable_extent api h i l n :
+    val_to_Z i i64 = Some n ->
+    n ∈ u64 -> basicsize l ∈ u64 -> itemsize l ∈ u64 -> n * itemsize l ∈ u64 ->
+    0 ≤ extent l n ≤ max_int i64 ->
     fntbl_entry api impl__PyObject_VAR_SIZE -∗ instance_extent h l -∗
-    WP call_index api h i {{ r, ⌜val_to_Z r u64 = Some (body c_target l n)⌝ ∗ instance_extent h l }}.
+    WP call_index api h i {{ r, ⌜val_to_Z r u64 = Some (padded 8 (extent l n))⌝ ∗
+      instance_extent h l }}.
   Proof.
-    iIntros (Hi Hfits) "Hapi [Hbasic Hitems]".
-    destruct (variable_bounds _ _ Hfits) as (_ & Hinc & Hb0 & Hi0 & Hprod & He & _).
+    iIntros (Hi Hinc Hb0 Hi0 Hprod He) "Hapi [Hbasic Hitems]".
     iApply (wp_index_local "type" "nitems" "size" i64 (it_layout u64) with "Hapi");
       [done|done|done|exact Hi|].
     iIntros (a b c Ha Hb) "Ha Hb Hc".
@@ -42,13 +44,13 @@ Section Size.
     iApply (read_int_field _ _ _ struct__typeobject "tp_itemsize" i64 (itemsize l) _
       ltac:(by eexists) with "Hlocal Ha Hitems"). iIntros (k Hk) "Ha Hitems".
     iApply (wp_integer_cast _ _ _ _ _ Hk Hi0). iIntros (s Hs).
-    iApply (wp_int_arithop _ _ _ _ (n+1) (itemsize l) ((n+1)*itemsize l));
+    iApply (wp_int_arithop _ _ _ _ n (itemsize l) (n*itemsize l));
       [exact Hcount|exact Hs|done|done|].
     iIntros (prod Hmul). iNext.
-    have Hrange : extent l (n+1) ∈ u64.
-    { change (0 ≤ extent l (n+1) ≤ 2^63 - 1) in He.
-      change (0 ≤ extent l (n+1) ≤ 2^64 - 1). lia. }
-    iApply (wp_int_arithop _ _ _ _ (basicsize l) ((n+1)*itemsize l) (extent l (n+1)));
+    have Hrange : extent l n ∈ u64.
+    { change (0 ≤ extent l n ≤ 2^63 - 1) in He.
+      change (0 ≤ extent l n ≤ 2^64 - 1). lia. }
+    iApply (wp_int_arithop _ _ _ _ (basicsize l) (n*itemsize l) (extent l n));
       [exact Hv|by eapply val_to_of_Z| |exact Hrange|].
     { by rewrite /extent (Z.mul_comm (itemsize l)). }
     iIntros (total Htotal). iNext.
@@ -65,5 +67,17 @@ Section Size.
     iPoseProof (forget_int _ _ _ _ Hb Hi with "Hb") as "Hb".
     iPoseProof (forget_int _ _ _ _ Hc Hsum with "Hc") as "Hc".
     rewrite /indexed_post /instance_extent. by iFrame.
+  Qed.
+
+  (* The caller passes n + 1. CPython reserves space for the extra
+     item before rounding the object extent to an eight-byte multiple. *)
+  Lemma wp__PyObject_VAR_SIZE api h i l n :
+    val_to_Z i i64 = Some (n+1) -> generic_fits c_target l n ->
+    fntbl_entry api impl__PyObject_VAR_SIZE -∗ instance_extent h l -∗
+    WP call_index api h i {{ r, ⌜val_to_Z r u64 = Some (body c_target l n)⌝ ∗ instance_extent h l }}.
+  Proof.
+    intros Hi Hfits.
+    destruct (variable_bounds _ _ Hfits) as (_ & Hinc & Hb0 & Hi0 & Hprod & He & _).
+    exact (wp_variable_extent api h i l (n+1) Hi Hinc Hb0 Hi0 Hprod He).
   Qed.
 End Size.

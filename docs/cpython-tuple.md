@@ -1,0 +1,96 @@
+# CPython tuple conversion
+
+The [tuplecollect extraction](../scripts/generate-cpython-runtime) takes
+`PySequence_Tuple`, `PyList_AsTuple`, `_PyTuple_FromArray`, `tuple_alloc`
+and `tuple_get_empty` from the pinned CPython sources. It checks function
+types, the layouts of all accessed fields and the two diagnostic sites.
+The filenames used by `_PyErr_BadInternalCall` are external locations.
+The layout checks include the nested `_PyRuntime` singleton at offset
+88320, an inline array starting at offset 24 in a tuple and the list
+pointer field at offset 24.
+
+## Dispatch and direct conversion
+
+[SequenceTuple.v](../implementations/cpython/SequenceTuple.v)
+verifies both exact-class branches of `PySequence_Tuple`. A tuple
+returns immediately through `_Py_NewRef`. A list delegates to
+`PyList_AsTuple`. The separate null-input proof calls `null_error`.
+The generated function includes the iterator path. Its resize
+expression triggers a RefinedC evaluation-order warning and is
+unreachable in these proofs. Arbitrary iterable and subclass iteration
+remain open.
+
+[ListAsTuple.v](../implementations/cpython/ListAsTuple.v) covers a
+different class check. A direct `PyList_AsTuple` call accepts list
+subclasses with the list feature bit, even when iteration is
+overridden. The implementation loads `ob_item` and `ob_size` directly.
+[TupleListApi.v](../implementations/cpython/TupleListApi.v) obtains
+these fields from a stored list and loans its pointer array. The proof
+keeps that array separate throughout allocation, so the pointer captured
+before allocation remains valid when the copying loop reads it.
+
+## Empty and nonempty inputs
+
+For an empty list, [tuple_get_empty](../implementations/cpython/TupleArrayFrame.v)
+computes the singleton address through the nested CPython global.
+[TupleResult.v](../implementations/cpython/TupleResult.v) requires an
+existing exact empty tuple at that address and a share of its saturated
+count. It issues a logical root without incrementing a physical word.
+This path has no allocator or tracking obligation.
+
+[TupleAlloc.v](../implementations/cpython/TupleAlloc.v) verifies the
+allocation branch for a nonempty source. The size-specific free list
+is checked first. A cache miss reaches the [size check](../implementations/cpython/TupleLimit.v).
+The bound is `(PY_SSIZE_T_MAX - 24) / 8` because `sizeof(PyTupleObject)`
+already includes one pointer. The arithmetic proof shows equivalence to
+`24 + 8 * n <= PY_SSIZE_T_MAX`. An oversized request calls
+`PyErr_NoMemory`. A fitting request calls `_PyObject_GC_NewVar`.
+A separate negative-size branch in the allocator calls the internal
+diagnostic. A valid list cannot take that branch.
+
+[TupleArray.v](../implementations/cpython/TupleArray.v) uses a
+[shared loop proof](../implementations/cpython/ArrayCopy.v). Both
+`list_extend_fast` and `_PyTuple_FromArray` satisfy all three block
+equations after stack substitution. Each iteration reads one source
+pointer, calls `_Py_NewRef`, stores the result and increments a signed
+index. [TupleSlots.v](../implementations/cpython/TupleSlots.v) uses
+the initialized prefix and remaining inline cells. The list instance
+uses the allocated block and its spare capacity. The tuple body calls
+`_PyObject_GC_TRACK` after filling every slot.
+
+## Ownership and client proofs
+
+[TupleCounts.v](../implementations/cpython/TupleCounts.v) and
+[TupleCommit.v](../implementations/cpython/TupleCommit.v) transfer
+the counted references into graph edges with their exact multiplicities.
+A new object starts with one count, no external references, a fresh
+identity and a saturated static tuple class. A nonempty copy returns
+a root, a publication token and the physical tuple fields alongside the
+updated list runtime. [TupleCollectModel.v](../implementations/cpython/TupleCollectModel.v)
+specializes the collection model to the direct list copy, singleton
+and exact-tuple reuse paths.
+
+[TupleDispatchApi.v](../implementations/cpython/TupleDispatchApi.v)
+proves the public collection result using physical type checks. Live
+class headers establish pointer validity. The distinct upper count
+words rule out equal addresses for different classes. The reuse branch
+only needs the source tuple's class field and reference-count machinery.
+
+[TupleClients.v](../implementations/cpython/TupleClients.v) links the
+generated `client_list_tuple` and `client_sequence_tuple` wrappers.
+[TupleRemaining.v](../implementations/cpython/TupleRemaining.v) follows
+`client_remaining_list` on an exact tuple. It retains that same object,
+copies its elements into a new list through the [list conversion](cpython-list.md#sequence-list-conversion),
+then releases the temporary. A caller's root or a protected resident
+prevents finalization of that temporary, including when list creation
+fails. The resulting list conversion effect implies the general
+two-call `remaining` relation.
+
+## Allocation boundary
+
+[TupleSupply.v](../implementations/cpython/TupleSupply.v) separates
+the free-list, variable-sized GC allocation, memory-error and tracking
+obligations. The supplied storage includes a writable array, initialized
+header and the collector resources needed to track the new tuple.
+On failure the pending exception and reserve may change, while the
+sequence world stays unchanged. The proofs target the pinned GIL build.

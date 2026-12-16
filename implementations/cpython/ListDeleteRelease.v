@@ -39,6 +39,44 @@ Section Protected.
   (* The proof that finalization is impossible can share a resource
      with the ordinary return. A second root, for instance, is still
      valid in the root multiset after the decrement. *)
+  Lemma guarded_can_release dealloc x w err (R : iProp Σ) :
+    root γ x -∗ runtime w err -∗
+    ((∀ roots, ⌜x ∉ roots⌝ -∗ ⌜external_count (λ _, outside) (sequence_heap w) x = 0%nat⌝ -∗
+       object_store γ (sequence_heap w) roots -∗ False) ∧ R) -∗
+    can_release dealloc (ptr x) (runtime w err ∗ R).
+  Proof.
+    iIntros "Hroot Hw Hguard".
+    iDestruct "Hw" as (roots pool Hr)
+      "((%Hconsistent & Hstore & Hauth) & Hcounts & Hupper & Hrows & Hreserve)".
+    iApply (counted_release_cont with "Hroot Hstore Hcounts Hupper"). iSplit.
+    - iIntros (d _ Hfree Hzero) "Hstore". iExFalso.
+      iDestruct "Hguard" as "[Hguard _]". by iApply ("Hguard" with "[] [] Hstore").
+    - iIntros "Hstore Hcounts Hupper". iDestruct "Hguard" as "[_ $]".
+      iExists (roots ∖ {[+ x +]}), pool.
+      rewrite /sequence_store. by iFrame.
+  Qed.
+
+  Definition guarded_decrement dec : iProp Σ :=
+    (∃ dealloc check, fntbl_entry dec (impl_Py_DECREF dealloc check) ∗
+       fntbl_entry check impl_snakeeyes_immortal_bit)%I.
+
+  (* list_extend_lock_held calls the non-null form of Py_DECREF. A
+     caller's root or a protected resident keeps the iterable alive. *)
+  Lemma wp_guarded_decrement dec x w err :
+    (resident x -> (0 < outside x)%nat) ->
+    guarded_decrement dec -∗ root γ x -∗ runtime w err -∗ receiver (ptr x) x -∗
+    WP call_ptr dec (ptr x) {{ _, runtime w err ∗ receiver (ptr x) x }}.
+  Proof.
+    iIntros (Hlive) "Hentries Hroot Hw Hp".
+    iDestruct "Hentries" as (dealloc check) "[Hdec Hcheck]".
+    iApply (release_nonnull with "Hdec Hcheck").
+    iApply (guarded_can_release with "Hroot Hw"). iSplit; last done.
+    iIntros (roots Hfree Hzero) "Hstore".
+    iDestruct "Hp" as "[_ [Hkeep|%Hr]]".
+    - iDestruct (root_present with "Hstore Hkeep") as %Hx. contradiction.
+    - rewrite /external_count in Hzero. specialize (Hlive Hr). lia.
+  Qed.
+
   Lemma wp_guarded_drop_with xdec x w err (R : iProp Σ) :
     guarded_drop xdec -∗ root γ x -∗ runtime w err -∗
     ((∀ roots, ⌜x ∉ roots⌝ -∗ ⌜external_count (λ _, outside) (sequence_heap w) x = 0%nat⌝ -∗
@@ -47,15 +85,8 @@ Section Protected.
   Proof.
     iIntros "Hentries Hroot Hw Hguard".
     iDestruct "Hentries" as (dec dealloc check) "(Hxdec & Hdec & Hcheck)".
-    iAssert (can_release dealloc (ptr x) (runtime w err ∗ R)) with "[Hroot Hw Hguard]" as "Hrelease".
-    { iDestruct "Hw" as (roots pool Hr)
-        "((%Hconsistent & Hstore & Hauth) & Hcounts & Hupper & Hrows & Hreserve)".
-      iApply (counted_release_cont with "Hroot Hstore Hcounts Hupper"). iSplit.
-      - iIntros (d _ Hfree Hzero) "Hstore". iExFalso.
-        iDestruct "Hguard" as "[Hguard _]". by iApply ("Hguard" with "[] [] Hstore").
-      - iIntros "Hstore Hcounts Hupper". iDestruct "Hguard" as "[_ $]".
-        iExists (roots ∖ {[+ x +]}), pool.
-        rewrite /sequence_store. by iFrame. }
+    iPoseProof (guarded_can_release dealloc x w err R
+      with "Hroot Hw Hguard") as "Hrelease".
     iAssert (loc_in_bounds (ptr x) 0) as "#Hbounds".
     { iDestruct "Hrelease" as (n q _) "[[#Hb _] _]".
       iApply (loc_in_bounds_shorten with "Hb"). lia. }

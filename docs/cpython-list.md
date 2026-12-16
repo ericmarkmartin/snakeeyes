@@ -375,6 +375,143 @@ turns the added counts into the extra edges of the published list,
 then creates a separate root for the returned reference. Repeated
 elements and references to the list itself are allowed.
 
+## In-place concatenation
+
+[ConcatDispatch.v](../implementations/cpython/ConcatDispatch.v) follows
+`PySequence_Concat` and `PySequence_InPlaceConcat` through the selected
+sequence slot. A missing in-place slot falls back to `sq_concat`. The
+numeric fallback remains outside these theorems. Both concatenation and
+repetition share the [slot probe and invocation](../implementations/cpython/SequenceProbe.v).
+The `listconcat` generator validates field offsets, including the
+`nb_add` and `nb_inplace_add` fallback offsets, and checks the native
+object code after materializing those constants and renaming shadowed
+locals. The dictionary-view branch's `dv_dict` offset is validated even
+though the proof does not enter that branch.
+
+[ListExtend.v](../implementations/cpython/ListExtend.v) checks the
+receiver and iterable addresses before testing their types, as in
+`_list_extend`. When the addresses are equal, CPython calls
+`list_inplace_repeat_lock_held(self, 2)`. The
+[self-extension proof](../implementations/cpython/ListConcatSelf.v)
+uses the same checked repetition implementation described above.
+[ListConcatModel.v](../implementations/cpython/ListConcatModel.v)
+proves that the two operations agree on both success and failure for
+an exact list. [wp_client_iconcat_self_rows](../implementations/cpython/ListConcatClients.v)
+follows the generated caller with a single handle for both arguments.
+On success the published list contains two copies of its old elements
+and the caller receives an additional root for the list. The same count
+bound as repetition with multiplier two applies.
+
+### Distinct exact sources
+
+For distinct list objects the
+[address proof](../implementations/cpython/ListExtendAccess.v)
+derives the failed identity test from disjoint upper count words.
+The same proof supplies the class addresses for both type tests.
+[wp_extend_exact_rows](../implementations/cpython/ListExtendPath.v)
+follows `_list_extend` to `list_extend_lock_held`, then `PySequence_Fast`,
+`list_extend_fast` and the final `Py_DECREF`. A caller-owned source root
+or a resident with a positive outside count protects that temporary
+release. The caller gets the protection back, including on failure.
+
+[wp_client_iconcat_lists_rows](../implementations/cpython/ListConcatPairClients.v)
+covers both identity branches through the generated `client_iconcat`.
+The distinct branch uses the ordinary `_Py_NewRef` increment for each
+copied pointer. This handles duplicates, cycles and saturation without a
+bulk-increment budget. The [count proof](../implementations/cpython/ListExtendCounts.v)
+moves these increments into the graph edges for the appended suffix.
+The list slot returns a new root for the receiver on success. Only
+the nonempty source path can raise an allocation failure.
+
+[wp_PyList_Extend_exact](../implementations/cpython/ListExtendApi.v)
+also covers a distinct exact tuple source. The CPython-specific wrapper
+passes through the integer status of `_list_extend` and adds no return
+root. The tuple case takes a [readable view](../implementations/cpython/ListExtendView.v)
+of its header and inline items as a separate argument and restores
+that view. For a list source [the loan](../implementations/cpython/ListExtendLoan.v)
+comes from the other published row. The proof never requires the
+elements of either source to be distinct from one another or from
+the receiver.
+
+[The copy proof](../implementations/cpython/ListExtendFast.v) splits
+on the source length before reading the destination. An empty source
+needs no allocation. For nonempty sources the concrete pointer arrays
+bound both lengths by half the signed maximum, since each array element
+uses eight bytes. This justifies the signed sum and the addition of one
+in [list_preallocate_exact](../implementations/cpython/ListPreallocate.v).
+A null destination array takes that even-capacity preallocation path.
+An existing array takes [list_resize](../implementations/cpython/ListResize.v).
+Both paths check the byte count before multiplication. On failure the
+old row and backing block are preserved and the runtime reports
+`MemoryError`. [extend_from_services](../implementations/cpython/ListExtendServices.v)
+discharges allocation and reporting via the checked `PyMem_Malloc`,
+`PyMem_Realloc` and `PyErr_NoMemory` bodies, with callbacks installed
+in a single Mem-domain table and an initialized exception reserve.
+The `listextend` extraction checks CPython declarations and represents
+the iterable diagnostic by a location. The exact fast paths never read
+the literal.
+
+### Fast sequence access
+
+[wp_PySequence_Fast_exact](../implementations/cpython/SequenceFast.v)
+verifies the exact-list and exact-tuple branches. They use
+`Py_IS_TYPE` and then retain the input. The first positive comparison
+short-circuits the second and both paths leave the message unread.
+[ListFast.v](../implementations/cpython/ListFast.v) supplies the fields,
+count update and new logical root for a represented exact list.
+[SequenceFastClients.v](../implementations/cpython/SequenceFastClients.v)
+links the generated `client_fast` and `client_fast_twice` to those
+bodies. The second client's final root protects the result while
+`Py_DecRef` releases the intermediate reference. The latter proof
+needs no assumption about a deallocator. The iterator conversion and
+replacement of a failed iteration diagnostic remain separate paths.
+
+## Sequence list conversion
+
+The `listcollect` extraction includes `PySequence_List`, `_PyList_Extend`
+and `list_extend`. It checks function types in both CPython translation
+units and the projected unit. [ListCollect.v](../implementations/cpython/ListCollect.v)
+verifies the public control flow, including a separate null-input path
+which forwards to `null_error`.
+
+[wp_PySequence_List_exact](../implementations/cpython/ListCollectApi.v)
+links the non-null conversion to the preceding exact-list and exact-tuple
+extension proofs. The temporary starts with the actual `PyList_New(0)`
+body. [ListCollectEmpty.v](../implementations/cpython/ListCollectEmpty.v)
+uses the free-list or GC storage supply and tracking obligations from
+private construction below. This call cannot reach element allocation
+or a negative-size diagnostic. It publishes an empty row with a fresh
+identity and its own root. When initial allocation fails, the resulting
+world must still have a hole in every private list. This condition lets
+us restore the public representation.
+
+[The method wrapper](../implementations/cpython/ListExtendMethod.v)
+returns `None` on success. [ListCollectDrop.v](../implementations/cpython/ListCollectDrop.v)
+verifies the subsequent decrement with the immortal-bit check, using a
+share of the saturated low count for `None` and the upper word from
+the heap. This also permits `None` among the copied elements. If
+extension fails the decrement instead consumes the still-empty list's
+root. A last-reference call to `_Py_Dealloc` requires the explicit
+`list_finalizer` service. The release relation permits leaving the
+world unchanged and preserves the pending exception.
+
+[The collection model](../implementations/cpython/ListCollectModel.v)
+retains both failure paths and records the fresh public row on success.
+[wp_client_sequence_list_rows](../implementations/cpython/ListCollectClients.v)
+specializes the generated `client_sequence_list` to this model.
+[wp_client_snapshot_at](../implementations/cpython/ListSnapshotClients.v)
+follows the generated `client_snapshot_at` through the same conversion,
+`PyList_GetItemRef` and `Py_DecRef`. [Freshness](../implementations/cpython/ListSnapshot.v)
+excludes the temporary from the preexisting resident objects, so
+its handle returns an owned root for cleanup. A successful read keeps
+its own reference across that cleanup. On a miss, cleanup runs with
+the index exception pending. The in-bounds specialization needs no
+index-error service or unsigned guard adapter and still admits initial
+allocation and extension failures.
+
+[Tuple conversion](cpython-tuple.md) shares the element copy loop and
+links the sequence conversions in the two-call `client_remaining_list`.
+
 ## Private construction
 
 [wp_PyList_New](../implementations/cpython/ListNewApi.v) proves
@@ -441,5 +578,5 @@ fixed Mem-domain table, including pointer alignment, prefix preservation
 and preservation of the original block on failure. The recovery theorem
 starts with a clear indicator and the initialized
 [exception reserve](cpython-recovery.md). General slice replacement,
-multi-item slice deletion, bulk extension and concurrent list access
+multi-item slice deletion, extension from arbitrary iterators and concurrent list access
 need separate proofs.
