@@ -104,3 +104,17 @@ PyObject *inspect_keep_self(PyObject *factory, const char *fmt,
         return NULL;
     return client_keep_or_self(args, fmt, first, second);
 }
+
+
+extern int client_first_status(PyObject *, const char *, PyObject **, PyObject **);
+
+int inspect_first_status(PyObject *factory, const char *fmt,
+                         PyObject **first, PyObject **second, int *recorded)
+{
+    PyObject *args = PyObject_CallNoArgs(factory);
+    if (!args)
+        return -1;
+    int status = client_first_status(args, fmt, first, second);
+    *recorded = status;
+    return status;
+}

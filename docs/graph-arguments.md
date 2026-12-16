@@ -254,6 +254,35 @@ retire the same two objects. The failed parse retains an extra root
 for the pending exception. The native test uses a pointer return type
 so Python can distinguish a clear indicator from a propagated exception.
 
+## Turning an optional result into a status
+
+[client_first_status](../examples/parse_args/parse_args.c) consumes
+its input and any promoted first item. It calls `PyErr_Occurred` only
+when the result is null. The [C proof](../examples/parse_args/Classify.v)
+and [logical client](../theories/Iris/StatusSample.v) establish the
+same three branches.
+
+| Parser outcome | Promotion | Indicator probe | Status | Pending error |
+| --- | --- | --- | --- | --- |
+| Supplied first object | Yes | No | 1 | None |
+| Omitted first object with null fallback | Yes | Yes | 0 | None |
+| Rejected input | No | Yes | −1 | Preserved |
+
+The [reusable Iris rule](../theories/Iris/OptionalStatus.v) takes a
+release relation so that a finalizer can change the world on the
+successful branch. Its [Caesium specialization](../theories/CAPI/OptionalStatus.v)
+accepts a typed argument list and one pointer local. The
+[counted probe](../theories/Iris/CountedProbe.v) borrows the current
+exception class and restores the same indicator and root multiset.
+
+The [graph cases](../examples/parse_args/Classes.v) check precisely
+which services the client needs for each input. After the final release
+and sweep, the returned item and its peer can both be collected,
+including when the first item held the only link to its peer.
+The status and pending indicator stay available. A native test records
+the returned integer before ctypes propagates the exception and checks
+that the input is released before the last reference to the item.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the

@@ -565,6 +565,7 @@ theories/Runtime/OperatorOverride.v
 theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
+theories/Runtime/OptionalStatus.v
 theories/Runtime/OverflowCell.v
 theories/Runtime/PackIndex.v
 theories/Runtime/Packing.v
@@ -938,6 +939,7 @@ theories/Iris/ConversionProgram.v
 theories/Iris/ConvertIterator.v
 theories/Iris/ConverterVisits.v
 theories/Iris/CountedGraph.v
+theories/Iris/CountedProbe.v
 theories/Iris/CountedSweep.v
 theories/Iris/CoveredLoans.v
 theories/Iris/CoveredRoots.v
@@ -1100,6 +1102,7 @@ theories/Iris/GraphSliceExample.v
 theories/Iris/GraphSlot.v
 theories/Iris/GraphSnapshot.v
 theories/Iris/GraphSplice.v
+theories/Iris/GraphStatus.v
 theories/Iris/GraphTransfer.v
 theories/Iris/GraphTransition.v
 theories/Iris/GraphTruth.v
@@ -1303,6 +1306,7 @@ theories/Iris/Operators.v
 theories/Iris/OptionalObject.v
 theories/Iris/OptionalPublication.v
 theories/Iris/OptionalSample.v
+theories/Iris/OptionalStatus.v
 theories/Iris/OutputCell.v
 theories/Iris/OverflowCell.v
 theories/Iris/Ownership.v
@@ -1512,6 +1516,7 @@ theories/Iris/StatefulDecode.v
 theories/Iris/StaticStorage.v
 theories/Iris/StatusCapture.v
 theories/Iris/StatusOutput.v
+theories/Iris/StatusSample.v
 theories/Iris/StorageRead.v
 theories/Iris/StoredDispatch.v
 theories/Iris/StoredTruth.v
@@ -2516,6 +2521,7 @@ theories/CAPI/Constants.v
 theories/CAPI/Construction.v
 theories/CAPI/ContainerSize.v
 theories/CAPI/Conversion.v
+theories/CAPI/CountedProbe.v
 theories/CAPI/DescriptorDefs.v
 theories/CAPI/Descriptors.v
 theories/CAPI/DictMerge.v
@@ -2550,6 +2556,7 @@ theories/CAPI/FrameScopes.v
 theories/CAPI/FrozenImports.v
 theories/CAPI/GC.v
 theories/CAPI/GILState.v
+theories/CAPI/GraphStatus.v
 theories/CAPI/GroupLink.v
 theories/CAPI/HandleDrop.v
 theories/CAPI/HandleTable.v
@@ -2629,6 +2636,7 @@ theories/CAPI/Observation.v
 theories/CAPI/OperatorBinding.v
 theories/CAPI/Operators.v
 theories/CAPI/OptionalObject.v
+theories/CAPI/OptionalStatus.v
 theories/CAPI/Output.v
 theories/CAPI/OutputCall.v
 theories/CAPI/OutputCell.v
@@ -3214,6 +3222,8 @@ examples/operators/Proof.v
 examples/operators/Selected.v
 examples/os_print/Code.v
 examples/os_print/Proof.v
+examples/parse_args/Classes.v
+examples/parse_args/Classify.v
 examples/parse_args/Code.v
 examples/parse_args/Counted.v
 examples/parse_args/Eager.v

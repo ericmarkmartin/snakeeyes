@@ -280,3 +280,19 @@ Proof.
   iIntros (Hly) "Hd". iApply "H". iFrame. iPureIntro.
   split; first done. apply val_of_loc_n_length.
 Qed.
+
+
+From SnakeEyes.CAPI Require Import OptionalStatus.
+
+Lemma wp_status_steps `{!refinedcG Σ} client keep release probe (h f d e : loc)
+    (Φ : val -> iProp Σ) :
+  fntbl_entry client (impl_client_first_status probe release keep) -∗
+  WP Call (Val keep) [Val h;Val f;Val d;Val e] {{ status_steps release probe Φ }} -∗
+  WP Call (Val client) [Val h;Val f;Val d;Val e] {{ Φ }}.
+Proof.
+  iIntros "Hfn H".
+  iApply (wp_optional_status
+    [("args",PtrOp);("fmt",PtrOp);("first",PtrOp);("second",PtrOp)]
+    "item" _ keep release probe client [val_of_loc h;val_of_loc f;val_of_loc d;val_of_loc e]
+    _ with "Hfn H"); [check_local|check_arguments].
+Qed.

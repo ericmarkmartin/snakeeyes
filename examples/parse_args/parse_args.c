@@ -112,3 +112,19 @@ PyObject *client_keep_or_self(PyObject *args, const char *fmt,
     *first = args;
     return client_keep_first(args, fmt, first, second);
 }
+
+
+/* With NULL in the optional first slot, classify the result into
+   present, absent and failed. Consume both args and any new item. */
+int client_first_status(PyObject *args, const char *fmt,
+                        PyObject **first, PyObject **second)
+{
+    PyObject *item = client_keep_first(args, fmt, first, second);
+    if (item) {
+        Py_DecRef(item);
+        return 1;
+    }
+    if (PyErr_Occurred())
+        return -1;
+    return 0;
+}

@@ -486,3 +486,55 @@ def check_nullable_output():
 
 
 check_nullable_output()
+
+
+def check_first_status():
+    status = fn("inspect_first_status", c.c_int, obj, text, out, out, c.POINTER(c.c_int))
+
+    def run(count, fmt, code, error=None):
+        events = []
+        snapshots = []
+        first, second = ptr(), ptr(id(untouched))
+        original = bytes(first), bytes(second)
+        recorded = c.c_int(99)
+
+        class Item:
+            def __del__(self):
+                events.append("item")
+
+        class Input(TrapTuple):
+            def __del__(self):
+                events.append("input")
+
+        def make():
+            if count == 0:
+                return Input()
+            item = Item()
+            snapshots.append((weakref.ref(item), bytes(ptr(id(item)))))
+            if count is None:
+                return item
+            return Input((item,) * count)
+
+        if error is None:
+            assert status(make, fmt, first, second, recorded) == code
+        else:
+            raises(error, status, make, fmt, first, second, recorded)
+        assert recorded.value == code
+        expected = ["input"] if count is not None else []
+        if count != 0:
+            expected.append("item")
+        assert events == expected
+        assert all(ref() is None for ref, _ in snapshots)
+        written = count if code == 1 else 0
+        prefix = (snapshots[0][1],) * written if written else ()
+        assert (bytes(first), bytes(second)) == prefix + original[written:]
+
+    run(0, b"|OO", 0)
+    run(0, b"O|O", -1, TypeError)
+    run(1, b"|OO", 1)
+    run(2, b"OO", 1)
+    run(3, b"|OO", -1, TypeError)
+    run(None, b"|OO", -1, SystemError)
+
+
+check_first_status()
