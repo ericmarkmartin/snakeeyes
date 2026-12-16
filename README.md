@@ -132,6 +132,9 @@ rules](docs/graph-conversion.md) also track ownership through repeated
 conversion, [slicing](docs/graph-slices.md) and retirement of old rows.
 [Signed indexing](docs/graph-signed.md) follows a list subclass whose
 length method reverses the items before a negative index is used.
+[Length dispatch](docs/graph-size.md) uses the same object graph to
+show when a direct size read bypasses that method and which item a
+later read can borrow.
 [Length hints](docs/length-hints.md) can affect the initial allocation
 after the iterator is acquired. An estimate of zero still allows items.
 [Building from an iterator](docs/sequence-iteration.md) follows list and tuple

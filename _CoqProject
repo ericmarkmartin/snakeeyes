@@ -326,6 +326,7 @@ theories/Runtime/GraphListExchange.v
 theories/Runtime/GraphListRelease.v
 theories/Runtime/GraphProxy.v
 theories/Runtime/GraphSigned.v
+theories/Runtime/GraphSize.v
 theories/Runtime/GraphSlice.v
 theories/Runtime/GraphSlot.v
 theories/Runtime/GraphSplice.v
@@ -864,6 +865,8 @@ theories/Iris/GraphRoots.v
 theories/Iris/GraphRoutes.v
 theories/Iris/GraphSigned.v
 theories/Iris/GraphSignedExample.v
+theories/Iris/GraphSize.v
+theories/Iris/GraphSizeExample.v
 theories/Iris/GraphSlice.v
 theories/Iris/GraphSliceExample.v
 theories/Iris/GraphSlot.v
@@ -1171,6 +1174,7 @@ theories/Iris/StaticStorage.v
 theories/Iris/StatusCapture.v
 theories/Iris/StatusOutput.v
 theories/Iris/StorageRead.v
+theories/Iris/StoredDispatch.v
 theories/Iris/StreamRoute.v
 theories/Iris/StreamWrite.v
 theories/Iris/StringBuffers.v
@@ -1910,6 +1914,7 @@ examples/iteration/Proof.v
 examples/legacy_tls/Code.v
 examples/legacy_tls/Proof.v
 examples/length/Code.v
+examples/length/GraphSize.v
 examples/length/Method.v
 examples/length/MethodGraph.v
 examples/length/MethodLoan.v
