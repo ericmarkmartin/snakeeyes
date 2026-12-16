@@ -1350,12 +1350,17 @@ theories/Palladium/ExpressionCompiler.v
 theories/Palladium/ExpressionEffects.v
 theories/Palladium/ExpressionEval.v
 theories/Palladium/ExpressionFields.v
+theories/Palladium/ExpressionGraph.v
 theories/Palladium/ExpressionHook.v
+theories/Palladium/ExpressionHookCall.v
+theories/Palladium/ExpressionHookOwnership.v
+theories/Palladium/ExpressionHookSafety.v
 theories/Palladium/ExpressionInterop.v
 theories/Palladium/ExpressionLength.v
 theories/Palladium/ExpressionLower.v
 theories/Palladium/ExpressionMachine.v
 theories/Palladium/ExpressionOwnership.v
+theories/Palladium/ExpressionProgress.v
 theories/Palladium/ExpressionRebinding.v
 theories/Palladium/ExpressionRuns.v
 theories/Palladium/ExpressionSafety.v

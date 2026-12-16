@@ -11,6 +11,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | --- | --- |
 | Run a complete Rocq example | [A first proof](#a-first-proof) |
 | Lower a compositional expression such as `return obj.field` | [Returning an expression](#returning-an-expression) |
+| Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
 | Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
@@ -97,6 +98,68 @@ A second read sees the replacement and returns receiver 2. In a
 separate case the exception does not match `AttributeError`, so
 it escapes as object 7 with the class change still visible.
 Each example proves safety and supplies an execution witness.
+
+## Owning expression results
+
+Consider a call with two identical argument expressions.
+
+```python
+return f(obj.field, obj.field)
+```
+
+In [ExpressionHookCall.v](../theories/Palladium/ExpressionHookCall.v),
+the first read changes the class. It returns the literal and the
+second returns the receiver. The machine passes `[6; 2]` to the
+original callable, in that order. The proofs cover a result aliasing
+the receiver, an exception from the call, and a failed first argument
+that skips both the second read and the call. The descriptor-retirement
+proof assumes the caller has no other root to the old descriptor.
+
+| Point in the successful execution | Temporary object identities, top first |
+| --- | --- |
+| After evaluating the callable | `[5]` |
+| After the first read | `[6; 5]` |
+| Before invoking the second lookup | `[6; 2; 6; 5]` |
+| Just before the call | `[2; 6; 5]` |
+| After the call | `[2]` |
+
+[ExpressionOwnership.v](../theories/Palladium/ExpressionOwnership.v)
+tracks each occurrence independently. The code table and locals keep
+their original roots throughout. Each primitive establishes a root
+for its result or pending exception before the machine releases
+operands. Errors clear the whole temporary stack. Scalars need no
+object root. Root removal is logical. Any finalizer effects must
+be covered by the runtime operation that triggers them.
+
+[ExpressionTyping.v](../theories/Palladium/ExpressionTyping.v)
+requires a resource proof for the next instruction and checks its
+continuation for every possible successor world. The rule `type_known`
+specializes the continuation when the result and next world are known.
+[ExpressionWP.v](../theories/Palladium/ExpressionWP.v) derives an Iris
+weakest precondition with the live frame and an independent result
+or exception root. [ExpressionSafety.v](../theories/Palladium/ExpressionSafety.v)
+gives operational safety and the actual final heap, pending indicator
+and liveness facts. [ExpressionProgress.v](../theories/Palladium/ExpressionProgress.v)
+extracts a terminating trace and bounds every execution prefix by
+the code length plus one. A callback counts as one abstract effect.
+The bound says nothing about how long the callback runs internally.
+
+The attribute example uses [ExpressionGraph.v](../theories/Palladium/ExpressionGraph.v)
+to initialize an exclusive graph and reserve runtime roots.
+[ExpressionHookOwnership.v](../theories/Palladium/ExpressionHookOwnership.v)
+proves the saved descriptor can be retired after the lookup, including
+when an exception escapes.
+[ExpressionHookSafety.v](../theories/Palladium/ExpressionHookSafety.v)
+combines this with the typing rules to prove `return obj.field`
+from the initial heap.
+
+For a runtime with hidden storage,
+[ExpressionBoundary.v](../theories/Palladium/ExpressionBoundary.v) and
+[ExpressionInterop.v](../theories/Palladium/ExpressionInterop.v)
+accept shared lookup and positional call contracts at a binding
+that establishes progress and covers all permitted transitions.
+A proof about a native function still needs an implementation-specific
+connection to the binding before it establishes mixed execution.
 
 ## A first proof
 
