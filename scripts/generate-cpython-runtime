@@ -39,6 +39,7 @@ case "$module" in
     widechar|WideCharCode.v) module=widechar; files=(unicodeobject.c); target=WideCharCode.v ;;
     ucs4|UCS4Code.v) module=ucs4; files=(unicodeobject.c); target=UCS4Code.v ;;
     unicodecopy|UnicodeCopyCode.v) module=unicodecopy; files=(unicodeobject.c); target=UnicodeCopyCode.v ;;
+    unicodedrop|UnicodeDropCode.v) module=unicodedrop; files=(unicodeobject.c); target=UnicodeDropCode.v ;;
     unicodemove|UnicodeMoveCode.v) module=unicodemove; files=(unicodeobject.c); target=UnicodeMoveCode.v ;;
     unicoderesize|UnicodeResizeCode.v) module=unicoderesize; files=(unicodeobject.c); target=UnicodeResizeCode.v ;;
     unicodeappend|UnicodeAppendCode.v) module=unicodeappend; files=(unicodeobject.c); target=UnicodeAppendCode.v ;;
@@ -180,7 +181,7 @@ layouts = [
         *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview", "bytearrayconcat", "bytesconcat", "unicodeappend") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
-        *([(48, "destructor", "tp_dealloc")] if module in ("objectdrop", "bytearraynew", "tuplefree") else []),
+        *([(48, "destructor", "tp_dealloc")] if module in ("objectdrop", "bytearraynew", "tuplefree", "unicodedrop") else []),
         *([(56, "Py_ssize_t", "tp_vectorcall_offset")] if module == "vectorcall" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
@@ -196,7 +197,7 @@ layouts = [
         *([(264, "PyObject *", "tp_dict")] if module == "hash" else []),
         *([(272, "descrgetfunc", "tp_descr_get")] if module == "hashslot" else []),
         *([(304, "allocfunc", "tp_alloc")] if module == "generic" else []),
-        *([(320, "freefunc", "tp_free")] if module in ("objectdrop", "bytearraynew", "tuplefree") else []),
+        *([(320, "freefunc", "tp_free")] if module in ("objectdrop", "bytearraynew", "tuplefree", "unicodedrop") else []),
         *([(328, "inquiry", "tp_is_gc")] if module == "gcobserve" else []),
         *([(256, "PyTypeObject *", "tp_base")] if module in ("type", "typedata") else []),
         *([(344, "PyObject *", "tp_mro")] if module in ("type", "typemodule") else []),
@@ -308,7 +309,7 @@ if module == "typedata":
     checks += """
 _Static_assert(_Generic((ptrdiff_t)0, long: 1, default: 0), "ptrdiff_t");
 """
-if module in ("objectdrop", "bytearraynew", "tuplefree"):
+if module in ("objectdrop", "bytearraynew", "tuplefree", "unicodedrop"):
     callbacks.extend([("destructor", "void", "PyObject *"), ("freefunc", "void", "void *")])
 if module == "generic":
     callbacks.append(("allocfunc", "PyObject *", "PyTypeObject *, Py_ssize_t"))
@@ -1720,7 +1721,7 @@ _Static_assert(__CHAR_BIT__ == 8 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "
 LAYOUT(size_t, 8);
 LAYOUT(uintptr_t, 8);
 """
-if module in ("unicodeworker", "unicodechar", "fromwide", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "unicodeappend", "unicodecopy", "unicodemove", "ucs4", "widechar", "utf8view", "utf8fill"):
+if module in ("unicodeworker", "unicodechar", "fromwide", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "unicodeappend", "unicodecopy", "unicodemove", "unicodedrop", "ucs4", "widechar", "utf8view", "utf8fill"):
     declarations += """
 typedef unsigned char Py_UCS1;
 typedef unsigned short Py_UCS2;
@@ -1735,7 +1736,7 @@ typedef unsigned int Py_UCS4;
         patterns.extend([r"typedef struct \{\n    PyObject ob_base;\n    Py_ssize_t length;\n"
                          r"    Py_hash_t hash;\n    struct \{[^{}]*\} state;\n\} PyASCIIObject;",
                          r"typedef struct \{[^{}]*\} PyCompactUnicodeObject;"])
-    if module in ("unicodedata", "unicodemove"):
+    if module in ("unicodedata", "unicodemove", "unicodedrop"):
         patterns.append(r"typedef struct \{\n    PyCompactUnicodeObject _base;\n"
                         r"    union \{[^{}]*\} data;\n\} PyUnicodeObject;")
         checks += """
@@ -1978,6 +1979,20 @@ _Static_assert(PyUnicode_1BYTE_KIND == 1 && PyUnicode_2BYTE_KIND == 2 &&
 LAYOUT(PyASCIIObject, 40);
 _Static_assert(offsetof(PyASCIIObject, state) == 32 && sizeof(((PyASCIIObject *)0)->state) == 4,
     "PyASCIIObject.state");
+"""
+if module == "unicodedrop":
+    declarations += """
+typedef struct _is PyInterpreterState;
+extern void _Py_SetImmortal(PyObject *);
+extern void Py_SET_REFCNT(PyObject *, Py_ssize_t);
+extern PyInterpreterState *_PyInterpreterState_GET(void);
+extern PyObject *get_interned_dict(PyInterpreterState *);
+extern int PyDict_Pop(PyObject *, PyObject *, PyObject **);
+extern void PyErr_WriteUnraisable(PyObject *);
+extern int _PyUnicode_HAS_UTF8_MEMORY(PyObject *);
+extern char *_PyUnicode_UTF8(PyObject *);
+extern void PyMem_Free(void *);
+extern unsigned int PyUnicode_IS_COMPACT(PyObject *);
 """
 if module == "unicodemove":
     declarations += """
@@ -2848,6 +2863,8 @@ def extract(texts):
         inline = []
         exports = {"unicodeobject.c": [r"static int\n_copy_characters",
                                         r"void\n_PyUnicode_FastCopyCharacters"]}
+    elif module == "unicodedrop":
+        exports = {"unicodeobject.c": [r"static void\nunicode_dealloc"]}
     elif module == "unicodemove":
         inline = [r"static inline int _PyUnicode_SHARE_UTF8", r"static inline int _PyUnicode_HAS_UTF8_MEMORY"]
         exports = {"unicodeobject.c": [r"static PyObject\*\nresize_compact", r"static int\nresize_inplace"]}
@@ -3053,7 +3070,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodecopy"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodedrop", "unicodecopy"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -3074,6 +3091,7 @@ if module == "rawmemory":
 noops = {
     "unicodecopy": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 8)],
     "unicodeappend": [("    ((void) (0));\n", 4)],
+    "unicodedrop": [("            ((void) (0));\n", 4)],
     "unicodemove": [("    ((void) (0));\n", 7)],
     "unicoderesize": [("    ((void) (0));\n", 4)],
     "bytesconcat": [("    ((void) (0));\n", 1)],
@@ -3853,6 +3871,77 @@ def project_unicode_layout(original, data_reads, state_reads):
         adapted = adapted.replace(prefix, prefix.replace("struct {", f"struct {name} {{"))
     return adapted
 
+
+if module == "unicodedrop":
+    types = r"""
+#define CHECK_DROP(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_DROP(_Py_SetImmortal, void, PyObject *);
+CHECK_DROP(Py_SET_REFCNT, void, PyObject *, Py_ssize_t);
+CHECK_DROP(_PyInterpreterState_GET, PyInterpreterState *, void);
+CHECK_DROP(get_interned_dict, PyObject *, PyInterpreterState *);
+CHECK_DROP(PyDict_Pop, int, PyObject *, PyObject *, PyObject **);
+CHECK_DROP(PyErr_WriteUnraisable, void, PyObject *);
+CHECK_DROP(_PyUnicode_HAS_UTF8_MEMORY, int, PyObject *);
+CHECK_DROP(_PyUnicode_UTF8, char *, PyObject *);
+CHECK_DROP(PyMem_Free, void, void *);
+CHECK_DROP(PyUnicode_IS_COMPACT, unsigned int, PyObject *);
+CHECK_DROP(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_DROP(unicode_dealloc, void, PyObject *);
+"""
+    original = unit.read_text()
+    for header in [sources["unicodeobject.c"], original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+    adapted = project_unicode_layout(original, 2, 3)
+    state = "((((void) (0)), ((PyASCIIObject*)((unicode))))->state)"
+    data = "((((void) (0)), ((PyUnicodeObject*)((unicode))))->data.any)"
+    permanent = state + ".statically_allocated"
+    interned = state + ".interned"
+    update = interned + " = 2;"
+    condition = "&& " + data + ")"
+    if (adapted.count(data) != 2 or adapted.count(condition) != 1 or adapted.count(permanent) != 1 or
+            adapted.count("switch (" + interned + ")") != 1 or adapted.count(update) != 1):
+        raise SystemExit("unexpected Unicode deallocation fields")
+    # Address only the byte containing the accessed bit fields.
+    # The interning write preserves both flags and the character kind.
+    cell = "((unsigned char *)unicode)[32]"
+    store = f"{cell} = (unsigned char)(({cell} & 252) | 2);"
+    access = "(((PyUnicodeObject *)unicode)->data.any)"
+    adapted = adapted.replace(update, store)
+    adapted = adapted.replace(permanent, f"(({cell} >> 7) & 1)")
+    adapted = adapted.replace(interned, f"(({cell} >> 0) & 3)")
+    # RefinedC needs an integer right operand for logical AND.
+    guard = f"&& ({access} != ((void *)0)))"
+    adapted = adapted.replace(condition, guard).replace(data, access)
+    expose = "\n__typeof__(unicode_dealloc) *const keep_destructor = unicode_dealloc;\n"
+    # GCC can merge the two projected byte reads at -O2. Compare the
+    # store and union access at ordinary -O2, and the entire projection
+    # with temporary expression replacement disabled on both sides.
+    options = ("-fno-tree-ter",)
+    stores = original.replace(update, store).replace(condition, guard).replace(data, access)
+    if (object_code(original + expose) != object_code(stores + expose) or
+            object_code(original + expose, extra=options) != object_code(adapted + expose, extra=options)):
+        raise SystemExit("Unicode deallocation projection changed native code")
+    probe = """
+#include <Python.h>
+int main(void) {
+    PyASCIIObject text = {0};
+    unsigned char *field = (unsigned char *)&text + 32;
+    for (int n = 0; n < 256; n++) {
+        *field = (unsigned char)n;
+        if (text.state.statically_allocated != ((n >> 7) & 1) ||
+            text.state.interned != ((n >> 0) & 3)) return 1;
+        text.state.interned = 2;
+        if (*field != ((n & 252) | 2)) return 2;
+    }
+    return 0;
+}
+"""
+    program = work / "check_unicode_drop"
+    subprocess.run(cc + ["-O2", "-o", str(program), "-xc", "-"], input=probe, text=True, check=True)
+    subprocess.run([str(program)], check=True)
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
 
 if module == "unicodemove":
     types = r"""
@@ -7003,7 +7092,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodecopy ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodedrop || $module == unicodecopy ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then

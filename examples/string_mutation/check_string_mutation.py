@@ -413,6 +413,26 @@ for value in samples:
     assert write_private(p, 0, ord(value[0])) == 0
     assert take(p) == value[:-1]
 
+# Keep a distinct, exact right operand. A successful write confirms
+# the private left passed the count, hash, interning and type guards.
+for fn in (append, append_del, append_copy):
+    for left in samples:
+        for right in samples:
+            count = sys.getrefcount(right)
+            p = owned(left.encode().decode())
+            assert write_private(p, 0, ord(left[0])) == 0
+            fn(c.byref(p), owned(right) if fn is append_del else id(right))
+            assert take(p) == left + right
+            assert sys.getrefcount(right) == count
+        del right
+        # The rejected call clears and drops a compact last owner.
+        p = owned(left.encode().decode())
+        bad = object()
+        count = sys.getrefcount(bad)
+        fails(SystemError, fn, c.byref(p), owned(bad) if fn is append_del else id(bad))
+        assert p.value is None and sys.getrefcount(bad) == count
+    del left
+
 # Py_SETREF publishes the replacement before the old value is dropped.
 for length in (0, 3):
     observed = []

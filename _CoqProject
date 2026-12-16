@@ -5469,3 +5469,17 @@ implementations/cpython/UnicodeMoveClient.v
 implementations/cpython/MixedEcho.v
 implementations/cpython/MixedEchoSafety.v
 implementations/cpython/EchoInstance.v
+implementations/cpython/UnicodeDropCode.v
+implementations/cpython/UnicodeMoveRelease.v
+implementations/cpython/UnicodeDropFrame.v
+implementations/cpython/UnicodeDropState.v
+implementations/cpython/UnicodeDropCache.v
+implementations/cpython/UnicodeDrop.v
+implementations/cpython/UnicodeMoveGate.v
+implementations/cpython/UnicodeMoveRegular.v
+implementations/cpython/UnicodeMoveSuffix.v
+implementations/cpython/UnicodeMoveExtend.v
+implementations/cpython/UnicodeMoveAppend.v
+implementations/cpython/UnicodeDropBinding.v
+implementations/cpython/UnicodeDropAppend.v
+implementations/cpython/UnicodeDropClients.v

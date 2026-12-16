@@ -23,17 +23,21 @@ Section Packing.
     (∃ h, ⌜um_header_image (nu_type new) c (character_count s) h ∧ uj_fits c s⌝ ∗
       owned_block (aligned_ticket token) ObjectDomain p (h ++ um_terminated c s))%I.
 
-  (* PyObject_Realloc requires the complete physical block,
-     including the padding and the original terminator. *)
-  Lemma um_pack p new c s :
-    uj_plain token new p c s -∗ um_packed p new c s.
+  (* Either a unique object before reallocation or a zero-count
+     object at destructor entry can return the same exact allocation. *)
+  Definition um_counted p t c s n :=
+    (full_count p n 1 ∗ type_word p t ∗ ⌜has_layout_loc p void*⌝ ∗
+      token ObjectDomain p (record_bytes c (character_count s)) ∗ byte_block (p +ₗ 33) 7 ∗
+      initialized_record p c (character_count s) ∗ new_start p c ↦ uj_units c s)%I.
+
+  Lemma um_pack_cells p t c s n :
+    um_counted p t c s n -∗
+    ∃ h, ⌜um_header_image t c (character_count s) h⌝ ∗
+      owned_block (aligned_ticket token) ObjectDomain p (h ++ um_terminated c s).
   Proof.
-    iIntros "([_ %Hfits] & (Ht & Hlo & Hhi & %Ha & Htoken & Hpad) &
-      (#Hb & Hflags & [(_ & Hz) Hcache]) & %Hlen & Hdata)".
-    iDestruct (join_count with "Hlo Hhi") as (q Hq) "[Hfull _]".
-    destruct Hq as [Hsat| ->]; first by discriminate.
+    iIntros "(Hfull & Ht & %Ha & Htoken & Hpad & (#Hb & Hflags & [(_ & Hz) Hcache]) & Hdata)".
     iDestruct (close_count_space with "Hfull") as "Hcount".
-    iDestruct (um_pack_header p (nu_type new) c (character_count s)
+    iDestruct (um_pack_header p t c (character_count s)
       with "[$Hb $Hcount $Ht $Hflags $Hpad $Hcache]") as (h Himage) "Hhead".
     have Hh := um_header_size _ _ _ _ Himage.
     iExists h. iSplit; first done.
@@ -41,6 +45,19 @@ Section Packing.
     iFrame "Htoken". iSplit; first done.
     rewrite /um_terminated !heap_mapsto_app Hh new_extent_bytes -new_start_offset um_last.
     by iFrame.
+  Qed.
+
+  (* PyObject_Realloc requires the complete physical block,
+     including the padding and the original terminator. *)
+  Lemma um_pack p new c s :
+    uj_plain token new p c s -∗ um_packed p new c s.
+  Proof.
+    iIntros "([_ %Hfits] & (Ht & Hlo & Hhi & %Ha & Htoken & Hpad) & Hrecord & _ & Hdata)".
+    iDestruct (join_count with "Hlo Hhi") as (q Hq) "[Hfull _]".
+    destruct Hq as [Hsat| ->]; first by discriminate.
+    iDestruct (um_pack_cells p (nu_type new) c s 1 with
+      "[$Hfull $Ht $Htoken $Hpad $Hrecord $Hdata]") as (h Himage) "Hraw"; first done.
+    iExists h. by iFrame.
   Qed.
 
   Lemma um_open_raw p t c n h data :

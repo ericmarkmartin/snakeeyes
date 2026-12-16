@@ -397,3 +397,76 @@ and forwarding proof for the API-level and concrete uses of this
 client. The native tests use all sixteen pairs of ASCII, Latin-1,
 two-byte and four-byte inputs, including an embedded zero and
 self-aliases, through all three generated wrappers.
+
+## Extending a private compact string
+
+`UnicodeDropClients` links the three generated wrappers to the
+mutable-left path through `wp_client_append_private`,
+`wp_client_append_del_private` and `wp_client_append_copy_private`.
+The left operand owns its compact allocation at count one, with
+no hash, interned reference or separate UTF-8 cache. The right
+operand is a distinct exact string, with a readable, aligned source
+and positive length. Neither operand denotes the empty singleton.
+The total fits the signed byte limit of the left storage class.
+
+`UnicodeMoveGate.um_decide` proves that the width and ASCII guards
+accept exactly the pairs where `join_class` leaves the left class
+unchanged. This distinguishes ASCII from Latin-1 even though both
+use one-byte units. The proofs use the same full permissions to
+establish the ordinary type checks, length, modifiability and
+width decision and to transfer the block to the allocator.
+
+On success the [compact resize](cpython-unicode-resize.md)
+returns a prefix at the address now in the slot.
+`UnicodeMoveSuffix` proves that the extracted fast copy fills
+exactly the rest of the payload at the character offset. The slot
+then owns the concatenation and its terminator. The proof allows
+a moving allocator and a narrower right representation.
+
+A failed resize leaves the left object intact, and the memory-error
+reserve supplies the pending exception. `UnicodeMoveRelease`
+follows the subsequent `Py_CLEAR` through the NULL store, last
+`Py_DECREF` and `_Py_Dealloc`. The type's destructor therefore
+runs with a zero count after the slot was cleared. Both outcomes
+preserve the right source and type fields. The two consuming
+wrappers also account for the right reference as above, using a
+separate live right count.
+
+## Releasing the compact object
+
+The `unicodedrop` mode extracts the full `unicode_dealloc` switch
+and the type reader. The proof takes the non-static, non-interned
+case. It establishes this case from the stored state byte before
+examining the cache. No dictionary or immortalization service is
+needed there. The cache check and compactness check skip the two
+separate-buffer frees. In particular the short-circuit conjunction
+skips the indirect data-pointer load at offset 56. A short compact
+ASCII allocation need not even reach that offset.
+
+`ObjectFreeSlot.wps_type_free` proves the common final
+`Py_TYPE(obj)->tp_free(obj)` call used by the ordinary object,
+bytearray and Unicode destructors. `UnicodeMovePack.um_pack_cells`
+reassembles the zero-count header, padding, payload and terminator
+as a single aligned object allocation. `UnicodeDropBinding` uses
+the extracted `PyObject_Free` dispatch and the same fixed allocator
+installation as the preceding `PyObject_Realloc`. The table's
+callbacks and the reserve setup remain external premises. The
+reference tracer is disabled in this specialization.
+
+The layout projection uses the low two bits and the top bit of
+the state byte for interning and static allocation. It preserves
+the masked interning write in the unproved interned branch. The
+generator checks both reads and the write for every possible
+byte against the native bitfields. It also makes the implicit
+non-NULL test on the indirect pointer explicit for RefinedC. It
+compares object code for that adjustment and the projected store
+at `-O2`. For the full comparison it disables temporary expression
+replacement on both sides, since GCC otherwise merges the two
+byte reads only in the projected version. These compiler and
+layout checks supplement the proofs of the translated bodies.
+
+The native tests repeat all sixteen width pairs with a sole-owner
+left. A successful direct character write first checks that the
+mutation guard can pass. Rejected arguments exercise last-owner
+cleanup. The resize-failure proof does not require exhausting
+native process memory.
