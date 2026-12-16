@@ -1309,10 +1309,13 @@ theories/Palladium/AppendExamples.v
 theories/Palladium/Binding.v
 theories/Palladium/BorrowSweep.v
 theories/Palladium/Bounds.v
+theories/Palladium/BoxedCases.v
 theories/Palladium/BoxedHeap.v
 theories/Palladium/BoxedModel.v
 theories/Palladium/BoxedProgram.v
+theories/Palladium/BoxedRuns.v
 theories/Palladium/BoxedSafety.v
+theories/Palladium/BoxedSteps.v
 theories/Palladium/BoxedSupport.v
 theories/Palladium/BoxedTyping.v
 theories/Palladium/BranchExamples.v
@@ -1412,8 +1415,10 @@ theories/Palladium/ExpressionTransition.v
 theories/Palladium/ExpressionTyping.v
 theories/Palladium/ExpressionWP.v
 theories/Palladium/FixedFrame.v
+theories/Palladium/ForcedBoxing.v
 theories/Palladium/ForcedCalls.v
 theories/Palladium/ForcedFrame.v
+theories/Palladium/ForcedReturn.v
 theories/Palladium/ForcedStack.v
 theories/Palladium/ForcedSteps.v
 theories/Palladium/ForeignMeasurement.v
@@ -1450,6 +1455,7 @@ theories/Palladium/FrameSafety.v
 theories/Palladium/FrameSequences.v
 theories/Palladium/FrameSound.v
 theories/Palladium/FrameSoundness.v
+theories/Palladium/FrameSpecialize.v
 theories/Palladium/FrameStackRuns.v
 theories/Palladium/FrameStackWP.v
 theories/Palladium/FrameSteps.v
