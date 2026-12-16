@@ -3288,3 +3288,4 @@ implementations/cpython/UnicodeDiagnostic.v
 implementations/cpython/UnicodeOverflow.v
 implementations/cpython/UnicodeSingleton.v
 implementations/cpython/UnicodeSizeError.v
+implementations/cpython/UnicodeWorkerCode.v
