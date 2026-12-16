@@ -147,6 +147,7 @@
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Alias.v
+theories/Runtime/AppendLength.v
 theories/Runtime/ArithmeticSlots.v
 theories/Runtime/ArrayAbort.v
 theories/Runtime/ArrayAvailable.v
@@ -623,6 +624,8 @@ theories/Runtime/Writer.v
 theories/Runtime/WriterTrace.v
 theories/Iris/Adoption.v
 theories/Iris/Allocation.v
+theories/Iris/AppendLength.v
+theories/Iris/AppendLengthExample.v
 theories/Iris/Argument.v
 theories/Iris/ArgumentList.v
 theories/Iris/ArgumentReader.v
@@ -962,6 +965,7 @@ theories/Iris/ManagerTrace.v
 theories/Iris/MappingOutput.v
 theories/Iris/MappingProgram.v
 theories/Iris/MappingProjection.v
+theories/Iris/MeasuredItem.v
 theories/Iris/MemberStorage.v
 theories/Iris/Members.v
 theories/Iris/Memory.v
@@ -1902,6 +1906,7 @@ examples/import_level/Code.v
 examples/import_level/Proof.v
 examples/import_metadata/Code.v
 examples/import_metadata/Proof.v
+examples/indexed/AppendLength.v
 examples/indexed/Code.v
 examples/indexed/Exchange.v
 examples/indexed/Finalizer.v
@@ -1921,6 +1926,7 @@ examples/iteration/Code.v
 examples/iteration/Proof.v
 examples/legacy_tls/Code.v
 examples/legacy_tls/Proof.v
+examples/length/AppendLength.v
 examples/length/Code.v
 examples/length/DrainingClient.v
 examples/length/GraphSize.v
