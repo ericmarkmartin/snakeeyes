@@ -2,7 +2,8 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Text Codecs StringMutation.
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Reference Text StringMutation.
-From SnakeEyes.Examples.StringMutation Require Import Code Prefix Fill FillApi.
+From SnakeEyes.CAPI Require Import Stack Branch BufferLayout BufferAccess.
+From SnakeEyes.Examples.StringMutation Require Import Code Prefix Fill FillApi RewriteSlot.
 
 Definition append_client kind mode :=
   match kind, mode with
@@ -162,3 +163,45 @@ Section Clients.
     by iApply (fill_success model runtime owned_ref building p x old ch index w v Hindex Hok with "Hv").
   Qed.
 End Clients.
+
+Local Open Scope string_scope.
+Local Open Scope Z_scope.
+
+Section Rewrite.
+  Context `{!refinedcG Σ}.
+
+  (* The raw address belongs to the target stored in this proxy.
+     Restore the entire tail before forwarding the request. *)
+  Lemma wp_client_rewrite_buffer api view get h target p v flags data old tail (Φ : val -> iProp Σ) :
+    int_value v flags -> fntbl_entry api (impl_client_rewrite_buffer view get) -∗
+    proxy_target h target -∗
+    WP call_ptr view target {{ r, ⌜r = val_of_loc data⌝ ∗
+      data ↦ (MByte old None :: tail) ∗
+      (data ↦ (MByte rewritten None :: tail) -∗ WP get_call get (target,p,v) {{ Φ }}) }} -∗
+    WP get_call api (h,p,v) {{ r, proxy_target h target ∗ Φ r }}.
+  Proof.
+    iIntros (Hv) "Hapi Htarget Hview".
+    iApply (wp_proxy_frame _ _ _ _ _ _ _ _ Hv with "Hapi").
+    iIntros (a b c d (Ha & Hb & Hc)) "Ha Hb Hc Hd".
+    iApply wps_goto; [reflexivity|iNext]. rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply (wp_proxy_target _ _ _ _ Ha with "Ha Htarget"). iIntros "Ha Htarget".
+    iApply (wps_store _ _ _ PtrOp with "Hd"); first apply val_of_loc_n_length.
+    iIntros (Hd) "Hd". wps_bind.
+    iApply (wp_cast_int _ _ (i2v 65 u8) 65); [done|done|]. iNext.
+    wps_bind. iApply wp_operand.
+    iApply (wp_call_pointer _ _ _ _ Hd with "Hd"). iIntros "Hd".
+    iApply (wp_wand with "Hview"). iIntros (r) "(-> & Hbytes & Hnext)".
+    iApply (wp_cast_loc _ _ _ _ (val_to_of_loc data)). iNext.
+    iApply (wps_rewrite_byte with "Hbytes"). iIntros "Hbytes".
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Hd with "Hd"). iIntros "Hd".
+    iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+    iApply (wp_int_local _ _ _ _ _ Hc Hv with "Hc"). iIntros "Hc".
+    iApply (wp_wand with "(Hnext Hbytes)"). iIntros (r) "Hpost".
+    iApply wps_return.
+    iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
+    iPoseProof (forget_pointer _ _ Hb with "Hb") as "Hb".
+    iPoseProof (forget_int _ _ _ _ Hc Hv with "Hc") as "Hc".
+    iPoseProof (forget_pointer _ _ Hd with "Hd") as "Hd". by iFrame.
+  Qed.
+End Rewrite.

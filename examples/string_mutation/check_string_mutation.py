@@ -49,6 +49,7 @@ intern = bind("client_intern", slot)
 resize = bind("client_resize", slot, size, result=c.c_int)
 write = bind("client_write", obj, size, c.c_uint32, result=c.c_int)
 array_concat = bind("client_array_concat", obj, obj, result=obj)
+array_rewrite = bind("test_array_rewrite", obj, c.c_int, result=obj)
 array_resize = bind("client_array_resize", obj, size, result=c.c_int)
 grow = bind("test_grow", c.c_uint32, result=obj)
 unique_concat = bind("test_unique_concat", obj, result=obj)
@@ -138,6 +139,23 @@ for raw in (b"", b"\0", b"left\0right"):
     original.append(33)
     empty.append(42)
     assert doubled == raw + raw
+
+
+for raw in (b"b", b"w\0xy", b"\xff\0"):
+    changed = bytearray(raw)
+    assert array_rewrite(changed, 1) is changed
+    assert changed == b"A" + raw[1:]
+    changed[0] = raw[0]
+    before = sys.getrefcount(changed)
+    doubled = array_rewrite(changed, 0)
+    assert changed == b"A" + raw[1:]
+    assert doubled == changed + changed
+    assert doubled is not changed and type(doubled) is bytearray
+    assert sys.getrefcount(changed) == before
+    changed.append(0)
+
+for invalid in (b"bytes", bytearray()):
+    fails(ValueError, array_rewrite, invalid, 0)
 
 
 class Rejecting:

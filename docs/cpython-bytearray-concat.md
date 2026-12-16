@@ -113,3 +113,27 @@ slots and failing slots that preserve `len == -1`. A custom failing slot
 returns its own postcondition, so a mutation of the first buffer can
 survive a later exception. Whether a formatter replaced or preserved an
 earlier exception is part of its adapter contract.
+
+## A reentrant C exporter
+
+`ByteArrayConcatReentry.wp_array_concat_reentrant` links the generated
+`client_array_concat` to a second generated C function,
+`client_rewrite_buffer` in `examples/string_mutation`. The right operand
+is a forwarding object whose `bf_getbuffer` slot runs while the first
+export is active. The slot follows a borrowed pointer to that same
+nonempty bytearray, writes 65 through CPython's `PyByteArray_AsString`
+and calls `PyObject_GetBuffer` again on the target. The two descriptors
+have the same storage and owner. Each copy sees the changed first byte,
+and both releases visit the target. The caller keeps one root for the
+bytearray. Its mutation survives a failure of the result constructor.
+
+The theorem assumes the proxy field, its slot registration, the rooted
+bytearray and full writable ownership of its current contents. It uses
+the allocation services described above. `RewriteSlot.v` checks the
+generated layout of the proxy with a 16-byte header followed by one
+pointer. The Limited API test adapter sets up this proxy with
+`PyType_FromSpec` and `PyType_GenericAlloc` and clears its borrowed
+pointer before releasing the proxy. These setup and teardown steps
+remain outside the proof. A separate native check keeps both views open
+together, compares their owners, addresses and lengths and reads the
+changed byte through the *first* view.

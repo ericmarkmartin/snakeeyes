@@ -3268,6 +3268,7 @@ examples/string_mutation/Fill.v
 examples/string_mutation/FillApi.v
 examples/string_mutation/Prefix.v
 examples/string_mutation/Proof.v
+examples/string_mutation/RewriteSlot.v
 examples/struct_sequence/Code.v
 examples/struct_sequence/Proof.v
 examples/subinterpreters/Code.v
@@ -4720,3 +4721,6 @@ implementations/cpython/TuplePushCheck.v
 implementations/cpython/TuplePushWrite.v
 implementations/cpython/TuplePushIndex.v
 implementations/cpython/TuplePoolPush.v
+implementations/cpython/ByteArrayConcatSlot.v
+implementations/cpython/ByteArrayConcatProxy.v
+implementations/cpython/ByteArrayConcatReentry.v

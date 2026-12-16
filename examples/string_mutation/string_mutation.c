@@ -62,3 +62,17 @@ Py_UCS4 client_fill_read(PyObject *receiver, Py_ssize_t count,
     }
     return PyUnicode_ReadChar(receiver, index);
 }
+
+/* A synchronous proxy for a live, nonempty bytearray. The left operand
+   already exports this same allocation when this slot runs. */
+struct forwarding_buffer {
+    PyObject_HEAD
+    PyObject *target;
+};
+
+int client_rewrite_buffer(PyObject *receiver, Py_buffer *view, int flags)
+{
+    PyObject *target = ((struct forwarding_buffer *)receiver)->target;
+    *(unsigned char *)PyByteArray_AsString(target) = 65;
+    return PyObject_GetBuffer(target, view, flags);
+}

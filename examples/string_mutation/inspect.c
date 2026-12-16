@@ -52,3 +52,67 @@ PyObject *test_fill(const char *seed, Py_ssize_t count,
     }
     return s;
 }
+
+/* Construct a proxy for this call only. Its target is borrowed from the
+   caller and cleared before the instance is released. */
+#include <stddef.h>
+struct forwarding_buffer {
+    PyObject_HEAD
+    PyObject *target;
+};
+
+_Static_assert(offsetof(struct forwarding_buffer, target) == 16 &&
+               sizeof(struct forwarding_buffer) == 24, "forwarding_buffer");
+
+PyObject *client_array_concat(PyObject *, PyObject *);
+int client_rewrite_buffer(PyObject *, Py_buffer *, int);
+
+static PyObject *inspect_forward(PyObject *left, PyObject *proxy)
+{
+    Py_buffer a, b;
+    if (PyObject_GetBuffer(left, &a, PyBUF_SIMPLE))
+        return NULL;
+    if (PyObject_GetBuffer(proxy, &b, PyBUF_SIMPLE)) {
+        PyBuffer_Release(&a);
+        return NULL;
+    }
+    int same = a.obj == left && b.obj == left && a.buf == b.buf &&
+               a.len == b.len && a.len > 0 && *(unsigned char *)a.buf == 65;
+    PyBuffer_Release(&a);
+    PyBuffer_Release(&b);
+    if (!same) {
+        PyErr_SetString(PyExc_AssertionError, "second view must alias the first");
+        return NULL;
+    }
+    return (Py_NewRef)(left);
+}
+
+PyObject *test_array_rewrite(PyObject *left, int inspect)
+{
+    PyType_Slot slots[] = {
+        {Py_bf_getbuffer, client_rewrite_buffer},
+        {0, NULL}
+    };
+    PyType_Spec spec = {
+        "snakeeyes.ForwardingBuffer", sizeof(struct forwarding_buffer), 0,
+        Py_TPFLAGS_DEFAULT | Py_TPFLAGS_DISALLOW_INSTANTIATION, slots
+    };
+    PyObject *type = PyType_FromSpec(&spec);
+    if (!type)
+        return NULL;
+    PyObject *proxy = PyType_GenericAlloc((PyTypeObject *)type, 0);
+    Py_DecRef(type);
+    if (!proxy)
+        return NULL;
+
+    PyObject *result = NULL;
+    if (!Py_IS_TYPE(left, &PyByteArray_Type) || PyByteArray_Size(left) <= 0) {
+        PyErr_SetString(PyExc_ValueError, "expected a nonempty exact bytearray");
+    } else {
+        ((struct forwarding_buffer *)proxy)->target = left;
+        result = inspect ? inspect_forward(left, proxy) : client_array_concat(left, proxy);
+        ((struct forwarding_buffer *)proxy)->target = NULL;
+    }
+    Py_DecRef(proxy);
+    return result;
+}
