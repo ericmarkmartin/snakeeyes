@@ -3262,3 +3262,7 @@ implementations/cpython/UnicodeString.v
 implementations/cpython/CapsuleCheck.v
 implementations/cpython/CapsuleDealloc.v
 implementations/cpython/CapsuleRead.v
+implementations/cpython/UnicodeInput.v
+implementations/cpython/UnicodeWorker.v
+implementations/cpython/UnicodeApi.v
+implementations/cpython/UnicodeClients.v
