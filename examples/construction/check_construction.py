@@ -19,6 +19,16 @@ def fails(error, fn, *args):
     raise AssertionError(f"expected {error}")
 
 
+cancel = lib.client_tuple_cancel
+cancel.argtypes = [ctypes.c_ssize_t]
+cancel.restype = ctypes.c_int
+# Cover the empty singleton, every cache size and a size outside it.
+for size in range(22):
+    assert cancel(size) == 0
+    assert cancel(size) == 0
+fails(SystemError, cancel, -1)
+fails((MemoryError, OverflowError), cancel, sys.maxsize)
+
 first, second = object(), object()
 before = sys.getrefcount(first), sys.getrefcount(second)
 for kind in (list, tuple):

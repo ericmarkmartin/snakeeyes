@@ -415,6 +415,23 @@ one, no external references, null slots and a fresh identity. Its type
 is the static tuple class with a saturated count. The public sequence
 graph is unchanged until publication.
 
+The Limited API client `client_tuple_cancel` creates a tuple and
+immediately drops the unpublished builder. Its
+[portable proof](../examples/construction/Proof.v) uses the
+[shared cancellation rule](../theories/Iris/CancelBuild.v).
+Success consumes the private reference. If creation raises, the
+client returns `-1` with that same exception and the state produced
+by creation. No assumption about freelists enters this contract.
+
+[TupleCancelClient.v](../implementations/cpython/TupleCancelClient.v)
+proves the same generated client returns zero on a cache hit, under
+the immediate-destruction conditions above and with an initial bucket
+count of 1–2000. The proof recovers the exact head, next pointer,
+bucket count, GC links, recursion budget and reusable block. This
+lets the caller run it again with the same resources. The native test
+exercises sizes 0–21 twice, a negative size and `sys.maxsize`.
+Only the implementation proof assumes a specific cache state.
+
 [TupleFill.v](../implementations/cpython/TupleFill.v) checks the real
 count before each store. A hole receives an owned root and its old
 `NULL` passes through the extracted `Py_XDECREF` without invoking a

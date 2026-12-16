@@ -1,7 +1,8 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Construction.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Branch Ternary Reference Status Stack StackPair IntBranch Construction.
-From SnakeEyes.Examples.Construction Require Import Code.
+From SnakeEyes.CAPI Require Import CancelBuild.
+From SnakeEyes.Examples.Construction Require Import Code Cancel.
 From SnakeEyes.Examples.Construction Require Export Setup.
 Local Open Scope string_scope.
 
@@ -27,6 +28,20 @@ Section Clients.
     iIntros "#Hfn #Hapi !>" (v n w Hv) "Hw".
     destruct kind; iApply (wp_forward_scalar _ _ _ _ n with "Hfn"); try done;
       iApply ("Hapi" with "[] Hw"); done.
+  Qed.
+
+  Theorem wp_cancel_tuple reclaim client make new drop iv n w :
+    val_to_Z iv ssize_t = Some n ->
+    fntbl_entry client (impl_client_tuple_cancel drop make) -∗
+    fntbl_entry make (impl_client_tuple_new new) -∗
+    create_spec model runtime building TuplePayload new -∗
+    discard_vacant_spec reclaim runtime building TuplePayload drop -∗ runtime w None -∗
+    WP Call (Val client) [Val iv] {{ cancel_result model reclaim runtime TuplePayload n w }}.
+  Proof.
+    iIntros (Hv) "Hfn Hmake Hnew Hdrop Hw".
+    iApply (wp_cancel_calls _ _ _ _ _ _ Hv with "Hfn").
+    iPoseProof (wp_create TuplePayload with "Hmake Hnew") as "Hmake".
+    by iApply (wp_cancel_build _ _ _ _ _ _ _ _ _ _ Hv with "Hmake Hdrop Hw").
   Qed.
 
   Lemma wp_fill kind client api :

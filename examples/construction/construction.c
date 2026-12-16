@@ -90,3 +90,14 @@ PyObject *client_tuple_witness(PyObject *value, void *cell)
     }
     return result;
 }
+
+/* Cancel an unpublished builder. NULL slots have no references to release. */
+int client_tuple_cancel(Py_ssize_t value)
+{
+    PyObject *result = client_tuple_new(value);
+    if (result) {
+        Py_DecRef(result);
+        return 0;
+    }
+    return -1;
+}

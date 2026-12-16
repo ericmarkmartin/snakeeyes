@@ -242,6 +242,7 @@ theories/Runtime/CallFrame.v
 theories/Runtime/CallStack.v
 theories/Runtime/CallViews.v
 theories/Runtime/Calls.v
+theories/Runtime/CancelBuild.v
 theories/Runtime/Capsules.v
 theories/Runtime/CellObservation.v
 theories/Runtime/CharMap.v
@@ -879,6 +880,7 @@ theories/Iris/CachedSource.v
 theories/Iris/CallDispatch.v
 theories/Iris/CallFrame.v
 theories/Iris/Calls.v
+theories/Iris/CancelBuild.v
 theories/Iris/Capsules.v
 theories/Iris/Capture.v
 theories/Iris/CapturedMethod.v
@@ -2479,6 +2481,7 @@ theories/CAPI/ByteEscape.v
 theories/CAPI/CFunctions.v
 theories/CAPI/CString.v
 theories/CAPI/Calls.v
+theories/CAPI/CancelBuild.v
 theories/CAPI/Capsules.v
 theories/CAPI/CharMap.v
 theories/CAPI/CheckedArguments.v
@@ -2893,6 +2896,7 @@ examples/compilation/Proof.v
 examples/constants/Code.v
 examples/constants/Proof.v
 examples/construction/Builder.v
+examples/construction/Cancel.v
 examples/construction/Code.v
 examples/construction/Observer.v
 examples/construction/Proof.v
@@ -4798,3 +4802,4 @@ implementations/cpython/AppendDelBody.v
 implementations/cpython/AppendDelApi.v
 implementations/cpython/AppendDelClients.v
 implementations/cpython/TupleObtain.v
+implementations/cpython/TupleCancelClient.v
