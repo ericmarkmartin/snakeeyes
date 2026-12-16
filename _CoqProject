@@ -4749,3 +4749,4 @@ implementations/cpython/ByteArrayConcatModel.v
 implementations/cpython/ByteArrayConcatPrivate.v
 implementations/cpython/ByteArrayConcatPublish.v
 implementations/cpython/ByteArrayConcatApi.v
+implementations/cpython/ByteArrayConcatDrop.v

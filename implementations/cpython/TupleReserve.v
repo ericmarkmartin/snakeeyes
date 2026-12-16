@@ -40,14 +40,19 @@ Section Reserve.
     by iFrame.
   Qed.
 
-  Lemma lend_tracer pool :
-    heap pool None -∗ tracer_disabled (reserve_runtime d) ∗
-    (tracer_disabled (reserve_runtime d) -∗ heap pool None).
+  Lemma lend_tracer_pending pool err :
+    heap pool err -∗ tracer_disabled (reserve_runtime d) ∗
+    (tracer_disabled (reserve_runtime d) -∗ heap pool err).
   Proof.
     iIntros "(Hclass & Hpending & Hpool)".
     iDestruct "Hpool" as "(Hctx & Hhead & Hcount & Hchain & Htype & Hlo & Htrace & Hrest)".
     iFrame "Htrace". iIntros "Htrace". iFrame "Hclass Hpending". by iFrame.
   Qed.
+
+  Lemma lend_tracer pool :
+    heap pool None -∗ tracer_disabled (reserve_runtime d) ∗
+    (tracer_disabled (reserve_runtime d) -∗ heap pool None).
+  Proof. apply lend_tracer_pending. Qed.
 
   Lemma track_tuple_reserved a p pool :
     track_entries c (ta_track a) -∗ gc_fresh p -∗ heap pool None -∗
