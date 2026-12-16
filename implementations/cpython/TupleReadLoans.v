@@ -88,22 +88,22 @@ Section Loans.
     iPureIntro. by apply (public_contents effects _ _ _ _ _ Hrow).
   Qed.
 
-  Lemma tuple_read_loans q h ys flags :
-    ⊢ array_loans arrays runtime (tuple_reader q h ys flags) alive address TuplePayload.
+  (* The same field loans also support a fully initialized private
+     tuple during a displaced item's deallocation. Its runtime has
+     already separated the dying object's count from all other counts. *)
+  Lemma tuple_fields_loans q h ys flags
+      (state : sequence_world Id -> option loc -> iProp Σ)
+      (arg : loc -> Id -> iProp Σ) :
+    (□ ∀ p x w, arg p x -∗ state w None -∗
+       ⌜contents arrays TuplePayload w x = Some ys⌝ ∗ ⌜items_live w ys⌝ ∗
+       (∀ y, ⌜y ∈ ys⌝ -∗ loc_in_bounds (ptr y) 0) ∗
+       tuple_fields q h ys flags p ∗
+       (tuple_fields q h ys flags p -∗ arg p x ∗ state w None)) -∗
+    array_loans arrays state arg alive address TuplePayload.
   Proof.
-    iIntros "!>" (p x w items i Hitems) "Hreader Hw".
-    iDestruct (tuple_reader_contents with "Hreader Hw") as %Hstored.
+    iIntros "#Hopen !>" (p x w items i Hitems) "Hreader Hw".
+    iDestruct ("Hopen" with "Hreader Hw") as "(%Hstored & %Hlive & Hbounds & Hfields & Hclose)".
     rewrite Hstored in Hitems. injection Hitems as <-.
-    iDestruct "Hreader" as "(Hp & Hpub & Hfields)".
-    iDestruct "Hw" as (roots pool Hr) "(Hseq & Hcounts & Hupper & Hrows & Hreserve)".
-    iDestruct (published_live with "Hseq Hpub") as %Hlive.
-    iAssert (∀ y, ⌜y ∈ ys⌝ -∗ loc_in_bounds (ptr y) 0)%I as "#Hbounds".
-    { iIntros (y Hy).
-      iDestruct (expose_count _ _ _ _ _ (Hlive y Hy) with "Hcounts") as (k _) "[[Hb _] _]".
-      iApply (loc_in_bounds_shorten with "Hb"). lia. }
-    iAssert (tuple_fields q h ys flags p -∗ tuple_reader q h ys flags p x ∗ runtime w None)%I
-      with "[Hp Hpub Hseq Hcounts Hupper Hrows Hreserve]" as "Hclose".
-    { iIntros "Hfields". iFrame "Hp Hpub Hfields". iExists roots, pool. by iFrame. }
     iDestruct "Hfields" as "(%Hflag & #Hb & Htype & Hflags & Hn & Harray)".
     iSplit.
     - iExists (ptr (sequence_class h)), flags. iFrame "Htype Hflags". iSplit; first done.
@@ -127,5 +127,21 @@ Section Loans.
           iApply (read_inline_item _ _ _ _ _ _ _ _ Ha Hb' Hiv Hi0 with "Hb").
           by rewrite list_lookup_fmap Hlookup. }
         iIntros "Harray". iApply "Hclose". by iFrame "Hb ∗".
+  Qed.
+
+  Lemma tuple_read_loans q h ys flags :
+    ⊢ array_loans arrays runtime (tuple_reader q h ys flags) alive address TuplePayload.
+  Proof.
+    iApply tuple_fields_loans. iIntros "!>" (p x w) "Hreader Hw".
+    iDestruct (tuple_reader_contents with "Hreader Hw") as %Hstored.
+    iDestruct "Hreader" as "(Hp & Hpub & Hfields)".
+    iDestruct "Hw" as (roots pool Hr) "(Hseq & Hcounts & Hupper & Hrows & Hreserve)".
+    iDestruct (published_live with "Hseq Hpub") as %Hlive.
+    iAssert (∀ y, ⌜y ∈ ys⌝ -∗ loc_in_bounds (ptr y) 0)%I as "#Hbounds".
+    { iIntros (y Hy).
+      iDestruct (expose_count _ _ _ _ _ (Hlive y Hy) with "Hcounts") as (k _) "[[Hb _] _]".
+      iApply (loc_in_bounds_shorten with "Hb"). lia. }
+    iFrame "Hbounds Hfields". iSplit; first done. iSplit; first done.
+    iIntros "Hfields". iFrame "Hp Hpub Hfields". iExists roots, pool. by iFrame.
   Qed.
 End Loans.
