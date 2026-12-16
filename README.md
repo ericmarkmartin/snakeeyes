@@ -60,11 +60,17 @@ CPython's dispatcher and append implementation through both spare
 capacity and [growth](examples/length/PairedBlock.v), including rollback
 on failure. It assumes the initial heap and method tables, a reallocator
 and error reporting. The comparison supplies matching executions.
-[The shared call contract](docs/interop.md) also supports guarded
-reentry between Python frames and native entries. The generated
-`echo` and `relay` bodies and the corresponding Palladium callers use
-the same registry of callable identities. Executable linking of the two
-machines and the concrete runtime bridge remain open.
+
+[The shared stack](docs/interop.md#the-shared-stack) runs Python frames
+and abstract native entries with guarded recursive calls. In one example
+a Python caller invokes a native relay, which calls a Python reader.
+The reader replaces a descriptor before returning a name or raising.
+Both exits preserve the caller's loans. [The generated C proofs](examples/c_functions/Stack.v)
+connect completed `echo` and `relay` calls to matching stack executions.
+The [CPython specialization](implementations/cpython/StackClients.v)
+uses the extracted reference increment and no-argument call bodies.
+Concrete callback implementations and executable linking to Caesium
+remain open.
 
 ## Check the proofs
 

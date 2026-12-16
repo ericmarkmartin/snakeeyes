@@ -217,6 +217,7 @@ theories/Runtime/CallDispatch.v
 theories/Runtime/CallExecution.v
 theories/Runtime/CallFrame.v
 theories/Runtime/CallStack.v
+theories/Runtime/CallViews.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
 theories/Runtime/CharMap.v
@@ -3197,3 +3198,4 @@ implementations/cpython/TupleSlice.v
 implementations/cpython/TupleSliceDispatch.v
 implementations/cpython/TupleSliceEntry.v
 implementations/cpython/TupleSliceSegment.v
+implementations/cpython/StackClients.v

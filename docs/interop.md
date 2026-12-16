@@ -111,6 +111,55 @@ requires progress on every reachable branch. It also transfers ownership
 along any completed execution, so a successful trace cannot mask a
 stuck alternative.
 
+## The shared stack
+
+[CallStack.v](../theories/Runtime/CallStack.v) gives frames and native
+bodies a common operational calling convention. A body can take a
+local step, request another call, or return a result. A request
+saves the caller's continuation. Dispatch selects code in the current
+world. On return, the stack supplies the result and pending exception
+to that saved continuation. A successful reply always clears the
+indicator.
+
+[The Python participant](../theories/Palladium/FrameControl.v) splits
+an `InvokeObject` instruction into a request and a resumption.
+[`frame_independent`](../theories/Palladium/FrameSteps.v) shows
+that changing the abstract call relation has no effect on its steps.
+The [native participant](../theories/Runtime/NativeStack.v) implements
+`Echo` and `Relay` with abstract machine instructions. A different
+participant can choose its own internal code and return addresses.
+
+For `return relay(read)`, the [example](../theories/Palladium/StackCallbacks.v)
+passes through these states.
+
+| Active code | Suspended callers | Action |
+| --- | --- | --- |
+| Python caller | None | Evaluate the two locals and request the native call |
+| Native relay | Python caller | Request `read()` with no arguments |
+| Python reader | Relay and Python caller | Evaluate `obj.field` and replace the class descriptor |
+| Native relay | Python caller | Forward the returned name or pending error |
+| Python caller | None | Return the value or propagate the error |
+
+[`call_termination`](../theories/Palladium/StackRuns.v) proves that
+the completed call relation and finite stack executions agree in both
+directions. [The frame theorem](../theories/Palladium/FrameStackRuns.v)
+recovers the expression semantics with those calls. The [native
+theorems](../theories/Runtime/NativeStackRuns.v) derive the behavior of
+`Echo` and `Relay` from their instructions. The machine never asks a
+specification what a nested call will return.
+
+A matching trace alone leaves open whether another execution gets
+stuck. [The stack WP](../theories/Palladium/StackLink.v) checks every
+successor. Dispatch takes a genuine step before a selected body can
+assume the linked contract. [The graph proof](../theories/Palladium/StackProgram.v)
+then connects arbitrary Python frames and both native entries, including
+a fallback that raises on unsupported calls. The [concrete example](../theories/Palladium/StackCallbackSafety.v)
+discharges the callback and ownership premises from a fresh graph.
+In this version there is an extra root for the displaced descriptor.
+Both exits release the temporary while preserving the original owner's
+reference. The [recursive example](../theories/Palladium/RecursiveSafety.v)
+uses the same linking rule with no fixed depth bound.
+
 ## What is linked
 
 [The generic native binding](../theories/Iris/NativeCall.v) opens the
@@ -126,10 +175,28 @@ bridge to the no-argument public API. The bridge must implement that API
 using the linked contract, with matching behavior on all exits. A runtime
 with extra failures must model them before applying this specialization.
 
-The expression theorems concern executions of the Palladium machine.
-The linked theorem concerns Iris contracts for calls. Executing a
-single small-step program that switches between Palladium and Caesium
-still requires a semantics for transferring control and a proof for
-the runtime bridge. The [native test](../examples/c_functions/check_c_functions.py)
-separately runs nested Python and C calls in CPython, checking alias
-counts, mutations and exception identity.
+[The generated client WPs](../examples/c_functions/Stack.v) take this
+further. Each completed Caesium call produces a matching execution of
+the shared stack from the outer Python caller. The C postcondition
+also returns the argument loan and describes the actual C result.
+The success case owns another reference. The failure case returns
+a null pointer and the exception is pending in the updated world.
+
+[StackClients.v](../implementations/cpython/StackClients.v) uses
+the extracted CPython `Py_IncRef` and `PyObject_CallNoArgs` bodies.
+[CallViews.v](../theories/Runtime/CallViews.v) interprets an empty
+positional vector and absent tuple and keyword dictionary with the
+same call relation. Packed arguments and keyword calls remain the
+responsibility of the supplied model. The echo proof requires physical
+count access. The relay proof requires the [vectorcall implementation
+resources](cpython-vectorcall.md), including its callback and fallback
+obligations.
+
+The stack executes abstract native instructions. The Caesium proofs
+establish matching outcomes under these implementation premises.
+Running a single machine with Caesium memory, C instructions and
+Palladium continuations would also require a concrete ABI transition
+semantics and a linking proof. The [native test](../examples/c_functions/check_c_functions.py)
+runs the generated clients in CPython and checks alias counts, nested
+reentry, the original exception identity, mutation of the class, and
+descriptor lifetime with and without a surviving owner.
