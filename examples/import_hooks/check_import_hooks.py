@@ -287,3 +287,172 @@ try:
 finally:
     sys.modules["importlib"] = old_lib
     sys.modules.pop(key, None)
+
+
+# PyImport_ImportModuleNoBlock warns before decoding the C string.
+# Showing a warning can replace the hook in this very frame.
+event_log = []
+warning_text = (
+    "PyImport_ImportModuleNoBlock() is deprecated and scheduled for "
+    "removal in Python 3.15. Use PyImport_ImportModule() instead."
+)
+
+
+def install_original(name, *args):
+    if name == "warnings":
+        event_log.append("original:warnings")
+        return warnings
+    assert name == key
+    event_log.append("original")
+    sys.modules[name] = answer
+
+
+def install_replacement(name, *args):
+    if name == "warnings":
+        event_log.append("replacement:warnings")
+        return warnings
+    assert name == key
+    event_log.append("replacement")
+    sys.modules[name] = replacement
+
+
+dispatch = {"__import__": install_original}
+
+
+def rebind(message, category, filename, lineno, file=None, line=None):
+    assert category is DeprecationWarning and str(message) == warning_text
+    event_log.append("warn")
+    dispatch["__import__"] = install_replacement
+
+
+def abort_warning(*args, **kw):
+    event_log.append("abort")
+    raise ArithmeticError("warning callback")
+
+
+try:
+    with warnings.catch_warnings():
+        warnings.showwarning = rebind
+        warnings.simplefilter("ignore", DeprecationWarning)
+        assert using(dispatch, deprecated, key.encode()) is answer
+        assert event_log == ["original"]
+        del sys.modules[key]
+        event_log.clear()
+
+        warnings.simplefilter("always", DeprecationWarning)
+        assert using(dispatch, deprecated, key.encode()) is replacement
+        assert event_log == ["original:warnings", "warn", "replacement"]
+        del sys.modules[key]
+        event_log.clear()
+
+        expect(UnicodeDecodeError, using, dispatch, deprecated, b"\xff")
+        assert event_log == ["replacement:warnings", "warn"]
+        event_log.clear()
+
+        warnings.showwarning = abort_warning
+        assert expect(ArithmeticError, using, dispatch, deprecated, b"\xff") == (
+            "warning callback",
+        )
+        assert event_log == ["replacement:warnings", "abort"] and key not in sys.modules
+        event_log.clear()
+
+        def broken_import(name, *args):
+            assert name == "warnings"
+            event_log.append("locate")
+            raise ValueError("warning import")
+
+        dispatch["__import__"] = broken_import
+        assert expect(ValueError, using, dispatch, deprecated, key.encode()) == (
+            "warning import",
+        )
+        assert event_log == ["locate"] and key not in sys.modules
+finally:
+    sys.modules.pop(key, None)
+
+
+# Take the Python-display path with a user-supplied warnings module.
+# The nested import result and the lookup result can be the same object.
+class WarningLibrary:
+    def __getattr__(self, field):
+        return getattr(warnings, field)
+
+    @property
+    def _showwarnmsg(self):
+        event_log.append("getter")
+        return self
+
+    def __call__(self, notice):
+        assert notice.category is DeprecationWarning
+        assert str(notice.message) == warning_text
+        event_log.append("display")
+        dispatch["__import__"] = alias_import
+
+
+class TemporaryDisplay:
+    def __call__(self, notice):
+        event_log.append("display")
+
+    def __del__(self):
+        event_log.append("retire")
+        dispatch["__import__"] = install_replacement
+
+
+class TemporaryLibrary(WarningLibrary):
+    @property
+    def _showwarnmsg(self):
+        event_log.append("getter")
+        return TemporaryDisplay()
+
+
+class BrokenLibrary(WarningLibrary):
+    @property
+    def _showwarnmsg(self):
+        event_log.append("getter")
+        raise BufferError("warning getter")
+
+
+def alias_import(name, *args):
+    assert name == key
+    event_log.append("alias")
+    sys.modules[name] = sys.modules["warnings"]
+
+
+def library_import(name, *args):
+    assert name == "warnings"
+    event_log.append("library")
+    return sys.modules[name]
+
+
+try:
+    with warnings.catch_warnings():
+        warnings.simplefilter("always", DeprecationWarning)
+        saved_warnings = sys.modules["warnings"]
+        try:
+            dispatch["__import__"] = library_import
+            sys.modules["warnings"] = BrokenLibrary()
+            event_log.clear()
+            assert expect(BufferError, using, dispatch, deprecated, key.encode()) == (
+                "warning getter",
+            )
+            assert event_log == ["library", "getter"] and key not in sys.modules
+
+            sys.modules["warnings"] = TemporaryLibrary()
+            event_log.clear()
+            assert using(dispatch, deprecated, key.encode()) is replacement
+            assert event_log == ["library", "getter", "display", "retire", "replacement"]
+            del sys.modules[key]
+
+            dispatch["__import__"] = library_import
+            sys.modules["warnings"] = WarningLibrary()
+            event_log.clear()
+            result = using(dispatch, deprecated, key.encode())
+            assert event_log == ["library", "getter", "display", "alias"]
+            assert result is sys.modules["warnings"] is sys.modules.pop(key)
+            alive = weakref.ref(result)
+        finally:
+            sys.modules["warnings"] = saved_warnings
+        assert alive() is result
+        del result
+        assert alive() is None
+finally:
+    sys.modules.pop(key, None)

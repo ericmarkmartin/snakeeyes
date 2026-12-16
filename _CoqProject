@@ -455,6 +455,7 @@ theories/Runtime/HookBody.v
 theories/Runtime/HookFetch.v
 theories/Runtime/HookFrame.v
 theories/Runtime/HookLedger.v
+theories/Runtime/HookNotice.v
 theories/Runtime/HookOverride.v
 theories/Runtime/HookProgram.v
 theories/Runtime/HookRefinement.v
@@ -601,6 +602,9 @@ theories/Runtime/NativeSignals.v
 theories/Runtime/NativeStack.v
 theories/Runtime/NativeStackRuns.v
 theories/Runtime/NativeThreads.v
+theories/Runtime/NoticeProgram.v
+theories/Runtime/NoticeScene.v
+theories/Runtime/NoticeSchedule.v
 theories/Runtime/NullOutput.v
 theories/Runtime/Number.v
 theories/Runtime/NumberFloat.v
@@ -724,6 +728,7 @@ theories/Runtime/SavedIndicator.v
 theories/Runtime/SavedRetry.v
 theories/Runtime/ScalarOrder.v
 theories/Runtime/SchedulePrefix.v
+theories/Runtime/ScopedCall.v
 theories/Runtime/Search.v
 theories/Runtime/Send.v
 theories/Runtime/Sequence.v
@@ -1236,6 +1241,7 @@ theories/Iris/HookCall.v
 theories/Iris/HookExample.v
 theories/Iris/HookFetch.v
 theories/Iris/HookFrame.v
+theories/Iris/HookNotice.v
 theories/Iris/HookOverride.v
 theories/Iris/HookPublic.v
 theories/Iris/HookRefinement.v
@@ -1414,6 +1420,7 @@ theories/Iris/NativeCall.v
 theories/Iris/NativeSignals.v
 theories/Iris/NativeThreads.v
 theories/Iris/NextLoan.v
+theories/Iris/NoticeExample.v
 theories/Iris/NullOutput.v
 theories/Iris/NullSample.v
 theories/Iris/Number.v
@@ -1550,6 +1557,7 @@ theories/Iris/RegisteredCache.v
 theories/Iris/RegisteredCall.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredHook.v
+theories/Iris/RegisteredNotice.v
 theories/Iris/RegisteredReload.v
 theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredResult.v
@@ -3380,6 +3388,7 @@ examples/import_execution/Proof.v
 examples/import_hooks/Cases.v
 examples/import_hooks/Code.v
 examples/import_hooks/Linked.v
+examples/import_hooks/Notice.v
 examples/import_hooks/Proof.v
 examples/import_hooks/Reload.v
 examples/import_hooks/ReloadCases.v

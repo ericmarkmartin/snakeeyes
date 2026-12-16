@@ -223,3 +223,56 @@ replaces its own library triggers fallback after the old library is
 released. A cached `None` and a raising getter both bypass fallback.
 The separate `embed.c` check imports `sys` with no current Python
 frame.
+
+
+## Deprecated imports and warning reentry
+
+In CPython 3.13.15, `PyImport_ImportModuleNoBlock` in `Python/import.c`
+calls `PyErr_WarnEx` at stack level one before it calls
+`PyImport_ImportModule`. The deprecation warning can raise or change
+what the second call sees. [StatusPrefix](../theories/Iris/StatusPrefix.v)
+preserves the caller's loan through this first call, including on the
+error path. [HookWarning](../theories/CAPI/HookWarning.v) composes the
+two public contracts using the actual category, warning string and
+level. The borrower supplies a valid warning class and C strings for
+the duration of the call. A successful warning resumes in its final
+world.
+
+There can be **two** imports. During Python-level display,
+`call_show_warning` in `Python/_warnings.c` resolves `_showwarnmsg`
+via `get_warnings_attr`. That helper invokes `PyImport_Import` on the
+interned `warnings` key, even with a loaded module. A new reference to
+the display function survives releasing the module. Display can replace
+the frame's import hook. So can the destructor of the display function
+when its temporary reference is dropped. Only after these steps does
+the outer import decode its name.
+
+[ScopedCall](../theories/Runtime/ScopedCall.v) and
+[HookNotice](../theories/Iris/HookNotice.v) implement this order with
+two successive owned temporaries. [NoticeProgram](../theories/Runtime/NoticeProgram.v)
+runs the existing high-level hook implementation for both keys.
+[RegisteredNotice](../theories/Iris/RegisteredNotice.v) borrows a
+separate occurrence of the interned key. Its execution and closing
+rules recover every initial occurrence on either exit. Only a successful
+outer import adds one strong result until the caller releases it.
+
+The Python display profile treats lookup of a present callable and the
+remaining display work as supplied operations. Lookup failures and
+non-`ImportError` import failures can propagate. Suppression or
+escalation can use the direct status path. The detailed profile omits
+interpreter shutdown, C display fallback after an import error or a
+missing attribute, and the internal temporaries of `WarningMessage`.
+Specializing to the full public contract requires a proof of refinement
+to the chosen warning policy and decoder. The
+[generated client proof](../examples/import_hooks/Notice.v) assumes
+the corresponding API binding and checks its result against the
+graph interpreter.
+
+[Nine schedules](../theories/Runtime/NoticeSchedule.v) exercise warning
+priority, a valid warning followed by malformed UTF-8, exceptions at
+three different nested calls, hook replacement at display or release,
+and an aliased library, display function and outer result. The
+[native checks](../examples/import_hooks/check_import_hooks.py) observe
+the nested hook order and use a weak reference to show that the shared
+object lives until the result is dropped after both cache entries are
+removed.
