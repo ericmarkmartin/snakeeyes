@@ -1072,6 +1072,7 @@ theories/Iris/Comparison.v
 theories/Iris/ComparisonDispatch.v
 theories/Iris/ComparisonResult.v
 theories/Iris/Compilation.v
+theories/Iris/CompileAt.v
 theories/Iris/CompilerProgram.v
 theories/Iris/CompilerStages.v
 theories/Iris/ComplexCases.v
@@ -1603,6 +1604,7 @@ theories/Iris/ProxyObservation.v
 theories/Iris/ProxyRun.v
 theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
+theories/Iris/PublishBinding.v
 theories/Iris/PublishProgram.v
 theories/Iris/PublishedExecution.v
 theories/Iris/QueueSchedule.v
@@ -3134,6 +3136,7 @@ theories/CAPI/PositionReport.v
 theories/CAPI/Precondition.v
 theories/CAPI/Preconfiguration.v
 theories/CAPI/Protocol.v
+theories/CAPI/PublishBinding.v
 theories/CAPI/RadixRoundTrip.v
 theories/CAPI/Raise.v
 theories/CAPI/ReadRelease.v
@@ -3564,6 +3567,7 @@ examples/import_execution/Cases.v
 examples/import_execution/Code.v
 examples/import_execution/Execution.v
 examples/import_execution/Proof.v
+examples/import_execution/Published.v
 examples/import_hooks/Cases.v
 examples/import_hooks/Code.v
 examples/import_hooks/Linked.v

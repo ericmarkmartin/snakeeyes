@@ -299,3 +299,35 @@ table after the object entry has obtained its strong result. A weak
 reference checks that the result outlives this removal. When code
 instead raises, the finalizer observes that removal has already run
 and the caller receives the original error.
+
+## Compiling before import
+
+The [generated client](../examples/import_execution/Proof.v) `client_publish`
+compiles the source in module mode. It reuses the filename as the import
+name, passing a separate temporary reference to the new code object.
+Compilation uses the filesystem decoder. Only after successful compilation
+does import interpret the same bytes as UTF-8. The two decodes can disagree.
+
+[ModulePublish](../theories/Runtime/ModulePublish.v) describes that
+composition. The [Iris rule](../theories/Iris/PublishBinding.v) returns
+both input loans on either exit. If compilation fails, the caller skips
+import and has no code to drop. Otherwise it drops the code exactly once
+after import, carrying any exception through the release callback. The
+[Caesium adapter](../theories/CAPI/PublishBinding.v) obtains module mode
+from the full compiler contract and recovers the original client
+postcondition. The branch and release steps use the common
+[temporary rules](../theories/CAPI/WithTemporary.v).
+
+[PublishProgram](../theories/Iris/PublishProgram.v) connects the
+[compiler stages](compilation.md) and the byte executor on one graph.
+The [counted proof](../examples/import_execution/Published.v) compares
+the result of the generated C client, given services satisfying the
+counted contracts, to a graph execution with an independent initial
+reference multiset. Both executions have the same callback state and
+contribute just the successful result or the pending exception. The
+graph caller can also drop its result and account for the resulting
+world. [PublishAgreement](../theories/Runtime/PublishAgreement.v) gives
+the obligations for an implementation targeting the original public
+model. They include the post-cleanup certificate for the code object,
+the per-stage compiler contracts and all byte import service contracts.
+The parser, code generator, codecs and import machinery remain services.
