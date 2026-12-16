@@ -75,6 +75,42 @@ these proofs.
   invokes `PyObject_CallNoArgs` on the borrowed argument.
   [`wp_relay`](../examples/c_functions/Proof.v) uses the step into the C function to discharge the later modality.
 
+## Executing a callback frame
+
+[Frame lowering](../theories/Palladium/ExpressionFrame.v) checks the
+arity and that the formal parameters are distinct. It binds the
+evaluated arguments to the corresponding locals. A
+[dispatch wrapper](../theories/Palladium/ExpressionDispatch.v) routes
+failed checks to the fallback. The [frame binding](../theories/Palladium/ExpressionBody.v)
+holds a root for the code object and for every literal during the call.
+At this boundary a scalar result needs an explicit conversion to a
+Python object. Internal functions can still return scalars.
+
+[The identity frame](../theories/Palladium/ExpressionIdentity.v)
+and native `Echo` agree on every unary call. On the caller side,
+[`echo_references`](../theories/Palladium/ExpressionEcho.v) proves
+that the input and returned value contribute at least two roots,
+including when the input is also the callable.
+
+For a more demanding example, [`verified_relay`](../theories/Palladium/ExpressionRelayHook.v)
+uses the registry to run a no-argument frame equivalent to
+`return obj.field`. Its constant table supplies the receiver and its
+name table supplies the string. The primary lookup replaces a class
+descriptor and raises. There are two verified configurations.
+
+| Exception classification | What the outer caller observes |
+| --- | --- |
+| Missing attribute | The saved descriptor binds, then returns the very string used for the lookup |
+| Other exception | The same exception identity becomes pending, without binding the descriptor |
+
+In both cases the replacement survives and the displaced descriptor
+is retired. The [nesting rule](../theories/Palladium/ExpressionNest.v)
+keeps caller loans live, then releases the extra code, pool and argument
+roots as the frame unwinds. [The trace proof](../theories/Palladium/ExpressionTraceOwnership.v)
+requires progress on every reachable branch. It also transfers ownership
+along any completed execution, so a successful trace cannot mask a
+stuck alternative.
+
 ## What is linked
 
 [The generic native binding](../theories/Iris/NativeCall.v) opens the

@@ -1371,6 +1371,8 @@ theories/Palladium/ExpressionOwnership.v
 theories/Palladium/ExpressionProgress.v
 theories/Palladium/ExpressionRebinding.v
 theories/Palladium/ExpressionRefinement.v
+theories/Palladium/ExpressionRelay.v
+theories/Palladium/ExpressionRelayHook.v
 theories/Palladium/ExpressionRuns.v
 theories/Palladium/ExpressionSafety.v
 theories/Palladium/ExpressionSequence.v
