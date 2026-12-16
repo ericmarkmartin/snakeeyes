@@ -77,3 +77,38 @@ extremes, embedded zeros, lone surrogates, slices that can narrow the
 storage width, identity of whole exact strings and reference balance.
 A subtype raises if CPython tries its Python length, indexing or
 string conversion methods.
+
+## Constructors on borrowed spans
+
+`UnicodeKindDispatch.wp_PyUnicode_FromKindAndData` proves the
+extracted switch, including its precedence rules. A negative size
+uses the ValueError setter before the kind is tested. At nonnegative
+sizes the valid kinds call the one-, two- or four-byte helper.
+Every other kind uses the SystemError setter. Both setters must
+supply their own exception effects. A substring obtains its kind and
+nonnegative count from its storage row, so these two setters are
+unreachable on that path.
+
+`UnicodeFromASCII.wp__PyUnicode_FromASCII` proves the extracted
+ASCII constructor. It returns the original source share unchanged.
+A singleton loads exactly the first byte and indexes
+`get_latin1_char`. Every other size enters `PyUnicode_New`, which
+selects compact ASCII with maximum character 127. On success
+`PyUnicode_DATA` supplies the destination for the modeled `memcpy`.
+The copy covers the substring only. The allocator already installed
+the trailing zero. Size zero still loads the singleton state and
+performs a zero-length copy, so both pointers must be valid there.
+
+`UnicodeSliceConstructors.wp_client_substring_constructors` links
+both of these bodies to the generated client and its original API
+contract. An ASCII row supplies three loans, covering the cache,
+empty-object header and allocation resources. A positive allocation
+uses the extracted object allocator dispatch, initialization and
+reserve-backed failure path. The malloc callback remains a premise.
+`UnicodeSpanReserve.uk_funding` connects the physical count and
+exception resources to the caller's world. It requires the world's
+publication step only after a complete string has been initialized,
+or the failure step with the recovered exception state. The caller
+also supplies the same whole-string and diagnostic services as
+before. A non-ASCII row provides the selected UCS constructor
+contract for its original width. The destination may be narrower.

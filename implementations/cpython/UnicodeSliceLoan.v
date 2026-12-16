@@ -52,12 +52,29 @@ Section Loan.
   Definition ul_close inner p x input :=
     (∀ w err, uj_source p input -∗ inner w err -∗ receiver p x ∗ runtime w err)%I.
 
-  Definition ul_rows e links :=
+  (* Parametrize the implementation resources accompanying each
+     row. A binding can supply the constructor WP directly, or derive
+     it from code, reader loans and allocation resources. *)
+  Definition ul_rows_by e links
+      (supply : (W -> option E -> iProp Σ) -> storage_class -> iProp Σ) :=
     (□ ∀ p x s w, ⌜string_view model w x s⌝ -∗ receiver p x -∗ runtime w None -∗
       ∃ input inner, ⌜uj_text input s ∧ ul_sized (ui_class input) s ∧
         ul_aligned (ui_payload p input) (ui_class input)⌝ ∗
         ul_entries e links input ∗ uj_source p input ∗ inner w None ∗
-        ul_close inner p x input ∗ ul_builder inner e (ui_class input))%I.
+        ul_close inner p x input ∗ supply inner (ui_class input))%I.
+
+  Definition ul_rows e links :=
+    ul_rows_by e links (λ inner c, ul_builder inner e c).
+
+  Lemma ul_rows_from e links supply :
+    (□ ∀ inner c, supply inner c -∗ ul_builder inner e c) -∗
+    ul_rows_by e links supply -∗ ul_rows e links.
+  Proof.
+    iIntros "#Hbuild #Hrows !>" (p x s w Hview) "Hrecv Hw".
+    iDestruct ("Hrows" with "[] Hrecv Hw") as (input inner)
+      "(Hshape & Hentries & Hsrc & Hw & Hclose & Hsupply)"; first done.
+    iExists input, inner. iFrame. by iApply "Hbuild".
+  Qed.
 
   Lemma ul_return inner p x input action v :
     ul_close inner p x input -∗ uj_source p input -∗ object_post inner owned action v -∗
