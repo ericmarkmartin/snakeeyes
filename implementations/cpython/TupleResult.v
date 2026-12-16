@@ -44,19 +44,20 @@ Section Commit.
         loc_in_bounds rt (ly_size struct_runtime) ∗ low_count (ptr empty) (max_int u32))%I
     else tuple_copy_path ptr outside reserve effects e a w ys.
 
-  Lemma wp_tuple_result e a api rt w roots pool src frac ys iv :
+  Lemma wp_tuple_result_to K (Φ : val -> iProp Σ) e a api rt w roots pool src frac ys iv :
     val_to_Z iv i64 = Some (Z.of_nat (length ys)) ->
     residents_live resident w -> items_live w ys ->
     fntbl_entry api (array_body a) -∗ tuple_path e a rt w ys -∗
     sequence_store γ η w roots -∗ counts (sequence_heap w) roots -∗
-    upper_words ptr (sequence_heap w) -∗ loan w src frac ys -∗ reserve pool None -∗
-    WP call_index api src iv {{ tuple_result w ys }}.
+    upper_words ptr (sequence_heap w) -∗ source_array_for token γ η ptr K w src frac ys -∗
+    reserve pool None -∗ (∀ v, K -∗ tuple_result w ys v -∗ Φ v) -∗
+    WP call_index api src iv {{ Φ }}.
   Proof.
-    iIntros (Hi Hr Hlive) "Hfn Hpath Hseq Hcounts Hupper Harray Hreserve".
-    rewrite /tuple_result /tuple_path. destruct (decide (ys = [])) as [->|Hys]; last first.
-    { by iApply (wp_tuple_copied token γ η ptr outside resident reserve effects
+    iIntros (Hi Hr Hlive) "Hfn Hpath Hseq Hcounts Hupper Harray Hreserve Hnext".
+    iEval (rewrite /tuple_result) in "Hnext". rewrite /tuple_path. destruct (decide (ys = [])) as [->|Hys]; last first.
+    { by iApply (wp_tuple_copied_to token γ η ptr outside resident reserve effects K Φ
         e a api w roots pool src frac ys iv Hi Hys Hr Hlive
-        with "Hfn Hpath Hseq Hcounts Hupper Harray Hreserve"). }
+        with "Hfn Hpath Hseq Hcounts Hupper Harray Hreserve Hnext"). }
     iDestruct "Hpath" as "(%Hempty & Hempty & Hrt & Hsat)".
     destruct Hempty as [Hexact Heq].
     iApply (wp__PyTuple_FromArray a api src frac [] iv _ Hi with "Hfn").
@@ -67,12 +68,27 @@ Section Commit.
       destruct Hexact as [Hcontents _]. rewrite /storage_contents in Hcontents.
       destruct (payloads w !! empty) as [[h phase]|] eqn:Hrow; last discriminate.
       eexists. by apply Hrows. }
-    iDestruct "Harray" as "[Hitems Hrestore]". iSpecialize ("Hrestore" with "Hitems").
+    iDestruct "Harray" as "[Hitems Hrestore]". iDestruct ("Hrestore" with "Hitems") as "[Hrestore HK]".
     iPoseProof (list_retain_live token γ η ptr outside resident reserve empty w None Hstored
       with "[Hseq Hcounts Hupper Hrestore Hreserve]") as "Hretain".
     { iExists roots, pool. by iFrame. }
     iMod (saturated_retain with "Hsat Hretain") as "(Hsat & [_ Hroot] & Hw)".
-    iModIntro. iFrame. by rewrite Heq.
+    iModIntro. iApply ("Hnext" with "HK"). iFrame. by rewrite Heq.
+  Qed.
+
+  Lemma wp_tuple_result e a api rt w roots pool src frac ys iv :
+    val_to_Z iv i64 = Some (Z.of_nat (length ys)) ->
+    residents_live resident w -> items_live w ys ->
+    fntbl_entry api (array_body a) -∗ tuple_path e a rt w ys -∗
+    sequence_store γ η w roots -∗ counts (sequence_heap w) roots -∗
+    upper_words ptr (sequence_heap w) -∗ loan w src frac ys -∗ reserve pool None -∗
+    WP call_index api src iv {{ tuple_result w ys }}.
+  Proof.
+    iIntros (Hi Hr Hlive) "Hfn Hpath Hseq Hcounts Hupper Harray Hreserve".
+    iDestruct (source_array_emp with "Harray") as "Harray".
+    iApply (wp_tuple_result_to emp _ e a api rt w roots pool src frac ys iv Hi Hr Hlive
+      with "Hfn Hpath Hseq Hcounts Hupper Harray Hreserve []").
+    iIntros (v) "_ $".
   Qed.
 
   Lemma tuple_result_pointer w ys v :

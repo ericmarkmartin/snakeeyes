@@ -3195,3 +3195,5 @@ implementations/cpython/TupleSliceWhole.v
 implementations/cpython/TupleSliceCopy.v
 implementations/cpython/TupleSlice.v
 implementations/cpython/TupleSliceDispatch.v
+implementations/cpython/TupleSliceEntry.v
+implementations/cpython/TupleSliceSegment.v
