@@ -28,6 +28,8 @@ copy_first = bind("copy_first", c.c_char_p, size, result=c.c_int)
 bytes_size = bind("bytes_size", obj, c.POINTER(ptr), c.POINTER(size), result=c.c_int)
 utf8 = bind("utf8", obj, c.POINTER(size))
 utf8_size = bind("utf8_size", obj, result=size)
+array_first = bind("array_first", ptr, size, result=c.c_int)
+array_zero = bind("array_zero", ptr, size, result=obj)
 first = bind("first", obj, result=c.c_ubyte)
 zero_first = bind("zero_first", obj, result=None)
 
@@ -43,7 +45,23 @@ class BytesSubclass(bytes):
 for raw in [b"", b"a", b"\0", b"\0\0", b"a\0b", b"\xff\x80", b"123456", b"1234567",
             b"12345678", bytes(range(256)), *(bytes([c]) + b"\0suffix" for c in range(256))]:
     assert copy_first(raw, len(raw)) == (raw[0] if raw else 0)
+    source = c.create_string_buffer(raw)
+    for n in range(len(raw) + 1):
+        assert array_first(source, n) == (raw[0] if n else 0)
+        result = array_zero(source, n)
+        assert type(result) is bytearray
+        assert result == (b"\0" + raw[1:n] if n else b"")
+        assert source.raw == raw + b"\0"
+        result.append(1)
+        assert source.raw == raw + b"\0"
+assert array_first(None, 0) == 0
+empty = array_zero(None, 0)
+assert empty == bytearray() and empty is not array_zero(None, 0)
 fails(SystemError, copy_first, b"", -1)
+for function in (array_first, array_zero):
+    fails(SystemError, function, None, -1)
+    fails(SystemError, function, None, -sys.maxsize - 1)
+    fails(MemoryError, function, None, sys.maxsize)
 
 for data in [b"", b"a", b"\0", b"a\0b", b"\xff\x80", BytesSubclass(b"sub"),
              BytesSubclass(b"\0nul"), BytesSubclass(b"trailing\0")]:

@@ -46,3 +46,22 @@ The [CPython bytearray proof](cpython-bytearray.md) follows
 `PyByteArray_AsString` through its inline helper. It proves the
 generated first-byte read and overwrite on concrete memory and
 tracks active exports through the get and release hooks.
+
+## Copying and accessing a bytearray
+
+`client_array_first` constructs a bytearray from a sized input,
+reads its first unsigned byte through `client_first` and releases the
+new reference. The empty case reads the zero terminator. Construction
+failure returns `-1` with the exception still pending.
+
+`client_array_zero` returns the new reference and calls
+`client_zero_first` only for nonempty input. Its API proof preserves
+the caller's source and proves the model's in-place update at a stable
+address. Empty input requires no write permission on the shared zero
+byte. Both API proofs use a temporary loan from the returned owner.
+
+The tests exercise every leading byte, empty and truncated copies,
+embedded zeros and both signed boundaries. They check that a returned
+array can grow without changing the input. The
+[implementation notes](cpython-bytearray-new.md) describe the
+constructor's allocation and cleanup requirements.

@@ -61,6 +61,66 @@ object with the failed allocation pointer. The destructor proof
 requires a readable signed value. The successful construction and
 release proof does not infer one from raw storage.
 
+## A specialized allocation and recovery proof
+
+`ByteArrayNewReserve.wp_array_reserved` closes the partial cleanup
+obligation under one additional allocator restriction. For this
+56-byte object allocation, the final eight bytes at offset 48 must
+already encode the signed value zero. The generic object-domain
+malloc contract gives arbitrary initial bytes and cannot supply this
+property. The proof makes no claim that the default CPython allocator
+zeroes those bytes.
+
+`ByteArrayGrantApi.array_grant_callback` states the restriction on
+the installed malloc callback for this single request size. A fully
+zeroed block satisfies the byte condition, while all preceding
+48 bytes may be arbitrary. `ByteArrayGrantNew` keeps the export
+word through the fixed-size header initialization. If the backing
+allocation fails, `ByteArrayUnwind` uses that word and the null
+pointer store to reclaim the object through the real decrement
+and destructor path. Success overwrites the word normally.
+
+This specialization fixes the static type count at the saturated
+value and borrows the disabled tracer from the reserve heap. The
+maximum length, object allocation failure and backing allocation
+failure all run the same verified `PyErr_NoMemory` path and return
+the updated reserve state. A non-null result retains its header and
+row and restores the original reserve.
+
+## Linked callers
+
+`ByteArrayCopyLinked.wp_array_first_linked` starts with the
+[generated C caller](../examples/string_buffers/string_buffers.c),
+a readable source and the type and reserve resources. It constructs
+the bytearray, calls the generated `client_first` through CPython's
+`PyByteArray_AsString` and returns the unsigned byte promoted to
+an int. For an empty input it reads the global zero byte. On success
+the caller invokes `Py_DecRef`, and the theorem recovers the source,
+class fields and unchanged reserve heap. On failure it returns
+`-1` and the updated reserve heap.
+
+`wp_array_zero_linked` follows the same allocation paths. It
+invokes the generated write through `client_zero_first` only for
+nonempty input, returning the new owner and its complete physical
+row. The first byte is zero and all remaining bytes, the length and
+terminator are preserved. The empty route needs no permission to
+write the global terminator.
+
+Both theorems accept a null source when the length is zero. They
+obtain the allocation and release calls from `ByteArrayCopyTable`,
+which keeps the installed allocator tables, their callbacks and the
+zero-word restriction explicit. Other inputs include the function
+addresses, saturated type count, type slots, initial reserve resources
+and memory copy model. Neither linked theorem assumes a publication
+registry or an abstract bytearray cleanup operation.
+
+`ByteArrayBoundary` and `ByteArrayCopyError` cover negative and
+maximum signed lengths independently of the source pointer. They
+link the maximum length to reserve recovery and negative lengths to
+the actual literal setter with its string-decoding and exception
+services. On these paths the generated callers return before a
+view or release call.
+
 ## Extraction and testing
 
 The `bytearraynew` mode checks the layouts, type initializer,

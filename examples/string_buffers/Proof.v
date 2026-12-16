@@ -243,3 +243,106 @@ Section CopyFirst.
     - iLeft. iFrame "Href Hsrc". iExists err, mid. by iFrame.
   Qed.
 End CopyFirst.
+
+From SnakeEyes.Examples.StringBuffers Require Import ArrayFrame ArrayFirst ArrayZero.
+
+Section ArrayClients.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable model : buffer_model W O loc E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable owned : loc -> O -> iProp Σ.
+  Variable release : O -> option E -> W -> W -> Prop.
+
+  Local Notation copied := (input_call (codecs model) (CopyBytes ByteArray)).
+
+  Definition array_error src data w :=
+    (byte_buffer src data ∗ ∃ err after,
+      ⌜copied data w (Raised err) after⌝ ∗ runtime after (Some err))%I.
+
+  Lemma wp_copy_array (access : loc -> O -> iProp Σ) new src iv data w (K : loc -> iProp Σ) :
+    val_to_Z iv ssize_t = Some (character_count data) ->
+    sized_input_spec (codecs model) runtime owned (CopyBytes ByteArray) new -∗
+    copy_access access owned -∗ byte_buffer src data -∗ runtime w None -∗
+    (∀ p x mid, ⌜p.2 ≠ 0 ∧ copied data w (Returned x) mid⌝ -∗
+      byte_buffer src data -∗ access p x -∗ (access p x -∗ owned p x) -∗ runtime mid None -∗ K p) -∗
+    WP call_index new src iv {{ array_created (array_error src data w) K }}.
+  Proof.
+    iIntros (Hi) "#Hnew #Haccess Hsrc Hw Hnext".
+    iPoseProof ("Hnew" $! src iv data w with "[//] Hsrc Hw") as "Hcall".
+    iEval (rewrite -object_resources_equiv /=) in "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "[Hsrc Hresult]".
+    iDestruct "Hresult" as (out mid Hstep) "Hresult".
+    destruct out as [x|err]; iDestruct "Hresult" as "[Href Hw]".
+    - iDestruct "Href" as (p [Hv Hnz]) "Hp".
+      destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
+      iDestruct ("Haccess" with "Hp") as "(Htest & Hp & Hclose)".
+      iRight. iExists p. iFrame "Htest". iSplit; first by iPureIntro; split; last intros ->.
+      by iApply ("Hnext" with "[] Hsrc Hp Hclose Hw").
+    - iLeft. iFrame "Href Hsrc". iExists err, mid. by iFrame.
+  Qed.
+
+  Definition array_read_done src data w :=
+    (byte_buffer src data ∗ ∃ x mid after, ⌜copied data w (Returned x) mid ∧
+      release x None mid after⌝ ∗ runtime after None)%I.
+
+  Theorem wp_client_array_first receiver client new dec first view src iv data w :
+    val_to_Z iv ssize_t = Some (character_count data) ->
+    fntbl_entry client (impl_client_array_first new dec first) -∗
+    fntbl_entry first (impl_client_first view) -∗
+    sized_input_spec (codecs model) runtime owned (CopyBytes ByteArray) new -∗
+    array_api model runtime receiver view -∗ decref_spec runtime owned release dec -∗
+    copy_access receiver owned -∗ byte_buffer src data -∗ runtime w None -∗
+    WP call_index client src iv
+      {{ copy_result data (array_error src data w) (array_read_done src data w) }}.
+  Proof.
+    iIntros (Hi) "Hfn Hfirst Hnew Hview #Hdrop Haccess Hsrc Hw".
+    iApply (wp_array_first _ _ _ _ _ _ _ _ _ _ Hi with "Hfn").
+    iApply (wp_copy_array _ _ _ _ _ _ _ Hi with "Hnew Haccess Hsrc Hw").
+    iIntros (p x mid [Hnz Hstep]) "Hsrc Hp Hclose Hw".
+    iPoseProof (wp_first _ _ _ _ _ _ _ _ _ _ (proj2 Hstep)
+      with "Hfirst Hview Hp Hw") as "Hread".
+    iApply (wp_wand with "Hread"). iIntros (v) "($ & Hp & Hw)".
+    iPoseProof ("Hdrop" $! (val_of_loc p) (Some x) mid None with "[Hp Hclose] Hw") as "Hcall".
+    { iExists p. iSplit; first by iPureIntro; split; [apply val_to_of_loc|done]. by iApply "Hclose". }
+    iApply (wp_wand with "Hcall"). iIntros (r) "(%last & %Hrelease & Hw)".
+    iFrame "Hsrc". iExists x, mid, last. by iFrame.
+  Qed.
+
+  Definition cleared_head (data : text) :=
+    match data with [] => [] | _ :: rest => 0 :: rest end.
+
+  Definition array_zero_done src data w p :=
+    (byte_buffer src data ∗ ∃ x mid after, ⌜copied data w (Returned x) mid ∧
+      buffer (codecs model) ByteArray after x = Some (cleared_head data) ∧
+      (match data with [] => after = mid | _ :: _ => ∃ k,
+        array_view model mid x k data ∧ updated model x k data mid (cleared_head data) after end)⌝ ∗ owned p x ∗ runtime after None)%I.
+
+  Theorem wp_client_array_zero exclusive client new zero view src iv data w :
+    val_to_Z iv ssize_t = Some (character_count data) ->
+    fntbl_entry client (impl_client_array_zero new zero) -∗
+    fntbl_entry zero (impl_client_zero_first view) -∗
+    sized_input_spec (codecs model) runtime owned (CopyBytes ByteArray) new -∗
+    mutable_api model runtime exclusive view -∗
+    copy_access exclusive owned -∗ byte_buffer src data -∗ runtime w None -∗
+    WP call_index client src iv
+      {{ array_zero_post (array_error src data w) (array_zero_done src data w) }}.
+  Proof.
+    iIntros (Hi) "Hfn Hzero Hnew #Hview Haccess Hsrc Hw".
+    iApply (wp_array_zero _ _ _ _ _ _ _ _ Hi with "Hfn").
+    iApply (wp_copy_array _ _ _ _ _ _ _ Hi with "Hnew Haccess Hsrc Hw").
+    iIntros (p x mid [Hnz Hstep]) "Hsrc Hp Hclose Hw".
+    rewrite /array_zero_work. destruct data as [|b rest].
+    - rewrite bool_decide_false; last by intros H; apply H.
+      iFrame "Hsrc". iExists x, mid, mid. iFrame "Hw". iSplit; last by iApply "Hclose".
+      iPureIntro. exact (conj Hstep (conj (proj2 Hstep) eq_refl)).
+    - rewrite bool_decide_true; last by rewrite /character_count /=; lia.
+      iApply (wp_zero_first_loan _ _ _ b rest with "Hzero").
+      iPoseProof ("Hview" $! p x mid (b :: rest) None with "[] Hp Hw") as "Hcall".
+      { iPureIntro. split; [exact (proj2 Hstep)|discriminate]. }
+      iApply (wp_wand with "Hcall"). iIntros (v) "(%k & %Hview & Hwrite)".
+      iExists k, _. iFrame "Hwrite". iIntros "(%after & %Hupdated & Hp & Hw)".
+      iFrame "Hsrc". iExists x, mid, after. iFrame "Hw". iSplit; last by iApply "Hclose".
+      iPureIntro. split; first done. split; first exact (proj1 (proj2 (proj2 Hupdated))).
+      by exists k.
+  Qed.
+End ArrayClients.

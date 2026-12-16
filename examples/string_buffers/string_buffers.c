@@ -56,3 +56,28 @@ int client_copy_first(const char *input, Py_ssize_t length)
     }
     return -1;
 }
+
+/* Read the first unsigned byte, or the empty array's terminator.
+   A positive length requires a readable input buffer. */
+int client_array_first(const char *input, Py_ssize_t length)
+{
+    PyObject *copy = PyByteArray_FromStringAndSize(input, length);
+    if (copy) {
+        int result = client_first(copy);
+        Py_DecRef(copy);
+        return result;
+    }
+    return -1;
+}
+
+/* Return an independent copy with the first byte cleared, if any. */
+PyObject *client_array_zero(const char *input, Py_ssize_t length)
+{
+    PyObject *copy = PyByteArray_FromStringAndSize(input, length);
+    if (copy) {
+        if (length) {
+            client_zero_first(copy);
+        }
+    }
+    return copy;
+}
