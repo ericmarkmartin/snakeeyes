@@ -358,6 +358,7 @@ theories/Runtime/EdgeTransfer.v
 theories/Runtime/EffectInvariant.v
 theories/Runtime/EffectLoop.v
 theories/Runtime/EffectProgram.v
+theories/Runtime/EffectRefinement.v
 theories/Runtime/EffectTrace.v
 theories/Runtime/Effects.v
 theories/Runtime/Embedding.v
@@ -450,7 +451,17 @@ theories/Runtime/HashReentry.v
 theories/Runtime/HintExample.v
 theories/Runtime/HintProgram.v
 theories/Runtime/HintTrace.v
+theories/Runtime/HookBody.v
+theories/Runtime/HookFetch.v
+theories/Runtime/HookFrame.v
+theories/Runtime/HookLedger.v
 theories/Runtime/HookOverride.v
+theories/Runtime/HookProgram.v
+theories/Runtime/HookRefinement.v
+theories/Runtime/HookReload.v
+theories/Runtime/HookRunner.v
+theories/Runtime/HookScene.v
+theories/Runtime/HookSchedule.v
 theories/Runtime/IdentityTable.v
 theories/Runtime/ImportBytes.v
 theories/Runtime/ImportCache.v
@@ -685,6 +696,7 @@ theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
 theories/Runtime/ReflectedComparison.v
 theories/Runtime/RelativeNames.v
+theories/Runtime/ReleaseProgram.v
 theories/Runtime/Remainder.v
 theories/Runtime/RenderASCII.v
 theories/Runtime/RenderOverride.v
@@ -759,6 +771,7 @@ theories/Runtime/StackPlan.v
 theories/Runtime/StackRepeated.v
 theories/Runtime/StackScene.v
 theories/Runtime/StackTrace.v
+theories/Runtime/StageLedger.v
 theories/Runtime/State.v
 theories/Runtime/StateLifecycle.v
 theories/Runtime/StateModules.v
@@ -1212,7 +1225,16 @@ theories/Iris/HashReentry.v
 theories/Iris/HintExample.v
 theories/Iris/HintProgram.v
 theories/Iris/HintResult.v
+theories/Iris/HookBody.v
+theories/Iris/HookCall.v
+theories/Iris/HookExample.v
+theories/Iris/HookFetch.v
+theories/Iris/HookFrame.v
 theories/Iris/HookOverride.v
+theories/Iris/HookPublic.v
+theories/Iris/HookRefinement.v
+theories/Iris/HookReload.v
+theories/Iris/HookRunner.v
 theories/Iris/ImportAcquire.v
 theories/Iris/ImportBytes.v
 theories/Iris/ImportCache.v
@@ -1300,7 +1322,9 @@ theories/Iris/ListExchange.v
 theories/Iris/ListFinalizer.v
 theories/Iris/ListFinalizerExample.v
 theories/Iris/Loan.v
+theories/Iris/LoanFrame.v
 theories/Iris/LoanList.v
+theories/Iris/LoanStage.v
 theories/Iris/LocalStorage.v
 theories/Iris/LocaleStrings.v
 theories/Iris/LockStorage.v
@@ -1314,6 +1338,7 @@ theories/Iris/LongOrder.v
 theories/Iris/LongText.v
 theories/Iris/Lookup.v
 theories/Iris/LookupExport.v
+theories/Iris/LookupOr.v
 theories/Iris/LookupPresence.v
 theories/Iris/LookupProgram.v
 theories/Iris/Loop.v
@@ -1515,8 +1540,12 @@ theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
 theories/Iris/RegisteredBuilder.v
 theories/Iris/RegisteredCache.v
+theories/Iris/RegisteredCall.v
+theories/Iris/RegisteredError.v
+theories/Iris/RegisteredHook.v
 theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredResult.v
+theories/Iris/RegisteredStart.v
 theories/Iris/RegisteredStorage.v
 theories/Iris/ReleaseAll.v
 theories/Iris/ReleaseRealization.v
@@ -2785,6 +2814,7 @@ theories/CAPI/GraphStatus.v
 theories/CAPI/GroupLink.v
 theories/CAPI/HandleDrop.v
 theories/CAPI/HandleTable.v
+theories/CAPI/HookBody.v
 theories/CAPI/ImportBytes.v
 theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
@@ -2859,6 +2889,7 @@ theories/CAPI/ObjectArguments.v
 theories/CAPI/ObjectBuild.v
 theories/CAPI/ObjectCall.v
 theories/CAPI/ObjectInit.v
+theories/CAPI/ObjectKnown.v
 theories/CAPI/Observation.v
 theories/CAPI/OperatorBinding.v
 theories/CAPI/Operators.v
@@ -3309,7 +3340,9 @@ examples/import_cache/Scenarios.v
 examples/import_cache/Traceback.v
 examples/import_execution/Code.v
 examples/import_execution/Proof.v
+examples/import_hooks/Cases.v
 examples/import_hooks/Code.v
+examples/import_hooks/Linked.v
 examples/import_hooks/Proof.v
 examples/import_level/ByteCases.v
 examples/import_level/ByteClients.v

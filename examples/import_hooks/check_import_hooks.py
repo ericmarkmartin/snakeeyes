@@ -125,3 +125,94 @@ try:
 finally:
     sys.modules["importlib"] = old_lib
     sys.modules.pop(key, None)
+
+
+# The hook result installs an entry. The temporary callable then replaces
+# that entry during cleanup, before the initially empty list is released.
+events = []
+delivered = []
+replacement = object()
+
+
+class ListMember:
+    def __del__(self):
+        events.append("fromlist")
+
+
+class Installer:
+    def __del__(self):
+        events.append("hook result")
+        value = Temporary()
+        delivered.append(weakref.ref(value))
+        sys.modules[key] = value
+
+
+class OneCall:
+    def __call__(self, name, g, local, fromlist, level):
+        assert g is local and name == key and level == 0 and fromlist == []
+        events.append("call")
+        fromlist.append(ListMember())
+        return Installer()
+
+    def __del__(self):
+        events.append("callable")
+        sys.modules[key] = replacement
+
+
+class HookSupplier:
+    @property
+    def __import__(self):
+        events.append("lookup")
+        return OneCall()
+
+
+for fn, arg in ((invoke, key), (raw, key.encode())):
+    events.clear()
+    delivered.clear()
+    try:
+        result = using(HookSupplier(), fn, arg)
+        assert result is not None and delivered[0]() is result
+        assert sys.modules[key] is replacement
+        assert events == ["lookup", "call", "hook result", "callable", "fromlist"]
+        del result
+        assert delivered[0]() is None
+    finally:
+        sys.modules.pop(key, None)
+
+
+# An object key is passed through to the hook and then to the module
+# lookup. No string conversion occurs in this entry.
+class BrokenName:
+    def __hash__(self):
+        events.append("hash")
+        raise OverflowError("key lookup")
+
+
+events.clear()
+assert expect(OverflowError, using, {"__import__": empty}, invoke, BrokenName()) == ("key lookup",)
+assert events == ["hash"]
+
+
+class Namespace(dict):
+    __hash__ = object.__hash__
+    __eq__ = object.__eq__
+
+    def __call__(self, name, g, local, fromlist, level):
+        assert self is name is g is local and fromlist == [] and level == 0
+        assert self["__builtins__"] is self["__import__"] is self
+        sys.modules[name] = self
+        return self
+
+
+scope = Namespace(fn=invoke)
+saved_scope = weakref.ref(scope)
+scope.update(__builtins__=scope, __import__=scope, arg=scope)
+try:
+    exec("answer = fn(arg)", scope)
+    assert scope["answer"] is sys.modules[scope] is scope
+finally:
+    sys.modules.pop(scope, None)
+    scope.clear()
+    del scope
+gc.collect()
+assert saved_scope() is None
