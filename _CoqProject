@@ -773,6 +773,7 @@ theories/Runtime/WriterTrace.v
 theories/Iris/Adoption.v
 theories/Iris/AliasGraph.v
 theories/Iris/Allocation.v
+theories/Iris/AppendDel.v
 theories/Iris/AppendLength.v
 theories/Iris/AppendLengthExample.v
 theories/Iris/AppendTruth.v
@@ -4785,3 +4786,7 @@ implementations/cpython/ByteArrayHistoryFresh.v
 implementations/cpython/ByteArrayHistoryModel.v
 implementations/cpython/ByteArrayHistoryResult.v
 implementations/cpython/ByteArrayHistory.v
+implementations/cpython/AppendDelCode.v
+implementations/cpython/AppendDelBody.v
+implementations/cpython/AppendDelApi.v
+implementations/cpython/AppendDelClients.v

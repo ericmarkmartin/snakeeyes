@@ -22,6 +22,7 @@ case "$module" in
     fromwide|FromWideCode.v) module=fromwide; files=(unicodeobject.c); target=FromWideCode.v ;;
     objectnew|ObjectNewCode.v) module=objectnew; files=(object.c); target=ObjectNewCode.v ;;
     objectdrop|ObjectDropCode.v) module=objectdrop; files=(object.c typeobject.c); target=ObjectDropCode.v ;;
+    appenddel|AppendDelCode.v) module=appenddel; files=(bytesobject.c unicodeobject.c); target=AppendDelCode.v ;;
     bytearrayconcat|ByteArrayConcatCode.v) module=bytearrayconcat; files=(bytearrayobject.c); target=ByteArrayConcatCode.v ;;
     bytearraynew|ByteArrayNewCode.v) module=bytearraynew; files=(bytearrayobject.c); target=ByteArrayNewCode.v ;;
     bytearrayview|ByteArrayViewCode.v) module=bytearrayview; files=(bytearrayobject.c); target=ByteArrayViewCode.v ;;
@@ -939,6 +940,17 @@ _Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
 """
 if module == "bytesstring":
     declarations += "extern size_t strlen(const char *);\n"
+if module == "appenddel":
+    declarations += """
+extern void PyBytes_Concat(PyObject **, PyObject *);
+extern void PyBytes_ConcatAndDel(PyObject **, PyObject *);
+extern void PyUnicode_Append(PyObject **, PyObject *);
+extern void PyUnicode_AppendAndDel(PyObject **, PyObject *);
+extern void Py_XDECREF(PyObject *);
+"""
+    for name in ("PyBytes_Concat", "PyBytes_ConcatAndDel", "PyUnicode_Append", "PyUnicode_AppendAndDel"):
+        checks += f'_Static_assert(_Generic(&{name}, void (*)(PyObject **, PyObject *): 1, default: 0), "{name}");\n'
+    checks += '_Static_assert(_Generic(&Py_XDECREF, void (*)(PyObject *): 1, default: 0), "Py_XDECREF");\n'
 if module == "bytearrayconcat":
     declarations += """
 typedef unsigned long size_t;
@@ -2499,6 +2511,10 @@ def extract(texts):
         exports = {"methodobject.c": [r"PyCFunction\nPyCFunction_GetFunction",
                                        r"PyObject \*\nPyCFunction_GetSelf",
                                        r"int\nPyCFunction_GetFlags"]}
+    elif module == "appenddel":
+        inline = []
+        exports = {"bytesobject.c": [r"void\nPyBytes_ConcatAndDel"],
+                   "unicodeobject.c": [r"void\nPyUnicode_AppendAndDel"]}
     elif module == "bytearrayconcat":
         exports = {"bytearrayobject.c": [
             r"PyObject \*\nPyByteArray_FromObject", r"PyObject \*\nPyByteArray_Concat",
@@ -2883,7 +2899,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -6443,7 +6459,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then
