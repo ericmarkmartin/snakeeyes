@@ -3,9 +3,9 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Objects ImportExecution ModuleMetadata
   ExecProgram ExecAgreement.
 From SnakeEyes.Iris Require Import Contract ObjectCall OperatorPhase Loan LoanFrame
-  Ownership PrivateReply StorageRead Publication ModuleMetadata ImportExecution ExecBinding
+  Ownership PrivateReply Publication ModuleMetadata ImportExecution ExecBinding
   ExecProgram Realization RealizeEffects RealizePublication.
-Require SnakeEyes.Iris.FourLoans.
+Require SnakeEyes.Iris.FourLoans SnakeEyes.Iris.PresentHandle.
 
 Section Export.
   Context {S : Type} `{Countable Id, !objectsG Σ Id, !ghost_varG Σ (S * option Id)}.
@@ -78,19 +78,14 @@ Section Export.
 
   (* Logical handles exercise the full four-handle decoder and
      publication path without committing to a physical pointer layout. *)
-  Definition receiver (ptr : option Id) obj := (⌜ptr = Some obj⌝ ∗ hold obj)%I.
+  Definition receiver (ptr : option Id) obj := PresentHandle.loan hold ptr obj.
   Definition optional := logical_handle (accepted_ref hold).
-  Definition required := storage_read runtime (λ _ (ptr : option Id),ptr).
+  Definition required := PresentHandle.read (A:=Id) runtime.
   Definition logical := service (@eq (option Id)) (logical_handle hold) required
     identity_binding publish_logical.
 
   Lemma required_ok : ⊢ loan_spec runtime receiver hold required.
-  Proof.
-    iIntros "!>" (ptr obj w) "[-> Hobj] Hw".
-    iApply (run_storage_read runtime (λ _ (ptr : option Id),ptr) w None (Some obj) obj _ eq_refl
-      with "Hw").
-    iIntros "Hw". iFrame. iSplit; first done. iIntros "Handle". by iFrame.
-  Qed.
+  Proof. apply PresentHandle.implement. Qed.
 
   Theorem logical_ok :
     supported c table pool ->
@@ -105,7 +100,7 @@ Section Export.
 
   Lemma realize_logical : realizable logical.
   Proof.
-    apply realize; [apply realize_storage_read|apply realize_identity|
+    apply realize; [apply PresentHandle.realize|apply realize_identity|
       apply RealizePublication.realize_logical].
   Qed.
 End Export.

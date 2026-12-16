@@ -1587,6 +1587,7 @@ theories/Iris/Positional.v
 theories/Iris/Precondition.v
 theories/Iris/Preconfiguration.v
 theories/Iris/PreparedSlot.v
+theories/Iris/PresentHandle.v
 theories/Iris/PreserveError.v
 theories/Iris/PrivateReply.v
 theories/Iris/ProbeStorage.v

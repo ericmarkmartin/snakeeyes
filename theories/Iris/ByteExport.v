@@ -3,9 +3,9 @@ From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Objects Text ImportExecution
   PathProgram ByteExecution ByteProgram ByteAgreement.
 From SnakeEyes.Iris Require Import Contract ObjectCall OperatorPhase Loan LoanFrame
-  Ownership PrivateReply StorageRead Publication ScalarLoan ImportExecution ByteBinding
+  Ownership PrivateReply Publication ScalarLoan ImportExecution ByteBinding
   ByteExecution ByteProgram Realization RealizePublication.
-Require SnakeEyes.Iris.FourLoans SnakeEyes.Iris.ExecExport.
+Require SnakeEyes.Iris.FourLoans SnakeEyes.Iris.PresentHandle SnakeEyes.Iris.ExecExport.
 
 Section Export.
   Context {S : Type} `{Countable Id, !objectsG Σ Id, !ghost_varG Σ (S * option Id)}.
@@ -83,19 +83,15 @@ Section Export.
 
   (* Strings may be represented by their contents in a logical
      binding. A required string handle must nevertheless be present. *)
-  Definition name (ptr : option text) raw := (⌜ptr = Some raw⌝ : iProp Σ)%I.
+  Definition name (ptr : option text) raw := PresentHandle.matches (Σ:=Σ) ptr raw.
   Definition optional := logical_handle (accepted_ref (scalar (Σ:=Σ) (A:=text))).
-  Definition read_name := storage_read runtime (λ _ (ptr : option text),ptr).
+  Definition read_name := PresentHandle.read (A:=text) runtime.
   Local Notation required := (ExecExport.required table pool γ η).
   Definition logical := service (@eq (option Id)) (logical_handle hold) read_name required
     identity_binding publish_logical.
 
   Lemma read_ok : ⊢ loan_spec runtime name scalar read_name.
-  Proof.
-    iIntros "!>" (ptr raw w ->) "Hw".
-    iApply (run_storage_read runtime (λ _ (ptr : option text),ptr) w None (Some raw) raw _ eq_refl
-      with "Hw"). iIntros "Hw". iFrame. iSplit; first done. iFrame. by iIntros "_".
-  Qed.
+  Proof. apply PresentHandle.scalar_ok. Qed.
 
   Theorem logical_ok form :
     supported c table pool ->
@@ -112,7 +108,7 @@ Section Export.
 
   Lemma realize_logical : realizable logical.
   Proof.
-    apply realize; [apply realize_storage_read|apply realize_storage_read|apply realize_identity|
+    apply realize; [apply PresentHandle.realize|apply PresentHandle.realize|apply realize_identity|
       apply RealizePublication.realize_logical].
   Qed.
 End Export.
