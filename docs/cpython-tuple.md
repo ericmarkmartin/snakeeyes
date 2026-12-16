@@ -373,3 +373,14 @@ proves that the temporary message can be tested and executes its
 `Py_DECREF`. UTF-8 conversion, installation via `_PyErr_SetObject` and
 possible last-reference destruction still require services. The model
 must admit the concrete class, release and error effects for these sites.
+
+[The self-assignment client](../examples/construction/construction.c)
+calls `client_tuple_fill(receiver, index, (Py_NewRef)(receiver))`.
+Its [C API proof](../examples/construction/Proof.v) assumes the tuple
+is shared. [TupleSelf.v](../implementations/cpython/TupleSelf.v)
+removes that assumption using the actual `Py_NewRef` and count check.
+One caller root suffices on entry. The client creates the second root,
+loses it on rejection and retains the original tuple. This works for
+every signed index. The native test exercises an empty and a nonempty
+tuple, both endpoints of `Py_ssize_t` and index zero. It checks that
+`SystemError` wins over any bounds error and the count is unchanged.

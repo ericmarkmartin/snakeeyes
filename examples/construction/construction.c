@@ -39,3 +39,9 @@ PyObject *client_list_one(PyObject *receiver)
     }
     return result;
 }
+
+/* Retaining the receiver makes the uniqueness test fail before indexing. */
+int client_tuple_self(PyObject *receiver, Py_ssize_t index)
+{
+    return client_tuple_fill(receiver, index, (Py_NewRef)(receiver));
+}

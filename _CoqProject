@@ -3129,3 +3129,4 @@ implementations/cpython/ListDiagnosticCounts.v
 implementations/cpython/TupleDiagnostic.v
 implementations/cpython/TupleDiagnosticApi.v
 implementations/cpython/ListSelfAppend.v
+implementations/cpython/TupleSelf.v

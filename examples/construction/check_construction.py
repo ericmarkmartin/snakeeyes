@@ -7,6 +7,8 @@ lib.inspect_build.argtypes = [ctypes.c_int, ctypes.py_object, ctypes.py_object, 
 lib.inspect_build.restype = ctypes.py_object
 lib.inspect_shared.argtypes = [ctypes.py_object, ctypes.py_object]
 lib.inspect_shared.restype = ctypes.c_int
+lib.client_tuple_self.argtypes = [ctypes.py_object, ctypes.c_ssize_t]
+lib.client_tuple_self.restype = ctypes.c_int
 
 
 def fails(error, fn, *args):
@@ -66,3 +68,12 @@ for kind in (list, tuple):
 # The shared-tuple ownership check can precede index validation at size zero.
 fails(SystemError, lib.inspect_shared, (), first)
 assert sys.getrefcount(first) == old
+
+# The incoming reference aliases the receiver and is consumed on failure.
+# Even the endpoints of Py_ssize_t reach SystemError before IndexError.
+for obj in ((), shared):
+    baseline = sys.getrefcount(obj)
+    for index in (-sys.maxsize - 1, -1, 0, 1, sys.maxsize):
+        fails(SystemError, lib.client_tuple_self, obj, index)
+        assert sys.getrefcount(obj) == baseline
+assert shared == (first,)

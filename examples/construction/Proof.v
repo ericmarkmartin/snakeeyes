@@ -126,3 +126,59 @@ Section Clients.
       q item w with "Hmake Hset Hretain Hpublish Hq Hw").
   Qed.
 End Clients.
+
+From SnakeEyes.CAPI Require Import Indexed.
+
+Section Self.
+  Context `{!refinedcG Σ}.
+
+  Lemma wp_tuple_self_calls client retain fill p iv i (Φ : val -> iProp Σ) :
+    val_to_Z iv i64 = Some i ->
+    fntbl_entry client (impl_client_tuple_self retain fill) -∗
+    WP call_ptr retain p {{ v, ⌜val_to_loc v = Some p ∧ p.2 ≠ 0⌝ ∗
+      WP call_three fill p iv p {{ Φ }} }} -∗
+    WP call_index client p iv {{ Φ }}.
+  Proof.
+    iIntros (Hi) "Hfn Hrun".
+    iApply (wp_indexed i64 client p iv i
+      (Return (Call (Val fill) [@{expr} use{PtrOp} ("receiver");
+        use{IntOp i64} ("index"); Call (Val retain) [@{expr} use{PtrOp} ("receiver") ] ]))%E
+      Φ Hi with "Hfn").
+    iIntros (a b blocks Ha Hb) "Ha Hb".
+    rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_int_local _ _ _ _ _ Hb Hi with "Hb"). iIntros "Hb".
+    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "Hrun"). iIntros (v) "[%Hv Hfill]".
+    destruct Hv as [Hv Hnz]. destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
+    iApply (wp_wand with "Hfill"). iIntros (u) "HΦ". iApply wps_return.
+    iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
+    iPoseProof (forget_int _ _ _ _ Hb Hi with "Hb") as "Hb". by iFrame.
+  Qed.
+
+  Context {W O E : Type}.
+  Variable model : construction_model W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+
+  (* The API alone covers an already shared tuple. The concrete
+     implementation proof also covers a previously unique receiver. *)
+  Theorem wp_tuple_self client retain fill p iv i x w :
+    val_to_Z iv i64 = Some i -> tuple_shared model w x ->
+    fntbl_entry client (impl_client_tuple_self retain fill) -∗
+    newref_spec runtime receiver owned retain -∗
+    shared_tuple_spec model runtime receiver owned fill -∗
+    live_argument receiver p (Some x) -∗ runtime w None -∗
+    WP call_index client p iv {{ v, receiver p x ∗ ∃ err after,
+      ⌜reject_item model SharedTuple x w err after⌝ ∗
+      int_result runtime status_code (Raised err) after v }}.
+  Proof.
+    iIntros (Hi Hshared) "Hfn #Hretain #Hfill Hp Hw".
+    iApply (wp_tuple_self_calls _ _ _ _ _ _ _ Hi with "Hfn").
+    iApply (wp_wand with "(Hretain Hp Hw)").
+    iIntros (v) "(%Hv & [%Hnz Hp] & Hin & Hw)".
+    iSplit; first done. destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
+    by iApply ("Hfill" $! p iv p x i x w with "[] [] Hp Hin Hw").
+  Qed.
+End Self.
