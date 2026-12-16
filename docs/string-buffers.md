@@ -30,3 +30,14 @@ array. `wp_zero_first` proves a C store changes just the first byte.
 the same buffer and data. The [codec rules](codecs.md) explain why this
 can include a replacement cached under a previous handler. The code
 never frees borrowed storage.
+
+The [CPython implementation proof](cpython-utf8-view.md) connects both
+UTF-8 clients to the actual pointer and size reads, including the inline
+ASCII payload produced by the stateful decoder.
+
+The [CPython bytes-view proof](cpython-bytes-view.md) links both bytes
+clients and the generated `client_copy_first` example. The latter
+loads a byte from a temporary bytes object and releases the object
+before returning. Its API proof covers the empty buffer's terminator.
+The fresh-allocation proof follows the C implementation through the
+last reference and the allocator's free callback.

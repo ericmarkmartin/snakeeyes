@@ -47,7 +47,32 @@ sized_bytes = bind("sized_bytes", ptr, size)
 sized_array = bind("sized_array", ptr, size)
 sized_unicode = bind("sized_unicode", ptr, size)
 assert sized_bytes(raw, len(raw)) == raw
-assert bind("bytes", ptr)(raw) == b"A"
+empty_bytes = b""
+assert sized_bytes(None, 0) is empty_bytes
+assert sized_bytes(raw, 0) is empty_bytes
+for octet in range(256):
+    source = bytes((octet, 0, 255))
+    one = sized_bytes(source, 1)
+    assert one == source[:1] and one is sized_bytes(source, 1)
+for length in [*range(2, 9), 511, 512, 513, 1024]:
+    source = bytes(i & 255 for i in range(length))
+    copy = sized_bytes(source, length)
+    assert copy == source and copy is not source
+fails(SystemError, sized_bytes, None, -1)
+fails(OverflowError, sized_bytes, None, sys.maxsize)
+string_bytes = bind("bytes", ptr)
+assert string_bytes(raw) == b"A"
+assert string_bytes(b"\0hidden") is empty_bytes
+for octet in range(1, 256):
+    source = bytes((octet, 0, 255))
+    assert string_bytes(source) is sized_bytes(source, 1)
+for length in [*range(2, 9), 511, 512, 513, 1024]:
+    prefix = bytes(1 + i % 255 for i in range(length))
+    source = c.create_string_buffer(prefix + b"\0suffix")
+    value = string_bytes(source)
+    assert value == prefix and value is not string_bytes(source)
+    source[0] = b"\0"
+    assert value == prefix  # copied before the source changed
 result = sized_array(raw, len(raw))
 assert type(result) is bytearray and result == raw
 assert sized_unicode(raw, len(raw)) == sample
