@@ -13,6 +13,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Lower a compositional expression such as `return obj.field` | [Returning an expression](#returning-an-expression) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
+| Check a recursive Python caller and a native callee | [Recursive calls on the shared stack](#recursive-calls-on-the-shared-stack) |
 | Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
@@ -253,6 +254,58 @@ The exception skips the final return instruction. The proof runs
 the Palladium frame with the abstract callback relation. Connecting
 a particular C or Rust implementation requires a separate argument
 that its execution realizes the selected transition.
+
+## Recursive calls on the shared stack
+
+```python
+def forward(x):
+    return x.next(x)
+```
+
+Here the same function can call itself. The data descriptor
+`next` chooses a callable and updates a counter before evaluation of
+the argument. Its getter takes priority over an instance attribute
+that would always return Echo.
+[RecursiveModel.v](../theories/Palladium/RecursiveModel.v) gives
+the object graph, including the code object's names tuple and the
+`str` identity for `"next"`. The counter belongs to the runtime
+model. The evaluator has no recursion bound.
+
+[RecursiveBody.v](../theories/Palladium/RecursiveBody.v) lowers the
+body to five instructions. The
+[frame participant](../theories/Palladium/FrameControl.v) executes
+the first four, then suspends at `InvokeObject` and asks the
+[shared stack](interop.md#the-shared-stack) to run the callee.
+The stack executes an abstract native participant for Echo.
+[FrameStackRuns.v](../theories/Palladium/FrameStackRuns.v) connects
+completed calls to expression execution.
+
+| Initial descriptor state | Outcome | Shared stack steps |
+| --- | --- | --- |
+| `Countdown n CallEcho` | Echo returns the original receiver with an independent root | `9 * (n + 1) + 3` |
+| `Countdown n BadCall` | Calling the literal string raises object 7, which stays pending | `8 * (n + 1) + 3` |
+| `Endless` | No return or exception | Every six steps add one suspended caller |
+
+[RecursiveTyping.v](../theories/Palladium/RecursiveTyping.v)
+uses [frame_chain](../theories/Palladium/FrameChain.v) to verify
+`x.next` separately. The suffix gets the selected identity and
+the updated world. The [open typing rule](../theories/Palladium/FrameOpenTyping.v)
+lets it invoke the linked callee. This preserves each frame's roots
+even when the callee aliases a caller or a name literal.
+[RecursiveSafety.v](../theories/Palladium/RecursiveSafety.v)
+proves `NotStuck` from an initialized heap for all three cases.
+
+[RecursiveSteps.v](../theories/Palladium/RecursiveSteps.v) counts
+six steps down and three steps back per Python frame. Exceptional
+unwinding skips the return instruction. The final dispatch, native
+response and transfer out of the empty stack add three steps.
+[RecursiveRuns.v](../theories/Palladium/RecursiveRuns.v) proves
+the exact counts and excludes any finite exit for `Endless`.
+[RecursiveCases.v](../theories/Palladium/RecursiveCases.v) shows
+why the distinction matters. An atomic call needs a completed result
+to make progress. The shared stack can keep taking safe steps forever.
+This example abstracts away physical stack limits and Python recursion
+checks.
 
 ## A first proof
 
