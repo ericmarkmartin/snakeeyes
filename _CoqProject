@@ -2427,10 +2427,13 @@ theories/Palladium/ObjectMethods.v
 theories/Palladium/ObjectPaths.v
 theories/Palladium/ObjectSound.v
 theories/Palladium/ObservedLength.v
+theories/Palladium/OperandLayout.v
 theories/Palladium/OperandOutcome.v
 theories/Palladium/OperandPath.v
 theories/Palladium/OperandPrefix.v
+theories/Palladium/OperandPreview.v
 theories/Palladium/OperandProgram.v
+theories/Palladium/OperandReentry.v
 theories/Palladium/OperandSafety.v
 theories/Palladium/OperandSort.v
 theories/Palladium/OperandTyping.v
@@ -2716,11 +2719,13 @@ theories/Palladium/StoredBinding.v
 theories/Palladium/StoredBlock.v
 theories/Palladium/StoredChoices.v
 theories/Palladium/StoredCoverage.v
+theories/Palladium/StoredEffects.v
 theories/Palladium/StoredExecution.v
 theories/Palladium/StoredForward.v
 theories/Palladium/StoredLocals.v
 theories/Palladium/StoredPaths.v
 theories/Palladium/StoredPlan.v
+theories/Palladium/StoredPrediction.v
 theories/Palladium/StoredRelease.v
 theories/Palladium/StoredRequirements.v
 theories/Palladium/StoredSafety.v

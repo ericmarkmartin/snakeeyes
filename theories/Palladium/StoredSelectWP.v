@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Result Effects Objects ContextManager Exce
 From SnakeEyes.Iris Require Import Ownership RootList.
 From SnakeEyes.Palladium Require Import Expression ExpressionEval ExpressionEffects ExpressionFrame
   Block Flow FlowCompiler StatementSlots StatementRaise CatchDecision NestedCatch NestedCatchRuns
-  Phases SequentialWP WithTailWP StoredBlock StoredRelease StoredExecution StoredBinding StoredForward StoredSelect.
+  Phases SequentialWP WithTailWP StoredBlock StoredRelease StoredExecution StoredBinding StoredForward StoredScan StoredSelect.
 
 (* The proof of the statement implementation is independent of the
    forwarding analysis. The checker supplies the missing link from an
@@ -33,6 +33,20 @@ Section Chosen.
   Variable runtime : W -> option Id -> iProp Σ.
   Variable fixed : iProp Σ.
   Variable job : Suite.code -> list Id -> sequential_job State (local_result Id Id Id).
+
+  Theorem wp_chosen_slots {Q} (probe : rhs_prediction Q Id) rel q code xs w :
+    choose_storage b omit probe pins xs q = Some (StoreSlots code) ->
+    sound_prediction b probe api s rel -> rel q w -> silent_for pins release ->
+    statement_spec runtime (root γ) fixed δ body (job code) xs w -∗
+    statement_spec runtime (root γ) (fixed ∗ list_roots γ pins) δ
+      (confirms_flow api s b omit release boolean) (job code) xs w.
+  Proof.
+    intros Hplan Hvalid Hrel Hquiet.
+    destruct (chosen_slots b omit probe pins xs q api model missing policy s rel
+      code w Hvalid Hrel Hplan) as [Hcheck Hpins].
+    exact (wp_stored api model missing policy s b omit release boolean xs w code pins
+      Hcheck Hquiet Hpins γ δ runtime fixed (job code)).
+  Qed.
 
   Theorem wp_selected_slots code xs w :
     select_storage b omit entries pins xs = Some (StoreSlots code) ->

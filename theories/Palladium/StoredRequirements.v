@@ -8,29 +8,29 @@ From SnakeEyes.Palladium Require Import Expression ExpressionFrame StatementSlot
    A fresh slot is counted once when overwritten or on the way out. *)
 Section Requirements.
   Context `{Countable Id}.
-  Variable entries : Forwarding.rules (Id:=Id).
-  Variable table : pools Id.
+  Context {Q : Type}.
+  Variable probe : rhs_prediction Q Id.
 
-  Fixpoint needs (code : Suite.code) (xs : list Id) (n : nat) : option (list Id) :=
+  Fixpoint collect_requirements (code : Suite.code) (xs : list Id) (n : nat) (q : Q) : option (list Id) :=
     match code with
     | Suite.Leaf (Stmt.Finish _) => Some (take n xs)
     | Suite.Evaluate ops place rest =>
-        match Forwarding.predict entries table (body_inputs xs) ops [] with
+        match probe q xs ops with
         | Forwarding.Impossible => Some (take n xs)
-        | Forwarding.Known (ObjectValue v) =>
+        | Forwarding.Known (ObjectValue v,next) =>
             let update := LocalStore.update place v xs in
-            option_map (app update.2) (needs rest update.1 (fresh_width place n))
+            option_map (app update.2) (collect_requirements rest update.1 (fresh_width place n) next)
         | _ => None
         end
     | _ => None
     end.
 
-  Definition release_needs code xs n := option_map remove_dups (needs code xs n).
+  Definition pass_report code xs n q := option_map remove_dups (collect_requirements code xs n q).
 
-  Lemma needs_distinct code xs n reqs :
-    release_needs code xs n = Some reqs -> NoDup reqs.
+  Lemma reported_distinct code xs n q reqs :
+    pass_report code xs n q = Some reqs -> NoDup reqs.
   Proof.
-    unfold release_needs. destruct (needs code xs n); last done.
+    unfold pass_report. destruct (collect_requirements code xs n q); last done.
     intros [= <-]. apply NoDup_remove_dups.
   Qed.
 
@@ -58,38 +58,63 @@ Section Requirements.
     covered_by pins (xs ++ ys) <-> covered_by pins xs ∧ covered_by pins ys.
   Proof. unfold covered_by. set_solver. Qed.
 
-  Local Notation scan := (scan_drops entries table pins).
-  Lemma scanned_needs code xs n :
-    scan code xs n = true <-> ∃ reqs, needs code xs n = Some reqs ∧ covered_by pins reqs.
+  Local Notation scan := (scan_pass pins probe).
+  Lemma pass_needs code xs n q :
+    scan code xs n q = true <-> ∃ reqs, collect_requirements code xs n q = Some reqs ∧ covered_by pins reqs.
   Proof.
-    induction code as [simple| | | |ops place rest IH] in xs,n |- *;
-      cbn [scan_drops needs]; try by rewrite andb_false_r; naive_solver.
+    induction code as [simple| | | |ops place rest IH] in xs,n,q |- *;
+      cbn [scan_pass collect_requirements]; try by rewrite andb_false_r; naive_solver.
     - destruct simple; try by rewrite andb_false_r; naive_solver.
       rewrite andb_true_r in_pins_correct. naive_solver.
-    - destruct (Forwarding.predict _ _ _ _ _) as [[v|z]| |];
+    - destruct (probe q xs ops) as [[[v|z] next]| |];
         try by rewrite andb_false_r; naive_solver.
       + pose (update := LocalStore.update place v xs).
-        have Hr := IH update.1 (fresh_width place n).
+        have Hr := IH update.1 (fresh_width place n) next.
         rewrite !andb_true_iff !in_pins_correct Hr.
         split.
         * intros [_ [Hd (ys & Hreq & Ht)]]. rewrite Hreq.
           eexists. split; first done. by apply covered_both.
         * intros (reqs & Hreq & Hcov).
-          destruct (needs rest _ _) as [ys|]; last done. injection Hreq as <-.
+          destruct (collect_requirements rest _ _ _) as [ys|]; last done. injection Hreq as <-.
           apply covered_both in Hcov as [Hd Hys].
           have Hscan := proj2 Hr (ex_intro _ ys (conj eq_refl Hys)).
-          split; first exact (coverage_backwards place v xs n Hd (scan_prefix _ _ _ _ _ _ Hscan)).
+          split; first exact (coverage_backwards place v xs n Hd (pass_prefix _ _ _ _ _ _ Hscan)).
           split; first done. by exists ys.
       + rewrite andb_true_r in_pins_correct. naive_solver.
   Qed.
 
-  Theorem needs_exact code xs n :
-    scan code xs n = true <->
-      ∃ reqs, release_needs code xs n = Some reqs ∧ covered_by pins reqs.
+  Theorem reported_exact code xs n q :
+    scan code xs n q = true <->
+      ∃ reqs, pass_report code xs n q = Some reqs ∧ covered_by pins reqs.
   Proof.
-    rewrite scanned_needs /release_needs. destruct (needs _ _ _) as [ys|]; last naive_solver.
+    rewrite pass_needs /pass_report. destruct (collect_requirements _ _ _ _) as [ys|]; last naive_solver.
     have Hcov : covered_by pins (remove_dups ys) <-> covered_by pins ys.
     { unfold covered_by. by setoid_rewrite elem_of_remove_dups. }
     simpl. naive_solver.
   Qed.
 End Requirements.
+
+Section Static.
+  Context `{Countable Id}.
+  Variable entries : Forwarding.rules (Id:=Id).
+  Variable table : pools Id.
+  Local Notation probe := (static_probe entries table).
+
+  Definition needs code xs n := collect_requirements probe code xs n tt.
+  Definition release_needs code xs n := pass_report probe code xs n tt.
+
+  Lemma needs_distinct code xs n reqs :
+    release_needs code xs n = Some reqs -> NoDup reqs.
+  Proof. apply reported_distinct. Qed.
+
+  Variable pins : list Id.
+  Local Notation scan := (scan_drops entries table pins).
+  Lemma scanned_needs code xs n :
+    scan code xs n = true <-> ∃ reqs, needs code xs n = Some reqs ∧ covered_by pins reqs.
+  Proof. apply pass_needs. Qed.
+
+  Theorem needs_exact code xs n :
+    scan code xs n = true <->
+      ∃ reqs, release_needs code xs n = Some reqs ∧ covered_by pins reqs.
+  Proof. apply reported_exact. Qed.
+End Static.

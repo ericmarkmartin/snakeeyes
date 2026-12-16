@@ -443,7 +443,8 @@ keeps 14 alive on success. On failure a sweep with the remaining
 caller and pending roots can collect it.
 [The generated C example](compiled-callbacks.md#holding-an-earlier-argument)
 checks the intermediate control point and the final answer with
-native callbacks.
+native callbacks. [Dropping the result](#a-getter-changes-the-next-call)
+tests the consequence of releasing this reference too early.
 
 #### Capturing a fallback
 
@@ -2893,7 +2894,7 @@ return identity or a missing caller root can all lead to
   describes successful results by callable identity and arity.
   `Argument i` identifies one of the evaluated arguments.
   `NoSuccess` excludes normal return. Both allow mutations and
-  exceptions. The summary must hold in every world in this version.
+  exceptions. This simple summary must hold in every world.
   The checker follows the operand stack, including nested calls.
   It does not identify a callee by a source name.
 * [StoredScan.v](../theories/Palladium/StoredScan.v) checks that
@@ -2925,6 +2926,60 @@ In the first row the failed assignment leaves the old 6 in place.
 The second row has already released 6 before the call to `use`.
 The [generated C proof](compiled-callbacks.md#reusing-a-slot-while-an-exception-is-active)
 uses the computed requirements in the same handler.
+
+#### A getter changes the next call
+
+Here the caller ignores both results of
+[the expression with an effectful getter](#an-object-on-the-operand-stack).
+
+```python
+def twice(pick, obj, use):
+    left = pick(obj.field, use(obj.field))
+    right = pick(obj.field, use(obj.field))
+    return obj
+```
+
+An implementation might discard each result immediately.
+[OperandReentry.v](../theories/Palladium/OperandReentry.v)
+shows why the first discard can change a normal return into an
+exception. With the getter installed and `use` bound to Echo,
+the [first call history](compiled-callbacks.md#holding-an-earlier-argument)
+records Echo retaining 14 and then 13. The result is 14. Its last
+owner can trigger a cleanup that restores the descriptor with a
+failing getter. Then the second statement raises 7. The lexical
+version keeps `left` alive, reads 13 again and returns `obj`.
+This counterexample uses an explicit release relation. It permits
+that cleanup without prescribing how a runtime implements finalizers.
+
+[StoredEffects.v](../theories/Palladium/StoredEffects.v) lets a
+summary return both an identity and the state for the next step.
+[StoredPrediction.v](../theories/Palladium/StoredPrediction.v)
+threads that state through operand evaluation and later assignments.
+An abstract state must describe the entry world and each successful
+operation must reestablish the relation in its actual exit world.
+`Unknown` requests the lexical fallback. `Impossible` excludes
+successful completion of this expression. Neither label asserts
+that evaluation terminates.
+
+[OperandPreview.v](../theories/Palladium/OperandPreview.v) proves
+the same prediction for each direct attribute read and its compiled
+request to the descriptor service. It also rejects a rule that freezes
+the behavior of `pick` when loaded. That rule would predict 13 instead
+of 14 and omit the pin on 14.
+[OperandLayout.v](../theories/Palladium/OperandLayout.v) proves
+the following requirements for discarding both results.
+
+| Entry state and callback | Caller roots needed for this layout |
+| --- | --- |
+| Getter installed and `use` is Echo | 14 and 13 |
+| Getter already replaced and `use` is Echo | 13 |
+| Failing getter or `use` cannot succeed | None |
+
+These are additional roots needed for the two discards. Input loans
+and suspended operands still have their usual lifetimes. With only 13
+pinned in the first row, the verified choice keeps the lexical code.
+For either choice, `twice_equivalent` covers both possible outcomes
+and universal observations under the stated release contract.
 
 #### Rebinding a caught name
 
