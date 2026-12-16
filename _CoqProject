@@ -219,6 +219,7 @@ theories/Runtime/CharMap.v
 theories/Runtime/CheckGraph.v
 theories/Runtime/CheckOverride.v
 theories/Runtime/ClassOrder.v
+theories/Runtime/CodeNames.v
 theories/Runtime/CodecErrors.v
 theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
@@ -712,6 +713,7 @@ theories/Iris/CheckOverride.v
 theories/Iris/ClassLookup.v
 theories/Iris/ClassSubscript.v
 theories/Iris/ClearCall.v
+theories/Iris/CodeNames.v
 theories/Iris/CodecErrors.v
 theories/Iris/CodecRegistry.v
 theories/Iris/Codecs.v
