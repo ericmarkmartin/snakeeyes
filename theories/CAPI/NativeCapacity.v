@@ -47,19 +47,27 @@ Proof.
     + intros p Hp. change (b ≤ p < b + 8) in Hp. apply Hfree. lia.
 Qed.
 
-Lemma capacity_tail fn self obj σ a i j hs n :
+Lemma area_tail self obj σ a i j hs n :
   free_area σ a (S n) ->
-  pair_storage fn self obj σ (slot i a) (slot j (a+8)) hs ->
-  capacity (entry_state σ hs) n.
+  alloc_new_blocks σ.(st_heap) StackAlloc [slot i a; slot j (a+8)] (pair_values self obj) hs ->
+  free_area (entry_state σ hs) (a+16) n.
 Proof.
-  intros ([d Hd] & Hmin & Hmax & Hfree) [_ Halloc].
-  exists (a+16). split; first (exists (d+2); lia). split; first lia. split; first lia.
+  intros ([d Hd] & Hmin & Hmax & Hfree) Halloc.
+  split; first (exists (d+2); lia). split; first lia. split; first lia.
   intros p Hp. inversion Halloc as [|? m ? ? ? ? ? ? H1 Hrest]; subst.
   inversion Hrest as [|? t ? ? ? ? ? ? H2 Hend]; subst. inversion Hend; subst.
   inversion H1; subst. inversion H2; subst.
   cbn [slot snd hs_heap st_heap entry_state]. unfold heap_alloc.
   have Hlen (v : loc) : length (val_of_loc v) = 8%nat by reflexivity.
   rewrite !heap_update_lookup_not_in_range; [apply Hfree; lia|rewrite Hlen; lia|rewrite Hlen; lia].
+Qed.
+
+Lemma capacity_tail fn self obj σ a i j hs n :
+  free_area σ a (S n) ->
+  pair_storage fn self obj σ (slot i a) (slot j (a+8)) hs ->
+  capacity (entry_state σ hs) n.
+Proof.
+  intros Ha [_ Halloc]. exists (a+16). by eapply area_tail.
 Qed.
 
 Lemma reserve_capacity fn self obj σ n :

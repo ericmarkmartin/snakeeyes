@@ -3031,6 +3031,7 @@ theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
 theories/CAPI/NativeRead.v
 theories/CAPI/NativeReplayBlocks.v
+theories/CAPI/NativeReserve.v
 theories/CAPI/NativeResume.v
 theories/CAPI/NativeReturn.v
 theories/CAPI/NativeRuns.v
