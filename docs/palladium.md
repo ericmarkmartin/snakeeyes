@@ -18,6 +18,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Lower a nested expression into named temporaries | [Generating a block from an expression](#generating-a-block-from-an-expression) |
 | Check a scalar or object argument before a call | [Checking scalar and object operands](#checking-scalar-and-object-operands) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
+| Retain the first argument while evaluating the second | [An object on the operand stack](#an-object-on-the-operand-stack) and [the generated C execution](compiled-callbacks.md#holding-an-earlier-argument) |
 | Run a descriptor getter on the shared call stack | [Calling a descriptor](#calling-a-descriptor) |
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
 | Connect a frame to the runtime evaluation contracts | [Entering a frame or code object](#entering-a-frame-or-code-object) and [passing keywords](#evaluating-code-with-keyword-arguments) |
@@ -388,6 +389,61 @@ on a single successful read of the installed descriptor. The second
 read releases the saved local on return. An error skips it entirely.
 The sweep is a property of the final graph. This proof uses the
 abstract native Echo participant.
+
+#### An object on the operand stack
+
+Consider an ordinary call with two evaluated arguments.
+
+```python
+def sample(pick, obj, use):
+    return pick(obj.field, use(obj.field))
+```
+
+In [OperandProgram.v](../theories/Palladium/OperandProgram.v),
+`pick` is callable 22. Initially it would return the right argument.
+The first field read uses the getter above. Its class edit also
+switches 22 to a Python frame that returns the left argument.
+The world models the active implementation through a registry.
+Both code objects are available. No concrete function layout or
+implementation of code replacement is assumed.
+
+1. Load 22 and keep it on the stack.
+2. Read `obj.field`. The getter unlinks descriptor 14 and returns
+   it through Echo. No heap edge now points to 14.
+3. Read `obj.field` again and call `use` on the instance value 13.
+   The caller suspends with 14 and 22 still on its operand stack.
+4. If `use` is Echo, dispatch 22 on `[14, 13]` in the **changed**
+   world. The result is 14. If `use` raises, `pick` never runs.
+
+[ArgumentPath.v](../theories/Palladium/ArgumentPath.v) sequences
+arbitrary argument effects left to right, including nested calls.
+Under universal observations it requires progress after every
+reachable successful operand.
+[OperandPath.v](../theories/Palladium/OperandPath.v) specializes
+this rule. [OperandOutcome.v](../theories/Palladium/OperandOutcome.v)
+relates the two source `GetAttr` operations to the descriptor
+service and proves that selecting the implementation early would
+give the wrong answer.
+
+[StackPrefix.v](../theories/Palladium/StackPrefix.v) and
+[SegmentPrefix.v](../theories/Palladium/SegmentPrefix.v) let a proof
+stop inside a call, even when no final result is known.
+[OperandPrefix.v](../theories/Palladium/OperandPrefix.v) reaches the
+dispatch of `use`. [SuspendedCall.v](../theories/Palladium/SuspendedCall.v)
+splits the input loans from the suspended caller. Every held
+occurrence survives a sweep of the updated heap on return, including
+when an exception is pending.
+
+[OperandTyping.v](../theories/Palladium/OperandTyping.v) links
+the Python frames to the shared contracts.
+[OperandSafety.v](../theories/Palladium/OperandSafety.v) proves
+that removing just the first argument from that suspended frame
+would make 14 collectible. At the outer return, the result alone
+keeps 14 alive on success. On failure a sweep with the remaining
+caller and pending roots can collect it.
+[The generated C example](compiled-callbacks.md#holding-an-earlier-argument)
+checks the intermediate control point and the final answer with
+native callbacks.
 
 #### Capturing a fallback
 

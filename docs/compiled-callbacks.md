@@ -49,6 +49,39 @@ actual native state across the second invocation. The final log
 contains exactly the saved identity when present. If the first
 lookup raised, even the native allocation history is unchanged.
 
+## Holding an earlier argument
+
+In [`pick(obj.field, use(obj.field))`](palladium.md#an-object-on-the-operand-stack),
+the first read can remove the only heap edge to descriptor 14.
+The outer call still needs it while evaluating the second
+argument. [OperandHistory.v](../examples/c_functions/OperandHistory.v)
+proves that the mixed stack reaches the dispatch of `use(13)`
+with 14 and callable 22 in its suspended frame. That frame stays
+intact until the inner result is ready, including when the inner
+result is a pending error.
+
+| Starting state | Echo retains, in call order | Final result |
+| --- | --- | --- |
+| Getter installed, `use` is Echo | 14, 13 | Returns 14 |
+| Getter installed, `use` is non-callable | 14 | Raises 7 |
+| Getter raises | None | Raises 7 |
+| Getter already removed, `use` is Echo | 13 | Returns 13 |
+| Getter already removed, `use` is non-callable | None | Raises 7 |
+
+[OperandVerification.v](../examples/c_functions/OperandVerification.v)
+links the frames to the generated Echo. The result includes a
+terminating execution, safety and the exact private increment log.
+One pair of scratch slots suffices since the two C invocations run
+in succession. The formal world represents the picker implementation
+by dispatch state and uses one error identity for these failure cases.
+
+[The native regression](../examples/c_functions/check_c_functions.py)
+uses a data descriptor that replaces the class entry and assigns
+`pick.__code__` during the first read. A weak reference and the
+profiling hook check that the old descriptor is alive during the
+second call. The test distinguishes a failing getter from calling
+a non-callable. It clears tracebacks before checking collection.
+
 ## What crosses the boundary
 
 The [shared stack](interop.md#the-shared-stack) maintains one sequence of

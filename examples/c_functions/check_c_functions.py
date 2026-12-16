@@ -152,6 +152,88 @@ for depth in (0, 2, 20):
 assert sys.getrefcount(value) == before
 
 
+# Retaining the first argument matters before the outer call starts.
+# The getter unlinks itself and changes the implementation of the
+# already evaluated picker. The other field read sees the instance.
+def sample(pick, obj, use):
+    return pick(obj.field, use(obj.field))
+
+
+def check_operand_lifetime(initial, reject):
+    seen = []
+    replacement = object()
+    shadow = object()
+
+    def pick(left, right):
+        return right
+
+    def first(left, right):
+        return left
+
+    class Old:
+        def __get__(self, receiver, owner):
+            assert receiver is obj and owner is Subject
+            Subject.field = replacement
+            pick.__code__ = first.__code__
+            if initial == "raise":
+                raise LookupError
+            return echo_fn(self)
+
+        def __set__(self, receiver, value):
+            raise AssertionError("only reads expected")
+
+    class Subject:
+        field = Old()
+
+    obj = Subject()
+    vars(obj)["field"] = shadow
+    old = weakref.ref(vars(Subject)["field"])
+    if initial == "replaced":
+        Subject.field = replacement
+        pick.__code__ = first.__code__
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            if frame.f_code is sample.__code__:
+                assert (old() is None) == (initial == "replaced")
+                seen.append("use")
+            else:
+                assert frame.f_code is Old.__get__.__code__
+                seen.append("getter")
+        if event == "call" and frame.f_code is first.__code__:
+            assert frame.f_locals["right"] is shadow
+            assert frame.f_locals["left"] is (shadow if initial == "replaced" else old())
+            seen.append("pick")
+
+    previous = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        answer = sample(pick, obj, replacement if reject else echo_fn)
+    except LookupError as error:
+        assert initial == "raise" and not seen
+        error.__traceback__ = None
+    except TypeError as error:
+        assert reject and initial != "raise"
+        assert seen == ([] if initial == "replaced" else ["getter"])
+        error.__traceback__ = None
+    else:
+        assert not reject and initial != "raise"
+        assert seen == ([] if initial == "replaced" else ["getter"]) + ["use", "pick"]
+        assert answer is (shadow if initial == "replaced" else old())
+        del answer
+    finally:
+        sys.setprofile(previous)
+    assert Subject.field is replacement and obj.field is shadow
+    assert pick.__code__ is first.__code__
+    gc.collect()
+    assert old() is None
+
+
+for initial in ("installed", "raise", "replaced"):
+    for reject_use in (False, True):
+        check_operand_lifetime(initial, reject_use)
+
+
 # The old descriptor is acquired before the primary getter runs. A
 # class mutation during that getter must survive either kind of exit.
 def check_reentrant_lookup(missing, keep_owner):

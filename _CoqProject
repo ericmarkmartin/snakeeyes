@@ -1805,6 +1805,7 @@ theories/Palladium/AfterSuppression.v
 theories/Palladium/Analysis.v
 theories/Palladium/Append.v
 theories/Palladium/AppendExamples.v
+theories/Palladium/ArgumentPath.v
 theories/Palladium/ArgumentSequence.v
 theories/Palladium/AssignOwnership.v
 theories/Palladium/AssignProgram.v
@@ -2405,7 +2406,13 @@ theories/Palladium/ObjectMethods.v
 theories/Palladium/ObjectPaths.v
 theories/Palladium/ObjectSound.v
 theories/Palladium/ObservedLength.v
+theories/Palladium/OperandOutcome.v
+theories/Palladium/OperandPath.v
+theories/Palladium/OperandPrefix.v
+theories/Palladium/OperandProgram.v
+theories/Palladium/OperandSafety.v
 theories/Palladium/OperandSort.v
+theories/Palladium/OperandTyping.v
 theories/Palladium/OuterBindings.v
 theories/Palladium/OuterEvaluation.v
 theories/Palladium/OuterEvaluationTrace.v
@@ -2575,6 +2582,7 @@ theories/Palladium/Segment.v
 theories/Palladium/SegmentEffect.v
 theories/Palladium/SegmentMember.v
 theories/Palladium/SegmentOperands.v
+theories/Palladium/SegmentPrefix.v
 theories/Palladium/SegmentRuns.v
 theories/Palladium/SegmentSoundness.v
 theories/Palladium/SegmentWP.v
@@ -2653,6 +2661,7 @@ theories/Palladium/StackFailure.v
 theories/Palladium/StackGraph.v
 theories/Palladium/StackLink.v
 theories/Palladium/StackNative.v
+theories/Palladium/StackPrefix.v
 theories/Palladium/StackProgram.v
 theories/Palladium/StackRuns.v
 theories/Palladium/StackWP.v
@@ -2705,6 +2714,7 @@ theories/Palladium/SuppressionGraph.v
 theories/Palladium/SuppressionResult.v
 theories/Palladium/SuppressionSafety.v
 theories/Palladium/SuppressionWP.v
+theories/Palladium/SuspendedCall.v
 theories/Palladium/SuspendedRoots.v
 theories/Palladium/SweepExamples.v
 theories/Palladium/Tactics.v
@@ -3212,6 +3222,8 @@ examples/c_functions/NormalizedSafety.v
 examples/c_functions/NullableForward.v
 examples/c_functions/NullableReader.v
 examples/c_functions/NullaryForward.v
+examples/c_functions/OperandHistory.v
+examples/c_functions/OperandVerification.v
 examples/c_functions/Proof.v
 examples/c_functions/RaiseHistory.v
 examples/c_functions/RaiseVerification.v
