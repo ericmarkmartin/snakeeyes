@@ -325,3 +325,47 @@ def check_read_and_drop():
 
 
 check_read_and_drop()
+
+
+def check_keep_first():
+    keep = fn("inspect_keep_first", obj, obj, text, out, out)
+
+    def run(count, fmt, success, distinct=False, linked=False):
+        sentinel = object()
+        first, second = ptr(id(sentinel)), ptr(id(sentinel))
+        original = bytes(first), bytes(second)
+        snapshots = []
+
+        def make():
+            x = Value()
+            items = (x, Value()) if distinct else (x,) * count
+            if linked:
+                x.peer = items[1]
+            snapshots.extend((weakref.ref(y), bytes(ptr(id(y)))) for y in items)
+            return TrapTuple(items)
+
+        if success:
+            saved = keep(make, fmt, first, second)
+            assert snapshots[0][0]() is saved
+            if linked:
+                assert snapshots[1][0]() is saved.peer
+            elif distinct:
+                assert snapshots[1][0]() is None
+            assert sys.getrefcount(saved) == 2
+            del saved
+        else:
+            raises(TypeError, keep, make, fmt, first, second)
+        assert len(snapshots) == count
+        assert all(ref() is None for ref, _ in snapshots)
+        words = tuple(word for _, word in snapshots) if success else ()
+        assert (bytes(first), bytes(second)) == words + original[len(words):]
+
+    run(1, b"O|O", True)
+    run(2, b"OO", True)
+    run(2, b"OO", True, distinct=True)
+    run(2, b"OO", True, distinct=True, linked=True)
+    run(1, b"OO", False)
+    run(3, b"O|O", False)
+
+
+check_keep_first()

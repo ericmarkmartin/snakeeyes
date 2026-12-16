@@ -87,3 +87,17 @@ int client_read_and_drop(PyObject *args, const char *fmt,
     Py_DecRef(args);
     return status;
 }
+
+/* The first O is required. On success acquire exactly one root
+   before consuming args, even if the second output aliases it. */
+PyObject *client_keep_first(PyObject *args, const char *fmt,
+                            PyObject **first, PyObject **second)
+{
+    if (client_pair(args, fmt, first, second)) {
+        PyObject *result = (Py_XNewRef)(*first);
+        Py_DecRef(args);
+        return result;
+    }
+    Py_DecRef(args);
+    return NULL;
+}

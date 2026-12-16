@@ -6,20 +6,13 @@ From SnakeEyes.Iris Require Import Contract Ownership Collection Tracing GraphBo
   CountedSweep GraphArguments.
 From SnakeEyes.CAPI Require Import Unary Binding CString AsciiConversion ParseArgs
   ArgumentSlots HandleTable HandleDrop PositionLink PositionReport TemporaryInt.
+Require SnakeEyes.Runtime.RequiredSample SnakeEyes.Iris.RequiredSample.
 From SnakeEyes.Examples.ParseArgs Require Import Code ReadAndDrop.
 
 (* Use the same tuple subclass and reserved exceptions as the Iris
    parser examples. The two formats have identical calling conventions. *)
-Definition pattern_for (both : bool) :=
-  if both then Pattern 2 0 0 else Pattern 1 1 0.
-
-Definition expected (k : sample) (both : bool) : report nat nat :=
-  match k with
-  | ArgumentExample.Empty => rejected typ
-  | ArgumentExample.Single => if both then rejected typ else accepted [value]
-  | ArgumentExample.Repeated => accepted [value;value]
-  | ArgumentExample.Other => rejected system
-  end.
+Definition pattern_for := Runtime.RequiredSample.pattern_for.
+Definition expected := Runtime.RequiredSample.expected.
 
 Definition remaining k both := with_indicator reserved (pending (status (expected k both))).
 Definition collected k both := sweep (snapshot k) (remaining k both).
@@ -27,7 +20,7 @@ Definition doomed k both := candidates (snapshot k) (remaining k both).
 
 Lemma decision_is k both :
   parsed_pair system typ (pattern_for both) (snapshot k) target = expected k both.
-Proof. by destruct k,both; vm_compute. Qed.
+Proof. exact (Runtime.RequiredSample.report_exact (Runtime.RequiredSample.Original k) both). Qed.
 
 Lemma drops_owner k both : doomed k both !! target = Some (receiver k).
 Proof. by destruct k,both; vm_compute. Qed.
@@ -58,13 +51,7 @@ Section Client.
   Lemma starting_state k :
     ⊢ |==> ∃ γ ρ, state γ ρ (snapshot k) initial_roots None ∗
       root γ target ∗ group_facts γ (records (snapshot k)).
-  Proof.
-    iMod (bootstrap_graph _ _ (closed k) (ArgumentExample.ready k)) as (γ) "([Hs Hfacts] & _ & Hroots)".
-    iEval (rewrite /initial_roots /reserved !big_sepMS_disj_union !big_sepMS_singleton) in "Hroots".
-    iDestruct "Hroots" as "[[Hsys Htyp] Ht]".
-    iMod (ghost_var_alloc (None : option nat)) as (ρ) "Hslot".
-    iModIntro. iExists γ,ρ. by iFrame.
-  Qed.
+  Proof. exact (Iris.RequiredSample.start_fixture (Runtime.RequiredSample.Original k)). Qed.
 
   Context `{!refinedcG Σ}.
   Variable γ : object_names.
@@ -89,11 +76,8 @@ Section Client.
       retired γ target ∗ retired γ value ∗ ⌜¬ live after value⌝ }}.
   Proof.
     iIntros (Hm image code after) "Hfn Hpair Hapi Hdrop Hf Hd Hw Ht Hfacts".
-    have Hp : valid TupleInput (pattern_for both) bytes (Some target).
-    { split; first done. split; first by destruct both.
-      split; first by destruct both; change (2 <= 8)%nat; lia.
-      intros _. by exists target. }
-    have Hn : arity (pattern_for both) = 2%nat by destruct both.
+    have Hp := Runtime.RequiredSample.pattern_valid target both bytes Hm.
+    have Hn := Runtime.RequiredSample.pattern_size both.
     iPoseProof (wp_swept_pair γ ρ system typ tab client pair api release (pattern_for both)
       f bytes target (snapshot k) reserved d e a b Hp Hn
       with "Hfn Hpair Hapi Hdrop Ht Hf Hd Hw Hfacts") as "H".

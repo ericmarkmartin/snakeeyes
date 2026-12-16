@@ -151,6 +151,39 @@ the child’s representation while live and checks only byte copies
 of the destinations after release. A weak reference independently
 observes that the child has gone away.
 
+## Keeping only the first output
+
+The companion `client_keep_first` requires `OO` or `O|O`, optionally
+with a diagnostic suffix. Its first slot must be required. A
+successful `|OO` parse of an empty tuple would leave the first
+word untouched, so a caller using that format cannot apply the
+theorem. The client promotes exactly one object, releases the tuple
+and returns the new reference. On failure it releases the tuple
+without reading either word or invoking promotion.
+
+The [runtime relation](../theories/Runtime/RequiredObject.v)
+proves that a required first word comes from the actual tuple. The
+[Iris continuation](../theories/Iris/RequiredObject.v) shares the
+load, promotion and release proof across two bindings. It counts
+the new root before consuming the owned input reference. Both identities
+may coincide. The [logical worker](../theories/Iris/RequiredHandle.v)
+implements the protocol using handle cells and the object graph.
+The [C binding](../theories/CAPI/RequiredObject.v) uses a physical
+load and separate foreign links. The [generated client proof](../examples/parse_args/KeepFirst.v)
+combines the two generated functions and specializes the foreign
+promotion obligation to the successful path.
+
+[RequiredSample](../theories/Iris/RequiredSample.v) and
+[SavedOutputs](../examples/parse_args/SavedOutputs.v) check the same
+cases with and without a C ABI. In a repeated pair both output
+words name the same item and the client acquires one root for it.
+In a distinct pair the second item can be collected immediately
+unless it is reachable through the first. The linked example retains
+the attribute `peer` and its target. Dropping the last returned root
+then retires both objects. The native test checks these lifetimes
+using weak references and reads the output cells only as bytes
+after release.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the

@@ -82,3 +82,14 @@ int inspect_read_and_drop(PyObject *factory, const char *fmt,
         return 0;
     return client_read_and_drop(args, fmt, first, second);
 }
+
+extern PyObject *client_keep_first(PyObject *, const char *, PyObject **, PyObject **);
+
+PyObject *inspect_keep_first(PyObject *factory, const char *fmt,
+                             PyObject **first, PyObject **second)
+{
+    PyObject *args = PyObject_CallNoArgs(factory);
+    if (!args)
+        return NULL;
+    return client_keep_first(args, fmt, first, second);
+}

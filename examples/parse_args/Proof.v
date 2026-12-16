@@ -248,3 +248,18 @@ Proof.
     "status" i32 _ api release client h [val_of_loc f;val_of_loc d;val_of_loc e] _
     with "Hfn H"); [check_local|check_arguments].
 Qed.
+
+From SnakeEyes.CAPI Require Import OutputCall OutputRelease.
+
+Lemma wp_keep_steps `{!refinedcG Σ} client pair pin release (h f d e : loc) (Φ : val -> iProp Σ) :
+  fntbl_entry client (impl_client_keep_first release pin pair) -∗
+  WP Call (Val pair) [Val h; Val f; Val d; Val e]
+    {{ OutputCall.branch d pin (saved_pointer release Φ h) }} -∗
+  WP Call (Val client) [Val h; Val f; Val d; Val e] {{ Φ }}.
+Proof.
+  iIntros "Hfn H".
+  iApply (wp_output_release "args" [("fmt",PtrOp);("first",PtrOp);("second",PtrOp)]
+    "result" 2%nat _ pair pin release client h d
+    [val_of_loc f; val_of_loc d; val_of_loc e] "first" _ with "Hfn H");
+    [check_local|check_arguments|done|done].
+Qed.

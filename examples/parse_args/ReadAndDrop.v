@@ -1,11 +1,12 @@
 From caesium Require Import proofmode.
 From iris.base_logic.lib Require Import ghost_var.
 From SnakeEyes.Runtime Require Import Result Effects Objects Tracing ParseArgs
-  ArgumentSlots GraphArguments.
+  ArgumentSlots GraphArguments RequiredObject.
 From SnakeEyes.Iris Require Import Contract Ownership Collection Tracing CountedGraph
   CountedSweep GraphArguments.
 From SnakeEyes.CAPI Require Import Unary Binding CString AsciiConversion ParseArgs
   ArgumentSlots HandleTable HandleDrop PositionLink PositionReport TemporaryInt.
+From SnakeEyes.CAPI Require Export RequiredObject.
 From SnakeEyes.Examples.ParseArgs Require Import Code Proof.
 
 Section Consume.
@@ -16,23 +17,10 @@ Section Consume.
   Variable tab : table Id.
   Local Notation state := (counted γ ρ system typ).
   Local Notation ptr := (address tab).
-  Local Notation model := (arguments system typ).
   Local Notation reader := (formats γ ρ system typ tab supplied direct TupleInput 2%nat).
   Local Notation reply := (observed γ ρ system typ tab).
 
-  Definition parsed_pair p h t :=
-    publish system typ (unpack model (required p) (arity p) h t).
-
-  Lemma wp_consume release t h rs err :
-    drops γ tab release -∗ root γ t -∗ state h (rs ⊎ {[+ t +]}) err -∗
-    WP call_ptr release (ptr t) {{ _, state h rs err }}.
-  Proof.
-    iIntros "#Hdrop Ht Hw".
-    iApply ("Hdrop" $! (val_of_loc (ptr t)) (Some t) (λ _, state h rs err)
-      with "[]"); first by iPureIntro; apply val_to_of_loc.
-    iApply (counted_drop γ ρ id (reserve γ system typ) h rs err t _ with "Ht Hw").
-    by iIntros "$".
-  Qed.
+  Definition parsed_pair := receipt system typ.
 
   (* Save the integer before the release. In particular the caller
      does not load either output, even when the parser succeeds. *)
@@ -53,7 +41,7 @@ Section Consume.
       with "Hapi Ht Hf [] Hd Hw") as "H"; first done.
     iApply (wp_wand with "H"). iIntros (v) "(Ht & Hf & _ & %Hv & Hd & Hw)".
     iSplit; first by iPureIntro; eexists.
-    iPoseProof (wp_consume release t h rs (pending (status r)) with "Hdrop Ht Hw") as "H".
+    iPoseProof (wp_consume γ ρ system typ tab release t h rs (pending (status r)) with "Hdrop Ht Hw") as "H".
     iApply (wp_wand with "H"). iIntros (_) "Hw". by iFrame.
   Qed.
 
