@@ -13,14 +13,15 @@ Definition room (σ : state) i a :=
 Definition room_for_pair σ :=
   ∃ i a j b, room σ i a ∧ room σ j b ∧ i ≠ j ∧ a + ly_size (ot_layout PtrOp) ≤ b.
 
-Lemma reserve_pair fn self obj σ :
-  pair_layout fn -> room_for_pair σ ->
-  ∃ a b hs, pair_storage fn self obj σ a b hs.
+Lemma reserve_at fn self obj σ i a j b :
+  pair_layout fn ->
+  room σ i a -> room σ j b -> i ≠ j -> a + ly_size (ot_layout PtrOp) ≤ b ->
+  ∃ hs, pair_storage fn self obj σ (slot i a) (slot j b) hs.
 Proof.
-  intros Hfn (i & a & j & b & (Hi & Ha & Hr & Hfree) & (Hj & Hb & Hs & Hmore) & Hne & Hsep).
+  intros Hfn (Hi & Ha & Hr & Hfree) (Hj & Hb & Hs & Hmore) Hne Hsep.
   have Hlen (p : loc) : length (val_of_loc p) = ly_size (ot_layout PtrOp)
     by apply val_of_loc_n_length.
-  exists (slot i a),(slot j b). eexists. split.
+  eexists. split.
   - unfold pair_layout in Hfn. rewrite Hfn. by repeat constructor.
   - unfold pair_values. econstructor.
     + eapply (AllocNewBlock _ _ i); [done|done| |]; cbn [slot fst snd]; by rewrite Hlen.
@@ -31,6 +32,14 @@ Proof.
       * cbn [slot fst snd hs_heap]. rewrite Hlen. intros p Hp. unfold heap_alloc.
         rewrite heap_update_lookup_not_in_range; first by apply Hmore.
         rewrite Hlen. lia.
+Qed.
+
+Lemma reserve_pair fn self obj σ :
+  pair_layout fn -> room_for_pair σ ->
+  ∃ a b hs, pair_storage fn self obj σ a b hs.
+Proof.
+  intros Hfn (i & a & j & b & Ha & Hb & Hne & Hsep).
+  exists (slot i a),(slot j b). by apply reserve_at.
 Qed.
 
 Lemma private_pair fn self obj σ :
