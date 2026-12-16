@@ -1,4 +1,5 @@
 From caesium Require Import proofmode.
+From SnakeEyes.CPython Require Export ShortCircuit.
 From SnakeEyes.CAPI Require Import Stack Branch.
 From SnakeEyes.CPython Require Import Fields GCAllocCode GCMalloc GCLinkFields.
 
@@ -57,13 +58,6 @@ Section Controls.
     rewrite /enabled_expr. wp_bind. iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
     iApply (wp_get_member _ _ _ struct__gc_runtime_state "enabled" with "Hb");
       [apply val_to_of_loc|by eexists|]. iNext. by iApply "HΦ".
-  Qed.
-
-  Lemma wp_and_left left right (Φ : val -> iProp Σ) :
-    WP left {{ v, WP LogicalAnd (IntOp i32) (IntOp i32) i32 (Val v) right {{ Φ }} }} -∗
-    WP LogicalAnd (IntOp i32) (IntOp i32) i32 left right {{ Φ }}.
-  Proof.
-    iIntros "H". rewrite /LogicalAnd. wp_bind. done.
   Qed.
 
   Lemma wp_and_cell P e p n b (Φ : val -> iProp Σ) :

@@ -37,6 +37,51 @@ links the generated prefix client for bytes `41 f0 9f` to the extracted
 stateful entry. On success it reports the leading A and a count of one,
 leaving the incomplete scalar for the next call.
 
+## Worker paths through the ASCII scan
+
+The `unicodeworker` mode translates the full definition of
+`unicode_decode_utf8`, including its writer loop and both error exits.
+Generation preserves the Unicode kind and error-handler enums and the
+writer declaration from the preprocessed source, checks the accessed
+writer fields and checks the signatures of all nineteen helper calls.
+It replaces five string literals by external addresses, erases the
+checked release-build assertion and spells out two implicit pointer
+truth tests inside `&&` and `||`. For those two tests generation checks
+that the optimized native object is unchanged, with the static function
+retained via its address.
+
+[UTF8Frame](../implementations/cpython/UTF8Frame.v) frames out the
+untouched writer storage. [UTF8Start](../implementations/cpython/UTF8Start.v)
+proves that the zero-size branch never reads the input. The
+[one-octet branch](../implementations/cpython/UTF8Single.v) tests the
+unsigned byte against 128 and reads it again after the optional
+count write. These paths call `unicode_get_empty` or `get_latin1_char`.
+The helper calls have explicit continuations. An omitted consumed
+pointer needs no backing storage. A supplied slot can initially contain
+arbitrary bytes of the right layout, as shown in
+[UTF8Count](../implementations/cpython/UTF8Count.v).
+
+[UTF8Full](../implementations/cpython/UTF8Full.v) proves the caller side
+of the three remaining fast-path calls for longer inputs.
+`wp_utf8_no_memory` returns NULL and preserves the count if
+`PyUnicode_New(size, 127)` fails. This failure path covers a non-ASCII
+single octet as well. On success the proof passes the new object to
+`PyUnicode_DATA` and its result to `ascii_decode`.
+[UTF8Scan](../implementations/cpython/UTF8Scan.v) accepts any prefix
+length from zero to the full input size and verifies pointer arithmetic
+and the comparison with the one-past-end pointer. The original input
+allocation witnesses liveness. A full copy returns the allocated object
+and writes the exact consumed size if requested.
+
+The scan helper still needs its own proof. Its native word loop forms
+`_p + 8` when testing for enough remaining bytes. A trailing fragment
+shorter than eight bytes gives no guarantee that this address is within
+the allocation or one past it. The caller proof only computes offsets
+through the end of the input. A partial scan reaches the translated
+writer branch, whose decoding loop and error handling remain outside
+these fast-path proofs. The full abstract worker contract remains
+available for callers needing those paths.
+
 ## Constructors and lengths
 
 [UnicodeSized](../implementations/cpython/UnicodeSized.v) checks the

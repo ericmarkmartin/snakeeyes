@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Branch Stack.
-From SnakeEyes.CPython Require Import IndexBounds GCLinkControls ListGrowth.
+From SnakeEyes.CPython Require Import IndexBounds ShortCircuit ListGrowth.
 
 Local Open Scope Z_scope.
 

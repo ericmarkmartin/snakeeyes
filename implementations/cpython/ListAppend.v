@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Binary StackPair Branch.
 From SnakeEyes.CPython Require Import Fields Probe SizeDispatch SequenceCheck
-  GCLinkControls ReferenceCode Increment ReferenceWrappers ListAppendCode ListCells ListTake.
+  ShortCircuit ReferenceCode Increment ReferenceWrappers ListAppendCode ListCells ListTake.
 
 Local Open Scope string_scope.
 Local Open Scope Z_scope.

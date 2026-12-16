@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Slices Stack Branch.
 From SnakeEyes.CPython Require Import Fields SizeDispatch Probe SequenceCheck TruthOps
-  GCLinkControls ListSliceCode ListSliceFrame.
+  ShortCircuit ListSliceCode ListSliceFrame.
 
 Local Open Scope string_scope.
 Local Open Scope Z_scope.

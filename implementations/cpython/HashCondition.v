@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Branch Exception Stack.
-From SnakeEyes.CPython Require Import HashFailure TruthOps GCScheduling.
+From SnakeEyes.CPython Require Import HashFailure TruthOps ShortCircuit ReferenceWrappers.
 
 Local Open Scope string_scope.
 
@@ -31,24 +31,7 @@ Section Condition.
     val_to_loc v = Some p -> wp_if_precond p -∗
     Φ (i2v (bool_to_Z (bool_decide (p ≠ NULL_loc))) i32) -∗
     WP nonnull (Val v) {{ Φ }}.
-  Proof.
-    iIntros (Hv) "Hp HΦ". rewrite /nonnull.
-    iApply (wp_binop_det (i2v (bool_to_Z (bool_decide (p ≠ NULL_loc))) i32)).
-    iIntros (σ) "Hσ".
-    iDestruct (wp_if_precond_heap_loc_eq with "Hp Hσ") as %Heq.
-    iApply fupd_mask_intro; first done. iIntros "HE".
-    iSplit; last first. { iNext. iMod "HE". by iFrame. }
-    iPureIntro. split.
-    - inversion 1; simplify_eq => //.
-      revert select (val_to_loc (val_of_loc NULL_loc) = _).
-      rewrite val_to_of_loc. intros [= <-].
-      revert select (heap_loc_eq _ _ _ = _). rewrite Heq. intros [= <-].
-      revert select (val_of_Z _ _ _ = _).
-      rewrite val_of_Z_bool negb_bool_decide_eq. by intros [= <-].
-    - intros ->. eapply CmpOpPP;
-        [exact Hv|apply val_to_of_loc|exact Heq| |apply val_of_Z_bool].
-      by rewrite negb_bool_decide_eq.
-  Qed.
+  Proof. apply wp_reference_test. Qed.
 
   Context {W E : Type}.
   Variable runtime : W -> option E -> iProp Σ.
@@ -84,14 +67,14 @@ Section Condition.
     WP hash_overflow h probe {{ Φ }}.
   Proof.
     iIntros (Hh Hv Herror) "#Hprobe #Hsafe Hw Hh Hnext". rewrite /hash_overflow.
-    rewrite /LogicalAnd. wp_bind.
+    iApply wp_and_left.
     iApply (wp_equals_sentinel _ _ _ _ Hh Hv with "Hh"). iIntros "Hh".
     destruct (bool_decide (n = -1)) eqn:Hminus.
-    - iApply (wp_if_int _ _ _ _ _ 1); first done. wp_bind.
+    - iApply wp_and_true.
       iApply (wp_indicator_ne with "Hprobe Hsafe Hw"). iIntros "Hw".
       destruct err; [iApply (wp_if_int _ _ _ _ _ 1)|iApply (wp_if_int _ _ _ _ _ 0)];
         try done; iApply @wp_value; by iApply ("Hnext" with "Hw Hh").
-    - iApply (wp_if_int _ _ _ _ _ 0); first done. iApply @wp_value.
+    - iApply wp_and_false.
       have -> : err = None.
       { destruct err; last done. apply bool_decide_eq_false_1 in Hminus.
         exfalso. apply Hminus. by apply Herror. }

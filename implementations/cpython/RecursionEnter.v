@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Binary Stack CString.
-From SnakeEyes.CPython Require Import TypeChecks GCLinkControls RecursionCode
+From SnakeEyes.CPython Require Import TypeChecks ShortCircuit RecursionCode
   RecursionBudget RecursionOverflow.
 
 Local Open Scope string_scope.

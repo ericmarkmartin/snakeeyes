@@ -2673,6 +2673,7 @@ implementations/cpython/GCAllocFrame.v
 implementations/cpython/GCAllocPrefix.v
 implementations/cpython/GCAlloc.v
 implementations/cpython/GCLinkFields.v
+implementations/cpython/ShortCircuit.v
 implementations/cpython/GCLinkControls.v
 implementations/cpython/GCScheduling.v
 implementations/cpython/GCLinkFrame.v
@@ -3339,3 +3340,13 @@ implementations/cpython/UnicodeOverflow.v
 implementations/cpython/UnicodeSingleton.v
 implementations/cpython/UnicodeSizeError.v
 implementations/cpython/UnicodeWorkerCode.v
+implementations/cpython/UTF8Frame.v
+implementations/cpython/UTF8Count.v
+implementations/cpython/UTF8Start.v
+implementations/cpython/UTF8Head.v
+implementations/cpython/UTF8Single.v
+implementations/cpython/UTF8Allocation.v
+implementations/cpython/UTF8Copy.v
+implementations/cpython/UTF8Finish.v
+implementations/cpython/UTF8Scan.v
+implementations/cpython/UTF8Full.v
