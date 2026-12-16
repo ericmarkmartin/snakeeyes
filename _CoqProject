@@ -3056,6 +3056,7 @@ theories/CAPI/NativeCells.v
 theories/CAPI/NativeClosed.v
 theories/CAPI/NativeClosedWP.v
 theories/CAPI/NativeCondition.v
+theories/CAPI/NativeContinuation.v
 theories/CAPI/NativeExecute.v
 theories/CAPI/NativeExtension.v
 theories/CAPI/NativeFallback.v
@@ -3086,6 +3087,7 @@ theories/CAPI/NativeStackAdequacy.v
 theories/CAPI/NativeStackStorage.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeSteps.v
+theories/CAPI/NativeTable.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/NativeUnchanged.v
 theories/CAPI/NativeWP.v
@@ -5714,6 +5716,7 @@ implementations/cpython/UnicodeInplaceWorker.v
 implementations/cpython/UnicodeInplaceReserve.v
 implementations/cpython/UnicodeInplaceClient.v
 implementations/cpython/NestedBinding.v
+implementations/cpython/NestedStack.v
 implementations/cpython/NestedRelay.v
 implementations/cpython/CountedNesting.v
 implementations/cpython/NestedRoots.v
@@ -5802,3 +5805,4 @@ implementations/cpython/DispatchResume.v
 implementations/cpython/DispatchSteps.v
 implementations/cpython/DispatchLink.v
 implementations/cpython/DispatchWP.v
+implementations/cpython/DispatchRelayWP.v

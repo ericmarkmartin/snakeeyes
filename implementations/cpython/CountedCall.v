@@ -46,10 +46,10 @@ Section Retain.
   (* A completed closed C execution supplies the returned pointer and
      an observation of the changed heap. Only then issue the new root.
      The observation can also record the pending C callers' releases. *)
-  Theorem wp_closed_retain f w σ φ slots tail :
+  Theorem wp_counted_exit f w σ φ tail :
     choose f [x] (w,σ) = NativeEntry Echo ->
     adequate (Λ:=c_lang) NotStuck (invoke_c (echo_at syms) (pair_values NULL_loc object)) σ φ ->
-    (∀ v τ, φ v τ -> unwinds slots (counted_result object n tail) v τ) ->
+    (∀ v τ, φ v τ -> ∃ υ, counted_result object n tail v υ) ->
     count_matches (refs roots) n ->
     token ((w,σ),None) -∗ object_store γ graph roots -∗ root γ x -∗
     run entry (f,[x]) (frame_reply δ (after_retain w φ)).
@@ -60,7 +60,7 @@ Section Retain.
     iApply (wp_closed_native choose python ptr (method_entry ptr syms)
       imports fallback δ _ _ _ _ _ _ _ Hsafe with "Ht").
     iIntros (v τ Hresult) "Ht".
-    destruct (Hret _ _ Hresult) as (hs & Hrelease & -> & _).
+    destruct (Hret _ _ Hresult) as (υ & -> & _).
     iApply (wp_exit choose python ptr (method_entry ptr syms)
       imports fallback δ (Returned x) with "Ht").
     iIntros "Ht". iApply (sequential_update (stack_sequence p) δ).
@@ -70,5 +70,17 @@ Section Retain.
     split; first done. split; first done. split; first done.
     rewrite multiplicity_disj_union multiplicity_singleton_eq Nat.add_1_r Nat.add_succ_r.
     by apply count_increment.
+  Qed.
+
+  Theorem wp_closed_retain f w σ φ slots tail :
+    choose f [x] (w,σ) = NativeEntry Echo ->
+    adequate (Λ:=c_lang) NotStuck (invoke_c (echo_at syms) (pair_values NULL_loc object)) σ φ ->
+    (∀ v τ, φ v τ -> unwinds slots (counted_result object n tail) v τ) ->
+    count_matches (refs roots) n ->
+    token ((w,σ),None) -∗ object_store γ graph roots -∗ root γ x -∗
+    run entry (f,[x]) (frame_reply δ (after_retain w φ)).
+  Proof.
+    intros Hsel Hsafe Hpop. apply (wp_counted_exit _ _ _ _ tail Hsel Hsafe).
+    intros v τ Hφ. destruct (Hpop v τ Hφ) as (hs & _ & Hresult). by eexists.
   Qed.
 End Retain.

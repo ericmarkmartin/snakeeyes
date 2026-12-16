@@ -1,5 +1,5 @@
 From caesium Require Import notation.
-From SnakeEyes.CAPI Require Import NativeMachine NativeClosed NativeWitness NativeExtension.
+From SnakeEyes.CAPI Require Import NativeMachine NativeClosed NativeTable NativeWitness NativeExtension.
 
 (* Concatenation and contextual closure for finite Caesium paths. A
    segment may begin or end inside a call, including under a suspended
@@ -89,9 +89,7 @@ Lemma path_table e σ v τ :
   native_path e σ v τ -> τ.(st_fntbl) = σ.(st_fntbl).
 Proof.
   induction 1 as [|e σ q ρ v τ Hstep Hpath IH]; first done.
-  rewrite IH. destruct Hstep as [K e' q' _ _ H].
-  destruct H as [a s o b t fs H | a rf s o b t fs H | s];
-    [destruct H | destruct H | ]; done.
+  rewrite IH. by eapply instruction_table.
 Qed.
 
 (* A concrete search can fix every heap byte and allocation record

@@ -56,14 +56,17 @@ Proof.
   iModIntro. by iApply observe_release.
 Qed.
 
-Theorem activation_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+(* The two observations apply to the same completed instruction
+   path. One sees the callee's state before any outstanding return.
+   The second accounts for the continuations the callers will run. *)
+Theorem activation_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
     base kind ls vs start next φ :
   heap_state_invariant base ->
   alloc_new_blocks base kind ls vs start ->
   activation start (st_heap σ) next ->
   (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
     WP e {{ observe_state φ }}) ->
-  adequate (Λ:=c_lang) NotStuck e σ (next φ).
+  adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next φ v τ).
 Proof.
   intros Hbase Ha Hact Hwp.
   eapply (native_adequacy_with Σ e σ (λ H, (@native_blocks Σ H kind ls vs ∗
@@ -74,5 +77,22 @@ Proof.
     iExists H. by iFrame.
   - intros G. iIntros "(Hblocks & Htable & Hresume)".
     iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
-    iApply (wp_wand with "Hwp"). iIntros (v) "Hobs". by iApply "Hresume".
+    iApply (wp_wand with "Hwp"). iIntros (v) "Hobs".
+    iIntros (τ) "Hτ". rewrite bi.pure_and. iSplit; first by iApply "Hobs".
+    by iApply ("Hresume" with "Hobs Hτ").
+Qed.
+
+Theorem activation_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+    base kind ls vs start next φ :
+  heap_state_invariant base ->
+  alloc_new_blocks base kind ls vs start ->
+  activation start (st_heap σ) next ->
+  (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
+    WP e {{ observe_state φ }}) ->
+  adequate (Λ:=c_lang) NotStuck e σ (next φ).
+Proof.
+  intros Hbase Ha Hact Hwp.
+  destruct (activation_observations Σ e σ base kind ls vs start next φ Hbase Ha Hact Hwp)
+    as [Hpost Hsafe]. constructor; last done.
+  intros rest τ v Hsteps. exact (proj2 (Hpost rest τ v Hsteps)).
 Qed.

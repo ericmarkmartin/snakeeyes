@@ -11,7 +11,7 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativePair NativeSt
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection
   NestedExecution RelayWP.
 From SnakeEyes.CPython Require Import Increment ReferenceCounts EchoAdequacy CountedCall
-  NestedBinding NoArgsSteps NoArgsRelay NoArgsRelayWP.
+  NestedBinding NestedStack NoArgsSteps NoArgsRelay NoArgsRelayWP.
 
 Local Open Scope nat_scope.
 
@@ -87,26 +87,13 @@ Section Relay.
 
   Lemma forward_thunk i : i ≤ depth -> forwards (thunk_id i) [].
   Proof.
-    induction i as [|i IH]; intros Hle.
-    - intros σ slots Hstack. iIntros "Ht Hr".
-      iApply (wp_forward_thunk choose api bodies native δ (thunk_id 0)
-        (next_method fails 0).1 (next_method fails 0).2 (Thunk 0)
-        (thunk_code_id depth 0) (w,σ) _ (route_thunk depth 0 Hle) eq_refl with "Ht").
-      iIntros "Ht". by iApply (leaf _ _ Hstack with "Ht Hr").
-    - intros σ slots Hstack. iIntros "Ht Hr".
-      iApply (wp_forward_thunk choose api bodies native δ (thunk_id (S i)) 10 (thunk_id i)
-        (Thunk (S i)) (thunk_code_id depth (S i)) (w,σ) _
-        (route_thunk depth (S i) Hle) eq_refl with "Ht").
-      iIntros "Ht".
-      by iApply (forward_relay _ (IH ltac:(lia)) _ _ Hstack with "Ht Hr").
+    exact (chain_thunk depth fails ptr syms (chain_imports ptr syms site) δ log
+      (suspended start) ready post forward_relay leaf i).
   Qed.
 
   Theorem forward_chain : forwards 13 [10;thunk_id depth].
   Proof.
-    intros σ slots Hstack. iIntros "Ht Hr".
-    iApply (wp_forward_caller choose api bodies native δ 13 10 (thunk_id depth) Outer 14
-      (w,σ) _ eq_refl eq_refl with "Ht").
-    iIntros "Ht".
-    by iApply (forward_relay _ (forward_thunk _ (Nat.le_refl depth)) _ _ Hstack with "Ht Hr").
+    exact (through_chain depth fails ptr syms (chain_imports ptr syms site) δ log
+      (suspended start) ready post forward_relay leaf).
   Qed.
 End Relay.

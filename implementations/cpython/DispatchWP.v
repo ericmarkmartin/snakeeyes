@@ -10,13 +10,7 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeSteps NativeSt
 From SnakeEyes.CPython Require Import NoArgsSteps VectorServices DispatchStorage DispatchReserve
   DispatchLabels DispatchSteps DispatchResume DispatchLink.
 
-(* The nested call supplies an observation of its final state. The
-   continuation consumes that observation only after the C frame
-   has finished processing the result and released its slots. *)
-Definition via_activation {W Id Σ} (σ : state) (next : return_rule)
-    (post : api_result Id Id -> W * state -> iProp Σ) r (u : W * state) :=
-  (∃ φ v, ⌜u.2.(st_fntbl) = σ.(st_fntbl) ∧ next φ v u.2⌝ ∗
-    (∀ τ, ⌜φ v τ⌝ -∗ post r (u.1,τ)))%I.
+From SnakeEyes.CAPI Require Export NativeContinuation.
 
 Section Dispatch.
   Context {W Id Frame Native A B : Type}.
@@ -75,9 +69,9 @@ Section Dispatch.
     iDestruct "H" as (φ v [Htable Hreturn]) "Hpost".
     change (st_fntbl mid = st_fntbl σ) in Htable. rewrite -Htable in Hcheck.
     destruct (dispatcher_return ptr c lookup_slot d x K _ u r mid _ _
-      Hl Hcheck (Hsep u) Hreturn) as (τ & Hsteps & _ & Hφ).
+      Hl Hcheck (Hsep u) Hreturn) as (τ & Hsteps & Hft & Hφ).
     iApply (wp_resume p δ _ _ (u,mid) with "Ht"). iIntros "Ht".
     iApply (thru _ _ _ _ _ _ _ _ Hsteps with "Ht"). iIntros "Ht".
-    iApply ("Hk" with "Ht"). by iApply "Hpost".
+    iApply ("Hk" with "Ht"). iApply ("Hpost" with "[%] [//]"). congruence.
   Qed.
 End Dispatch.
