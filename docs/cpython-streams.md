@@ -49,3 +49,22 @@ redirected output, cleanup uses the original lookup result.
 accounts for the four parameters and five locals, including the saved
 exception. Both encodings of a null pointer allowed by Caesium pass
 unchanged through the saved exception slot.
+
+## From the cursor to the shared contract
+
+[SysRoute.v](../implementations/cpython/SysRoute.v) joins the paths
+through the translated helper. The status decides whether to use the
+fallback. The file reference survives until both paths meet at cleanup.
+[SysFormat.v](../implementations/cpython/SysFormat.v) checks the
+`sys_format` body from its thread lookup to the final restore, including
+the early exit when formatting fails.
+
+The theorem [`wp_stream_cursor`](../implementations/cpython/SysFormatApi.v)
+derives the shared typed output contract for this body. It uses the
+translated thread getter and write helper. Its premises describe
+thread access, reference and exception management, Unicode construction
+from the argument cursor, stream lookup, calling `write`, obtaining a
+UTF-8 view and calling `fputs`. The caller recovers its input loans
+and the original exception in the world left by the final release.
+The proof starts with an active cursor. The variadic wrappers that
+open and close it are outside this theorem.

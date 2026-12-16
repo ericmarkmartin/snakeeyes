@@ -94,9 +94,11 @@ the output relation. An uncached lone surrogate under strict conversion
 cannot reach the C write.
 
 [The binding proof](../theories/CAPI/StreamLink.v) connects the
-protocol to a Unicode constructor and stream services. It assumes those
-services and the correspondence between the entry and that sequence
-of calls. [The client proofs](../examples/format_stream/Proof.v) use
+protocol to a Unicode constructor and stream services. The generic
+binding assumes a correspondence between the entry and that sequence
+of calls. [The CPython proof](cpython-streams.md#from-the-cursor-to-the-shared-contract)
+checks this sequence for the translated `sys_format` worker, starting
+with a live argument cursor. [The client proofs](../examples/format_stream/Proof.v) use
 the resulting contract. In the [callback example](../examples/format_stream/Callback.v)
 the same `__repr__` raises the same lookup exception as in the
 [formatted error example](formatted-errors.md). Here taking the indicator
