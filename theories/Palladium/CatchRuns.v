@@ -3,7 +3,7 @@ From stdpp Require Import list countable.
 From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack.
 From SnakeEyes.Palladium Require Import Expression ExpressionMachine Phases PhaseRuns
   ManagerControl ManagerJobs StatementSlots WithTailRuns StatementRaise StatementRecovery
-  Statements StatementCheck StatementRuns CatchDecision CatchJobs CatchSource.
+  Statements StatementCheck StatementRuns CatchDecision CatchJobs CatchSlot CatchSource.
 
 Section Machine.
   Context {W Id : Type}.
@@ -19,9 +19,9 @@ Section Machine.
   Fixpoint clauses_job e (cases : Catch.arms) : list Id ->
       sequential_job state (local_result Id Id Id) :=
     match cases with
-    | Catch.Check ops suite rest =>
+    | Catch.Checked ops slot suite rest =>
         select_job (policy (active e)) e (λ xs, run (active e) xs ops)
-          (λ b : bool, if b then body (active e) suite else clauses_job e rest)
+          (λ b : bool, if b then arm_job slot e (body (active e) suite) else clauses_job e rest)
     | Catch.Always suite => body (active e) suite
     | Catch.Escape => raise_job missing (active e)
     end.
@@ -54,10 +54,11 @@ Section Runs.
     job_effect (clauses_job jobs run missing policy s e code xs) w None
       (clauses_effect api model table missing policy s names e cases xs w) local_pending.
   Proof.
-    intros Hlen. revert code w. induction cases as [guard suite rest IH|suite|]; intros code w Hcheck.
-    - apply check_when in Hcheck as (ops & body & tail & -> & Hg & Hb & Htail).
+    intros Hlen. revert code w. induction cases as [guard target suite rest IH|suite|]; intros code w Hcheck.
+    - apply check_guard in Hcheck as (ops & body & tail & -> & _ & Hg & Hb & Htail).
       apply select_exact; first by apply Hrun.
-      intros [|] u; [by apply stmt|by apply IH].
+      intros [|] u; last by apply IH.
+      apply arm_exact. apply stmt; last done. by apply arm_length.
     - apply fmap_Some in Hcheck as (body & Hb & ->). by apply stmt.
     - injection Hcheck as <-. apply raise_exact.
   Qed.

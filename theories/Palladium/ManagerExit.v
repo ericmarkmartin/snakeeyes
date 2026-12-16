@@ -7,7 +7,7 @@ From SnakeEyes.Iris Require Import Contract Effects Ownership Reference RootList
   Size Interop ExceptionStack ContextManager ContextScope.
 From SnakeEyes.Palladium Require Import Language Execution Binding Lockstep SequentialWP
   StackWP HandlerAssets Phases PhaseWP PrimitiveJob ManagerControl ManagerStack.
-From SnakeEyes.Palladium Require Import ExpressionEntry DispatchFollow ManagerAssets ManagerCalls.
+From SnakeEyes.Palladium Require Import ExpressionEntry DispatchFollow ManagerAssets ManagerCalls ScopeLoan.
 
 Section Jobs.
   Context {W Slot Frame Native C K : Type} `{Countable Id, !objectsG Σ Id,
@@ -32,11 +32,19 @@ Section Jobs.
 
   Local Notation args r w := (exit_parameters (none_value config) (exit_args model w r)).
 
+  Section Calls.
+  Variable loan : handler_stack Id -> W -> iProp Σ.
+  Variable kept : handler_stack Id -> iProp Σ.
+  Hypothesis Hsplit : scope_split γ η extra loan kept.
+  Local Notation service t := (graph_runtime heap γ id (λ w _,loan t w)).
+  Local Notation scoped t := (call_spec (stack_semantics (p t)) (physical δ (service t))
+    hold (stack_call (p t) δ)).
+
   (* A fresh set of loans is provided after clearing the indicator.
      The saved frame ticket never becomes a call argument. *)
-  Theorem stack_exit :
+  Theorem stack_exit_scoped :
     exit_inputs_ready heap model (none_value config) ->
-    (□ ∀ t, linked t) -∗
+    (□ ∀ t, scoped t) -∗
     scoped_exit_spec model managed ticket hold s (job_binding δ (exit_job jobs)).
   Proof.
     iIntros (Hlive) "#Hlink !>". iIntros (saved r w) "Hf [(Ht & Hg & Hextra) Hs]".
@@ -52,9 +60,16 @@ Section Jobs.
     iMod (suspend_exit γ η _ s r with "Hg Hs") as "(Hg & Hs & Hticket)".
     iMod (loan_arguments γ _ _ _ Hargs with "Hg") as "[Hg Hargs]". iModIntro.
     iPoseProof ("Hlink" $! (exit_stack s r)) as "#Hcall".
-    iApply (wp_manager_call p γ δ heap extra (exit_stack s r) saved (args r w) w
-      with "Hcall Hf Hargs [Ht Hg Hextra]"); first by iFrame.
+    iApply (wp_manager_loan p γ η δ heap extra loan kept Hsplit (exit_stack s r) saved (args r w) w
+      with "Hcall Hf Hargs [Ht Hg Hextra Hs]"); first by iFrame.
     iIntros (out u Hstep) "Hf Hr Hstate". iModIntro.
     iExists u. iFrame. iPureIntro. by destruct r.
   Qed.
+  End Calls.
+
+  Theorem stack_exit :
+    exit_inputs_ready heap model (none_value config) ->
+    (□ ∀ t, linked t) -∗
+    scoped_exit_spec model managed ticket hold s (job_binding δ (exit_job jobs)).
+  Proof. exact (stack_exit_scoped _ _ (retain_scope γ η extra)). Qed.
 End Jobs.

@@ -36,6 +36,37 @@ Proof.
       intros [-> ->]. by exists 13.
 Qed.
 
+Section Target.
+  Variable names : list string.
+  Local Notation locals xs := (zip names (body_inputs xs)).
+
+  Lemma guard_call_for s xs fn arg f x w :
+    fetch fn (locals xs) = Some (ObjectValue f) ->
+    fetch arg (locals xs) = Some (ObjectValue x) ->
+    effect_at (statement_expression (effective s) catch_table names
+        (return_call fn arg) xs) w (call_answer s f x) (call_after s f w).
+  Proof.
+    intros Hf Hx. apply object_expression_at.
+    eapply exact_call with (f:=f) (mid:=w) (xs:=[x]) (ready:=w).
+    - by apply exact_local.
+    - eapply exact_cons; [by apply exact_local|apply exact_no_args].
+    - apply checked_call.
+  Qed.
+
+  Lemma handler_call_for s xs fn arg f x w :
+    fetch fn (locals xs) = Some (ObjectValue f) ->
+    fetch arg (locals xs) = Some (ObjectValue x) ->
+    transition_at (evaluate_statement effective checked_context catch_table s names
+        (return_argument fn arg) xs) w (xs,call_answer s f x) (call_after s f w).
+  Proof.
+    intros Hf Hx [ys r] t.
+    change (ys = xs ∧ statement_expression (effective s) catch_table names
+      (return_call fn arg) xs w r t <->
+        (ys,r) = (xs,call_answer s f x) ∧ t = call_after s f w).
+    rewrite (guard_call_for _ _ _ _ _ _ _ Hf Hx). naive_solver.
+  Qed.
+End Target.
+
 Local Notation locals xs := (zip catch_names (body_inputs xs)).
 
 Lemma guard_call_exact s xs fn arg f x w :
@@ -43,23 +74,11 @@ Lemma guard_call_exact s xs fn arg f x w :
   fetch arg (locals xs) = Some (ObjectValue x) ->
   effect_at (statement_expression (effective s) catch_table catch_names
       (return_call fn arg) xs) w (call_answer s f x) (call_after s f w).
-Proof.
-  intros Hf Hx. apply object_expression_at.
-  eapply exact_call with (f:=f) (mid:=w) (xs:=[x]) (ready:=w).
-  - by apply exact_local.
-  - eapply exact_cons; [by apply exact_local|apply exact_no_args].
-  - apply checked_call.
-Qed.
+Proof. apply guard_call_for. Qed.
 
 Lemma handler_call_exact s xs fn arg f x w :
   fetch fn (locals xs) = Some (ObjectValue f) ->
   fetch arg (locals xs) = Some (ObjectValue x) ->
   transition_at (evaluate_statement effective checked_context catch_table s catch_names
       (return_argument fn arg) xs) w (xs,call_answer s f x) (call_after s f w).
-Proof.
-  intros Hf Hx [ys r] t.
-  change (ys = xs ∧ statement_expression (effective s) catch_table catch_names
-    (return_call fn arg) xs w r t <->
-      (ys,r) = (xs,call_answer s f x) ∧ t = call_after s f w).
-  rewrite (guard_call_exact _ _ _ _ _ _ _ Hf Hx). naive_solver.
-Qed.
+Proof. apply handler_call_for. Qed.

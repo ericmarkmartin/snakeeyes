@@ -22,6 +22,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Connect a frame to the runtime evaluation contracts | [Entering a frame or code object](#entering-a-frame-or-code-object) and [passing keywords](#evaluating-code-with-keyword-arguments) |
 | Bind positional defaults and keyword arguments | [Preparing a Python frame](#preparing-a-python-frame) and [changing defaults during a call](#changing-defaults-during-a-call) |
 | Inspect two lookups using the generated C Echo | [Palladium calls into generated C](compiled-callbacks.md) |
+| Read the active exception through an ordinary callable | [Reading a handler from a frame](#reading-a-handler-from-a-frame), [reading it during cleanup](#reading-the-handler-during-cleanup) and [the nullable C helper](compiled-callbacks.md#returning-an-optional-reference) |
 | Replace a Python identity function with a native entry | [Sharing the stack with a native extension](#sharing-the-stack-with-a-native-extension) |
 | Supply the first arguments from a constant table | [Supplying captured arguments](#supplying-captured-arguments) |
 | Follow a bound method through argument evaluation | [Holding a bound method through a class edit](#holding-a-bound-method-through-a-class-edit) |
@@ -34,7 +35,8 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Run new calls after catching a failure | [Calling from a bare exception handler](#calling-from-a-bare-exception-handler) |
 | Keep, replace or suppress a pending exit during cleanup | [Returning through finally](#returning-through-finally) |
 | Re-raise the active exception or request a runtime error | [Bare raise](#bare-raise) |
-| Select a handler by evaluating a catch expression | [Checking except clauses](#checking-except-clauses) |
+| Select a handler by evaluating a catch expression | [Checking except clauses](#checking-except-clauses) and [taking the escaping exception](#taking-the-escaping-exception) |
+| Call a Python handler while a C caller waits | [Running a statement as a callback](#running-a-statement-as-a-callback) and [the generated relay](compiled-callbacks.md#calling-a-handler-through-relay) |
 | Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
@@ -2487,8 +2489,8 @@ other forms of raising or constructing an exception avoid hooks.
 protected statement and an ordered list of guards, each with a
 statement suite. A bare fallback is optional and must be last.
 The suites use the earlier statement fragment, including managers,
-bare handlers and cleanup. This separate list form does not yet
-allow a typed handler list inside another such suite. The checker
+bare handlers and cleanup. [Nested suites](#nesting-typed-handlers)
+extend this form recursively. The checker
 rejects a scalar guard before execution. An object-valued guard
 needs dynamic validation, even when its static sort is known.
 
@@ -2517,6 +2519,205 @@ needs dynamic validation, even when its static sort is known.
   proves an actual completing execution and all-run safety for each.
   The `catch_raised` corollary checks the context edge in the
   resulting graph. These proofs use the abstract Echo entry.
+* [CatchOverlay.v](../theories/Palladium/CatchOverlay.v) shows how
+  to extend the exception view with a binding's private state.
+  [CatchProjection.v](../theories/Palladium/CatchProjection.v)
+  projects each completed call, target check and selected suite.
+  [CatchServices.v](../theories/Palladium/CatchServices.v) transfers
+  readiness in the other direction, with separate progress evidence
+  for errors. The [generated C example](compiled-callbacks.md#calling-from-except-clauses)
+  reuses the same program and public contract for all eight cases.
+
+#### Taking the escaping exception
+
+A caller can inspect a failed statement after all its handlers
+have unwound. [CaptureReport.v](../theories/Palladium/CaptureReport.v)
+uses the shared [indicator transfer](../theories/Iris/Reference.v)
+and [field getter](../theories/Iris/ExceptionFields.v) contracts.
+Taking the pending exception clears the indicator and transfers
+its root. Reading a present field supplies another root, even if
+the field points back to its owner.
+
+[CaptureGraph.v](../theories/Palladium/CaptureGraph.v) allows
+private state changes during a read. [CaptureStatement.v](../theories/Palladium/CaptureStatement.v)
+keeps all surviving locals and the original result or exception.
+[CatchReport.v](../theories/Palladium/CatchReport.v) applies the
+rule to the eight cases above. A normal return skips the field
+read. If neither guard matches, the caller owns 13 with no context.
+If validation or a guard raises, the caller owns the replacement
+and an independent reference to 13. The [generated C getter](compiled-callbacks.md#owning-the-context-after-a-handler)
+uses the same post-handler graph.
+
+#### Binding the caught exception
+
+```python
+def caught_local(fail, probe, target, use, cleanup, base, x):
+    try:
+        return fail(x)
+    except probe(target) as err:
+        try:
+            return use(err)
+        finally:
+            cleanup(err)
+    except probe(base) as err:
+        try:
+            raise
+        finally:
+            cleanup(err)
+```
+
+The [checked program](../theories/Palladium/CatchLocal.v) is given
+an ordinary object `x`. The protected call raises object 13, which
+appears nowhere in the initial local vector. Both guards run before
+their own binding exists. Only the selected suite gets a new
+slot for `err`. The caller and both guards keep their original slot
+indices. Lowering shifts each caller slot by one inside the suite.
+
+[CatchSlot.v](../theories/Palladium/CatchSlot.v) lowers an optional
+name to a flag and proves that the local vector regains its original
+length. The checker requires a fresh target. Python clears an
+exception target on exit even when a parameter had that name.
+This local vector has no unbound marker, so the checker rejects
+that collision. Both clauses may use the same fresh name.
+The [Iris rule](../theories/Palladium/CatchSlotWP.v) copies a root
+from the handled stack. Clearing the slot releases its current
+value, including any replacement from a nested manager. The
+existing closure rule assumes no finalizer effects.
+
+[CatchLocalTrace.v](../theories/Palladium/CatchLocalTrace.v) proves
+the difference between the slot and the active exception. If
+`use(err)` raises 17, the cleanup call sees 17 as active and
+receives 13 as its argument. A cleanup failure can also replace
+a successful return or a bare re-raise. [CatchLocalSafety.v](../theories/Palladium/CatchLocalSafety.v)
+proves that all six cases clear `err` before completion. When
+object 13 escapes, it has an independent result or pending root.
+The [compiled variant](compiled-callbacks.md#an-exception-local-through-cleanup)
+runs the same program with C Echo.
+
+#### Keeping an exception after clearing its context link
+
+[BoundReport.v](../theories/Palladium/BoundReport.v) follows the
+same six paths with a caller that takes any pending exception,
+reads its context and clears that field. In three cases, 17 has
+replaced 13. The caller now owns both 17 and a reference to 13.
+The original exception is absent from the input slots, the handler
+stack, the pending indicator and every edge in the final graph.
+
+[ClearAfter.v](../theories/Palladium/ClearAfter.v) uses the shared
+`set_link_spec` with a null input. The [graph update](../theories/Palladium/ClearContext.v)
+keeps the root multiset unchanged and assumes no immediate
+finalizer on release. [ClearStatement.v](../theories/Palladium/ClearStatement.v)
+frames the getter's result through that update. The [generated setter](compiled-callbacks.md#clearing-the-stored-context)
+uses this same rule.
+
+[ReportSweep.v](../theories/Palladium/ReportSweep.v) separately
+instantiates exactly the roots of this caller. Before clearing,
+the collector reaches 13 through 17. The getter's reference keeps
+13 live through a sweep after clearing. Once that last reference
+is released, the next sweep retires 13. This last conclusion
+requires the stated absence of other owners and graph edges.
+
+#### Nesting typed handlers
+
+```python
+def layered(fail, first, second, echo, x):
+    try:
+        return fail(x)
+    except echo(first) as outer:
+        try:
+            try:
+                return fail(outer)
+            except echo(second) as inner:
+                return echo(inner)
+        finally:
+            echo(outer)
+```
+
+The [worked example](../theories/Palladium/NestedCatchProgram.v)
+also checks a second function with a bare `raise` in place of
+`echo(outer)` in the cleanup. The first failure is 13. Its handler
+calls `fail(outer)`, raising 17 with context 13. Each guard evaluates
+its operand while its own exception is active. The second guard can
+return a matching class, a base class, a matching tuple, an unrelated
+class or an empty tuple.
+
+| Second guard | Active in cleanup | With `echo(outer)` | With `raise` |
+| --- | --- | --- | --- |
+| Matches | 13 | Returns 17 | Raises 13 |
+| Misses | 17 | Raises 17 | Raises 17 |
+
+[The trace proof](../theories/Palladium/NestedCatchTrace.v) makes
+the distinction explicit. The inner handler can return the exact
+exception object as a normal value. When it finishes, the outer
+exception becomes active again. A miss leaves 17 propagating through
+cleanup. The local `outer` denotes 13 in both cases.
+[The safety proof](../theories/Palladium/NestedCatchSafety.v) covers
+both functions and all five guard values with the abstract Echo entry.
+It proves completion and all-run safety on the initialized graph.
+Both exception slots are gone on exit. The caller receives a result
+root or a pending exception, and 17 still points to 13.
+
+* [NestedCatch.v](../theories/Palladium/NestedCatch.v) checks a
+  finite tree of statements and handler lists. A typed list can occur
+  inside a protected body, a selected arm, a manager or cleanup.
+  Exception targets must be fresh. The checker rejects a reference to
+  `inner` after its handler, including in the surrounding cleanup.
+  A cleanup that resumes the previous outcome is a single expression
+  evaluated for effects. A cleanup that overrides it can be a suite.
+* [NestedCatchRuns.v](../theories/Palladium/NestedCatchRuns.v) proves
+  that completed jobs have exactly the source relation. It pushes
+  the active exception once for a whole list, passing each guard's
+  post-state to the next. [NestedCatchWP.v](../theories/Palladium/NestedCatchWP.v)
+  checks service evidence only along reached paths.
+  [NestedCatchStack.v](../theories/Palladium/NestedCatchStack.v)
+  instantiates these rules for mixed calls and scoped resources.
+* [NestedCatchLift.v](../theories/Palladium/NestedCatchLift.v)
+  embeds the earlier single-list form. Lowering commutes with this
+  translation, including rejection. The source relation, service
+  requirements and generated jobs are preserved.
+* [NestedCatchProjection.v](../theories/Palladium/NestedCatchProjection.v)
+  projects each completed path and transfers the evidence needed for
+  later operations. The latter requires progress for the binding's
+  own error services. [NestedCatchServices.v](../theories/Palladium/NestedCatchServices.v)
+  discharges those obligations from the supplied Iris protocols.
+  The [generated Echo test](compiled-callbacks.md#nested-handlers-in-a-single-native-history)
+  uses the same public readiness proof for both functions.
+
+#### Rebinding a caught name
+
+```python
+def rebound_local(fail, kind, manager, echo):
+    try:
+        return fail(manager)
+    except kind as err:
+        try:
+            with manager as err:
+                raise
+            return echo(err)
+        finally:
+            echo(err)
+```
+
+The [checked body](../theories/Palladium/ReboundProgram.v) starts
+with four input locals. The handler adds a fifth slot for the
+exception 13. Entering the manager writes 6 to a new slot for the
+same name. The [manager methods](../theories/Palladium/ReboundEffects.v)
+are Python callables stored directly on the class. Each method calls
+Echo, once with 6 at entry and once with the exception during exit.
+
+The bare `raise` reads 13 from the active handler. The manager writes
+6 back to the fifth slot on both paths, even when propagation skips
+the return. [ReboundTrace.v](../theories/Palladium/ReboundTrace.v)
+proves that cleanup receives 6 in either case. The handler then
+clears the fifth slot. [ReboundSafety.v](../theories/Palladium/ReboundSafety.v)
+gives an execution and Iris safety from the initialized graph, with
+all four original inputs live. Suppression returns a new root for 6.
+Propagation leaves 13 pending. The initial failure and the truth
+of the exit result are supplied by runtime services.
+
+The [C binding](compiled-callbacks.md#rebinding-inside-a-manager)
+replaces Echo throughout this example and proves agreement on every
+completed result and final public state given space for one native call.
 
 #### Using one proof across bindings
 
@@ -2528,6 +2729,12 @@ vector left by an exceptional prefix. A concrete binding may admit
 fewer results. Progress and terminating executions require their own
 proofs.
 
+[JobProjection.v](../theories/Palladium/JobProjection.v) lifts this
+comparison to two operational jobs with exact completed effects.
+For a deterministic public result and world, one concrete witness
+also proves the converse. The theorem retains the pending indicator
+and any extra facts proved about the private witness.
+
 [StatementServices.v](../theories/Palladium/StatementServices.v)
 lifts the needed expression services into the extended world and
 hides private state in the resulting Iris contract. Calls may change
@@ -2535,6 +2742,220 @@ that state, including inside a handler. The
 [generated Echo example](compiled-callbacks.md#rebinding-a-local-before-catching-an-error)
 uses these rules with its private C memory, installation invariant and
 history of increments. The original public postcondition still applies.
+
+#### Running a statement as a callback
+
+A caller can pass a zero-argument closure to Relay. For example,
+`relay(lambda: rebound_local(fail, kind, manager, echo))` calls
+the [handler above](#rebinding-a-caught-name) with the four captured
+objects. This example starts with no active exception. The stack
+holds Relay's return address while the handler runs its own methods
+and calls Echo. The handler's result is either object 6 or exception
+13. Its local slots stay private.
+
+[JobFrame.v](../theories/Palladium/JobFrame.v) installs a sequential
+job as a participant. Each body step advances its program counter
+inside the caller's machine. A final step returns to the suspended
+stack only if the pending indicator matches the returned object or
+exception. [JobFrameRuns.v](../theories/Palladium/JobFrameRuns.v)
+proves this operational correspondence with exact step counts, and
+[JobFrameWP.v](../theories/Palladium/JobFrameWP.v) transfers an Iris
+proof of the body to the shared calling convention.
+
+[StatementFrame.v](../theories/Palladium/StatementFrame.v) acquires
+fresh roots for each local, the code and tables, and the supplied
+handler slots. It releases the final locals separately from the
+caller's original argument loans. The entry rule requires the chosen
+inputs and active scope to be live, and the body proof to use that
+scope. This models a supplied environment. Inferring closure captures,
+globals and exception state from source is outside this rule.
+[JobFrameGraph.v](../theories/Palladium/JobFrameGraph.v) links
+these jobs to the abstract native protocol.
+
+[ReboundRelay.v](../theories/Palladium/ReboundRelay.v) derives the
+four inputs and code liveness from the closure's strong edges.
+[ReboundRelaySafety.v](../theories/Palladium/ReboundRelaySafety.v)
+proves safety and a completed run from roots for just Relay and the
+closure. The callee has an explicit inner registry for the Python
+manager methods and Echo. It shares the enclosing runtime state
+throughout. The [generated C run](compiled-callbacks.md#calling-a-handler-through-relay)
+also tracks private temporary storage during reentry.
+
+#### Reading a handler from a frame
+
+```python
+def inspect_current(reader):
+    return reader()
+```
+
+[HandledProgram.v](../theories/Palladium/HandledProgram.v) checks a
+single positional argument and evaluates this call. The receiver of
+the call is whatever the caller passed. Choosing the known reader
+models the behavior of `sys.exception` for these inputs. Two other
+entries return a different object or raise. None of these rules
+assumes a fixed global binding.
+
+| Reader | Current slot | Outer slots, nearest first | Outcome |
+| --- | --- | --- | --- |
+| 52 | Empty | Empty, 13 | Return 13 |
+| 52 | 17 | 13 | Return 17 |
+| 52 | Empty | No outer handler | Return the Python `None` object 12 |
+| 55 | 17 | 13 | Return 6 |
+| 56 | 17 | 13 | Raise 13 |
+
+[HandledRead.v](../theories/Palladium/HandledRead.v) proves that
+the raw reader shares the [state getter](../theories/Iris/State.v)
+contract when the state model exposes the same visible handler.
+A new reference to the selected exception is independent of the
+root for the handler and any pending exception. An empty result
+requires no exception root. [HandledTask.v](../theories/Palladium/HandledTask.v)
+takes a separate reference to `None` in this case. The raw read
+preserves even an unrelated pending indicator. The Python frame
+starts with a clear indicator.
+
+[NativeFrame.v](../theories/Palladium/NativeFrame.v) uses the
+same job rules on the native side of a call. [HandledSafety.v](../theories/Palladium/HandledSafety.v)
+proves the result and safety from live input and handler roots,
+given a reader with this contract and exact completing runs.
+The proof applies to a single runtime operation and to
+[a generated helper](compiled-callbacks.md#returning-an-optional-reference).
+
+#### Reading the handler during cleanup
+
+A handler can obtain the caught exception through a call even if it
+has no local name for that exception. Here `inspect_current` is the
+Python frame above.
+
+```python
+def observe_work(work, inspect_current, reader, cleanup):
+    try:
+        try:
+            return work()
+        except:
+            return inspect_current(reader)
+    finally:
+        inspect_current(cleanup)
+```
+
+[ReadDuring.v](../theories/Palladium/ReadDuring.v) checks this program
+and a version with `return inspect_current(cleanup)` in the last line.
+Suppose the caller is handling exception 17, `work` raises 13 and
+`cleanup` reads the current exception. The same exception can occur in
+several slots. Each occupied slot owns its own reference.
+
+| Handler action | Active during cleanup | Discard cleanup result | Return cleanup result |
+| --- | --- | --- | --- |
+| Read the current exception | 17 | Return 13 | Return 17 |
+| Raise 13 again | 13 | Raise 13 | Return 13 |
+| Return an unrelated object 6 | 17 | Return 6 | Return 17 |
+
+[ReadDuringRuns.v](../theories/Palladium/ReadDuringRuns.v) derives
+every completion from ordinary expression evaluation and the
+handler and cleanup rules. [ScopeLoan.v](../theories/Palladium/ScopeLoan.v)
+lets a runtime expose the current handler slots to a call or keep
+them private. Both choices require the slots back at the new world.
+The right to pop the saved frame stays with its caller.
+[StatementLink.v](../theories/Palladium/StatementLink.v) uses this
+split for calls in expressions and in manager entry and exit.
+[CatchLink.v](../theories/Palladium/CatchLink.v) also supports it
+while matching a typed handler.
+
+[ReadDuringWP.v](../theories/Palladium/ReadDuringWP.v) loans the
+current stack to the selected reader. Only that stack can justify
+the dispatch label. The [class profile](../theories/Palladium/DirectManagers.v)
+has no descriptors, and these two programs use no managers.
+[ReadDuringSafety.v](../theories/Palladium/ReadDuringSafety.v)
+combines safety with a completing run and liveness of the result,
+locals, code and outer exceptions. The same proof covers the
+[generated C reader](compiled-callbacks.md#reading-from-a-checked-handler).
+
+#### Reading the handler in a context manager
+
+```python
+def probe_manager(manager, work, seen):
+    with manager as seen:
+        return work()
+    return seen
+```
+
+[ReaderManager.v](../theories/Palladium/ReaderManager.v) stores two
+callable objects on the manager's class. Both are Python frames
+that call the same native reader. They have different code objects
+and arities. The entry method reads the enclosing exception 17
+and writes it into the old `seen` slot. If `work` raises 13,
+[ReaderMethods.v](../theories/Palladium/ReaderMethods.v) proves
+that the exit method sees 13. If the caller keeps a reference to
+the original `seen`, that copy survives assignment even when the
+body raises that same object.
+
+[ReaderManagerRuns.v](../theories/Palladium/ReaderManagerRuns.v)
+checks that a true verdict continues with `return seen`, a false
+verdict propagates 13, and a failed test replaces 13 with 16.
+Ordinary returns bypass the truth test. This version takes a
+truth test as a runtime service. The next version discharges that
+assumption for a checked Python method.
+
+[ReaderRegistry.v](../theories/Palladium/ReaderRegistry.v) shares
+the scope and frame proof with the cleanup example.
+[ReaderManagerSafety.v](../theories/Palladium/ReaderManagerSafety.v)
+checks the final local vector, result ownership and independent
+caller roots. [ReadManagerClient.v](../examples/c_functions/ReadManagerClient.v)
+uses the generated C getter in both methods and in the body. Its
+`three_getters` case makes the body return the outer exception,
+so three owned reads can refer to the same identity.
+
+[ReaderRelay.v](../theories/Palladium/ReaderRelay.v) puts the
+throwing case inside a zero-argument closure and passes it to a
+native relay. The closure holds the code object and three inputs.
+The active handler comes from the invocation. The same
+[ownership proof](../theories/Palladium/ReaderRelaySafety.v)
+works with an abstract reader or with a
+[generated C reader inside the relay](compiled-callbacks.md#two-generated-helpers-in-one-call).
+It accounts for the suspended relay argument independently of
+the roots held inside the closure.
+
+#### Running a Python truth test during exit
+
+```python
+def __bool__(self):
+    return check(self, reader())
+```
+
+The exit method returns the exception that the body raised. The
+manager must test the truth of that object while the handler is
+still active. [CheckedVerdict.v](../theories/Palladium/CheckedVerdict.v)
+finds `__bool__` on the class of object 13 and uses a function
+descriptor to pass the receiver. Both this method and `check`
+are checked Python frames. The reader selects the active object,
+so the two arguments to `check` denote the same exception.
+
+| What `check` does | Effect on the enclosing function |
+| --- | --- |
+| Returns the true singleton | Suppress the error and return the saved outer exception 17 |
+| Returns the false singleton | Propagate 13 |
+| Returns its second argument | Reject the non-Boolean result and raise the reserved type error 16 |
+| Invokes another callback that raises 13 | Raise 13 from inside the method |
+
+[VerdictResult.v](../theories/Palladium/VerdictResult.v) relates
+the executable check to [Runtime.MethodTruth](../theories/Runtime/MethodTruth.v).
+The slot evidence makes the length conversion irrelevant. This
+specialization assumes stable singleton identities, a reserved type
+error and effect-free releases of the result and target. It leaves
+the callback's own effects unrestricted. [VerdictJob.v](../theories/Palladium/VerdictJob.v)
+and [VerdictWP.v](../theories/Palladium/VerdictWP.v) sequence the
+call and conversion. The handler root survives even if the unused
+return value aliases it. On success the verdict itself is a scalar.
+
+[ManagerTest.v](../theories/Palladium/ManagerTest.v) installs the
+test in the existing statement machine. [CheckedManager.v](../theories/Palladium/CheckedManager.v)
+proves that every completed run gives exactly the earlier service
+outcome, including the resulting locals. The comparison is at
+the manager boundary. A false result and a new raise of the same
+object have different executions. [CheckedManagerWP.v](../theories/Palladium/CheckedManagerWP.v)
+uses the ordinary call and scope rules. [CheckedManagerSafety.v](../theories/Palladium/CheckedManagerSafety.v)
+also covers a normal return, which bypasses the entire truth test.
+The [mixed example](compiled-callbacks.md#two-generated-helpers-in-one-call)
+runs the generated handler getter during truth conversion.
 
 ### Reusing a proof with a partial runtime
 

@@ -672,7 +672,38 @@ def select_handler(fail, probe, first, second, echo, x):
         return echo(second)
 
 
+if len(sys.argv) > 3:
+    fields = c.PyDLL(sys.argv[3])
+    get_context = fields.client_context
+    get_context.argtypes, get_context.restype = [obj], ptr
+    clear_context = fields.client_set_context
+    clear_context.argtypes, clear_context.restype = [obj, ptr], None
+    drop_context = c.pythonapi.Py_DecRef
+    drop_context.argtypes, drop_context.restype = [ptr], None
+
+
+def check_capture(escaping, original):
+    assert sys.exception() is None
+    before = sys.getrefcount(original)
+    address = get_context(escaping)
+    if escaping is original:
+        assert address is None and sys.getrefcount(original) == before
+        clear_context(escaping, None)
+        assert get_context(escaping) is None
+        return
+    assert address == id(original)
+    try:
+        assert sys.getrefcount(original) == before + 1
+        clear_context(escaping, None)
+        assert get_context(escaping) is None and sys.getrefcount(original) == before
+        assert c.cast(address, obj).value is original
+    finally:
+        drop_context(address)
+    assert sys.getrefcount(original) == before - 1
+
+
 def check_handler(case, first, second, count):
+    escaping = None
     original = BodyError()
     replacement = RuntimeError()
     seen = []
@@ -696,12 +727,15 @@ def check_handler(case, first, second, count):
         sys.setprofile(observe)
         result = select_handler(fail, probe, first, second, echo_fn, original)
     except BodyError as error:
+        escaping = error
         assert case == "miss"
         assert error is original and error.__context__ is None
     except TypeError as error:
+        escaping = error
         assert case in ("invalid", "nested")
         assert error.__context__ is original
     except RuntimeError as error:
+        escaping = error
         assert case == "guard_error"
         assert error is replacement and error.__context__ is original
     else:
@@ -711,6 +745,8 @@ def check_handler(case, first, second, count):
         sys.setprofile(profile)
     assert sys.exception() is None
     assert seen == [None if case == "success" else original] * count
+    if len(sys.argv) > 3 and escaping is not None:
+        check_capture(escaping, original)
 
 
 check_handler("success", (BodyError, "field"), FamilyError, 1)
@@ -721,3 +757,510 @@ check_handler("miss", (), MissError, 2)
 check_handler("invalid", (BodyError, "field"), FamilyError, 1)
 check_handler("nested", ((MissError, FamilyError),), FamilyError, 1)
 check_handler("guard_error", BodyError, FamilyError, 0)
+
+
+# The value in the caught local is independent of the exception
+# currently being handled by the finally suite.
+def caught_local(fail, probe, target, use, cleanup, base, x):
+    try:
+        return fail(x)
+    except probe(target) as err:
+        try:
+            return use(err)
+        finally:
+            cleanup(err)
+    except probe(base) as err:
+        try:
+            raise
+        finally:
+            cleanup(err)
+
+
+def check_bound_local(case):
+    escaping = None
+    original = BodyError()
+    replacement = RuntimeError()
+    x = object()
+    seen = []
+    cleared = []
+
+    def failure(arg):
+        if sys.exception() is None:
+            assert arg is x
+            raise original
+        assert arg is sys.exception() is original
+        raise replacement
+
+    def observe(frame, event, fn):
+        if frame.f_code is not caught_local.__code__:
+            return
+        if event == "c_call" and fn is echo_fn:
+            seen.append((frame.f_locals.get("err"), sys.exception()))
+        elif event == "return":
+            cleared.append("err" not in frame.f_locals)
+
+    first = case in ("give_back", "fail_use", "fail_cleanup")
+    target = BodyError if first else MissError
+    base = MissError if case == "miss" else FamilyError
+    use = failure if case == "fail_use" else echo_fn
+    cleanup = failure if case in ("fail_cleanup", "fail_raise") else echo_fn
+    profile = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = caught_local(failure, echo_fn, target, use, cleanup, base, x)
+    except BodyError as error:
+        escaping = error
+        assert case in ("raise", "miss")
+        assert error is original and error.__context__ is None
+    except RuntimeError as error:
+        escaping = error
+        assert case in ("fail_use", "fail_cleanup", "fail_raise")
+        assert error is replacement and error.__context__ is original
+    else:
+        assert case == "give_back" and result is original
+    finally:
+        sys.setprofile(profile)
+    assert sys.exception() is None
+    assert cleared == [True]
+    expected = [(None, original)] * (1 if first else 2)
+    if first and use is echo_fn:
+        expected.append((original, original))
+    if case != "miss" and cleanup is echo_fn:
+        expected.append((original, replacement if case == "fail_use" else original))
+    assert seen == expected
+    if len(sys.argv) > 3 and escaping is not None:
+        check_capture(escaping, original)
+
+
+for bound_case in ("give_back", "fail_use", "fail_cleanup", "raise", "fail_raise", "miss"):
+    check_bound_local(bound_case)
+
+
+# The handler restores the outer exception before a normal return
+# reaches cleanup. A failed match leaves the second one propagating.
+def layered(fail, first, second, echo, x):
+    try:
+        return fail(x)
+    except echo(first) as outer:
+        try:
+            try:
+                return fail(outer)
+            except echo(second) as inner:
+                return echo(inner)
+        finally:
+            echo(outer)
+
+
+def layered_raise(fail, first, second, echo, x):
+    try:
+        return fail(x)
+    except echo(first) as outer:
+        try:
+            try:
+                return fail(outer)
+            except echo(second) as inner:
+                return echo(inner)
+        finally:
+            raise
+
+
+def check_layered(function, second, matches):
+    original = LookupError()
+    replacement = ValueError()
+    x = object()
+    seen = []
+    cleared = []
+
+    def failure(arg):
+        if sys.exception() is None:
+            assert arg is x
+            raise original
+        assert arg is original is sys.exception()
+        raise replacement
+
+    def observe(frame, event, fn):
+        if frame.f_code is not function.__code__:
+            return
+        if event == "c_call" and fn is echo_fn:
+            slots = frame.f_locals
+            seen.append((slots.get("outer"), slots.get("inner"), sys.exception()))
+        elif event == "return":
+            cleared.append("inner" not in frame.f_locals and "outer" not in frame.f_locals)
+
+    profile = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = function(failure, LookupError, second, echo_fn, x)
+    except LookupError as error:
+        assert matches and function is layered_raise and error is original
+    except ValueError as error:
+        assert not matches and error is replacement
+    else:
+        assert matches and function is layered and result is replacement
+    finally:
+        sys.setprofile(profile)
+    assert sys.exception() is None and cleared == [True]
+    assert replacement.__context__ is original and original.__context__ is None
+    expected = [(None, None, original), (original, None, replacement)]
+    if matches:
+        expected.append((original, replacement, replacement))
+    if function is layered:
+        expected.append((original, None, original if matches else replacement))
+    assert seen == expected
+
+
+for layered_function in (layered, layered_raise):
+    for second_target in (ValueError, Exception, (TypeError, Exception), LookupError, ()):
+        check_layered(layered_function, second_target, issubclass(ValueError, second_target))
+
+
+# Follow the original exception after removing the final context edge.
+# Discard tracebacks to keep unrelated frame cycles out of this check.
+def retain_context():
+    def fail(arg):
+        raise BodyError()
+
+    def cleanup(arg):
+        raise RuntimeError()
+
+    try:
+        caught_local(fail, echo_fn, BodyError, echo_fn, cleanup, FamilyError, object())
+    except RuntimeError as error:
+        escaping = error
+    else:
+        raise AssertionError("cleanup failed to replace the result")
+    escaping.__traceback__ = None
+    escaping.__context__.__traceback__ = None
+    saved = weakref.ref(escaping.__context__)
+    address = get_context(escaping)
+    assert address == id(saved())
+    clear_context(escaping, None)
+    assert get_context(escaping) is None
+    return address, saved
+
+
+if len(sys.argv) > 3:
+    address, saved = retain_context()
+    try:
+        gc.collect()
+        assert saved() is not None and id(saved()) == address
+    finally:
+        drop_context(address)
+    gc.collect()
+    assert saved() is None
+
+
+# Rebinding a caught local does not change the active exception.
+# The manager stores two ordinary callables, with no descriptor binding.
+def rebound_local(fail, kind, manager, echo):
+    try:
+        return fail(manager)
+    except kind as err:
+        try:
+            with manager as err:
+                raise
+            return echo(err)
+        finally:
+            echo(err)
+
+
+def check_rebound_local(suppress, nested):
+    events = []
+    seen = []
+    cleared = []
+    replacement = object()
+
+    class Marker(Exception):
+        def __bool__(self):
+            assert self is sys.exception() is original
+            return suppress
+
+    original = Marker()
+
+    class Enter:
+        def __call__(self):
+            assert sys.exception() is original
+            return echo_fn(replacement)
+
+    class Exit:
+        def __call__(self, kind, error, tb):
+            assert kind is Marker and error is sys.exception() is original
+            assert tb is error.__traceback__
+            return echo_fn(error)
+
+    class Manager:
+        __enter__ = Enter()
+        __exit__ = Exit()
+
+    manager = Manager()
+
+    def failure(arg):
+        assert arg is manager and sys.exception() is None
+        raise original
+
+    def observe(frame, event, fn):
+        if fn is relay:
+            events.append(event)
+        elif event == "c_call" and fn is echo_fn:
+            events.append("echo")
+            assert sys.exception() is original
+            if frame.f_code is Enter.__call__.__code__:
+                seen.append(replacement)
+            elif frame.f_code is Exit.__call__.__code__:
+                seen.append(frame.f_locals["error"])
+            else:
+                assert frame.f_code is rebound_local.__code__
+                seen.append(frame.f_locals["err"])
+        elif event == "return" and frame.f_code is rebound_local.__code__:
+            cleared.append("err" not in frame.f_locals)
+
+    def thunk():
+        return rebound_local(failure, Marker, manager, echo_fn)
+
+    profile = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = relay(thunk) if nested else thunk()
+    except Marker as error:
+        assert not suppress and error is original and error.__context__ is None
+    else:
+        assert suppress and result is replacement
+    finally:
+        sys.setprofile(profile)
+    assert sys.exception() is None
+    assert cleared == [True]
+    assert seen == [replacement, original] + [replacement] * (2 if suppress else 1)
+    expected = ["echo"] * len(seen)
+    if nested:
+        expected = ["c_call", *expected, "c_return" if suppress else "c_exception"]
+    assert events == expected
+
+
+for via_relay in (False, True):
+    check_rebound_local(False, via_relay)
+    check_rebound_local(True, via_relay)
+
+
+# A selected native reader can report an empty slot without an error.
+def inspect_current(reader):
+    return reader()
+
+
+def check_reader(read):
+    outer = ValueError()
+    inner = IndexError()
+    marker = object()
+    assert inspect_current(read) is None
+    try:
+        raise outer
+    except ValueError:
+        before = sys.getrefcount(outer)
+        for _ in range(12):
+            assert inspect_current(read) is outer
+        assert sys.getrefcount(outer) == before
+        assert inspect_current(lambda: marker) is marker
+        assert inspect_current(read) is outer
+
+        def fail():
+            raise inner
+
+        try:
+            inspect_current(fail)
+        except IndexError as caught:
+            assert inspect_current(read) is caught is inner
+            assert caught.__context__ is outer
+        else:
+            raise AssertionError("replacement reader did not raise")
+        assert inspect_current(read) is outer
+    assert inspect_current(read) is None
+
+
+check_reader(sys.exception)
+if len(sys.argv) > 2:
+    get_handled = c.PyDLL(sys.argv[2]).client_get_handled
+    get_handled.argtypes, get_handled.restype = [], ptr
+    release = c.pythonapi.Py_DecRef
+    release.argtypes, release.restype = [ptr], None
+
+    def read_handled():
+        address = get_handled()
+        if address is None:
+            return None
+        try:
+            return c.cast(address, obj).value
+        finally:
+            release(address)
+
+    check_reader(read_handled)
+
+
+def observe_work(work, inspect_current, reader, cleanup):
+    try:
+        try:
+            return work()
+        except:
+            return inspect_current(reader)
+    finally:
+        inspect_current(cleanup)
+
+
+def replace_work(work, inspect_current, reader, cleanup):
+    try:
+        try:
+            return work()
+        except:
+            return inspect_current(reader)
+    finally:
+        return inspect_current(cleanup)
+
+
+def check_reader_cleanup(read):
+    caught, outer = ValueError(), IndexError()
+    marker = object()
+    seen = []
+
+    def inspect_call(fn):
+        seen.append((fn, read()))
+        return inspect_current(fn)
+
+    def fail():
+        raise caught
+
+    def success():
+        return marker
+
+    assert replace_work(fail, inspect_call, read, read) is None
+    assert seen == [(read, caught), (read, None)]
+    try:
+        raise outer
+    except IndexError:
+        seen.clear()
+        assert observe_work(fail, inspect_call, read, read) is caught
+        assert seen == [(read, caught), (read, outer)]
+        seen.clear()
+        assert replace_work(fail, inspect_call, read, read) is outer
+        assert seen == [(read, caught), (read, outer)]
+        seen.clear()
+        assert replace_work(fail, inspect_call, fail, read) is caught
+        assert seen == [(fail, caught), (read, caught)]
+        seen.clear()
+        try:
+            observe_work(fail, inspect_call, fail, read)
+        except ValueError as error:
+            assert error is caught
+        else:
+            raise AssertionError("a discarded cleanup read suppressed an exception")
+        assert seen == [(fail, caught), (read, caught)]
+        assert read() is outer
+        seen.clear()
+        assert observe_work(success, inspect_call, fail, read) is marker
+        assert seen == [(read, outer)]
+        seen.clear()
+        try:
+            observe_work(fail, inspect_call, read, fail)
+        except ValueError as error:
+            assert error is caught
+        else:
+            raise AssertionError("a failing cleanup returned normally")
+        assert seen == [(read, caught), (fail, outer)]
+        assert read() is outer
+    assert read() is None
+
+
+check_reader_cleanup(sys.exception)
+if len(sys.argv) > 2:
+    check_reader_cleanup(read_handled)
+
+
+def probe_manager(manager, work, seen):
+    with manager as seen:
+        return work()
+    return seen
+
+
+def check_probe_manager(read, verdict, normal, nested):
+    calls = []
+    failure = LookupError()
+
+    class Outer(Exception):
+        def __bool__(self):
+            raise AssertionError("normal exit checked the truth of the result")
+
+    def check(receiver, active):
+        assert receiver is active is old
+        calls.append("truth")
+        if verdict == "active":
+            return active
+        if verdict == "raise":
+            raise old
+        if verdict is None:
+            raise failure
+        return verdict
+
+    class Marker(Exception):
+        def __bool__(self):
+            return check(self, read())
+
+    outer, old = Outer(), Marker()
+
+    class Enter:
+        def __call__(self):
+            calls.append("enter")
+            active = read()
+            assert active is outer
+            return active
+
+    class Exit:
+        def __call__(self, kind, value, tb):
+            calls.append("exit")
+            active = read()
+            if normal:
+                assert kind is value is tb is None and active is outer
+            else:
+                assert kind is Marker and tb is old.__traceback__
+                assert active is value is old
+            return active
+
+    class Manager:
+        __enter__ = Enter()
+        __exit__ = Exit()
+
+    def work():
+        calls.append("work")
+        if normal:
+            return read()
+        raise old
+
+    def invoke():
+        assert read() is outer
+        return probe_manager(Manager(), work, outer if normal else old)
+
+    try:
+        raise old
+    except Marker:
+        try:
+            raise outer
+        except Outer:
+            try:
+                result = relay(invoke) if nested else invoke()
+            except Marker as error:
+                assert not normal and verdict in (False, "raise") and error is old
+            except TypeError as error:
+                assert not normal and verdict == "active"
+                assert error.__context__ is old
+            except LookupError as error:
+                assert not normal and verdict is None and error is failure
+                assert error.__context__ is old
+            else:
+                assert (normal or verdict is True) and result is outer
+            assert read() is outer
+        assert read() is old
+    assert read() is None
+    assert calls == ["enter", "work", "exit"] + ([] if normal else ["truth"])
+
+
+for getter in [sys.exception] + ([read_handled] if len(sys.argv) > 2 else []):
+    for via_relay in (False, True):
+        for decision in (False, True, "active", "raise", None):
+            check_probe_manager(getter, decision, False, via_relay)
+        check_probe_manager(getter, None, True, via_relay)

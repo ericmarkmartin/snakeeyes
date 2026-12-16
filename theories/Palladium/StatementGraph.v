@@ -33,13 +33,13 @@ Definition statement_sites := sites_under false.
 Lemma no_statement_ops ops : statement_ops ops = [] -> service_sites SharedCalls ops = [].
 Proof. rewrite /statement_ops. by destruct (service_sites SharedCalls ops). Qed.
 
-Lemma services_under `{EqDecision Name} {W Slot}
+Lemma services_scoped `{EqDecision Name} {W Slot}
     `{Countable Id, !objectsG Σ Id} (api : handler_stack Id -> expression_runtime W Id)
-    (model : handler_stack Id -> context_model W Id Slot Id) table γ heap (extra : W -> iProp Σ)
+    (model : handler_stack Id -> context_model W Id Slot Id) table γ heap (extra : handler_stack Id -> W -> iProp Σ)
     (missing : inactive_service W Id) t names (s : Stmt.statement Name) code xs w active :
   (active = true -> ∀ u, raise_ready missing t u) ->
   check_statement table names s = Some code -> sites_under active code = [] ->
-  statement_needs_with api model table (λ scope, statement_services (api scope) table γ heap extra)
+  statement_needs_with api model table (λ scope, statement_services (api scope) table γ heap (extra scope))
     missing t names s code xs w.
 Proof.
   revert t names code xs w active. induction s as
@@ -64,6 +64,16 @@ Proof.
     intros Hactive z. destruct prior as [x|e]; [by apply Hv|by apply (raise_active _ _ _ e)].
   - intros [= <-] Hsites. apply Hv. by destruct active.
 Qed.
+
+Lemma services_under `{EqDecision Name} {W Slot}
+    `{Countable Id, !objectsG Σ Id} (api : handler_stack Id -> expression_runtime W Id)
+    (model : handler_stack Id -> context_model W Id Slot Id) table γ heap (extra : W -> iProp Σ)
+    (missing : inactive_service W Id) t names (s : Stmt.statement Name) code xs w active :
+  (active = true -> ∀ u, raise_ready missing t u) ->
+  check_statement table names s = Some code -> sites_under active code = [] ->
+  statement_needs_with api model table (λ scope, statement_services (api scope) table γ heap extra)
+    missing t names s code xs w.
+Proof. apply (services_scoped api model table γ heap (λ _,extra)). Qed.
 
 Lemma no_statement_services `{EqDecision Name} {W Slot}
     `{Countable Id, !objectsG Σ Id} (api : handler_stack Id -> expression_runtime W Id)

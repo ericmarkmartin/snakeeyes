@@ -123,19 +123,46 @@ Section StackRuns.
   Local Notation actual := (λ t, replace_calls api (call (stack_semantics (p t)))).
   Local Notation model := (λ t, stack_context p t config).
 
+  (* Keep the statement compiler independent of a particular
+     interpreter for manager calls, including the truth operation. *)
+  Theorem stack_statement_using
+      (contexts : handler_stack Id -> context_model W Id Slot Id)
+      (jobs : handler_stack Id -> manager_jobs (W * option Id) Id Id Id)
+      (unused : handler_stack Id -> Id -> effect W Id Id)
+      (Hjobs : ∀ t, manager_effects (contexts t) (unused t) (jobs t))
+      (select : handler_stack Id -> Id -> list Id -> W -> destination F N)
+      missing names (source : Stmt.statement Name) code xs w :
+    returns_from seg -> (∀ t, p t = mixed (select t) python (native t)) ->
+    check_parameters table names (length xs) source = Some code ->
+    job_effect (statement_job_with jobs
+      (λ t ys, inline_job (p t) (embed_code seg) table (body_inputs ys)) missing s code xs) w None
+      (evaluate_statement_with actual contexts table missing s names source xs w) local_pending.
+  Proof.
+    intros Hr Hp Hcheck. apply parameters_valid in Hcheck as (_ & Hlen & Hchecked).
+    apply (statement_exact_with actual contexts table _ _ _ Hjobs); try done.
+    intros t ns result ops ys u Hys Hcode.
+    destruct (object_code_valid _ _ _ _ ys Hys Hcode) as [Hargs [Hlower _]].
+    rewrite (Hp t). by apply (inline_effect (select t) api python seg (native t) _ _ _ Hr).
+  Qed.
+
+  Theorem stack_statement_exact_at
+      (select : handler_stack Id -> Id -> list Id -> W -> destination F N)
+      missing names (source : Stmt.statement Name) code xs w :
+    returns_from seg -> (∀ t, p t = mixed (select t) python (native t)) ->
+    check_parameters table names (length xs) source = Some code ->
+    job_effect (statement_stack_with p s config (embed_code seg) table missing code xs) w None
+      (evaluate_statement_with actual model table missing s names source xs w) local_pending.
+  Proof.
+    apply (stack_statement_using model _ _
+      (λ t, stack_manager_effects p t config (none_value config))).
+  Qed.
+
   Theorem stack_statement_exact_with missing names (source : Stmt.statement Name) code xs w :
     returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
     check_parameters table names (length xs) source = Some code ->
     job_effect (statement_stack_with p s config (embed_code seg) table missing code xs) w None
       (evaluate_statement_with actual model table missing s names source xs w) local_pending.
-  Proof.
-    intros Hr Hp Hcheck. apply parameters_valid in Hcheck as (_ & Hlen & Hchecked).
-    apply (statement_exact_with actual model table _ _ _
-      (λ t, stack_manager_effects p t config (none_value config))); try done.
-    intros t ns result ops ys u Hys Hcode.
-    destruct (object_code_valid _ _ _ _ ys Hys Hcode) as [Hargs [Hlower _]].
-    rewrite (Hp t). by apply (inline_effect choose api python seg (native t) _ _ _ Hr).
-  Qed.
+  Proof. apply (stack_statement_exact_at (λ _,choose)). Qed.
 
   Theorem stack_statement_exact names (source : Stmt.statement Name) code xs w :
     returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->

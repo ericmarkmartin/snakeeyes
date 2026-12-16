@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Result Effects ExceptionStack Attributes C
   Interop CallExecution NativeExamples NativeStack.
 From SnakeEyes.Palladium Require Import Expression ExpressionMachine ExpressionCalls
   ExpressionFrame FrameSteps ManagerStack StackFailure StatementSlots StatementRaise
-  Statements StatementCheck CatchSource CatchStack CatchHeap.
+  Statements StatementCheck CatchSource CatchStack CatchHeap DirectManagers.
 
 Local Open Scope string_scope.
 Local Open Scope nat_scope.
@@ -73,22 +73,8 @@ Definition checked_stack s := stack_with_error route_guard catch_api no_frames (
 Definition checked_calls s := stack_semantics (checked_stack s).
 Definition effective s := replace_calls catch_api (call (checked_calls s)).
 
-Definition unused_attrs : attribute_model link_world nat unit nat := {|
-  graph := catch_heap;
-  ancestors := λ _ _,[];
-  descriptor := λ _ _,DescriptorSlots None None;
-  plain_name := λ _ _ _,None;
-  invoke_get := λ _ _ _,impossible_effect;
-  invoke_set := λ _ _ _ _,impossible_effect;
-  no_field := λ _ _ _ _ _,False;
-  change_field := λ _ _ _ _ _ _,False;
-  drop_replaced := λ _ _ _,False;
-  general_read := λ _ _ _ _ _,False;
-  general_write := λ _ _ _ _ _ _,False
-|}.
-Definition unused_managers :=
-  ManagerServices unused_attrs (λ _ _ _,16) 12 (λ _,error_type) (λ _ _,None)
-    (λ _ _,succeed false).
+Definition unused_attrs := direct_attributes catch_heap.
+Definition unused_managers := declining_managers catch_heap 12 16 (λ _,error_type).
 Definition checked_context s := stack_context checked_stack s unused_managers.
 Definition catch_scope : handler_stack nat := Handlers None [].
 Definition caught := push_frame (Some 13) catch_scope.

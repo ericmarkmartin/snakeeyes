@@ -7,7 +7,7 @@ From SnakeEyes.Palladium Require Import SavedGlobalModel StatementRaise CatchPat
 Local Open Scope nat_scope.
 
 (* A closed test profile. Exception 13 has class 31. Its replacements
-   are 16 (TypeError) and 17 (a failure while evaluating a guard).
+   are 16 (TypeError) and 17 (a failure during handling).
    Both replacements start with no context. A failure in the scope
    of 13 stores the original as an edge of the replacement. *)
 Definition link_world := (bool * bool)%type.
@@ -30,7 +30,7 @@ Definition catch_base : object_heap nat :=
   (<[35 := Some (global_names [])]>
   (<[36 := Some (global_names [31;6])]>
   (<[37 := Some (global_names [34])]>
-    (gset_to_gmap (Some (global_plain [])) ({[6;8;12;14;40]} : gset nat)))))))))))).
+    (gset_to_gmap (Some (global_plain [])) ({[6;8;12;14;40;41]} : gset nat)))))))))))).
 Definition catch_heap (w : link_world) :=
   <[16 := Some (linked_record 33 w.1)]>
   (<[17 := Some (linked_record 39 w.2)]> catch_base).

@@ -232,6 +232,305 @@ object. [RaiseHistory.v](../examples/c_functions/RaiseHistory.v)
 proves that re-raising itself makes no C call. If the retry raises
 17 while handling 13, cleanup propagates 17.
 
+### Calling from except clauses
+
+The [ordered handlers](palladium.md#checking-except-clauses) have an
+expression such as `except echo(second)` as the next guard. Echo
+runs only when the protected statement raises and every earlier
+guard misses. The [proved histories](../examples/c_functions/CatchRetains.v)
+make the order observable. The numbers below identify objects passed
+to the C import `Py_IncRef`, listed in execution order.
+
+| Case | Echo retains | Outcome |
+| --- | --- | --- |
+| Protected call succeeds | 13 | Returns the argument without testing either guard |
+| First guard matches the exact class | 31, 13 | Returns the caught object |
+| A tuple contains a matching base class | 34, 13 | Returns the caught object |
+| Second guard matches | 32, 30, 30 | Returns the second class |
+| Neither guard matches | 35, 32 | Propagates 13 |
+| Tuple includes an invalid member after a match | 36 | Raises 16 with context 13 |
+| Nested tuple | 37 | Raises 16 with context 13 |
+| First guard raises | None | Raises 17 with context 13 |
+
+The two increments on 30 come from separate calls. The guard
+temporarily owns the class object. The selected suite calls Echo
+again to obtain a new result reference. If validation raises, the
+guard's increment remains in the log after its temporary is released.
+The [native regression](../examples/c_functions/check_c_functions.py)
+also distinguishes exception normalization from the match itself.
+
+[CatchCallbacks.v](../examples/c_functions/CatchCallbacks.v)
+allows the fallback for an unregistered callee to install an
+exception context. [CatchBindings.v](../examples/c_functions/CatchBindings.v)
+maps completed executions back to the public statement, and
+[CatchContract.v](../examples/c_functions/CatchContract.v) proves
+the Iris client contract. The native Echo body executes in Caesium.
+The fallback and invalid-target error remain modeled services.
+
+[CatchHistory.v](../examples/c_functions/CatchHistory.v) composes
+only the selected paths. [CompiledHistory.v](../examples/c_functions/CompiledHistory.v)
+retains the exact history without fixing fresh addresses.
+[CatchVerification.v](../examples/c_functions/CatchVerification.v)
+proves safety for every linked initial state and a witness for every
+case from the example's initial C state. One pair of argument slots
+suffices because each native call finishes before the next starts.
+The final C function table and live heap agree with their initial
+values. Allocation records may grow.
+
+### Owning the context after a handler
+
+[ContextCapture.v](../examples/c_functions/ContextCapture.v)
+follows the typed handler with an abstract transfer of the pending
+exception to the caller. On failure the caller runs the generated
+[context getter](../examples/fields/fields.c) in the same Caesium
+state as Echo. [ContextBinding.v](../examples/c_functions/ContextBinding.v)
+models its `PyException_GetContext` import as a read of the stored
+field. A null pointer means the exception has no context. It does
+not raise a new error.
+
+[UnaryReader.v](../examples/c_functions/UnaryReader.v) checks the
+receiver argument, temporary slot and release in Caesium.
+[ReadContextSafety.v](../examples/c_functions/ReadContextSafety.v)
+proves `generated_report_verified` for all eight paths. Every
+completed execution projects to the [public report](palladium.md#taking-the-escaping-exception).
+One pair of pointer slots suffices for a witness because the getter
+runs after the last Echo call. The proof also covers allocation
+failure, which can loop in this machine.
+
+The [native checker](../examples/c_functions/check_c_functions.py)
+accepts `fields.so` after `c_functions.so` and `state.so`. It
+additionally clears the context field and checks that the returned
+reference still identifies the original exception until released.
+
+### An exception local through cleanup
+
+[CatchLocalVerification.v](../examples/c_functions/CatchLocalVerification.v)
+uses code object 41 for the [two handlers that bind `err`](palladium.md#binding-the-caught-exception).
+The caller has no input reference to exception 13. It can still
+receive a new reference to 13 from `return use(err)` when `use`
+is C Echo. The cleanup call runs before the handler clears its local.
+
+| Selected path | Echo retains in execution order | Result |
+| --- | --- | --- |
+| Body and cleanup succeed | 31, 13, 13 | Returns 13 |
+| Body raises | 31, 13 | Raises 17 |
+| Cleanup discards a saved return by raising | 31, 13 | Raises 17 |
+| Second clause re-raises | 32, 30, 13 | Re-raises 13 |
+| Cleanup replaces a re-raise | 32, 30 | Raises 17 |
+| Neither guard matches | 32, 32 | Re-raises 13 |
+
+The [histories](../examples/c_functions/CatchLocalHistory.v) can
+agree even when different callbacks raise. The [native check](../examples/c_functions/check_c_functions.py)
+also samples the handler's locals and `sys.exception()` on each
+Echo call. In the body-failure case, cleanup receives 13 while
+17 is active. It observes that `err` has been cleared at function
+exit on every path. The formal safety proof and execution witness
+use the generated Echo body with the same import assumptions as
+the other ordered handlers.
+
+### Clearing the stored context
+
+[ClearContextSafety.v](../examples/c_functions/ClearContextSafety.v)
+runs all six cases with the generated Echo, context getter and
+context setter in one function table. The getter and setter run
+after the handler's local is gone. The setter takes a null pointer,
+including when the getter itself returned null. On a normal return
+neither field operation runs.
+
+[HelperMachine.v](../examples/c_functions/HelperMachine.v) and
+[HelperSlots.v](../examples/c_functions/HelperSlots.v) share the
+argument allocation, import, release and result rules across
+readers and writers. [BinaryForward.v](../examples/c_functions/BinaryForward.v)
+checks the two pointer loads and the discarded void result.
+[ClearBinding.v](../examples/c_functions/ClearBinding.v) models
+the stored-field update, assuming no immediate finalizer.
+[ContextRemoval.v](../examples/c_functions/ContextRemoval.v)
+records both slot histories and projects all completed calls to
+the [public proof](palladium.md#keeping-an-exception-after-clearing-its-context-link).
+
+With all three libraries loaded, the native test uses a weak reference
+to observe the lifetime of the original error. It discards traceback
+cycles before clearing the context. The error survives collection
+until the getter's owned reference is released.
+
+### Nested handlers in a single native history
+
+[NestedHandler.v](../examples/c_functions/NestedHandler.v)
+runs both [nested handlers](palladium.md#nesting-typed-handlers)
+with generated Echo. `generated_public_suite` gives the same
+public Iris contract for any checked suite in this profile. Its
+proof projects concrete callbacks, including the context link
+installed by the second failure. As in the earlier examples, the
+failing callback is supplied by an abstract fallback service.
+
+The [native history](../examples/c_functions/LayeredHistory.v)
+starts with two Echo calls. They retain the two exception targets.
+If the inner handler matches, Echo retains 17 as a normal value.
+Cleanup either calls Echo with 13, even when 17 is active, or
+uses bare `raise` without a native call.
+
+[LayeredVerification.v](../examples/c_functions/LayeredVerification.v)
+proves both an execution witness and all-run safety for ten cases.
+The witness requires space for a single Echo call because the calls
+run in sequence. `layered_projected_exit` removes the C state and
+log from any completed execution and reconstructs a completion of
+the abstract job. The [native check](../examples/c_functions/check_c_functions.py)
+also observes `sys.exception()` and the handler's local slots at
+each C call. Both exception targets have disappeared on exit.
+
+### Rebinding inside a manager
+
+In [the body with two bindings for `err`](palladium.md#rebinding-a-caught-name),
+both manager methods run Python frames and call the same generated C
+Echo as the outer body. [GeneratedHandler.v](../examples/c_functions/GeneratedHandler.v)
+lifts the public typing premises through the private C state for all
+three handler examples. [ReboundBinding.v](../examples/c_functions/ReboundBinding.v)
+uses checked Python frames for the two methods.
+
+| Exit decision | Echo retains in execution order | Result |
+| --- | --- | --- |
+| Propagate | 6, 13, 6 | Raises 13 |
+| Suppress | 6, 13, 6, 6 | Returns 6 |
+
+[ScopeHistory.v](../examples/c_functions/ScopeHistory.v) threads the
+private state through acquisition, capture, entry, the body, exit and
+any continuation. The [method proofs](../examples/c_functions/ReboundMethods.v)
+reduce each Python frame to the Echo call it makes. The [combined history](../examples/c_functions/ReboundHistory.v)
+distinguishes the call after suppression from the unconditional cleanup.
+
+[ReboundVerification.v](../examples/c_functions/ReboundVerification.v)
+proves safety and projects every completion to the abstract program
+for any linked C state. With room for one Echo invocation, `rebound_compare`
+also realizes every abstract completion, retaining the exact import
+history. The [native test](../examples/c_functions/check_c_functions.py)
+checks that `__exit__` receives the original exception and that the
+handler discards the replacement local. It uses the real traceback.
+The model uses a missing traceback, represented by the `None` object
+at the method boundary.
+
+### Calling a handler through Relay
+
+Pass the [Python closure](palladium.md#running-a-statement-as-a-callback)
+to C Relay. Its `PyObject_CallNoArgs` import suspends the generated
+C body, leaving both argument slots live. The closure runs the
+handler above, including nested generated Echo calls. On either
+outcome Relay resumes, releases its slots and forwards the result.
+
+[TaskCallbacks.v](../examples/c_functions/TaskCallbacks.v) requires
+a proof that every callable job reached from this import preserves
+live C allocations. [ReboundNative.v](../examples/c_functions/ReboundNative.v)
+discharges that obligation using the handler history. The handler
+can perform many consecutive Echo calls while only one is active
+at a time. Allocator bookkeeping can change between them.
+
+[ReboundNativeSafety.v](../examples/c_functions/ReboundNativeSafety.v)
+proves safety on linked initial states. With space for Relay and
+one Echo at the same time, `relay_manager_compare` proves that
+each abstract return or exception has a generated execution, and
+each generated completion projects to the public program. The
+[native test](../examples/c_functions/check_c_functions.py)
+profiles the corresponding C call, each Echo, then Relay's
+`c_return` or `c_exception`.
+
+### Returning an optional reference
+
+[The Python reader](palladium.md#reading-a-handler-from-a-frame)
+can select [`client_get_handled`](../examples/state/state.c) plus a
+small adapter. This generated C function forwards a call to
+`PyErr_GetHandledException`. A null pointer here means that no
+exception is being handled. Treating it as a failed object call
+would lose the distinction between an empty handler slot and
+a pending exception.
+
+[NullableReader.v](../examples/c_functions/NullableReader.v) uses
+ordinary Caesium instructions and an external service that reads
+the visible handler. Its return rule decodes a nullable pointer
+using distinct, non-null object handles.
+[NullaryForward.v](../examples/c_functions/NullaryForward.v)
+checks the entry block of the generated helper, including the
+absence of argument and local storage.
+[NullableForward.v](../examples/c_functions/NullableForward.v)
+counts five steps on completion, including entry and decoding.
+Caesium can also loop on allocation failure.
+[ForcedWP.v](../theories/Palladium/ForcedWP.v) proves safety in
+both branches and classifies every completing run.
+
+[HandledClient.v](../examples/c_functions/HandledClient.v) proves
+the same Iris reader contract with an arbitrary pending indicator.
+[HandledVerification.v](../examples/c_functions/HandledVerification.v)
+relates all completed calls to the public program and proves
+`getter_verified` for a concrete function table. A completion leaves
+the C state unchanged. This verifies the generated helper with an
+imported getter and a modeled adapter. The
+[native test](../examples/c_functions/check_c_functions.py) compares
+Python handler identities under nesting, restoration and rebinding.
+Supplying `state.so` as a second library also runs the cases through
+the helper and releases each non-null owned reference.
+
+### Reading from a checked handler
+
+[ReadDuringClient.v](../examples/c_functions/ReadDuringClient.v)
+instantiates the reader in a [checked statement](palladium.md#reading-the-handler-during-cleanup).
+The first read can happen inside a newly installed handler, while
+the next one happens in `finally`. A raised exception during
+recovery is active during cleanup. An ordinary return restores the
+outer handler before cleanup. The exact result, surviving roots and
+preserved C state follow from `read_and_cleanup_verified`. The proof
+of `observed_client_projects` relates completions in both directions
+with the public reader, including the case where the same identity
+is caught and raised again. The [native checks](../examples/c_functions/check_c_functions.py)
+record the visible exception on every call, including a failure in
+cleanup itself.
+
+[An additional client](../examples/c_functions/ReadManagerClient.v)
+uses that C helper inside the Python methods of a
+[context manager](palladium.md#reading-the-handler-in-a-context-manager).
+The exit method sees the body's exception on the exceptional
+path and otherwise sees the enclosing handler. The native test
+also checks the order of entry, work, exit and truth conversion.
+This first proof treats truth as an external effect. The linked
+version in [ReadManagerVerdict.v](../examples/c_functions/ReadManagerVerdict.v)
+runs a [Python truth method](palladium.md#running-a-python-truth-test-during-exit)
+that reads the active exception using the generated getter.
+It covers returning a Boolean, returning the active exception
+as an invalid Boolean and raising from a nested call. Both proofs
+use a missing traceback. The native test uses real tracebacks
+and checks the exception context after truth conversion fails.
+
+## Two generated helpers in one call
+
+```python
+relay(lambda: probe_manager(manager, work, old))
+```
+
+[ReadRelay.v](../examples/c_functions/ReadRelay.v) runs the
+generated `client_relay` around the preceding manager. Entry
+and exit both use `client_get_handled`, generated from a different
+translation unit. The `reader_method_verified` theorem also runs
+the getter inside `__bool__`. These calls run with the relay's two automatic
+variables still allocated. The Python closure sees the enclosing
+exception on entry and the failure of `work` on exit.
+
+The resolver [checks the getter](../examples/c_functions/ReaderTable.v)
+before exposing the closure. It requires a nullary helper with no
+local slots and a return of the expected imported call. Unrelated
+function bodies are unrestricted. The concrete theorem installs
+the generated getter and relay in the same Caesium function table.
+The two called services, `PyObject_CallNoArgs` and
+`PyErr_GetHandledException`, still cross an import boundary.
+
+[ReadRelaySafety.v](../examples/c_functions/ReadRelaySafety.v)
+proves that every completed run gives the same result as the
+[abstract relay](../theories/Palladium/ReaderRelay.v), including
+propagated and replacement exceptions. The public theorem
+`public_method_agrees` separately relates the checked method to
+the abstract service without introducing a C state. Exactly the outer pair of
+stack variables is allocated and released. All original allocation
+records, heap bytes and function entries survive. Room for one
+pair suffices to exhibit each corresponding run. Safety permits
+Caesium's allocation failure loop. The native tests run the same
+cases both directly and through the actual relay.
+
 ## More examples
 
 | Python behavior | Consequence checked with generated C |

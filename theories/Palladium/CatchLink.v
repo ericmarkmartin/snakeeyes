@@ -17,7 +17,7 @@ From SnakeEyes.Palladium Require Import StatementSlots WithTail WithTailRuns Wit
   StatementTyping WithLink.
 
 From SnakeEyes.Palladium Require Import StatementLink CatchDecision CatchSource CatchRuns
-  CatchStack CatchWP CatchTyping.
+  CatchStack CatchWP CatchSlotWP CatchTyping ScopeLoan.
 
 Section Execution.
   Context `{EqDecision Name} {W Slot Frame Native A B C K : Type} `{Countable Id, !objectsG Σ Id,
@@ -66,6 +66,42 @@ Section Execution.
     (□ ∀ e x, inactive_control γ heap extra
       (invalid_target (policy (push_frame (Some e) s)) e x))%I.
 
+  Section Calls.
+  Variable loan : handler_stack Id -> W -> iProp Σ.
+  Variable kept : handler_stack Id -> iProp Σ.
+  Hypothesis Hsplit : scope_split γ η extra loan kept.
+  Local Notation service t := (graph_runtime heap γ id (λ w _,loan t w)).
+  Local Notation scoped t := (call_spec (stack_semantics (p t)) (physical δ (service t))
+    hold (stack_call (p t) δ)).
+  Variable select : handler_stack Id -> Id -> list Id -> W -> destination Frame Native.
+  Local Notation services_at := (λ t, statement_services (actual t) table γ heap (loan t)).
+  Local Notation selected_ready :=
+    (try_needs actual model table services_at missing policy s names source code xs w).
+
+  Theorem link_try_at :
+    returns_from seg -> (∀ t, p t = mixed (select t) python (native t)) ->
+    check_try table names (length xs) source = Some code -> selected_ready ->
+    (∀ t, exit_inputs_ready heap (model t) (none_value config)) ->
+    inactive_control γ heap extra missing -∗ invalid -∗ (□ ∀ t, scoped t) -∗
+    (□ ∀ t, method_spec (model t) (state t) hold (ops t lookup_job)) -∗
+    (□ ∀ t, scoped_test_spec (model t) state hold t (ops t verdict_job)) -∗
+    fixed -∗ refs xs -∗ managed w None -∗ proof.
+  Proof.
+    intros Hr Hp Hcheck Hready Hargs.
+    iIntros "#Hinactive #Hinvalid #Hcalls #Hlookup #Htest".
+    iApply (typed_try actual model table services_at state hold fixed δ protocol execute missing policy
+      s names source code xs w Hcheck Hready with "[] [] [] [] [] []").
+    - iApply (statement_rules_at p config api python seg native table identity γ η δ
+        heap extra loan kept Hsplit select Hr Hp Hargs with "Hcalls Hlookup Htest").
+    - iApply managed_recovery.
+    - iApply managed_finally.
+    - iApply (managed_raise with "Hinactive").
+    - iIntros "!>" (e). by iApply managed_access.
+    - iIntros "!>" (e). iApply managed_decision. iIntros "!>" (x). iApply "Hinvalid".
+  Qed.
+
+  End Calls.
+
   Theorem link_try :
     returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
     check_try table names (length xs) source = Some code -> ready ->
@@ -74,18 +110,7 @@ Section Execution.
     (□ ∀ t, method_spec (model t) (state t) hold (ops t lookup_job)) -∗
     (□ ∀ t, scoped_test_spec (model t) state hold t (ops t verdict_job)) -∗
     fixed -∗ refs xs -∗ managed w None -∗ proof.
-  Proof.
-    intros Hr Hp Hcheck Hready Hargs.
-    iIntros "#Hinactive #Hinvalid #Hcalls #Hlookup #Htest".
-    iApply (typed_try actual model table needs state hold fixed δ protocol execute missing policy
-      s names source code xs w Hcheck Hready with "[] [] [] [] []").
-    - iApply (linked_statement_rules p config choose api python seg native table identity γ η δ
-        heap extra Hr Hp Hargs with "Hcalls Hlookup Htest").
-    - iApply managed_recovery.
-    - iApply managed_finally.
-    - iApply (managed_raise with "Hinactive").
-    - iIntros "!>" (e). iApply managed_decision. iIntros "!>" (x). iApply "Hinvalid".
-  Qed.
+  Proof. exact (link_try_at _ _ (retain_scope γ η extra) (λ _,choose)). Qed.
 
   Theorem link_direct_try :
     returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
