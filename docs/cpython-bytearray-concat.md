@@ -137,3 +137,29 @@ pointer before releasing the proxy. These setup and teardown steps
 remain outside the proof. A separate native check keeps both views open
 together, compares their owners, addresses and lengths and reads the
 changed byte through the *first* view.
+
+## A reusable API instance
+
+`ByteArrayConcatApi.wp_array_concat_api` derives the shared
+`CAPI.StringMutation.concat_api` contract for the CPython entry point.
+`wp_client_array_concat_api` applies the existing client proof to this
+instance. Both argument positions independently accept either the
+target or its proxy. The native test covers all four combinations.
+`ByteArrayConcatChoices` keeps the full write permission through both
+acquisitions and divides it between the two copies afterwards.
+
+The instance keeps one rooted nonempty target and a borrowed proxy in
+its runtime. The target's tail stays fixed. Its first byte and the
+memory-error reserve can change. Each successful return adds a fresh
+logical name and its bytes to an Iris ghost map. `ac_private_row`
+connects the exclusive fragment for that name to the physical count-one
+object and its allocation tickets. A result is a privately owned row,
+outside the two admissible input handles. Releasing it retires its
+logical name so later calls can reuse the C address safely.
+
+The contract requires no bound on the sum before the call. Success
+recovers the signed length bound from the stored CPython size word.
+Failure publishes no object and identifies the selected memory error.
+The model records the writes before allocation in either case. It
+specializes the mutation interface to this operation and private
+result release. It makes no claims about unrelated mutation operations.

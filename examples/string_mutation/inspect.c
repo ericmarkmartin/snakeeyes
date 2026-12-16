@@ -87,7 +87,7 @@ static PyObject *inspect_forward(PyObject *left, PyObject *proxy)
     return (Py_NewRef)(left);
 }
 
-PyObject *test_array_rewrite(PyObject *left, int inspect)
+PyObject *test_array_rewrite(PyObject *left, int mode)
 {
     PyType_Slot slots[] = {
         {Py_bf_getbuffer, client_rewrite_buffer},
@@ -110,7 +110,10 @@ PyObject *test_array_rewrite(PyObject *left, int inspect)
         PyErr_SetString(PyExc_ValueError, "expected a nonempty exact bytearray");
     } else {
         ((struct forwarding_buffer *)proxy)->target = left;
-        result = inspect ? inspect_forward(left, proxy) : client_array_concat(left, proxy);
+        if (mode == -1)
+            result = inspect_forward(left, proxy);
+        else
+            result = client_array_concat(mode & 1 ? proxy : left, mode & 2 ? proxy : left);
         ((struct forwarding_buffer *)proxy)->target = NULL;
     }
     Py_DecRef(proxy);

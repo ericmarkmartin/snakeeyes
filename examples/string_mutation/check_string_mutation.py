@@ -143,16 +143,17 @@ for raw in (b"", b"\0", b"left\0right"):
 
 for raw in (b"b", b"w\0xy", b"\xff\0"):
     changed = bytearray(raw)
-    assert array_rewrite(changed, 1) is changed
+    assert array_rewrite(changed, -1) is changed
     assert changed == b"A" + raw[1:]
-    changed[0] = raw[0]
-    before = sys.getrefcount(changed)
-    doubled = array_rewrite(changed, 0)
-    assert changed == b"A" + raw[1:]
-    assert doubled == changed + changed
-    assert doubled is not changed and type(doubled) is bytearray
-    assert sys.getrefcount(changed) == before
-    changed.append(0)
+    for mode in range(4):
+        changed = bytearray(raw)
+        before = sys.getrefcount(changed)
+        doubled = array_rewrite(changed, mode)
+        assert changed == (b"A" + raw[1:] if mode else raw)
+        assert doubled == changed + changed
+        assert doubled is not changed and type(doubled) is bytearray
+        assert sys.getrefcount(changed) == before
+        changed.append(0)
 
 for invalid in (b"bytes", bytearray()):
     fails(ValueError, array_rewrite, invalid, 0)

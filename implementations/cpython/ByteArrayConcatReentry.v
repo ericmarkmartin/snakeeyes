@@ -7,7 +7,8 @@ From SnakeEyes.CPython Require Import GCTrackFrame NoMemoryGuard ReserveState Re
   ByteArrayHeap ByteArrayAcquire ByteArrayNewFrame ByteArrayNewHeader ByteArrayNewReserve
   ByteArrayCopyTable ByteArrayConcatFrame ByteArrayConcat ByteArrayConcatReserve
   ByteArrayConcatBuffer ByteArrayConcatPair ByteArrayConcatKnown ByteArrayConcatGet
-  ByteArrayConcatLength ByteArrayConcatViews ByteArrayConcatProxy ByteArrayConcatLinked.
+  ByteArrayConcatLength ByteArrayConcatViews ByteArrayConcatProxy ByteArrayConcatLinked
+  ByteArrayConcatChoices.
 From SnakeEyes.Examples.StringMutation Require Import Code RewriteSlot.
 
 Local Open Scope Z_scope.
@@ -42,21 +43,9 @@ Section Reentry.
     (ac_views e s (rewritten :: xs) (rewritten :: xs) (ac_changed e proxy h x xs w) -∗ yes) -∗
     ac_visits e s h proxy yes no.
   Proof.
-    iIntros (Hn) "#Hcode Hproxy [Hh Hroot] Hw Hbytes Hleft Hright Hnext".
-    iDestruct "Hh" as "[%Hx Hreceiver]".
-    iApply (ac_buffer_get with "Hcode [$Hreceiver] Hw Hleft"); first done.
-    iIntros "Hh Hw Hleft".
-    iPoseProof (wp_ac_proxy with "Hcode Hproxy Hh Hw Hbytes Hright") as "Hcall".
-    iApply (wp_wand with "Hcall"). iIntros (r)
-      "(%Hr & Hproxy & Hh & Hw & Hright & Hbytes)".
-    iExists 0. iSplit; first done. iApply "Hnext".
-    iAssert (ac_ordered (root γ x) (root γ x) (root γ x)) with "[Hroot]" as "Hroots".
-    { iSplitL "Hroot"; first done. iIntros "Hroot". iSplitL "Hroot"; first done. by iIntros "$". }
-    iDestruct "Hbytes" as "[Hxs Hys]".
-    iApply (ac_two_views d γ κ ptr outside f e s x x (1/2)%Qp (1/2)%Qp
-      (rewritten :: xs) (rewritten :: xs) w with "Hcode Hroots Hw Hleft Hright Hxs Hys");
-      [done|done|done|done|].
-    iIntros "Hroot Hw Hxs Hys". iFrame "Hh Hroot Hw Hproxy". by iSplitL "Hxs".
+    iIntros (Hn) "#Hcode Hproxy Howner Hw Hbytes Hleft Hright Hnext".
+    iApply (ac_visit_choices d γ κ ptr outside f e s proxy h x false true old xs w
+      with "Hcode [$Howner $Hw $Hproxy $Hbytes] Hleft Hright Hnext"). done.
   Qed.
 
   (* The callback runs between the two exports. Both descriptors point

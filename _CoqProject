@@ -4733,8 +4733,13 @@ implementations/cpython/TuplePushIndex.v
 implementations/cpython/TuplePoolPush.v
 implementations/cpython/ByteArrayConcatSlot.v
 implementations/cpython/ByteArrayConcatProxy.v
+implementations/cpython/ByteArrayConcatChoices.v
 implementations/cpython/ByteArrayConcatReentry.v
 implementations/cpython/ThreadDiagnostic.v
 implementations/cpython/ThreadInterpreter.v
 implementations/cpython/ThreadQuery.v
 implementations/cpython/ThreadQueryClients.v
+implementations/cpython/ByteArrayConcatModel.v
+implementations/cpython/ByteArrayConcatPrivate.v
+implementations/cpython/ByteArrayConcatPublish.v
+implementations/cpython/ByteArrayConcatApi.v
