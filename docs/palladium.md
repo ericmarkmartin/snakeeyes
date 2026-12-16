@@ -2129,8 +2129,16 @@ with the original outer handler slots and the class edit intact. The
 second activation therefore binds replacement 14 and fails with 17.
 [SuppressionResult.v](../theories/Palladium/SuppressionResult.v)
 proves this path and the early exits. [SuppressionSafety.v](../theories/Palladium/SuppressionSafety.v)
-uses one graph and one set of handler resources for both calls and
-proves a completion witness and Iris adequacy for each case.
+uses [the graph rule](../theories/Palladium/SuppressionGraph.v)
+to prove safety for every run and gives a completed run for each case.
+The rule allocates the graph and handler resources once, even when
+the manager inputs, output and caller all refer to the same object.
+
+[SuppressionClient.v](../theories/Palladium/SuppressionClient.v)
+derives the exact two-block result using only the public contract.
+Its two jobs can use different implementations of the same contract.
+[The generated version](compiled-callbacks.md#returning-from-a-manager)
+uses this proof unchanged with the C state hidden.
 
 ### Reusing a proof with a partial runtime
 

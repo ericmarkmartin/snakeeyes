@@ -2318,6 +2318,8 @@ theories/Palladium/StackWP.v
 theories/Palladium/StateExamples.v
 theories/Palladium/StaticBlock.v
 theories/Palladium/StaticEval.v
+theories/Palladium/SuppressionClient.v
+theories/Palladium/SuppressionGraph.v
 theories/Palladium/SuppressionResult.v
 theories/Palladium/SuppressionSafety.v
 theories/Palladium/SuppressionWP.v
@@ -2692,6 +2694,7 @@ examples/c_functions/CallbackRealization.v
 examples/c_functions/CallbackRuns.v
 examples/c_functions/CallbackSafety.v
 examples/c_functions/Code.v
+examples/c_functions/CompiledSuppression.v
 examples/c_functions/DefaultHistory.v
 examples/c_functions/DefaultVerification.v
 examples/c_functions/FlowCallbacks.v
@@ -2739,6 +2742,8 @@ examples/c_functions/SequenceBounds.v
 examples/c_functions/ServiceCallbacks.v
 examples/c_functions/ServiceLink.v
 examples/c_functions/Stack.v
+examples/c_functions/SuppressionHistory.v
+examples/c_functions/SuppressionVerification.v
 examples/c_functions/TraceBounds.v
 examples/calls/Code.v
 examples/calls/Constructors.v

@@ -124,6 +124,18 @@ checks capture, entry and final cleanup, and [ManagerHistory.v](../examples/c_fu
 assembles the individual histories. The history result for every
 completion holds without the space premise.
 
+For [two blocks](palladium.md#when-a-suppressed-exception-resumes-execution)
+[CompiledSuppression.v](../examples/c_functions/CompiledSuppression.v)
+applies the same client proof to this binding.
+[SuppressionHistory.v](../examples/c_functions/SuppressionHistory.v)
+adds the second space requirement only when the first call suppresses
+an exception. In this example the second block then needs no native
+space. It sees the new class and fails before entering C.
+[`compiled_twice_verified`](../examples/c_functions/SuppressionVerification.v)
+proves safety and exhibits a completed run. On the resumed path
+the pending error is 17 and the only increment recorded is for 13,
+the exception handled in the first block.
+
 ## More examples
 
 | Python behavior | Consequence checked with generated C |
