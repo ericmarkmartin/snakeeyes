@@ -6,7 +6,7 @@ From SnakeEyes.Iris Require Import Contract Ownership Methods GraphHandles Graph
   CountedGraph GraphArguments.
 From SnakeEyes.CAPI Require Import Ternary Binding Reference CString AsciiConversion
   ParseArgs ArgumentSlots ArgumentWord ArgumentChoice HandleTable HandleDrop RootPointer
-  PositionLink.
+  PositionLink PositionReport.
 
 Section Count.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id, !ghost_varG Σ (option Id)}.
@@ -80,26 +80,15 @@ Section Count.
       hold t ∗ name f bytes ∗ cells [dest] (patch (encode ptr) [prior] (writes r)) ∗
       state h rs (pending (status r)) }}.
   Proof.
-    iIntros (Hm r prior) "#Hapi Ht Hf Hd Hw".
-    iDestruct (valid_argument with "Hw Ht") as %[Hclosed Ht].
-    have Hvalid := valid_shape allow bytes t Hm.
-    destruct (parse_answer system typ TupleInput (shape allow) (Some t) bytes h
-      Hvalid Hclosed Ht) as (out & Hread & Hfits & Hstep).
-    have Hrun := proj2 (Hstep out h) (conj eq_refl eq_refl).
-    apply (decision_exact system typ allow t) in Hrun as [-> _].
-    rewrite one_output in Hfits.
-    iPoseProof (counted_words γ ρ system typ cell (encode ptr) put h rs
-      (Format TupleInput (Some t) bytes) [dest] [prior] r Hread Hfits
-      with "[] [Hd] Hw") as "H"; [iApply word_store|by iFrame|].
-    iPoseProof ("Hapi" $! f tt [dest] (shape allow) bytes (Some t)
-      (λ report, ⌜report = r⌝ ∗ name f bytes ∗
-        cells [dest] (patch (encode ptr) [prior] (writes r)) ∗
-        state h rs (pending (status r)))%I with "[] Hf [] [H]") as "H".
-    - iPureIntro. by rewrite one_output.
-    - done.
-    - iApply (run_wand with "H"). by iIntros (a) "(-> & $ & $) $ _".
-    - iApply (wp_wand with "H"). iIntros (v) "H".
-      iDestruct "H" as (a Hv) "(-> & Hf & Hd & Hw)". by iFrame.
+    iIntros (Hm r prior) "Hapi Ht Hf Hd Hw".
+    have Hrun := proj2 (decision_exact system typ allow t h r h) (conj eq_refl eq_refl).
+    apply (complete_exact system typ) in Hrun as [Hchoice _].
+    iPoseProof (wp_observe_format γ ρ system typ tab supplied direct TupleInput 1%nat
+      api h rs (Some t) f tt (shape allow) bytes [dest] [prior]
+      (valid_shape allow bytes t Hm) (one_output allow) eq_refl
+      with "Hapi Ht Hf [] [Hd] Hw") as "H"; [done|by iFrame|].
+    iEval (rewrite -Hchoice) in "H".
+    iApply (wp_wand with "H"). iIntros (v) "($ & $ & _ & $ & $ & $)".
   Qed.
 
   Definition load_result h rs t f bytes (out : api_result Id Id) v :=

@@ -2625,6 +2625,7 @@ theories/CAPI/PointerArray.v
 theories/CAPI/PointerCasts.v
 theories/CAPI/PositionCount.v
 theories/CAPI/PositionLink.v
+theories/CAPI/PositionReport.v
 theories/CAPI/Preconfiguration.v
 theories/CAPI/Protocol.v
 theories/CAPI/RadixRoundTrip.v
@@ -3164,6 +3165,7 @@ examples/parse_args/Graph.v
 examples/parse_args/Groups.v
 examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
+examples/parse_args/Outputs.v
 examples/parse_args/PairFailure.v
 examples/parse_args/Proof.v
 examples/parse_args/Roundtrip.v

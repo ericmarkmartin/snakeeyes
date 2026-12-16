@@ -105,6 +105,24 @@ the output only on success. The counted postcondition can also carry
 the builder's sequence table and cache through parsing, as required
 for [eager retirement](build-parse.md) of a fresh temporary.
 
+[PositionReport](../theories/CAPI/PositionReport.v) specializes the
+worker to caller-owned C cells. `tuple_outputs` records the exact
+status, indicator and remaining root multiset on all branches. On
+success, each supplied argument is live in the current graph and
+the remaining words keep their old contents. A wrong count or a
+non-tuple keeps every word unchanged. These conclusions use the
+object-only positional profile. A format that performs conversions
+and callbacks can fail after storing earlier outputs.
+
+The [generated output wrappers](../examples/parse_args/Outputs.v)
+share these rules for direct calls, cursor calls and explicit
+unpacking. `wp_unpack_optional` proves that unpacking one object into
+a pair preserves the second word even if it already contains the
+same address. `wp_oversized` proves that rejecting more than two
+arguments preserves both words. Neither call changes the base
+multiset. The native checks also exercise a maximum smaller than
+the number of supplied output addresses.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the

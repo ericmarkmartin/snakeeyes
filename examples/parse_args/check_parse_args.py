@@ -187,13 +187,22 @@ def check_direct_outputs():
         assert first.value == second.value == id(x)
     assert unpack(repeated, None, 1, 2, first, second) == 1
     assert first.value == second.value == id(x)
+    # Reusing an old address in the omitted cell acquires no root.
+    first.value = id(sentinel)
+    assert unpack(one, None, 1, 2, first, second) == 1
+    assert first.value == second.value == id(x)
+    # The extra supplied output is also ignored with a smaller maximum.
+    second.value = id(sentinel)
+    assert unpack(one, None, 0, 1, first, second) == 1
+    assert first.value == id(x) and second.value == id(sentinel)
+    raises(TypeError, unpack, repeated, None, 0, 1, first, second)
+    assert first.value == id(x) and second.value == id(sentinel)
     raises(TypeError, optional, repeated, b"|O")
     assert sys.getrefcount(x) == count
 
 
 check_optional_retention()
 check_direct_outputs()
-
 
 
 def check_retired_borrows():
@@ -204,11 +213,12 @@ def check_retired_borrows():
     assert pair_v(owner, b"OO", first, second) == 1
     address = id(item)
     assert first.value == second.value == address
+    raw = bytes(first), bytes(second)
     del owner, item
     gc.collect()
     assert weak() is None
-    # These words still hold the old address. Do not dereference them.
-    assert first.value == second.value == address
+    # Inspect only the bytes of our two destination cells.
+    assert (bytes(first), bytes(second)) == raw
 
 
 check_retired_borrows()

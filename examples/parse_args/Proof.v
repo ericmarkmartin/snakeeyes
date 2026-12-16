@@ -50,6 +50,61 @@ Section Selection.
   Qed.
 End Selection.
 
+Section Frames.
+  Context `{!refinedcG Σ}.
+
+  Lemma forward_one how client api h f a ps (Φ : val -> iProp Σ) :
+    length ps = 1%nat ->
+    fntbl_entry client (one_body how api) -∗
+    WP parse_call supplied api (h,f,a,ps) {{ Φ }} -∗
+    WP parse_call supplied client (h,f,a,ps) {{ Φ }}.
+  Proof.
+    iIntros (Houtputs) "Hfn H".
+    destruct ps as [|dest [|y rest]]; try done.
+    have Hbody : one_body how api = impl_client_object api by destruct how.
+    iEval (rewrite Hbody) in "Hfn".
+    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("out",PtrOp)] client api
+      [val_of_loc h;val_of_loc f.1;val_of_loc dest] with "Hfn H"); [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma forward_pair client api h f a ps (Φ : val -> iProp Σ) :
+    length ps = 2%nat ->
+    fntbl_entry client (impl_client_pair api) -∗
+    WP parse_call supplied api (h,f,a,ps) {{ Φ }} -∗
+    WP parse_call supplied client (h,f,a,ps) {{ Φ }}.
+  Proof.
+    iIntros (Houtputs) "Hfn H".
+    destruct ps as [|x [|y [|z rest]]]; try done.
+    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("first",PtrOp);("second",PtrOp)]
+      client api [val_of_loc h;val_of_loc f.1;val_of_loc x;val_of_loc y] with "Hfn H");
+      [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma forward_cursor client api h f a ps (Φ : val -> iProp Σ) :
+    fntbl_entry client (impl_client_tuple_v api) -∗
+    WP parse_call cursor_pointer api (h,f,a,ps) {{ Φ }} -∗
+    WP parse_call cursor_pointer client (h,f,a,ps) {{ Φ }}.
+  Proof.
+    iIntros "Hfn H".
+    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("cursor",PtrOp)] client api
+      [val_of_loc h;val_of_loc f.1;val_of_loc a] with "Hfn H"); [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma forward_unpack client api h f lo hi min max ps (Φ : val -> iProp Σ) :
+    count lo min -> count hi max -> length ps = 2%nat ->
+    fntbl_entry client (impl_client_unpack api) -∗
+    WP unpack_call api (h,f,lo,hi,ps) {{ Φ }} -∗
+    WP unpack_call client (h,f,lo,hi,ps) {{ Φ }}.
+  Proof.
+    iIntros (Hlo Hhi Houtputs) "Hfn H".
+    destruct ps as [|x [|y [|z rest]]]; try done. unfold count in Hlo, Hhi.
+    iApply (wp_forward [("args",PtrOp);("name",PtrOp);("min_count",IntOp ssize_t);
+      ("max_count",IntOp ssize_t);("first",PtrOp);("second",PtrOp)] client api
+      [val_of_loc h;val_of_loc f.1;lo;hi;val_of_loc x;val_of_loc y] with "Hfn H");
+      [check_forwarder|check_arguments].
+  Qed.
+End Frames.
+
 Section Parse.
   Context `{!refinedcG Σ} {W O E : Type}.
   Variable m : parser W O E.
@@ -66,11 +121,8 @@ Section Parse.
   Proof.
     iIntros "#Hfn #Hapi !>" (h f a ps vs p bytes arg w Hok) "Hh Hf Ha Hp Hw".
     iPoseProof ("Hapi" $! h f a ps vs p bytes arg w with "[//] Hh Hf Ha Hp Hw") as "H".
-    destruct Hok as [_ [_ Houtputs]]. destruct ps as [|dest [|y rest]]; try done.
-    have Hbody : one_body how api = impl_client_object api by destruct how.
-    iEval (rewrite Hbody) in "Hfn".
-    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("out",PtrOp)] client api
-      [val_of_loc h;val_of_loc f.1;val_of_loc dest] with "Hfn H"); [check_forwarder|check_arguments].
+    destruct Hok as [_ [_ Houtputs]].
+    by iApply (forward_one how client api h f a ps _ Houtputs with "Hfn H").
   Qed.
 
   Lemma wp_pair_outputs client api :
@@ -79,10 +131,8 @@ Section Parse.
   Proof.
     iIntros "#Hfn #Hapi !>" (h f a ps vs p bytes arg w Hok) "Hh Hf Ha Hp Hw".
     iPoseProof ("Hapi" $! h f a ps vs p bytes arg w with "[//] Hh Hf Ha Hp Hw") as "H".
-    destruct Hok as [_ [_ Houtputs]]. destruct ps as [|x [|y [|z rest]]]; try done.
-    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("first",PtrOp);("second",PtrOp)]
-      client api [val_of_loc h;val_of_loc f.1;val_of_loc x;val_of_loc y] with "Hfn H");
-      [check_forwarder|check_arguments].
+    destruct Hok as [_ [_ Houtputs]].
+    by iApply (forward_pair client api h f a ps _ Houtputs with "Hfn H").
   Qed.
 
   Lemma wp_va project n client api :
@@ -90,8 +140,7 @@ Section Parse.
   Proof.
     iIntros "#Hfn #Hapi !>" (h f a ps vs p bytes arg w Hok) "Hh Hf Ha Hp Hw".
     iPoseProof ("Hapi" $! h f a ps vs p bytes arg w with "[//] Hh Hf Ha Hp Hw") as "H".
-    iApply (wp_forward [("args",PtrOp);("fmt",PtrOp);("cursor",PtrOp)] client api
-      [val_of_loc h;val_of_loc f.1;val_of_loc a] with "Hfn H"); [check_forwarder|check_arguments].
+    by iApply (forward_cursor client api h f a ps _ with "Hfn H").
   Qed.
 
   Lemma wp_unpack client api :
@@ -100,11 +149,7 @@ Section Parse.
     iIntros "#Hfn #Hapi !>" (h f lo hi ps vs t label min max w Hok) "Hh Hf Hp Hw".
     iPoseProof ("Hapi" $! h f lo hi ps vs t label min max w with "[//] Hh Hf Hp Hw") as "H".
     destruct Hok as (Hlo & Hhi & Hbounds & Houtputs).
-    destruct ps as [|x [|y [|z rest]]]; try done. unfold count in Hlo, Hhi.
-    iApply (wp_forward [("args",PtrOp);("name",PtrOp);("min_count",IntOp ssize_t);
-      ("max_count",IntOp ssize_t);("first",PtrOp);("second",PtrOp)] client api
-      [val_of_loc h;val_of_loc f.1;lo;hi;val_of_loc x;val_of_loc y] with "Hfn H");
-      [check_forwarder|check_arguments].
+    by iApply (forward_unpack client api h f lo hi min max ps _ Hlo Hhi Houtputs with "Hfn H").
   Qed.
 
   Theorem wp_hold client api promote h f bytes t w :
