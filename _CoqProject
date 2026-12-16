@@ -399,6 +399,7 @@ theories/Runtime/ListConversion.v
 theories/Runtime/ListExchange.v
 theories/Runtime/ListFinalizer.v
 theories/Runtime/LocalNative.v
+theories/Runtime/LocalProjection.v
 theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
@@ -1444,6 +1445,7 @@ theories/Palladium/FrameEmbedding.v
 theories/Palladium/FrameExamples.v
 theories/Palladium/FrameExecution.v
 theories/Palladium/FrameExpression.v
+theories/Palladium/FrameExtension.v
 theories/Palladium/FrameFacts.v
 theories/Palladium/FrameLink.v
 theories/Palladium/FrameMeasure.v
