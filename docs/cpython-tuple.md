@@ -265,3 +265,18 @@ verifies the actual initialization loop by advancing a prefix of null
 pointers over the old bytes. At the call to `_PyObject_GC_TRACK` every
 slot has been written, including on a cache hit. The rule exposes that
 call as a separate obligation.
+
+[TupleUnique.v](../implementations/cpython/TupleUnique.v) verifies
+the signed eight-byte `Py_REFCNT` read by joining the low count with
+the zero upper word and returning both shares. The short-circuit type
+and count test admits only tuple-family objects with count one.
+[TupleSet.v](../implementations/cpython/TupleSet.v) then proves
+`wp_PyTuple_SetItem` at each branch. A failed guard consumes the new
+reference and invokes `_PyErr_BadInternalCall` at the checked tuple
+source location. A failed signed bounds test consumes it and invokes
+`PyErr_SetString` through the index-error global. A successful call
+saves the old pointer, installs the new one and invokes `Py_XDECREF`
+on the displaced pointer. The release continuation gets the complete
+updated array before the call, so it can reason about reentrancy.
+These branch rules require the selected reference-release and error
+calls, with access to the diagnostic data on failure.

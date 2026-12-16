@@ -3018,3 +3018,7 @@ implementations/cpython/TupleNewCode.v
 implementations/cpython/TupleNewFrame.v
 implementations/cpython/TupleZero.v
 implementations/cpython/TupleNew.v
+implementations/cpython/TupleUnique.v
+implementations/cpython/TupleSetFrame.v
+implementations/cpython/TupleSetWrite.v
+implementations/cpython/TupleSet.v
