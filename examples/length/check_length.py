@@ -578,3 +578,45 @@ def check_length_rebinding():
 
 
 check_length_rebinding()
+
+
+def check_mixed_truth_slots():
+    class PositiveAppend(list):
+        def __bool__(self):
+            self.append(self)
+            return True
+
+        def __len__(self):
+            raise AssertionError("truth should use the Boolean method")
+
+    predicate = PositiveAppend([5])
+    items = [predicate]
+    empty = ()
+    inherited = AppendBox([4])
+    item_refs = sys.getrefcount(items)
+    method_refs = sys.getrefcount(inherited)
+    predicate_refs = sys.getrefcount(predicate)
+    returned = []
+    try:
+        # List, tuple and subclass all use mapping length. The
+        # subclass's appending sequence method must stay uncalled.
+        returned.append(lib.client_object_or(items, empty))
+        returned.append(lib.client_object_and(empty, inherited))
+        returned.append(lib.client_object_or(inherited, predicate))
+        assert lib.client_list_size(inherited) == 1 and list.__len__(predicate) == 1
+        returned.append(lib.client_object_and(predicate, items))
+        assert returned == [id(items), id(empty), id(inherited), id(items)]
+        assert sys.getrefcount(items) == item_refs + 2
+        assert sys.getrefcount(inherited) == method_refs + 1
+        assert list.__len__(predicate) == 2 and predicate[1] is predicate
+        assert sys.getrefcount(predicate) == predicate_refs + 1
+    finally:
+        for pointer in returned:
+            decref(pointer)
+        predicate.clear()
+    assert sys.getrefcount(items) == item_refs
+    assert sys.getrefcount(inherited) == method_refs
+    assert sys.getrefcount(predicate) == predicate_refs
+
+
+check_mixed_truth_slots()

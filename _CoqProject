@@ -512,6 +512,7 @@ theories/Runtime/RenderOverride.v
 theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/RequiredItem.v
+theories/Runtime/ResolvedTruth.v
 theories/Runtime/Result.v
 theories/Runtime/RetryOnce.v
 theories/Runtime/RootDrain.v
@@ -1117,6 +1118,9 @@ theories/Iris/RepeatedFast.v
 theories/Iris/Reporting.v
 theories/Iris/Representation.v
 theories/Iris/RequiredItem.v
+theories/Iris/ResolvedDispatch.v
+theories/Iris/ResolvedExample.v
+theories/Iris/ResolvedTruth.v
 theories/Iris/Resurrection.v
 theories/Iris/ResurrectionCycle.v
 theories/Iris/ReuseInput.v
@@ -1999,6 +2003,7 @@ examples/length/PairedTruth.v
 examples/length/PairedTuple.v
 examples/length/Proof.v
 examples/length/Registration.v
+examples/length/ResolvedTruth.v
 examples/length/SelectionAfter.v
 examples/length/SelectionAppend.v
 examples/length/SelectionCounts.v

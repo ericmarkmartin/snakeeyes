@@ -109,6 +109,18 @@ Section Size.
     iSplitL "Hx"; first by iFrame. by iExists rs.
   Qed.
 
+  Lemma selected_handlers protocol :
+    sequence_spec -∗ mapping_spec -∗ □ ∀ slot, selected protocol slot.
+  Proof.
+    iIntros "#Hsq #Hmp".
+    iIntros "!>" ([k| |]).
+    + iApply selected_payload.
+    + by iApply (selected_service protocol SequenceMethod (has_seq_length sq)
+        (sequence_selected cfg m sq has_mapping protocol) with "Hsq").
+    + by iApply (selected_service protocol MappingMethod has_mapping
+        (mapping_selected cfg m sq has_mapping protocol) with "Hmp").
+  Qed.
+
   (* The same sequence handler can discharge both this API and the
      length-adjustment obligation in the signed item API. *)
   Lemma size_contract protocol :
@@ -119,13 +131,7 @@ Section Size.
     iApply (implement_size m (lookup protocol) (missing protocol) invoke active handle
       (read protocol) handlers fail with "[] [Hsq Hmp] []").
     - iApply StoredDispatch.forwards.
-    - iDestruct "Hsq" as "#Hsq". iDestruct "Hmp" as "#Hmp".
-      iIntros "!>" ([k| |]).
-      + iApply selected_payload.
-      + by iApply (selected_service protocol SequenceMethod (has_seq_length sq)
-          (sequence_selected cfg m sq has_mapping protocol) with "Hsq").
-      + by iApply (selected_service protocol MappingMethod has_mapping
-          (mapping_selected cfg m sq has_mapping protocol) with "Hmp").
+    - by iApply (selected_handlers with "Hsq Hmp").
     - iApply selected_missing.
   Qed.
 
