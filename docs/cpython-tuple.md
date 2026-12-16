@@ -94,3 +94,51 @@ obligations. The supplied storage includes a writable array, initialized
 header and the collector resources needed to track the new tuple.
 On failure the pending exception and reserve may change, while the
 sequence world stays unchanged. The proofs target the pinned GIL build.
+
+[TuplePool.v](../implementations/cpython/TuplePool.v) follows the
+actual `maybe_freelist_pop` control flow after looking up the interpreter
+through thread-local storage. Sizes 1 through 20 index the 20 head
+pointers and 20 signed counts. Zero and larger sizes return a cache
+miss without reading a bucket. A nonempty bucket stores the next
+pointer in the first element of its head tuple. The proof reads that
+link, installs it as the head, decrements the counter and calls
+`_Py_NewReference`. The checked layout places the tuple cache 16 bytes
+into the same interpreter freelists object used by the list proofs.
+
+[TupleRecycle.v](../implementations/cpython/TupleRecycle.v) discharges
+the reference reset with the extracted helper under the disabled-tracer
+condition. A recycled tuple retains its type and size. Its saved link
+becomes writable array storage again. A detached object needs a fresh
+identity in the active graph, no outside roots and the matching heap
+cells. Reusing an address does not assert that a still-live identity
+was reallocated.
+
+[TupleGC.v](../implementations/cpython/TupleGC.v) proves the cache-miss
+path through `_PyObject_GC_NewVar`, including the extracted variable
+size and preheader calculations. A tuple uses a 24-byte variable header
+and eight bytes per entry. The `tuple_alloc` overflow check covers that
+body. The GC allocator separately checks its 16-byte prefix, so a
+count passing the first check can still fail before allocation.
+
+[TupleTracking.v](../implementations/cpython/TupleTracking.v) uses the
+extracted GC insertion helper on the initialized tuple. Its previous
+link setter uses the [checked mask specialization](cpython-gc.md#extraction-and-remaining-obligations).
+The caller supplies a fresh GC prefix and generation data and restores the
+collector resources when the generation list has been updated. The
+allocator interface still requires evidence for the selected memory
+service and for the available cache or miss path. These local proofs
+do not establish an invariant over all buckets or a complete
+reclamation algorithm.
+
+[TupleReserve.v](../implementations/cpython/TupleReserve.v) lends the
+thread state, tracer and generation from the emergency reserve heap.
+The oversize case uses the real `PyErr_NoMemory` implementation.
+[TupleCachedClients.v](../implementations/cpython/TupleCachedClients.v)
+specializes both generated list-to-tuple clients to an occupied bucket.
+The caller supplies code entries, the detached tuple cells, a fresh
+identity, and the ordinary runtime resources. This path needs no raw
+allocator or error routine. The tracking proof restores the reserve
+heap with the tuple appended to the generation list. The clients expose
+the ordinary collection postcondition, which leaves the selected fresh
+address and cache state abstract. The lower pop interface returns the
+updated head pointer and count explicitly.

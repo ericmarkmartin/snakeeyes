@@ -2900,3 +2900,10 @@ implementations/cpython/TupleTracking.v
 implementations/cpython/TupleGC.v
 implementations/cpython/TuplePoolCode.v
 implementations/cpython/TupleRemaining.v
+implementations/cpython/TuplePoolFields.v
+implementations/cpython/TuplePoolFrame.v
+implementations/cpython/TuplePoolPop.v
+implementations/cpython/TuplePool.v
+implementations/cpython/TupleRecycle.v
+implementations/cpython/TupleReserve.v
+implementations/cpython/TupleCachedClients.v
