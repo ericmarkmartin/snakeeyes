@@ -1825,6 +1825,39 @@ proves safety and arbitrary finite prefixes, with one more suspended
 caller every four steps. No finite call returns or raises. The
 example uses the abstract stack, which has no recursion limit.
 
+### Choosing Python or native callbacks
+
+What if the same relay sometimes runs as Python and sometimes enters
+a native extension? [CallbackFrames.v](../theories/Palladium/CallbackFrames.v)
+adds two checked Python frames to an existing registry.
+
+```python
+def echo(x):
+    return x
+
+def relay(g):
+    return g()
+```
+
+The choice sees the selected native entry, the callable identity, its
+already evaluated argument and the current world. It can redirect a
+unary Echo or Relay call. Existing Python calls, unknown callables and
+other arities follow the old dispatcher. `PythonCallbacks.evidence`
+proves agreement for **any** nested call relation. This discharges
+both checks above, including mutation and exception propagation by
+`g()`. The proof preserves the final public world and result. Step
+counts and binding-private effects can differ.
+
+[CallbackFrameSafety.v](../theories/Palladium/CallbackFrameSafety.v)
+separately proves stack safety for checked callers with live code
+objects, unary native entries and an explicit error fallback.
+[NestedFrames.v](../theories/Palladium/NestedFrames.v) applies both
+results to a chain of thunks of arbitrary finite depth. The same Relay
+can take different paths at successive levels. Every policy admits
+a run and fixes the same outcome, either the Echo argument or the
+pending exception from calling an unsupported object. Existing
+frames retain their own saved inputs if the policy changes mid-run.
+
 ## Keeping native state private
 
 A Python proof can describe only the public world `W`. A binding may

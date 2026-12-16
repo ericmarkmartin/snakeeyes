@@ -1952,6 +1952,8 @@ theories/Palladium/CacheRuns.v
 theories/Palladium/CacheSafety.v
 theories/Palladium/CacheSites.v
 theories/Palladium/CallbackExamples.v
+theories/Palladium/CallbackFrameSafety.v
+theories/Palladium/CallbackFrames.v
 theories/Palladium/CallbackRefinement.v
 theories/Palladium/CallbackScript.v
 theories/Palladium/CallbackTiming.v
@@ -2449,6 +2451,7 @@ theories/Palladium/NestedCompactSteps.v
 theories/Palladium/NestedCompression.v
 theories/Palladium/NestedExpanded.v
 theories/Palladium/NestedExpandedSteps.v
+theories/Palladium/NestedFrames.v
 theories/Palladium/NestedGraph.v
 theories/Palladium/NestedMeasure.v
 theories/Palladium/NestedMeasureSafety.v
