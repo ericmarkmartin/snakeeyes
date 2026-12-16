@@ -3136,3 +3136,4 @@ implementations/cpython/TupleDiagnostic.v
 implementations/cpython/TupleDiagnosticApi.v
 implementations/cpython/ListSelfAppend.v
 implementations/cpython/TupleSelf.v
+implementations/cpython/CursorScope.v
