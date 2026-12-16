@@ -1,27 +1,17 @@
 From Stdlib Require Import List ssreflect.
 From SnakeEyes.Runtime Require Import Result Effects Text Codecs Lookup Mutation Names Modules
   FrameScopes Evaluation ImportCache Compilation.
-Require SnakeEyes.Runtime.SourceLine.
+Require SnakeEyes.Runtime.SourceLine SnakeEyes.Runtime.OnFailure.
 Import ListNotations.
 
-(* On failure a cleanup can replace the exception. Successful values and
-   the world immediately after a successful action are left untouched. *)
+(* Compatibility names for the factored failure combinator. *)
 Definition on_failure {W X E} (action : effect W X E)
-    (recover : E -> W -> E -> W -> Prop) : effect W X E := fun w out after =>
-  exists result mid, action w result mid /\
-    match result with
-    | Returned x => out = Returned x /\ after = mid
-    | Raised original => exists e, out = Raised e /\ recover original mid e after
-    end.
+    (recover : E -> W -> E -> W -> Prop) : effect W X E :=
+  OnFailure.on_failure action recover.
 
 Lemma on_failure_returned {W X E} (action : effect W X E) recover w x after :
   on_failure action recover w (Returned x) after <-> action w (Returned x) after.
-Proof.
-  split.
-  - intros ([y|e] & mid & Hrun & H); last by destruct H as (ex & H & _); discriminate.
-    destruct H as [H ->]. injection H as ->. done.
-  - intros H. exists (Returned x), after. auto.
-Qed.
+Proof. exact (OnFailure.on_failure_returned action recover w x after). Qed.
 
 Record execution_model (W A O P E : Type) := {
   registry : cache W O P E;

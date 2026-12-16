@@ -322,6 +322,7 @@ theories/Runtime/ConversionProgram.v
 theories/Runtime/ConvertIterator.v
 theories/Runtime/ConverterFormat.v
 theories/Runtime/CopyData.v
+theories/Runtime/CountedRecovery.v
 theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DecimalChars.v
 theories/Runtime/DecimalSurface.v
@@ -376,6 +377,7 @@ theories/Runtime/ExportResize.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FactoryCount.v
 theories/Runtime/FactoryMeasure.v
+theories/Runtime/FailureLedger.v
 theories/Runtime/FallibleAppend.v
 theories/Runtime/FallibleBuild.v
 theories/Runtime/FastInput.v
@@ -622,6 +624,7 @@ theories/Runtime/Objects.v
 theories/Runtime/ObservedFill.v
 theories/Runtime/OccupiedTuple.v
 theories/Runtime/OnError.v
+theories/Runtime/OnFailure.v
 theories/Runtime/OpenExecution.v
 theories/Runtime/OperatorDispatch.v
 theories/Runtime/OperatorExamples.v
@@ -685,6 +688,7 @@ theories/Runtime/PlannedShapes.v
 theories/Runtime/PopulateSet.v
 theories/Runtime/Preconfiguration.v
 theories/Runtime/PreparedSlot.v
+theories/Runtime/PreserveError.v
 theories/Runtime/ProbeOrder.v
 theories/Runtime/ProbeOverride.v
 theories/Runtime/ProbeStorage.v
@@ -1050,6 +1054,7 @@ theories/Iris/ConvertIterator.v
 theories/Iris/ConverterVisits.v
 theories/Iris/CountedGraph.v
 theories/Iris/CountedProbe.v
+theories/Iris/CountedRecovery.v
 theories/Iris/CountedSweep.v
 theories/Iris/CountedTransition.v
 theories/Iris/CoveredLoans.v
@@ -1443,6 +1448,7 @@ theories/Iris/ObservedFill.v
 theories/Iris/ObserverAccess.v
 theories/Iris/OccupiedTuple.v
 theories/Iris/OnError.v
+theories/Iris/OnFailure.v
 theories/Iris/OperatorDispatch.v
 theories/Iris/OperatorOverride.v
 theories/Iris/OperatorPhase.v
@@ -1513,6 +1519,7 @@ theories/Iris/Positional.v
 theories/Iris/Precondition.v
 theories/Iris/Preconfiguration.v
 theories/Iris/PreparedSlot.v
+theories/Iris/PreserveError.v
 theories/Iris/PrivateReply.v
 theories/Iris/ProbeStorage.v
 theories/Iris/ProgramCall.v
