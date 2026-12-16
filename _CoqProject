@@ -1346,6 +1346,7 @@ theories/Palladium/Execution.v
 theories/Palladium/Expression.v
 theories/Palladium/ExpressionBody.v
 theories/Palladium/ExpressionBoundary.v
+theories/Palladium/ExpressionCallWP.v
 theories/Palladium/ExpressionCalls.v
 theories/Palladium/ExpressionCompiler.v
 theories/Palladium/ExpressionDispatch.v
@@ -1354,6 +1355,7 @@ theories/Palladium/ExpressionEffects.v
 theories/Palladium/ExpressionEntry.v
 theories/Palladium/ExpressionEval.v
 theories/Palladium/ExpressionFields.v
+theories/Palladium/ExpressionForward.v
 theories/Palladium/ExpressionFrame.v
 theories/Palladium/ExpressionFrameRoots.v
 theories/Palladium/ExpressionGraph.v
@@ -1364,6 +1366,7 @@ theories/Palladium/ExpressionHookSafety.v
 theories/Palladium/ExpressionIdentity.v
 theories/Palladium/ExpressionInterop.v
 theories/Palladium/ExpressionLength.v
+theories/Palladium/ExpressionLink.v
 theories/Palladium/ExpressionLower.v
 theories/Palladium/ExpressionMachine.v
 theories/Palladium/ExpressionNest.v
@@ -1377,6 +1380,7 @@ theories/Palladium/ExpressionRuns.v
 theories/Palladium/ExpressionSafety.v
 theories/Palladium/ExpressionSequence.v
 theories/Palladium/ExpressionTraceOwnership.v
+theories/Palladium/ExpressionTransition.v
 theories/Palladium/ExpressionTyping.v
 theories/Palladium/ExpressionWP.v
 theories/Palladium/FixedFrame.v

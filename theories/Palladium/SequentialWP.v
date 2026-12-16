@@ -29,9 +29,11 @@ Section Lifting.
     Φ v -∗ sequential_wp (result_term m v) Φ.
   Proof. iIntros "H". by iApply (wp_value' (Λ := lang) NotStuck ⊤ Φ v). Qed.
 
-  Lemma sequential_lift p σ Φ :
+  (* A recursive call assumption becomes available in the
+     continuation only after a real machine step. *)
+  Lemma sequential_lift_later p σ Φ :
     (∃ q τ, advance m p σ q τ) ->
-    token σ -∗ (∀ q τ, ⌜advance m p σ q τ⌝ -∗ token τ ==∗ sequential_wp q Φ) -∗
+    token σ -∗ ▷ (∀ q τ, ⌜advance m p σ q τ⌝ -∗ token τ ==∗ sequential_wp q Φ) -∗
     sequential_wp p Φ.
   Proof.
     iIntros ([q [τ Hmove]]) "Hstate Hstep".
@@ -46,5 +48,14 @@ Section Lifting.
     iMod (ghost_var_update_halves after with "HI Hstate") as "[HI Hstate]".
     iMod ("Hstep" with "[] Hstate") as "Hwp"; first done.
     iMod "Hclose" as "_". iModIntro. iFrame. done.
+  Qed.
+
+  Lemma sequential_lift p σ Φ :
+    (∃ q τ, advance m p σ q τ) ->
+    token σ -∗ (∀ q τ, ⌜advance m p σ q τ⌝ -∗ token τ ==∗ sequential_wp q Φ) -∗
+    sequential_wp p Φ.
+  Proof.
+    iIntros (Henabled) "Ht Hstep".
+    iApply (sequential_lift_later _ _ _ Henabled with "Ht"). by iNext.
   Qed.
 End Lifting.

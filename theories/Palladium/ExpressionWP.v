@@ -46,21 +46,21 @@ Section Soundness.
 
   (* On success only the consumed operands die. On error every
      temporary dies, but a newly rooted exception survives. *)
-  Lemma wp_instruction stack op code w :
+  Lemma wp_instruction_later stack op code w :
     supports_expression γ heap policy (active stack) w
       (instruction_effect api table inputs op stack) -∗
     token (w,None) -∗ frame (active stack) w None -∗
-    (∀ v after, ⌜instruction_effect api table inputs op stack w (Returned v) after⌝ -∗
+    ▷ ((∀ v after, ⌜instruction_effect api table inputs op stack w (Returned v) after⌝ -∗
       token (after,None) -∗ frame (active (v :: drop (arity op) stack)) after None -∗
       run (v :: drop (arity op) stack) code) ∧
     (∀ e after, ⌜instruction_effect api table inputs op stack w (Raised e) after⌝ -∗
-      ⌜post (Raised e) after⌝) -∗ run stack (op :: code).
+      ⌜post (Raised e) after⌝)) -∗ run stack (op :: code).
   Proof.
     iIntros "Hsupport Ht Hframe Hnext". iApply (sequential_update machine δ).
     iMod ("Hsupport" with "Hframe") as "[%Henabled Hafter]".
-    iModIntro. iApply (sequential_lift machine δ _ (w,None) with "Ht").
+    iModIntro. iApply (sequential_lift_later machine δ _ (w,None) with "Ht").
     { destruct Henabled as (out & after & Ha). do 2 eexists. by apply InvokeStep. }
-    iIntros (q τ Hstep) "Ht". apply invoke_step in Hstep as (out & after & Ha & -> & ->).
+    iNext. iIntros (q τ Hstep) "Ht". apply invoke_step in Hstep as (out & after & Ha & -> & ->).
     iMod ("Hafter" $! out after with "[//]") as "Hframe".
     destruct out as [v|e].
     - have Hsplit : active stack =
@@ -77,6 +77,20 @@ Section Soundness.
       iModIntro. iDestruct "Hnext" as "[_ Hnext]".
       iApply (sequential_done machine δ). iExists after. iFrame.
       by iApply ("Hnext" $! e after).
+  Qed.
+
+  Lemma wp_instruction stack op code w :
+    supports_expression γ heap policy (active stack) w
+      (instruction_effect api table inputs op stack) -∗
+    token (w,None) -∗ frame (active stack) w None -∗
+    (∀ v after, ⌜instruction_effect api table inputs op stack w (Returned v) after⌝ -∗
+      token (after,None) -∗ frame (active (v :: drop (arity op) stack)) after None -∗
+      run (v :: drop (arity op) stack) code) ∧
+    (∀ e after, ⌜instruction_effect api table inputs op stack w (Raised e) after⌝ -∗
+      ⌜post (Raised e) after⌝) -∗ run stack (op :: code).
+  Proof.
+    iIntros "Hsupport Ht Hframe Hnext".
+    iApply (wp_instruction_later with "Hsupport Ht Hframe"). by iNext.
   Qed.
 
   Theorem expression_typed_wp stack code w :
