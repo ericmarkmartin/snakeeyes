@@ -1,7 +1,8 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result TuplePack.
-From SnakeEyes.Iris Require Import ArgumentList.
-From SnakeEyes.CAPI Require Import Nullary Unary Binary Stack Reference TuplePack.
+From SnakeEyes.Runtime Require Import Result Effects Construction Indexed TuplePack PackIndex.
+From SnakeEyes.Iris Require Import ArgumentList Temporary.
+From SnakeEyes.CAPI Require Import Nullary Unary Binary Stack Reference TuplePack
+  Indexed Ssize Array PackIndex.
 From SnakeEyes.Examples.TuplePack Require Import Code.
 Local Open Scope string_scope.
 
@@ -98,5 +99,28 @@ Section Clients.
     iApply (wp_wand with "Hcall"). iIntros (v) "[Hp Hr]".
     iEval (rewrite /borrowed_list /= right_id) in "Hp".
     by iFrame.
+  Qed.
+
+  Variable tuple_receiver : loc -> Id -> iProp Σ.
+  Variable live : W -> Id -> Prop.
+  Variable address : W -> Id -> loc.
+  Variable release : Id -> option E -> W -> W -> Prop.
+
+  Theorem wp_project_client client make get retain drop api p x i n w :
+    index_value i n ->
+    fntbl_entry client (impl_client_project get drop retain make) -∗
+    fntbl_entry make (impl_client_repeat api) -∗ spec 2%nat api -∗
+    array_read_spec (arrays (construction m)) runtime tuple_receiver owned live address
+      TupleBorrow get -∗
+    xnewref_spec runtime owned live address retain -∗ decref_spec runtime owned release drop -∗
+    object_loan tuple_receiver owned wp_if_precond -∗ ref p x -∗ runtime w None -∗
+    WP call_index client p i {{ v, ref p x ∗ result
+      (project (arrays (construction m)) (pack m [x;x]) release [x;x] n w) v }}.
+  Proof.
+    iIntros (Hi) "Hfn Hmake Hapi Hget Hretain Hdrop Hloan Hp Hw".
+    iApply (wp_project (arrays (construction m)) runtime tuple_receiver owned live address
+      release (ref p x) (pack m [x;x]) [x;x] client make get retain drop p i n w Hi
+      (packing_reveals m [x;x] w) with "Hfn [Hmake Hapi Hp Hw] Hget Hretain Hdrop Hloan").
+    by iApply (wp_repeat with "Hmake Hapi Hp Hw").
   Qed.
 End Clients.

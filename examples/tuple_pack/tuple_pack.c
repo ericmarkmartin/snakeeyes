@@ -23,3 +23,14 @@ PyObject *client_repeat(PyObject *receiver)
 {
     return PyTuple_Pack(2, receiver, receiver);
 }
+
+PyObject *client_project(PyObject *receiver, Py_ssize_t index)
+{
+    PyObject *temporary = client_repeat(receiver);
+    if (temporary) {
+        PyObject *result = (Py_XNewRef)(PyTuple_GetItem(temporary, index));
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

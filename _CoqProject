@@ -557,6 +557,7 @@ theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
 theories/Runtime/OverflowCell.v
+theories/Runtime/PackIndex.v
 theories/Runtime/Packing.v
 theories/Runtime/ParseArgs.v
 theories/Runtime/ParseChoice.v
@@ -1272,8 +1273,10 @@ theories/Iris/OptionalPublication.v
 theories/Iris/OutputCell.v
 theories/Iris/OverflowCell.v
 theories/Iris/Ownership.v
+theories/Iris/PackAccess.v
 theories/Iris/PackBuilder.v
 theories/Iris/PackExecution.v
+theories/Iris/PackIndex.v
 theories/Iris/PackProjection.v
 theories/Iris/PackState.v
 theories/Iris/PackedCall.v
@@ -2358,6 +2361,7 @@ theories/CAPI/ArgumentLink.v
 theories/CAPI/ArgumentSlots.v
 theories/CAPI/ArgumentStack.v
 theories/CAPI/Array.v
+theories/CAPI/ArrayBorrow.v
 theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v
 theories/CAPI/Attributes.v
@@ -2518,6 +2522,8 @@ theories/CAPI/Output.v
 theories/CAPI/OutputCall.v
 theories/CAPI/OutputCell.v
 theories/CAPI/OverflowCell.v
+theories/CAPI/PackChecked.v
+theories/CAPI/PackIndex.v
 theories/CAPI/PackLink.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseChoice.v
@@ -2557,6 +2563,7 @@ theories/CAPI/Reporting.v
 theories/CAPI/Representation.v
 theories/CAPI/RetainedCache.v
 theories/CAPI/Retry.v
+theories/CAPI/RootPointer.v
 theories/CAPI/Scalar.v
 theories/CAPI/ScalarKey.v
 theories/CAPI/ScalarRetry.v
@@ -3194,6 +3201,7 @@ examples/truth/Proof.v
 examples/tuple_pack/Code.v
 examples/tuple_pack/Execution.v
 examples/tuple_pack/Graph.v
+examples/tuple_pack/Projection.v
 examples/tuple_pack/Proof.v
 examples/type_info/Code.v
 examples/type_info/Proof.v

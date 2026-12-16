@@ -68,3 +68,34 @@ def project_after_release():
 
 
 project_after_release()
+
+
+project = lib.client_project
+project.restype, project.argtypes = c.py_object, [c.py_object, c.c_ssize_t]
+
+
+def project_in_c():
+    item = Item()
+    before = sys.getrefcount(item)
+    for index in (-sys.maxsize - 1, -1, 2, sys.maxsize):
+        try:
+            project(item, index)
+        except IndexError:
+            pass
+        else:
+            raise AssertionError(f"invalid index accepted {index}")
+        assert sys.getrefcount(item) == before
+
+    seen = weakref.ref(item)
+    first, second = project(item, 0), project(item, 1)
+    assert first is second is item and sys.getrefcount(item) == before + 2
+    del item, first
+    gc.collect()
+    assert seen() is second
+    del second
+    gc.collect()
+    assert seen() is None
+    assert project(None, 0) is None
+
+
+project_in_c()

@@ -71,3 +71,40 @@ opaque pointers. The empty client gets the singleton's exact address.
 The repeated client gets the fresh tuple address or null with the
 allocation error pending. The proof that an actual foreign body
 realizes this link remains an implementation obligation.
+
+
+## Keep an element and release the tuple
+
+The [C client](../examples/tuple_pack/tuple_pack.c) `client_project`
+packs two occurrences of a single input. If packing succeeds it calls
+`PyTuple_GetItem` and promotes the borrowed result with `Py_XNewRef`
+before releasing the tuple. This ordering lets the client return an
+owned element after the temporary is gone. A null lookup result passes
+through promotion unchanged, and the release runs with the indexing
+error pending.
+
+The [portable client proof](../examples/tuple_pack/Proof.v)
+`wp_project_client` relies on the contents guaranteed by tuple packing.
+It [composes the two operations](../theories/Iris/PackIndex.v) under an
+arbitrary release relation. Any reentrant changes allowed by that relation
+appear in the final state. The [graph specialization](../examples/tuple_pack/Projection.v)
+`wp_project_graph` uses deferred collection. Its
+[three outcomes](../theories/Runtime/PackIndex.v) are exact.
+
+* A budget below two causes an allocation error before any indexing.
+* With sufficient budget, index zero or one returns the original pointer
+  with an independent root. The caller also keeps its original root.
+* Any other index, including a negative index, sets the bounds error.
+
+Four entry links relate the C calls to logical graph operations for
+[packing](../theories/CAPI/PackChecked.v),
+[borrowing](../theories/CAPI/ArrayBorrow.v),
+[promotion](../theories/CAPI/RootPointer.v) and
+[release](../theories/CAPI/HandleDrop.v). An implementation returning
+a pointer that C can test must also supply the required memory permission.
+The API proofs leave the bodies of those foreign entries as separate
+obligations.
+
+The native client checks identity, reference counts and lifetimes after
+both successful projections. Invalid indices cover both ends of the
+signed range and confirm that no reference escapes on error.
