@@ -1938,6 +1938,10 @@ examples/builtin_table/Code.v
 examples/builtin_table/Proof.v
 examples/byte_escape/Code.v
 examples/byte_escape/Proof.v
+examples/c_functions/CallbackBridge.v
+examples/c_functions/CallbackExecution.v
+examples/c_functions/CallbackInstructions.v
+examples/c_functions/CallbackRuns.v
 examples/c_functions/Code.v
 examples/c_functions/Interop.v
 examples/c_functions/Proof.v
