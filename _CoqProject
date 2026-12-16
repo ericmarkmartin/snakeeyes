@@ -4786,7 +4786,12 @@ implementations/cpython/ByteArrayHistoryFresh.v
 implementations/cpython/ByteArrayHistoryModel.v
 implementations/cpython/ByteArrayHistoryResult.v
 implementations/cpython/ByteArrayHistory.v
+implementations/cpython/PrivateRelease.v
+implementations/cpython/TupleReturnCache.v
+implementations/cpython/TupleVacantDrop.v
+implementations/cpython/TupleRollback.v
 implementations/cpython/AppendDelCode.v
 implementations/cpython/AppendDelBody.v
 implementations/cpython/AppendDelApi.v
 implementations/cpython/AppendDelClients.v
+implementations/cpython/TupleObtain.v

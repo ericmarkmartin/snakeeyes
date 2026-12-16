@@ -145,6 +145,22 @@ takes contracts for untracking, element release, cache insertion and
 the selected free slot. Deferral and draining a pending chain are
 outside this rule.
 
+[TupleRollback.v](../implementations/cpython/TupleRollback.v) closes
+these calls for an unpublished, exact tuple with all slots still
+`NULL`. It starts at `Py_DecRef` with count one. The signed immortality
+check, full-width decrement, `_Py_Dealloc` dispatch, untracking, each
+null release, and the final cache write use the extracted bodies.
+The tracer is disabled. With a size in 1–20 and a bucket count in
+0–1999, this path returns an untracked cache entry and leaves the
+exception indicator available to the caller throughout.
+
+[TupleObtain.v](../implementations/cpython/TupleObtain.v) proves
+`PyTuple_New` can reuse that same entry. It remembers the exact bucket
+head and count and returns a private tuple with cleared slots. Both
+directions use the clear-flag specialization of GC links, retaining
+the previous pointer for removal. The allocated block is reusable with
+read permission on its unchanged type and size.
+
 [TupleRecycle.v](../implementations/cpython/TupleRecycle.v) discharges
 the reference reset with the extracted helper under the disabled-tracer
 condition. A recycled tuple retains its type and size. Its saved link
