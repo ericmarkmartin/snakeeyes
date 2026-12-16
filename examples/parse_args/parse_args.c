@@ -89,8 +89,9 @@ int client_read_and_drop(PyObject *args, const char *fmt,
 }
 
 /* Require a first O, a known nonempty tuple, or an initialized
-   live fallback in *first. On success acquire one reference before
-   consuming args, even if the second output aliases it. */
+   fallback in *first. A live fallback or supplied object is promoted
+   before consuming args. An omitted NULL fallback returns NULL with
+   no error, so check the exception indicator on a NULL result. */
 PyObject *client_keep_first(PyObject *args, const char *fmt,
                             PyObject **first, PyObject **second)
 {

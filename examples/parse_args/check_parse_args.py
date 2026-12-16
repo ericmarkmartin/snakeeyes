@@ -457,3 +457,32 @@ def check_installed_default():
 
 
 check_installed_default()
+
+
+def check_nullable_output():
+    # Avoid converting NULL to py_object. PyDLL propagates a pending
+    # exception independently of how ctypes decodes the result word.
+    keep = lib["inspect_keep_first"]
+    keep.argtypes, keep.restype = (obj, text, out, out), ptr
+    marker = Value()
+    first, second = ptr(), ptr(id(marker))
+    before = bytes(first), bytes(second)
+    released = []
+
+    class Tracked(TrapTuple):
+        def __del__(self):
+            released.append(True)
+
+    assert keep(Tracked, b"|OO", first, second) is None
+    assert (bytes(first), bytes(second)) == before and len(released) == 1
+    raises(TypeError, keep, Tracked, b"O|O", first, second)
+    assert (bytes(first), bytes(second)) == before and len(released) == 2
+
+    # Supplying Python None overwrites the null fallback with the
+    # non-null address of an actual object.
+    keep_object = fn("inspect_keep_first", obj, obj, text, out, out)
+    assert keep_object(lambda: (None,), b"|OO", first, second) is None
+    assert first.value == id(None) and second.value == id(marker)
+
+
+check_nullable_output()

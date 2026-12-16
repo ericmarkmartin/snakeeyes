@@ -541,6 +541,7 @@ theories/Runtime/NativeSignals.v
 theories/Runtime/NativeStack.v
 theories/Runtime/NativeStackRuns.v
 theories/Runtime/NativeThreads.v
+theories/Runtime/NullOutput.v
 theories/Runtime/Number.v
 theories/Runtime/NumberFloat.v
 theories/Runtime/NumberLong.v
@@ -1274,6 +1275,8 @@ theories/Iris/Names.v
 theories/Iris/NativeCall.v
 theories/Iris/NativeSignals.v
 theories/Iris/NativeThreads.v
+theories/Iris/NullOutput.v
+theories/Iris/NullSample.v
 theories/Iris/Number.v
 theories/Iris/NumberFloat.v
 theories/Iris/NumberLong.v
@@ -2606,6 +2609,7 @@ theories/CAPI/NativeSpace.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/NativeWP.v
+theories/CAPI/NullOutput.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
 theories/CAPI/NumberFloat.v
@@ -3211,6 +3215,7 @@ examples/parse_args/Groups.v
 examples/parse_args/KeepFirst.v
 examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
+examples/parse_args/NullableOutputs.v
 examples/parse_args/OptionalOutputs.v
 examples/parse_args/Outputs.v
 examples/parse_args/PairFailure.v

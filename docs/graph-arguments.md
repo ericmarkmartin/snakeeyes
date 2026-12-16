@@ -232,6 +232,28 @@ representation remains in the first cell. The native test records
 the expected bytes while the object is live and compares byte sequences
 after release.
 
+### NULL as an initialized fallback
+
+`client_keep_first` also accepts an initialized null fallback.
+`Py_XNewRef(NULL)` then returns `NULL` without raising. A supplied
+Python `None` has a non-null address and receives a reference like
+any other object.
+
+[null_without_exception](../theories/Runtime/NullOutput.v) proves
+that a null result with a clear indicator occurs exactly when the
+first optional slot is omitted. The [logical rule](../theories/Iris/NullOutput.v)
+and [C rule](../examples/parse_args/NullableOutputs.v) require a null
+first word only on that path. The C proof compares decoded locations
+and does not assume a unique byte representation of a null pointer.
+
+With the same empty input and a null first slot, `|OO` and `O|O`
+produce identical output bytes and both return `NULL`. Only the former
+calls the promotion service. After the input is released,
+`wp_empty_sweep` and the [logical witness](../theories/Iris/NullSample.v)
+retire the same two objects. The failed parse retains an extra root
+for the pending exception. The native test uses a pointer return type
+so Python can distinguish a clear indicator from a propagated exception.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the
