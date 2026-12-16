@@ -3084,3 +3084,7 @@ implementations/cpython/TupleCachedBuilder.v
 implementations/cpython/TupleObserve.v
 implementations/cpython/TuplePair.v
 implementations/cpython/DiagnosticCode.v
+implementations/cpython/DiagnosticCall.v
+implementations/cpython/DiagnosticString.v
+implementations/cpython/DiagnosticServices.v
+implementations/cpython/DiagnosticBuiltin.v
