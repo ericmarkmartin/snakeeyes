@@ -2331,6 +2331,24 @@ on CPython. This fragment handles bare `except` suites that return or
 raise. Exception type matching, `except ... as name` cleanup and
 `finally` require separate rules.
 
+#### Using one proof across bindings
+
+[StatementProjection.v](../theories/Palladium/StatementProjection.v)
+takes a projection of runtime worlds, a private invariant, and proofs
+for expressions, entry and exit at every handled stack. It transfers
+each completed execution to the public relation, including the local
+vector left by an exceptional prefix. A concrete binding may admit
+fewer results. Progress and terminating executions require their own
+proofs.
+
+[StatementServices.v](../theories/Palladium/StatementServices.v)
+lifts the needed expression services into the extended world and
+hides private state in the resulting Iris contract. Calls may change
+that state, including inside a handler. The
+[generated Echo example](compiled-callbacks.md#rebinding-a-local-before-catching-an-error)
+uses these rules with its private C memory, installation invariant and
+history of increments. The original public postcondition still applies.
+
 ### Reusing a proof with a partial runtime
 
 A client that only reaches the integer constructor at 7 can use a

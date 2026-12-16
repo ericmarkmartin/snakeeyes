@@ -165,6 +165,40 @@ proves safety and exhibits a completed run. On the resumed path
 the pending error is 17 and the only increment recorded is for 13,
 the exception handled in the first block.
 
+### Rebinding a local before catching an error
+
+[StatementVerification.v](../examples/c_functions/StatementVerification.v)
+runs the [nested assignments](palladium.md#following-a-rebound-local-through-suppression)
+and [bare handler](palladium.md#calling-from-a-bare-exception-handler)
+on the same mixed machine as the generated C Echo. Each execution
+starts from the linked method table. The table and existing heap
+bytes survive the calls.
+
+| Path | Echo arguments in execution order | Caller sees |
+| --- | --- | --- |
+| Inner exit raises and the saved outer exit suppresses | 6, 13, 6 | Returns 6 |
+| Inner entry raises and the saved outer exit suppresses | 13, 2 | Returns 2 |
+| Entry raises 13 and the handler returns its input through Echo | 13 | Returns 13 with a clear indicator |
+| Exit raises after Echo and the handler also raises | 6 | Pending 17 with `x` still bound to 6 |
+
+[ShadowHistory.v](../examples/c_functions/ShadowHistory.v) and
+[RescueHistory.v](../examples/c_functions/RescueHistory.v) record
+increments newest first. An abandoned answer still contributes its
+increment. These records describe calls to the imported `Py_IncRef`.
+They give no final physical reference counts.
+[StatementSafety.v](../examples/c_functions/StatementSafety.v) needs
+room for one native frame to exhibit each run. The all-runs safety
+proof works without a capacity assumption.
+
+The [statement contract](../examples/c_functions/StatementContract.v)
+hides the memory, log and installation proof. A client keeps the
+public result and roots for the **updated** local vector.
+[StatementBindings.v](../examples/c_functions/StatementBindings.v)
+checks the implementation at every handler stack. A callee may
+observe which exception is active. A failing fallback raises its
+modeled exception without entering C. The dynamic descriptor and
+fallback relations and the native imports remain explicit assumptions.
+
 ## More examples
 
 | Python behavior | Consequence checked with generated C |
