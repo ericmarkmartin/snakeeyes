@@ -1402,6 +1402,7 @@ theories/Palladium/FrameAnalysisSafety.v
 theories/Palladium/FrameBody.v
 theories/Palladium/FrameBounds.v
 theories/Palladium/FrameCaller.v
+theories/Palladium/FrameChain.v
 theories/Palladium/FrameCompression.v
 theories/Palladium/FrameControl.v
 theories/Palladium/FrameEmbedding.v
@@ -1532,6 +1533,10 @@ theories/Palladium/ProjectionRuns.v
 theories/Palladium/ProjectionSweep.v
 theories/Palladium/QueryTransfer.v
 theories/Palladium/RaisingExamples.v
+theories/Palladium/RecursiveBody.v
+theories/Palladium/RecursiveModel.v
+theories/Palladium/RecursiveSafety.v
+theories/Palladium/RecursiveTyping.v
 theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/RelativeExamples.v
