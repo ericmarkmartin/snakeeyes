@@ -46,11 +46,14 @@ Section Tuple.
   Local Notation e := (cap_service d).
   Local Notation cb := (obs_callback o).
 
-  Definition observer_entries dealloc : iProp Σ :=
-    (capsule_drop_entries d dealloc ∗ free_api token ObjectDomain (object_free (cap_delete d)) ∗
+  Definition observer_functions dealloc : iProp Σ :=
+    (capsule_drop_entries d dealloc ∗
       fntbl_entry (fn_loc cb) (impl_client_tuple_observer (obs_ctx o) (obs_ptr o) (obs_get o)) ∗
       observation_entries e (obs_ctx o) (obs_ptr o) ∗
       read_entries TupleBorrow (obs_index o) (obs_get o))%I.
+
+  Definition observer_entries dealloc : iProp Σ :=
+    (observer_functions dealloc ∗ free_api token ObjectDomain (object_free (cap_delete d)))%I.
 
   Definition observer_state k old x cell t interp links flags n : iProp Σ :=
     (⌜cap_base e = ptr k⌝ ∗ object_fact γ old 1 (leaf_record k) ∗
@@ -74,7 +77,7 @@ Section Tuple.
       capsule_observation k old y cell t interp links gcflags n }}.
   Proof.
     iIntros (Hhit Hflag Hgc Haway Habs)
-      "(Hdrop & Hfree & Hclient & Hentries & Hget)
+      "[(Hdrop & Hclient & Hentries & Hget) Hfree]
        (%Hk & Hfact & Hsat & Hctx & Hstore & Hlinks & Hdata & Hcb & Hcell) Hrow Hzero".
     iPoseProof (wp_drop_capsule token d dealloc t interp gcflags n links (ptr old)
       cb (ptr x) cell (installed x ys flags ∗ runtime (remove_leaf old mid) None ∗

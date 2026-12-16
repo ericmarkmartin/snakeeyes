@@ -735,6 +735,7 @@ theories/Runtime/TruncGraph.v
 theories/Runtime/TruncMethod.v
 theories/Runtime/TruncRetry.v
 theories/Runtime/Truth.v
+theories/Runtime/TupleObservation.v
 theories/Runtime/TuplePack.v
 theories/Runtime/TupleSet.v
 theories/Runtime/TupleSetCount.v
@@ -4673,3 +4674,7 @@ implementations/cpython/ByteArrayConcatError.v
 implementations/cpython/ByteArrayConcatGet.v
 implementations/cpython/ByteArrayConcat.v
 implementations/cpython/ByteArrayFromObject.v
+implementations/cpython/CapsuleSetup.v
+implementations/cpython/CapsuleRegister.v
+implementations/cpython/CapsuleBuild.v
+implementations/cpython/CapsuleLinked.v

@@ -142,3 +142,31 @@ identity without assuming that retaining a reference changes a count.
 
 The observer borrows the payload and context only for the enclosing
 call. This argument does not authorize mutation after publication.
+
+## Linking setup to reclamation
+
+[`wp_client_observed_fill`](../implementations/cpython/CapsuleLinked.v)
+links that C control flow to the translated CPython bodies. The
+[runtime relation](../theories/Runtime/TupleObservation.v) records both
+fills and the precise world of the borrowed read. The release policy
+may change the final world. This instance requires it to allow retirement
+of the temporary capsule.
+
+* On success, the return code is zero. The caller recovers the initialized
+  private tuple and its root. Slot zero owns the promoted replacement.
+  The output cell holds the same address as a borrow. The temporary
+  capsule has a permanent retirement record, and its 80-byte allocation
+  has been returned to the object allocator.
+* If allocation fails, the return code is `-1`. The caller recovers
+  the tuple with its hole, the writable cell and the unchanged sequence
+  world. The [reserve](cpython-recovery.md) identifies the pending
+  `MemoryError`. Neither tuple store occurs.
+
+Allocation and reclamation use one fixed allocator table. Its aligned
+allocation and free callbacks are assumptions. The proof also requires
+the loaded function entries, the class and GC layout facts, a supply of
+identities for non-null addresses, and space for the temporary increment
+of the allocation counter. Exclusive ownership of the new low count
+word rules out aliases with live objects and the private tuple. The
+[GC accounting rule](../implementations/cpython/TransientGC.v) restores
+the count while retaining any collection request made on allocation.
