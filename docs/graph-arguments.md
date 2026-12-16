@@ -90,6 +90,21 @@ parser and promotion contracts from those links. `wp_load` determines
 the exact returned pointer and the indicator, including the optional
 case in which the tuple itself is returned with a fresh root.
 
+## Exact root counts for C clients
+
+[PositionCount](../theories/CAPI/PositionCount.v) starts from the
+same parser and promotion links, retaining the exact base multiset of
+roots. The parser writes a borrowed pointer without changing the base.
+On a failed parse the indicator holds the error separately. On success
+the subsequent promotion adds exactly one occurrence of the selected
+object, even if another argument already owns it.
+
+[Counted](../examples/parse_args/Counted.v) applies these rules to
+both generated selection clients. The shared control-flow proof reads
+the output only on success. The counted postcondition can also carry
+the builder's sequence table and cache through parsing, as required
+for [eager retirement](build-parse.md) of a fresh temporary.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the

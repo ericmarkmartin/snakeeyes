@@ -13,6 +13,43 @@ Definition one_body how := match how with
   | TupleInput => impl_client_tuple
   end.
 
+Definition selection_body (init : bool) :=
+  if init then impl_client_optional_or_self else impl_client_hold.
+
+Section Selection.
+  Context `{!refinedcG Σ}.
+
+  Definition initial_cell (init : bool) (h dest : loc) :=
+    if init then cell dest (val_of_loc h) else (dest ↦|void*|)%I.
+
+  (* The optional wrapper initializes the destination first. Both
+     wrappers branch on the status before reading through it. *)
+  Lemma wp_selection init client api promote h f (Φ : val -> iProp Σ) :
+    fntbl_entry client (selection_body init promote api) -∗
+    (∀ dest, initial_cell init h dest -∗
+      WP call_three api h (val_of_loc f) dest {{ parsed promote dest Φ }}) -∗
+    WP call_pair client h f {{ Φ }}.
+  Proof.
+    iIntros "Hfn H".
+    iApply (wp_pair_local (void*) "args" "fmt" "item" with "Hfn");
+      [by destruct init|by destruct init|by destruct init|].
+    iIntros (a b dest Ha Hb) "Ha Hb Hd".
+    destruct init; iApply wps_goto;
+      [rewrite /pair_local_blocks lookup_fmap; reflexivity| |
+       rewrite /pair_local_blocks lookup_fmap; reflexivity| ];
+      iNext; rewrite /subst_stmt /subst_l /subst /=.
+    - wps_bind. iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+      have Hval : has_layout_val (val_of_loc h) void* by apply val_of_loc_n_length.
+      iApply (wps_store _ _ _ PtrOp _ _ Hval with "Hd").
+      iIntros (Hdest) "Hd". iPoseProof ("H" $! dest with "[Hd]") as "H"; first by iFrame.
+      iApply (wps_selection _ a b dest h f api promote _ with "Ha Hb H");
+        try done; rewrite /pair_local_blocks lookup_fmap; reflexivity.
+    - iPoseProof ("H" $! dest with "Hd") as "H".
+      iApply (wps_selection _ a b dest h f api promote _ with "Ha Hb H");
+        try done; rewrite /pair_local_blocks lookup_fmap; reflexivity.
+  Qed.
+End Selection.
+
 Section Parse.
   Context `{!refinedcG Σ} {W O E : Type}.
   Variable m : parser W O E.
@@ -78,14 +115,9 @@ Section Parse.
     WP call_pair client h f.1 {{ held address m runtime receiver owned h f bytes t w }}.
   Proof.
     iIntros (Hmatch) "Hfn Hapi Hpromote Ht Hfmt Hw".
-    iApply (wp_pair_local (void*) "args" "fmt" "item" with "Hfn"); [done|done|done|].
-    iIntros (a b dest Ha Hb) "Ha Hb Hd".
-    iPoseProof (wp_hold_calls live address m runtime receiver owned api promote h f bytes t w dest
-      Hmatch with "Hapi Hpromote Ht Hfmt Hd Hw") as "H".
-    iApply wps_goto. { rewrite /pair_local_blocks lookup_fmap. reflexivity. }
-    iNext. rewrite /subst_stmt /subst_l /subst /=.
-    iApply (wps_selection _ a b dest h f.1 api promote _ with "Ha Hb H");
-      try done; rewrite /pair_local_blocks lookup_fmap; reflexivity.
+    iApply (wp_selection false with "Hfn"). iIntros (dest) "Hd".
+    by iApply (wp_hold_calls live address m runtime receiver owned api promote h f bytes t w dest
+      Hmatch with "Hapi Hpromote Ht Hfmt Hd Hw").
   Qed.
 
   Theorem wp_optional allow client api promote h f bytes t w :
@@ -96,19 +128,9 @@ Section Parse.
     WP call_pair client h f.1 {{ post address m runtime receiver owned allow h f bytes t w }}.
   Proof.
     iIntros (Hmatch Haddr Hlive) "Hfn Hapi Hpromote Ht Hfmt Hw".
-    iApply (wp_pair_local (void*) "args" "fmt" "item" with "Hfn"); [done|done|done|].
-    iIntros (a b dest Ha Hb) "Ha Hb Hd".
-    iApply wps_goto. { rewrite /pair_local_blocks lookup_fmap. reflexivity. }
-    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
-    have Hval : has_layout_val (val_of_loc h) void* by apply val_of_loc_n_length.
-    iApply (wps_store _ _ _ PtrOp _ _ Hval with "Hd").
-    iIntros (Hdest) "Hd".
-    iPoseProof (wp_calls live address m runtime receiver owned allow h f bytes t w api promote dest
-      Hmatch Haddr Hlive with "Hapi Hpromote Ht Hfmt [Hd] Hw") as "H".
-    { iFrame. iPureIntro. split; first done. apply val_of_loc_n_length. }
-    iApply (wps_selection _ a b dest h f.1 api promote _ with "Ha Hb H");
-      try done; rewrite /pair_local_blocks lookup_fmap; reflexivity.
+    iApply (wp_selection true with "Hfn"). iIntros (dest) "Hd".
+    by iApply (wp_calls live address m runtime receiver owned allow h f bytes t w api promote dest
+      Hmatch Haddr Hlive with "Hapi Hpromote Ht Hfmt Hd Hw").
   Qed.
 End Parse.
 

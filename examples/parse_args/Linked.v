@@ -7,8 +7,7 @@ From SnakeEyes.CAPI Require Import Binary Reference CString AsciiConversion Pars
   HandleTable HandleDrop RootPointer PositionLink.
 From SnakeEyes.Examples.ParseArgs Require Import Code Proof Graph.
 
-Definition load_body (allow : bool) :=
-  if allow then impl_client_optional_or_self else impl_client_hold.
+Definition load_body := selection_body.
 
 Section Linked.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id, !ghost_varG Σ (option Id)}.
