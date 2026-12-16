@@ -41,9 +41,10 @@ Section Relay.
   Local Notation ret a b := (returning (frame a b)).
   Local Notation thru := (proceeds_run choose python ptr launch imports fallback).
 
-  Lemma relay_steps x σ a b hs (w : W) :
+  Lemma relay_load (services : addr -> list val -> W -> option Id -> service Id -> W -> Prop)
+      x σ a b hs (w : W) :
     pair_storage relay NULL_loc (object x) σ a b hs ->
-    proceeds imports w None (entry_code relay [a;b]) (entry_state σ hs)
+    proceeds services w None (entry_code relay [a;b]) (entry_state σ hs)
       (plug (ret a b) (invoke_c (invoke_at syms) [object_value ptr x]))
       (entry_state σ hs).
   Proof.
@@ -53,6 +54,13 @@ Section Relay.
       b (object x) 0 (entry_state σ hs) _ _ Hl Hb _).
     apply AtRest.
   Qed.
+
+  Lemma relay_steps x σ a b hs (w : W) :
+    pair_storage relay NULL_loc (object x) σ a b hs ->
+    proceeds imports w None (entry_code relay [a;b]) (entry_state σ hs)
+      (plug (ret a b) (invoke_c (invoke_at syms) [object_value ptr x]))
+      (entry_state σ hs).
+  Proof. apply relay_load. Qed.
 
   (* Construct a run from the Python call, supplying stack slots for
      each of the two C frames. The inner call may have changed both

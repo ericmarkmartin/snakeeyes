@@ -5792,3 +5792,5 @@ implementations/cpython/DispatchArguments.v
 implementations/cpython/DispatchReserve.v
 implementations/cpython/DispatchResume.v
 implementations/cpython/DispatchSteps.v
+implementations/cpython/DispatchLink.v
+implementations/cpython/DispatchWP.v

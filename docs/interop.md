@@ -602,3 +602,40 @@ this caller. The target proof adds the physical observation. The
 in both directions under the stack bound. These statements concern
 the outer caller's observations. The intermediate frames, step counts
 and allocation histories differ between the two implementations.
+
+### Suspending inside the vectorcall dispatcher
+
+[DispatchWP.v](../implementations/cpython/DispatchWP.v) gives an open
+stack rule for the generated `_PyObject_VectorcallTstate` function
+on a nullary call. The Python participant, object pointers, entry
+resolver and surrounding C evaluation context are parameters. The
+rule requires neither a fixed result nor the original world on return.
+[DispatchLink.v](../implementations/cpython/DispatchLink.v) plugs a
+completed nested call into that same context.
+
+| Function pointer from lookup | Where the stack suspends | Work after reentry |
+| --- | --- | --- |
+| A function address | The selected vectorcall function | Store the reply, reload thread and callable, check result, return |
+| Null | `_PyObject_MakeTpCall` with the masked count | Return directly |
+
+[DispatchLabels.v](../implementations/cpython/DispatchLabels.v) looks
+up the four blocks in the generated function after substitution of its
+eight slots. [DispatchSteps.v](../implementations/cpython/DispatchSteps.v)
+executes the loads, stores, null comparison and branches.
+[DispatchResume.v](../implementations/cpython/DispatchResume.v)
+starts in the heap the callback leaves behind. On a direct call the
+reply may be null with an exception pending. The checker sees both
+pieces of information and the new world.
+
+[NativeActivation.v](../theories/CAPI/NativeActivation.v) keeps the
+caller’s resources separate while a closed C computation runs.
+[NativeReply.v](../theories/CAPI/NativeReply.v) proves the result local
+can receive the actual pointer and that the argument bytes remain
+readable after this write. [DispatchReserve.v](../implementations/cpython/DispatchReserve.v)
+uses the stronger rule only on the direct path.
+
+The [import contracts](../implementations/cpython/VectorServices.v)
+supply the current slot, masking of zero and the checker on consistent
+replies. The two external call sites request an object call on the
+shared stack. The [separate component proofs](cpython-vectorcall.md)
+cover the field reads and checks with their physical resources.
