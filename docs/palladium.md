@@ -15,6 +15,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
 | Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call) and [global rebinding](#rebinding-a-global-during-argument-evaluation) |
 | Check a recursive Python caller and a native callee | [Recursive calls on the shared stack](#recursive-calls-on-the-shared-stack) |
+| Check when a Python call can use a raw size operation | [Specializing a call to len](#specializing-a-call-to-len) and [the scalar and object paths](#the-scalar-and-object-paths) |
 | Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
@@ -302,6 +303,112 @@ proves that its captured root suffices to survive a collection.
 Without it, a sweep retires the picker if no other root holds it.
 This is a separate collection proof. The step counts above omit
 collection and describe the abstract shared stack.
+
+## Specializing a call to len
+
+Consider `return len(switch())`. Evaluation captures the callable
+before `switch()` runs. The argument can change the binding of
+`len` and the length of the object it returns. Only the callable
+can be determined early. Measurement still happens after the
+argument finishes.
+
+[LengthSpecialize.v](../theories/Palladium/LengthSpecialize.v)
+checks the returned call against a snapshot. To justify the rewrite,
+`length_evidence` requires two facts.
+
+1. Resolving this name object at entry succeeds with the recorded
+   callable and leaves the world unchanged. An effectful lookup
+   stays in the program.
+2. Invoking that callable with one argument implements
+   [boxed size](../theories/Runtime/Boxing.v) in every world.
+   The size and integer constructor can themselves mutate or raise.
+
+The first premise is about the world at the call site. The second
+is about the behavior of the captured identity. In
+[LengthGuard.v](../theories/Palladium/LengthGuard.v), the argument
+changes how the original identity responds. Rewriting on the basis
+of its entry behavior alone would return a different object.
+
+Try the [rebindable builtin](../theories/Palladium/ExpressionRebinding.v)
+and its [checked cases](../theories/Palladium/LengthSpecialCases.v).
+
+```coq
+From Stdlib Require Import List.
+From SnakeEyes.Palladium Require Import ExpressionLength ExpressionRebinding
+  LengthSpecialize LengthSpecialCases.
+
+Example specialize_here :
+  length_evidence api integers (inspect_length (initial Normal)) (initial Normal) /\
+  optimize_at (initial Normal) = explicit_length argument /\
+  optimize_at (changed (initial Normal)) = program.
+Proof. split. apply inspect_sound. split. reflexivity. reflexivity. Qed.
+```
+
+At the next activation the checker sees the replacement and keeps
+the dynamic call. It also leaves a missing global or builtin alone,
+so a failed lookup can still skip the argument. The pass uses its
+snapshot only for the outermost returned call.
+[FrameSpecialize.v](../theories/Palladium/FrameSpecialize.v) proves
+that specialization preserves lowering success, standalone safety
+given constructor progress, and the set of frame exits. The
+`specialized_entry` rule interprets nested calls on the actual stack.
+
+### The scalar and object paths
+
+`Expr.Return (Expr.RawLength x)` computes a bounded
+[scalar length](../theories/Runtime/Length.v). On success there is
+no object root for its numeric result. A Python caller wanting an
+integer uses `Expr.Return (Expr.BoxInteger (Expr.RawLength x))`.
+The second operation runs [`MakeInt`](../theories/Runtime/Integral.v).
+It transfers a result root even when the integer comes from a cache.
+
+[FrameBoxing.v](../theories/Palladium/FrameBoxing.v) and
+[FrameMeasure.v](../theories/Palladium/FrameMeasure.v) compose the
+independent size and [constructor contracts](../theories/Iris/Boxing.v).
+[ScalarSafety.v](../theories/Palladium/ScalarSafety.v) needs only
+the size contract. In [BoxedScalar.v](../theories/Palladium/BoxedScalar.v)
+two locals alias object 2. Reading the second yields scalar 300
+with both loans intact, for **any** choice of constructor. In the
+failing allocation profile the corresponding object call raises 19.
+
+### Two implementations on the shared stack
+
+```python
+def run(switch, x):
+    return target(switch(x))
+```
+
+[BoxedProgram.v](../theories/Palladium/BoxedProgram.v) reuses the
+global and descriptor from the preceding rebinding example. Here
+callable 5 implements a unary length operation.
+[FrameBuiltin.v](../theories/Palladium/FrameBuiltin.v) derives its
+behavior from executing the selected body. An argument that succeeds
+returns receiver 2. The [model](../theories/Palladium/BoxedModel.v)
+gives that receiver length 300 before the switch and, in the cache
+hit profile, length 7 afterward. Measuring too early would turn a
+successful call into an exception.
+
+| Entry and behavior | Result or pending exception | Dynamic steps | Checked steps |
+| --- | --- | ---: | ---: |
+| Callable 5, cache hit | Integer 17 with payload 7 | 24 | 16 |
+| Argument raises | Exception 7 | 14 | 12 |
+| Measurement raises | Exception 18 | 21 | 14 |
+| Construction raises | Exception 19 | 22 | 15 |
+| Already rebound to Echo | Receiver 2 | 20 | 20 |
+
+Every exit leaves Echo installed. These counts describe the
+abstract stack. [BoxedSteps.v](../theories/Palladium/BoxedSteps.v)
+exposes the caller's saved operands at the switch. The dynamic path
+keeps a root for callable 5. The checked path resumes at the measure
+instruction. Both start with the same [heap](../theories/Palladium/BoxedHeap.v)
+and private cache and error roots.
+[BoxedTyping.v](../theories/Palladium/BoxedTyping.v) types both
+callers with the same argument rule.
+[BoxedRuns.v](../theories/Palladium/BoxedRuns.v) proves
+`same_boxed_result` for the two linked machines and
+`boxed_adequacy` for safety, final state and liveness.
+[BoxedCases.v](../theories/Palladium/BoxedCases.v) recovers the
+original source statement and rules out stale evidence after a call.
 
 ## Guarded callbacks
 

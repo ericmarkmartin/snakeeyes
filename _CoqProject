@@ -1317,6 +1317,7 @@ theories/Palladium/BoxedModel.v
 theories/Palladium/BoxedProgram.v
 theories/Palladium/BoxedRuns.v
 theories/Palladium/BoxedSafety.v
+theories/Palladium/BoxedScalar.v
 theories/Palladium/BoxedSteps.v
 theories/Palladium/BoxedSupport.v
 theories/Palladium/BoxedTyping.v
@@ -1621,6 +1622,7 @@ theories/Palladium/SavedGlobalSteps.v
 theories/Palladium/SavedGlobalSupport.v
 theories/Palladium/SavedGlobalSweep.v
 theories/Palladium/SavedGlobalTyping.v
+theories/Palladium/ScalarSafety.v
 theories/Palladium/Scalars.v
 theories/Palladium/Scope.v
 theories/Palladium/ScopeExamples.v
