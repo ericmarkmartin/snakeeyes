@@ -220,3 +220,43 @@ observer, and requires its error policy to admit the selected
 exception while the tuple still has one hole. The stronger physical
 theorem keeps the exact cache, allocation controls and retirement
 record available. A cache miss remains outside this specialization.
+
+## What the individual API contracts establish
+
+[`wp_witness_from_apis`](../examples/construction/ObservedApi.v)
+opens the call to `client_observed_fill` inside the portable proof.
+It uses the capsule constructor and setters, the retaining operation,
+the tuple constructor, two calls to the same stealing setter and
+publication. The [Iris proof](../theories/Iris/ObservedFill.v)
+uses the constructor's owned capsule for the context edit. After
+the first stealing write, the private slot lends the capsule back
+for the destructor edit. The second write consumes a new reference
+to the caller's value.
+
+The [additional permissions](../theories/Iris/ObserverAccess.v)
+identify the capsule before and after that ownership transfer. Arming
+it transfers the writable cell and supplies a linear guarantee about
+the subsequent release. Recovering the cell with the observed value
+requires the successful write, the armed observer and the runtime
+state on exit. [`release_order`](../theories/Runtime/ObservedFill.v)
+identifies the world in which slot zero already contains the new
+value, followed by invocation and retirement. This is a conditional
+client proof. The CPython implementation proof above independently
+steps through the destructor and its getters.
+
+## Testing both allocation failures
+
+The CPython-only [probe](../examples/construction/probe.c) runs in
+a separate process with full headers. It temporarily wraps the object
+allocator during each call and restores it before inspecting the
+result. A full collection clears the tuple cache. The probe either
+leaves it empty or puts a known one-slot tuple at its head.
+
+It refuses the 48-byte tuple request on a miss, or the 80-byte capsule
+request on a miss or hit. Each case runs both with one reserved error
+and with all 16 held, forcing the last-resort singleton. The probe
+checks the pending exception's address, the unchanged cell and the
+input reference count. It keeps the exception alive while retrying.
+After a capsule failure, the retry must use the same tuple address
+without a tuple allocation. It must return the right element and
+borrowed pointer, and dropping the tuple must restore the count.

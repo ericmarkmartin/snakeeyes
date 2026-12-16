@@ -558,6 +558,7 @@ theories/Runtime/ObjectFormat.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/ObjectTable.v
 theories/Runtime/Objects.v
+theories/Runtime/ObservedFill.v
 theories/Runtime/OccupiedTuple.v
 theories/Runtime/OnError.v
 theories/Runtime/OpenExecution.v
@@ -1302,6 +1303,8 @@ theories/Iris/ObjectReserve.v
 theories/Iris/ObjectTable.v
 theories/Iris/ObjectVector.v
 theories/Iris/Observation.v
+theories/Iris/ObservedFill.v
+theories/Iris/ObserverAccess.v
 theories/Iris/OccupiedTuple.v
 theories/Iris/OnError.v
 theories/Iris/OperatorDispatch.v
@@ -2938,6 +2941,7 @@ examples/constants/Proof.v
 examples/construction/Builder.v
 examples/construction/Cancel.v
 examples/construction/Code.v
+examples/construction/ObservedApi.v
 examples/construction/Observer.v
 examples/construction/Proof.v
 examples/construction/Setup.v
