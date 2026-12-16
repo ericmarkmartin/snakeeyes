@@ -376,6 +376,7 @@ theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionFilter.v
 theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
+theories/Runtime/ExecProgram.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExportResize.v
 theories/Runtime/ExtensionDef.v
@@ -579,6 +580,7 @@ theories/Runtime/MemoryViews.v
 theories/Runtime/MergeCount.v
 theories/Runtime/MergeSet.v
 theories/Runtime/Metadata.v
+theories/Runtime/MetadataLedger.v
 theories/Runtime/MethodArithmetic.v
 theories/Runtime/MethodChange.v
 theories/Runtime/MethodCheck.v
@@ -602,6 +604,7 @@ theories/Runtime/ModuleDef.v
 theories/Runtime/ModuleEvaluation.v
 theories/Runtime/ModuleExecution.v
 theories/Runtime/ModuleFunctions.v
+theories/Runtime/ModuleMetadata.v
 theories/Runtime/ModuleNamespace.v
 theories/Runtime/ModuleRemoval.v
 theories/Runtime/ModuleRunner.v
@@ -1144,6 +1147,7 @@ theories/Iris/ExceptionFilter.v
 theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/ExchangeOperation.v
+theories/Iris/ExecProgram.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
 theories/Iris/FactoryCount.v
@@ -1437,6 +1441,7 @@ theories/Iris/ModuleDef.v
 theories/Iris/ModuleEvaluation.v
 theories/Iris/ModuleExecution.v
 theories/Iris/ModuleFunctions.v
+theories/Iris/ModuleMetadata.v
 theories/Iris/ModuleNamespace.v
 theories/Iris/ModuleRemoval.v
 theories/Iris/ModuleRunner.v
@@ -1645,6 +1650,7 @@ theories/Iris/ScalarRetry.v
 theories/Iris/ScalarStatus.v
 theories/Iris/Scan.v
 theories/Iris/ScopedAllocation.v
+theories/Iris/ScopedCall.v
 theories/Iris/Scratch.v
 theories/Iris/Search.v
 theories/Iris/Send.v
@@ -1813,6 +1819,7 @@ theories/Iris/WeakTracing.v
 theories/Iris/Weakrefs.v
 theories/Iris/WideText.v
 theories/Iris/WithIterator.v
+theories/Iris/WorldLoan.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
 theories/Iris/Writer.v
