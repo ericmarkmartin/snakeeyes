@@ -1816,10 +1816,12 @@ theories/CAPI/NativeBlocks.v
 theories/CAPI/NativeCells.v
 theories/CAPI/NativeFallback.v
 theories/CAPI/NativeFocus.v
+theories/CAPI/NativeHistory.v
 theories/CAPI/NativeMachine.v
 theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
 theories/CAPI/NativeRead.v
+theories/CAPI/NativeResume.v
 theories/CAPI/NativeReturn.v
 theories/CAPI/NativeRuns.v
 theories/CAPI/NativeSignals.v
