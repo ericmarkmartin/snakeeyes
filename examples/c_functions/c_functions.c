@@ -56,3 +56,10 @@ PyObject *client_echo(PyObject *receiver, PyObject *value)
     Py_IncRef(value);
     return value;
 }
+
+/* A second METH_O body reenters the interpreter. On success it passes
+   through the owned result. On failure it leaves the exception set. */
+PyObject *client_relay(PyObject *receiver, PyObject *callback)
+{
+    return PyObject_CallNoArgs(callback);
+}

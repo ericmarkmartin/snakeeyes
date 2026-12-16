@@ -17,6 +17,7 @@ _Static_assert(METH_VARARGS == 1 && METH_KEYWORDS == 2 && METH_NOARGS == 4 &&
                "public method flags");
 
 extern PyObject *client_echo(PyObject *, PyObject *);
+extern PyObject *client_relay(PyObject *, PyObject *);
 
 static PyObject *self_or_none(PyObject *self, PyObject *ignored)
 {
@@ -55,6 +56,7 @@ static PyMethodDef methods[] = {
     {"arguments_and_keys", _PyCFunction_CAST(args_and_keys), METH_VARARGS | METH_KEYWORDS, NULL},
     {"count", _PyCFunction_CAST(count), METH_FASTCALL, NULL},
     {"keys", _PyCFunction_CAST(keys), METH_FASTCALL | METH_KEYWORDS, NULL},
+    {"relay", client_relay, METH_O, "Invoke the callback with no arguments."},
     {NULL, NULL, 0, NULL},
 };
 

@@ -437,6 +437,7 @@ theories/Runtime/ModuleFunctions.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
+theories/Runtime/NativeExamples.v
 theories/Runtime/NativeSignals.v
 theories/Runtime/NativeThreads.v
 theories/Runtime/Number.v
@@ -1820,6 +1821,7 @@ examples/builtin_table/Proof.v
 examples/byte_escape/Code.v
 examples/byte_escape/Proof.v
 examples/c_functions/Code.v
+examples/c_functions/Interop.v
 examples/c_functions/Proof.v
 examples/calls/Code.v
 examples/calls/Constructors.v

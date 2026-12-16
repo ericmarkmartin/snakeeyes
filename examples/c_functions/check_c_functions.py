@@ -76,3 +76,43 @@ for invalid in (
         pass
     else:
         raise AssertionError("expected invalid method or argument")
+
+
+# The outer call holds the callable and its arguments across reentry.
+# The inner Python callback can mutate the world on either exit.
+relay = new(entry(9), None)
+echo_fn = new(entry(0), None)
+events = []
+original = LookupError("relay")
+
+
+def success():
+    events.append("called")
+    return echo_fn(value)
+
+
+def failure():
+    events.append("raised")
+    raise original
+
+
+def through_native(callback):
+    return relay(callback)
+
+
+before = sys.getrefcount(value)
+result = through_native(success)
+assert result is value and sys.getrefcount(value) == before + 1
+del result
+assert sys.getrefcount(value) == before
+assert through_native(lambda: None) is None
+assert through_native(lambda: relay) is relay
+assert through_native(lambda: through_native(success)) is value
+try:
+    through_native(failure)
+except LookupError as caught:
+    assert caught is original
+else:
+    raise AssertionError("callback exception was lost")
+assert events == ["called", "called", "raised"]
+assert sys.getrefcount(value) == before
