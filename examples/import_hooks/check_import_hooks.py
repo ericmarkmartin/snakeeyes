@@ -216,3 +216,74 @@ finally:
     del scope
 gc.collect()
 assert saved_scope() is None
+
+
+# A replacement during __spec__ makes PyImport_GetModule retire both
+# candidates. The high-level importlib fallback supplies the actual target.
+reload_events = []
+
+
+class OldLibrary:
+    @property
+    def __spec__(self):
+        reload_events.append("inspect")
+        sys.modules["importlib"] = replacement
+        raise AttributeError("__spec__")
+
+    def __del__(self):
+        reload_events.append("retire")
+
+
+class BadLibrary:
+    @property
+    def __spec__(self):
+        reload_events.append("failed inspection")
+        raise ArithmeticError("cannot inspect")
+
+
+class SharedLibrary:
+    def reload(self, obj):
+        assert sys.modules.pop(key) is self is obj
+        assert sys.modules.pop("importlib") is self
+        reload_events.append("shared")
+        return self
+
+
+def fetch_library(name, *args):
+    assert name == "importlib"
+    reload_events.append("fallback")
+    sys.modules[name] = types.SimpleNamespace(reload=lambda obj: obj)
+
+
+def fetch_shared(name, *args):
+    assert name == key
+    shared = SharedLibrary()
+    delivered.append(weakref.ref(shared))
+    sys.modules[name] = sys.modules["importlib"] = shared
+
+
+try:
+    sys.modules["importlib"] = OldLibrary()
+    assert using({"__import__": fetch_library}, reload, answer) is answer
+    assert reload_events == ["inspect", "retire", "fallback"]
+
+    reload_events.clear()
+    sys.modules["importlib"] = None
+    expect(AttributeError, using, {"__import__": fetch_library}, reload, answer)
+    assert reload_events == []
+
+    sys.modules["importlib"] = BadLibrary()
+    expect(ArithmeticError, using, {"__import__": fetch_library}, reload, answer)
+    assert reload_events == ["failed inspection"]
+
+    reload_events.clear()
+    delivered.clear()
+    result = using({"__import__": fetch_shared}, again, key)
+    assert result is not None and delivered[0]() is result
+    assert reload_events == ["shared"]
+    assert "importlib" not in sys.modules and key not in sys.modules
+    del result
+    assert delivered[0]() is None
+finally:
+    sys.modules["importlib"] = old_lib
+    sys.modules.pop(key, None)

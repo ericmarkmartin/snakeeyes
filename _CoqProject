@@ -697,6 +697,11 @@ theories/Runtime/Recursion.v
 theories/Runtime/ReflectedComparison.v
 theories/Runtime/RelativeNames.v
 theories/Runtime/ReleaseProgram.v
+theories/Runtime/ReloadLedger.v
+theories/Runtime/ReloadProgram.v
+theories/Runtime/ReloadRunner.v
+theories/Runtime/ReloadScene.v
+theories/Runtime/ReloadSchedule.v
 theories/Runtime/Remainder.v
 theories/Runtime/RenderASCII.v
 theories/Runtime/RenderOverride.v
@@ -1543,12 +1548,15 @@ theories/Iris/RegisteredCache.v
 theories/Iris/RegisteredCall.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredHook.v
+theories/Iris/RegisteredReload.v
 theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredResult.v
 theories/Iris/RegisteredStart.v
 theories/Iris/RegisteredStorage.v
 theories/Iris/ReleaseAll.v
 theories/Iris/ReleaseRealization.v
+theories/Iris/ReloadExample.v
+theories/Iris/ReloadRunner.v
 theories/Iris/Remainder.v
 theories/Iris/RenderASCII.v
 theories/Iris/RenderBytes.v
@@ -2825,6 +2833,7 @@ theories/CAPI/GroupLink.v
 theories/CAPI/HandleDrop.v
 theories/CAPI/HandleTable.v
 theories/CAPI/HookBody.v
+theories/CAPI/HookReload.v
 theories/CAPI/ImportBytes.v
 theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
@@ -3355,6 +3364,8 @@ examples/import_hooks/Cases.v
 examples/import_hooks/Code.v
 examples/import_hooks/Linked.v
 examples/import_hooks/Proof.v
+examples/import_hooks/Reload.v
+examples/import_hooks/ReloadCases.v
 examples/import_level/ByteCases.v
 examples/import_level/ByteClients.v
 examples/import_level/Cases.v

@@ -181,13 +181,45 @@ returned in either case. The [Iris composition](../theories/Iris/HookReload.v)
 also keeps the library live across the reload call, including when it
 aliases the caller's module or the returned value.
 
+[ReloadProgram](../theories/Runtime/ReloadProgram.v) combines the
+registered cache and hook implementations. Its [runner](../theories/Runtime/ReloadRunner.v)
+performs the initialization check and second cache probe from
+`PyImport_GetModule` before deciding whether to import. A cached
+`None` reaches method dispatch. A replacement during initialization
+produces a clean miss, so the fallback runs from the state after
+retiring both candidate references. An error skips fallback and
+method dispatch altogether.
+
+[The counted interpreter](../theories/Iris/ReloadRunner.v) supports
+both a direct call and the composition with an earlier high-level
+import. The static identifier root is part of the hidden runtime.
+The exact execution rules make that occurrence explicit and retain it
+alongside the input. On success each rule issues just one additional
+root. Closing the result of the composed call recovers the initial
+ordinary ledger on both outcomes.
+
 `client_import_reload` composes import and reload. The reusable
 `CAPI/WithTemporary.v` rule instantiates the Iris temporary-reference
 protocol for the generated branch, loads, stores, calls and return.
 A null first result bypasses reload. A successful import is released
 even if reload raises, and a successful reload can alias that temporary.
 
+[ReloadScene](../theories/Runtime/ReloadScene.v) distinguishes the
+interned importlib key from the temporary decoded by fallback.
+[ReloadSchedule](../theories/Runtime/ReloadSchedule.v) checks nine
+scenarios both directly and after importing the receiver.
+[ReloadCases](../examples/import_hooks/ReloadCases.v) applies each trace
+to the generated C wrappers and [the graph](../theories/Iris/ReloadExample.v).
+When the method raises, both the library and the earlier import
+temporary are released with that exception pending. The shared-object
+case removes both cache entries during the method and returns the
+module itself. Two temporary occurrences are released and one strong
+result reaches the caller.
+
 The native test installs custom builtins in a fresh frame and checks
 lookup failures, argument identity, finalization, warning priority,
-reload fallback and weak-reference expiry. The separate `embed.c` check
-imports `sys` with no current Python frame.
+reload fallback and weak-reference expiry. A `__spec__` getter that
+replaces its own library triggers fallback after the old library is
+released. A cached `None` and a raising getter both bypass fallback.
+The separate `embed.c` check imports `sys` with no current Python
+frame.
