@@ -368,6 +368,7 @@ theories/Runtime/EncodedPair.v
 theories/Runtime/Errno.v
 theories/Runtime/Errors.v
 theories/Runtime/Evaluation.v
+theories/Runtime/EvaluationLedger.v
 theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionFilter.v
@@ -596,9 +597,11 @@ theories/Runtime/MethodTruth.v
 theories/Runtime/Methods.v
 theories/Runtime/ModuleCreation.v
 theories/Runtime/ModuleDef.v
+theories/Runtime/ModuleEvaluation.v
 theories/Runtime/ModuleExecution.v
 theories/Runtime/ModuleFunctions.v
 theories/Runtime/ModuleRemoval.v
+theories/Runtime/ModuleRunner.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
@@ -1350,6 +1353,7 @@ theories/Iris/ListFinalizerExample.v
 theories/Iris/Loan.v
 theories/Iris/LoanFrame.v
 theories/Iris/LoanList.v
+theories/Iris/LoanProjection.v
 theories/Iris/LoanStage.v
 theories/Iris/LocalStorage.v
 theories/Iris/LocaleStrings.v
@@ -1424,9 +1428,11 @@ theories/Iris/MethodTruthDispatch.v
 theories/Iris/Methods.v
 theories/Iris/ModuleCreation.v
 theories/Iris/ModuleDef.v
+theories/Iris/ModuleEvaluation.v
 theories/Iris/ModuleExecution.v
 theories/Iris/ModuleFunctions.v
 theories/Iris/ModuleRemoval.v
+theories/Iris/ModuleRunner.v
 theories/Iris/Modules.v
 theories/Iris/Mutation.v
 theories/Iris/Names.v
