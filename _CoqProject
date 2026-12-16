@@ -4512,3 +4512,5 @@ implementations/cpython/ObjectNewBody.v
 implementations/cpython/ObjectNewMemory.v
 implementations/cpython/ObjectNew.v
 implementations/cpython/ObjectNewReserve.v
+implementations/cpython/LeafCounts.v
+implementations/cpython/LeafRetirement.v
