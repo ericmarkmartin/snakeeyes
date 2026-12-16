@@ -77,3 +77,13 @@ PyObject *client_build_pair_and_hold(const char *build_format, PyObject *item,
     }
     return NULL;
 }
+
+/* Consumes args. The destinations are raw storage on return.
+   No ownership of the borrowed elements is transferred. */
+int client_read_and_drop(PyObject *args, const char *fmt,
+                         PyObject **first, PyObject **second)
+{
+    int status = client_pair(args, fmt, first, second);
+    Py_DecRef(args);
+    return status;
+}

@@ -930,6 +930,7 @@ theories/Iris/ConversionProgram.v
 theories/Iris/ConvertIterator.v
 theories/Iris/ConverterVisits.v
 theories/Iris/CountedGraph.v
+theories/Iris/CountedSweep.v
 theories/Iris/CoveredLoans.v
 theories/Iris/CoveredRoots.v
 theories/Iris/CurrentProjection.v
@@ -2665,6 +2666,7 @@ theories/CAPI/StatefulDecode.v
 theories/CAPI/Status.v
 theories/CAPI/StatusCapture.v
 theories/CAPI/StatusOutput.v
+theories/CAPI/StatusRelease.v
 theories/CAPI/StreamLink.v
 theories/CAPI/StringBuffers.v
 theories/CAPI/StringMutation.v
@@ -3168,6 +3170,8 @@ examples/parse_args/Mixed.v
 examples/parse_args/Outputs.v
 examples/parse_args/PairFailure.v
 examples/parse_args/Proof.v
+examples/parse_args/ReadAndDrop.v
+examples/parse_args/RetiredOutputs.v
 examples/parse_args/Roundtrip.v
 examples/parse_args/RoundtripRun.v
 examples/parse_binary/Code.v

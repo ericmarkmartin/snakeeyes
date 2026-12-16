@@ -289,3 +289,39 @@ def check_build_pair_failure():
 
 
 check_build_pair_failure()
+
+
+def check_read_and_drop():
+    consume = fn("inspect_read_and_drop", c.c_int, obj, text, out, out)
+
+    def run(count, fmt, success):
+        sentinel = object()
+        first, second = ptr(id(sentinel)), ptr(id(sentinel))
+        original = bytes(first), bytes(second)
+        snapshots = []
+
+        def make():
+            item = Value()
+            snapshots.append((weakref.ref(item), bytes(ptr(id(item)))))
+            return TrapTuple((item,) * count)
+
+        if success:
+            assert consume(make, fmt, first, second) == 1
+        else:
+            raises(TypeError, consume, make, fmt, first, second)
+        assert len(snapshots) == 1
+        weak, word = snapshots[0]
+        assert weak() is None
+        # Only copy the object representation of each destination.
+        # An old byte sequence conveys no right to use it as a pointer.
+        written = count if success else 0
+        expected = (word,) * written + original[written:]
+        assert (bytes(first), bytes(second)) == expected
+
+    run(1, b"O|O", True)
+    run(2, b"OO", True)
+    run(1, b"OO", False)
+    run(3, b"O|O", False)
+
+
+check_read_and_drop()

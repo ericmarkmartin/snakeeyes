@@ -123,6 +123,34 @@ arguments preserves both words. Neither call changes the base
 multiset. The native checks also exercise a maximum smaller than
 the number of supplied output addresses.
 
+## Dropping the source of borrowed outputs
+
+The generated `client_read_and_drop` consumes one reference to
+its argument tuple. It calls `client_pair`, saves the integer result,
+drops the tuple and returns the saved integer. The [stack rule](../theories/CAPI/StatusRelease.v)
+proves that this release happens on both branches. The wrapper
+never loads an output word.
+
+[ReadAndDrop](../examples/parse_args/ReadAndDrop.v) proves the exact
+remaining roots and indicator, first with deferred collection and
+then after a [graph sweep](../theories/Iris/CountedSweep.v). The
+sweep requires full metadata for every record. Its roots include
+the pending indicator independently of the argument reference.
+The proof assumes release removes one root and has no other effects.
+It concerns this graph policy. Finalizer callbacks require a
+separate release proof.
+
+[RetiredOutputs](../examples/parse_args/RetiredOutputs.v) checks
+the single, repeated, empty and wrong-type cases for `OO` and
+`O|O`. If the input supplies the only path to a child, the sweep
+retires that child even when the parser wrote its representation
+twice. The postcondition preserves the bytes in the two caller-owned
+cells. It grants no permission to compare, promote or dereference
+a retired pointer. The native fixture makes a fresh tuple, records
+the child’s representation while live and checks only byte copies
+of the destinations after release. A weak reference independently
+observes that the child has gone away.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the

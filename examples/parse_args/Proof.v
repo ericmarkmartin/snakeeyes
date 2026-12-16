@@ -235,3 +235,16 @@ Lemma wp_build_temporary `{!refinedcG Σ} client make hold drop f p g (Φ : val 
   WP call_pair make f p {{ temporary_steps (λ t, call_pair hold t g) drop Φ }} -∗
   WP call_three client f (val_of_loc p) g {{ Φ }}.
 Proof. apply (wp_build_steps false). Qed.
+
+From SnakeEyes.CAPI Require Import StackArgs TemporaryInt StatusRelease.
+
+Lemma wp_read_and_drop `{!refinedcG Σ} client api release (h f d e : loc) (Φ : val -> iProp Σ) :
+  fntbl_entry client (impl_client_read_and_drop release api) -∗
+  WP Call (Val api) [Val h; Val f; Val d; Val e] {{ saved_result i32 release Φ h }} -∗
+  WP Call (Val client) [Val h; Val f; Val d; Val e] {{ Φ }}.
+Proof.
+  iIntros "Hfn H".
+  iApply (wp_return_after "args" [("fmt",PtrOp);("first",PtrOp);("second",PtrOp)]
+    "status" i32 _ api release client h [val_of_loc f;val_of_loc d;val_of_loc e] _
+    with "Hfn H"); [check_local|check_arguments].
+Qed.

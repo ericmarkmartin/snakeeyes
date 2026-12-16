@@ -71,3 +71,14 @@ PyObject *inspect_move_fresh_pair(PyObject *factory)
     Py_IncRef(item);
     return client_build_pair_and_hold("(NN)", item, "|O:made_pair");
 }
+
+extern int client_read_and_drop(PyObject *, const char *, PyObject **, PyObject **);
+
+int inspect_read_and_drop(PyObject *factory, const char *fmt,
+                          PyObject **first, PyObject **second)
+{
+    PyObject *args = PyObject_CallNoArgs(factory);
+    if (!args)
+        return 0;
+    return client_read_and_drop(args, fmt, first, second);
+}
