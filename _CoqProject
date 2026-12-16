@@ -398,6 +398,7 @@ theories/Runtime/LinearSet.v
 theories/Runtime/ListConversion.v
 theories/Runtime/ListExchange.v
 theories/Runtime/ListFinalizer.v
+theories/Runtime/LocalNative.v
 theories/Runtime/LocaleStrings.v
 theories/Runtime/LongConversion.v
 theories/Runtime/LongLiteral.v
@@ -458,6 +459,7 @@ theories/Runtime/ObjectTable.v
 theories/Runtime/Objects.v
 theories/Runtime/OccupiedTuple.v
 theories/Runtime/OnError.v
+theories/Runtime/OpenExecution.v
 theories/Runtime/OperatorDispatch.v
 theories/Runtime/OperatorExamples.v
 theories/Runtime/OperatorExecution.v
