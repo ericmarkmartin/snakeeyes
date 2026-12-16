@@ -149,9 +149,12 @@
 theories/Runtime/Alias.v
 theories/Runtime/AppendLength.v
 theories/Runtime/AppendTruth.v
+theories/Runtime/ArgumentAliases.v
+theories/Runtime/ArgumentBoundary.v
 theories/Runtime/ArgumentChoice.v
 theories/Runtime/ArgumentExample.v
 theories/Runtime/ArgumentSlots.v
+theories/Runtime/ArgumentStack.v
 theories/Runtime/ArithmeticSlots.v
 theories/Runtime/ArrayAbort.v
 theories/Runtime/ArrayAvailable.v
@@ -359,6 +362,7 @@ theories/Runtime/FormatStream.v
 theories/Runtime/FormatSyntax.v
 theories/Runtime/FormattedErrors.v
 theories/Runtime/FormattedObjects.v
+theories/Runtime/ForwardCall.v
 theories/Runtime/FrameScopes.v
 theories/Runtime/FrozenImports.v
 theories/Runtime/FunctionStorage.v
@@ -537,6 +541,7 @@ theories/Runtime/NumberObservation.v
 theories/Runtime/NumberSize.v
 theories/Runtime/NumberSizeProjection.v
 theories/Runtime/OSPrint.v
+theories/Runtime/ObjectArguments.v
 theories/Runtime/ObjectFormat.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/ObjectTable.v
@@ -680,6 +685,8 @@ theories/Runtime/SplicePreparation.v
 theories/Runtime/Ssize.v
 theories/Runtime/StackCall.v
 theories/Runtime/StackPlan.v
+theories/Runtime/StackScene.v
+theories/Runtime/StackTrace.v
 theories/Runtime/State.v
 theories/Runtime/StateLifecycle.v
 theories/Runtime/StateModules.v
@@ -752,12 +759,15 @@ theories/Runtime/WithIterator.v
 theories/Runtime/Writer.v
 theories/Runtime/WriterTrace.v
 theories/Iris/Adoption.v
+theories/Iris/AliasGraph.v
 theories/Iris/Allocation.v
 theories/Iris/AppendLength.v
 theories/Iris/AppendLengthExample.v
 theories/Iris/AppendTruth.v
 theories/Iris/AppendTruthExample.v
+theories/Iris/AreaLedger.v
 theories/Iris/Argument.v
+theories/Iris/ArgumentAliases.v
 theories/Iris/ArgumentBorrow.v
 theories/Iris/ArgumentCursor.v
 theories/Iris/ArgumentExample.v
@@ -765,6 +775,7 @@ theories/Iris/ArgumentHold.v
 theories/Iris/ArgumentList.v
 theories/Iris/ArgumentReader.v
 theories/Iris/ArgumentSlots.v
+theories/Iris/ArgumentStack.v
 theories/Iris/ArithmeticRetry.v
 theories/Iris/ArithmeticSlots.v
 theories/Iris/Array.v
@@ -904,6 +915,8 @@ theories/Iris/ConversionProgram.v
 theories/Iris/ConvertIterator.v
 theories/Iris/ConverterVisits.v
 theories/Iris/CountedGraph.v
+theories/Iris/CoveredLoans.v
+theories/Iris/CoveredRoots.v
 theories/Iris/CurrentProjection.v
 theories/Iris/CursorClient.v
 theories/Iris/CursorCount.v
@@ -1238,9 +1251,11 @@ theories/Iris/NumberLong.v
 theories/Iris/NumberObservation.v
 theories/Iris/NumberSize.v
 theories/Iris/OSPrint.v
+theories/Iris/ObjectArguments.v
 theories/Iris/ObjectCall.v
 theories/Iris/ObjectInit.v
 theories/Iris/ObjectTable.v
+theories/Iris/ObjectVector.v
 theories/Iris/Observation.v
 theories/Iris/OccupiedTuple.v
 theories/Iris/OnError.v
@@ -1330,6 +1345,7 @@ theories/Iris/RealizeMap.v
 theories/Iris/RealizeMethodIndex.v
 theories/Iris/RealizeOwned.v
 theories/Iris/RealizePublication.v
+theories/Iris/RealizeResult.v
 theories/Iris/RealizeSet.v
 theories/Iris/RealizeTemporary.v
 theories/Iris/Recursion.v
@@ -1427,10 +1443,16 @@ theories/Iris/SpliceExecution.v
 theories/Iris/SpliceIterator.v
 theories/Iris/SplicePreparation.v
 theories/Iris/StackApply.v
+theories/Iris/StackBuffer.v
 theories/Iris/StackCall.v
+theories/Iris/StackEntry.v
+theories/Iris/StackExport.v
 theories/Iris/StackMethod.v
 theories/Iris/StackPlan.v
 theories/Iris/StackReserve.v
+theories/Iris/StackScene.v
+theories/Iris/StackState.v
+theories/Iris/StackTrace.v
 theories/Iris/State.v
 theories/Iris/StateLifecycle.v
 theories/Iris/StateModules.v
@@ -1942,7 +1964,9 @@ theories/Palladium/Typing.v
 theories/Palladium/Unreachable.v
 theories/Palladium/UpdateTrace.v
 theories/CAPI/ArgumentChoice.v
+theories/CAPI/ArgumentLink.v
 theories/CAPI/ArgumentSlots.v
+theories/CAPI/ArgumentStack.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v
@@ -2025,6 +2049,7 @@ theories/CAPI/FrameScopes.v
 theories/CAPI/FrozenImports.v
 theories/CAPI/GC.v
 theories/CAPI/GILState.v
+theories/CAPI/HandleTable.v
 theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
 theories/CAPI/ImportHooks.v
@@ -2091,6 +2116,7 @@ theories/CAPI/NumberFloat.v
 theories/CAPI/NumberLong.v
 theories/CAPI/NumberSize.v
 theories/CAPI/OSPrint.v
+theories/CAPI/ObjectArguments.v
 theories/CAPI/ObjectCall.v
 theories/CAPI/ObjectInit.v
 theories/CAPI/Observation.v
@@ -2751,8 +2777,13 @@ examples/unicode_format/Proof.v
 examples/unicode_format/Retry.v
 examples/utf8_roundtrip/Code.v
 examples/utf8_roundtrip/Proof.v
+examples/variadic_calls/Aliases.v
 examples/variadic_calls/Code.v
+examples/variadic_calls/Concrete.v
+examples/variadic_calls/Link.v
 examples/variadic_calls/Proof.v
+examples/variadic_calls/Scene.v
+examples/variadic_calls/Stack.v
 examples/vectorcall/Code.v
 examples/vectorcall/Projection.v
 examples/vectorcall/Proof.v

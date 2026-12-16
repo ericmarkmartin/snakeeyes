@@ -1,7 +1,7 @@
 From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Objects Methods VectorArguments VectorCall
-  VectorForward.
+  VectorForward ForwardCall.
 From SnakeEyes.Iris Require Import Contract Effects Argument Ownership Methods ItemCalls
   OperatorPhase MethodLookup CallDispatch VectorArguments.
 
@@ -50,17 +50,17 @@ Section Forward.
   Variable call : entry.
   Variable drop : binding Σ (method_target Id) unit.
   Local Notation lookup_spec := (item_call_spec runtime hold hold found (lookup_method m) lookup).
-  Local Notation call_spec := (guarded_call_spec runtime hold frame function_ok (direct m) call).
+  Local Notation service action := (guarded_call_spec runtime hold frame function_ok action call).
   Local Notation drop_spec := (target_drop_spec (methods m) runtime target drop).
 
   Definition forward_binding x a :=
     cleanup_binding (reindex_binding call (λ p, (p.1,forwarded_args x a p)))
       (reindex_binding drop (selected_target x)).
 
-  Lemma run_forward x a p w :
+  Lemma run_forward_with (action : Id -> vector_args Id -> effect W Id E) x a p w :
     ready m FunctionEntry w p.1 names (forwarded_args x a p) ->
-    call_spec -∗ drop_spec -∗ found p -∗ frame (method_input x a) -∗ runtime w None -∗
-    run_effect runtime (forward_binding x a) p (forward m x a p) w
+    service action -∗ drop_spec -∗ found p -∗ frame (method_input x a) -∗ runtime w None -∗
+    run_effect runtime (forward_binding x a) p (pass_target m action x a p) w
       (λ out _, frame (method_input x a) ∗ refs out).
   Proof.
     iIntros (Hready) "#Hcall #Hdrop Hf Ha Hw".
@@ -93,9 +93,9 @@ Section Forward.
     by iApply (run_wand with "H Hk").
   Defined.
 
-  Lemma implement_forward :
-    lookup_spec -∗ call_spec -∗ drop_spec -∗ reentry_spec -∗
-    guarded_call_spec runtime hold frame method_ok (perform m MethodEntry) named_binding.
+  Lemma implement_with_lookup (action : Id -> vector_args Id -> effect W Id E) :
+    lookup_spec -∗ service action -∗ drop_spec -∗ reentry_spec -∗
+    guarded_call_spec runtime hold frame method_ok (with_lookup m action) named_binding.
   Proof.
     iIntros "#Hlookup #Hcall #Hdrop #Hreenter !>" (name [xs kw] w Hready) "Hname Ha Hw".
     destruct xs as [|x xs].
@@ -106,7 +106,7 @@ Section Forward.
     iPoseProof ("Hlookup" $! x name w with "Hx Hname Hw") as "H".
     iPoseProof (run_effect_frame with "Ha H") as "H".
     iApply (run_chain runtime lookup (forward_binding x a) (x,name)
-      (lookup_method m x name) (forward m x a) w
+      (lookup_method m x name) (pass_target m action x a) w
       (λ out _, frame a ∗ hold x ∗ hold name ∗ success_refs found out)%I
       (λ out _, hold name ∗ frame (method_input x a) ∗ refs out)%I with "H []").
     - iIntros (e mid _) "(Ha & Hx & Hname & _)". rewrite input_refs. by iFrame.
@@ -114,8 +114,22 @@ Section Forward.
       iAssert (frame (method_input x a)) with "[Ha Hx]" as "Ha"; first by rewrite input_refs; iFrame.
       iDestruct ("Hreenter" $! name x a w p mid with "[//] [//] Ha Hw") as %Hvalid.
       iApply (run_effect_frame with "Hname").
-      iApply (run_forward _ _ _ _ Hvalid with "Hcall Hdrop Hf Ha Hw").
+      iApply (run_forward_with action _ _ _ _ Hvalid with "Hcall Hdrop Hf Ha Hw").
   Qed.
+
+  (* Ordinary vectorcall is the special case with no extra work
+     between lookup and invocation. *)
+  Lemma run_forward x a p w :
+    ready m FunctionEntry w p.1 names (forwarded_args x a p) ->
+    service (direct m) -∗ drop_spec -∗ found p -∗ frame (method_input x a) -∗ runtime w None -∗
+    run_effect runtime (forward_binding x a) p (forward m x a p) w
+      (λ out _, frame (method_input x a) ∗ refs out).
+  Proof. exact (run_forward_with (direct m) x a p w). Qed.
+
+  Lemma implement_forward :
+    lookup_spec -∗ service (direct m) -∗ drop_spec -∗ reentry_spec -∗
+    guarded_call_spec runtime hold frame method_ok (perform m MethodEntry) named_binding.
+  Proof. exact (implement_with_lookup (direct m)). Qed.
 End Forward.
 
 Section Graph.

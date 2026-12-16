@@ -31,6 +31,128 @@ argument. `PyObject_CallMethodObjArgs` uses the same lookup and leading
 argument rule as `PyObject_VectorcallMethod`. A bound result omits the
 receiver on the onward call.
 
+## Repeated arguments and reentrant lookup
+
+`PyObject_CallMethodObjArgs(x, name, x, NULL)` can use one loan for
+`x` and one for `name`. The [arrangement](../theories/Runtime/ObjectArguments.v)
+moves the name to the target position, producing the positional vector
+`[x, x]`. This also works when the target itself is an argument.
+The [adapter](../theories/Iris/ObjectArguments.v) derives the ObjArgs
+contract from `vector_spec` and an operation that prepares the frame
+and restores the loans. `objects_exact` proves equivalence with the
+original specification for the same vector model.
+
+In the [graph implementation](../theories/Iris/ObjectVector.v),
+membership in the loan list establishes liveness. The runtime temporarily
+roots each occurrence independently and removes those roots from the
+current multiset after dispatch. These logical roots model protection
+against reclamation. They make no claim that CPython increments the
+physical reference count once per borrowed argument.
+
+The [worked example](../theories/Runtime/ArgumentAliases.v) calls the
+same method twice. The getter replaces itself with a function and
+returns that function as a plain value. The first invocation receives
+`[x]`. On the second lookup the installed function is a descriptor,
+so the invocation receives `[x, x]`. Both return `x`.
+[The graph proof](../theories/Iris/ArgumentAliases.v) starts from a
+fresh store and removes the original two loans after both calls.
+`twice_retained` then leaves exactly two roots for `x`, and evidence
+that the replaced descriptor has retired. The example also handles
+lookup failure and failure inside the function. Its executable logical
+service is restricted to the displayed cases, with an exclusive cell
+for the event history and pending error.
+
+The [generated C client proofs](../examples/variadic_calls/Aliases.v)
+derive these same answers and final worlds from the C API contracts.
+They assume the implementation satisfies those contracts.
+The [native test](../examples/variadic_calls/check_variadic_calls.py)
+checks the getter's retirement, both argument lists and the lifetime
+of the two results by weak reference.
+
+## When five arguments require six slots
+
+[CPython 3.13.15](https://github.com/python/cpython/blob/v3.13.15/Objects/call.c#L767-L886)
+performs method lookup before counting the ObjArgs stack. The fifth
+explicit argument is the boundary case. A callable already obtained
+from a getter receives five arguments and fits in the local array.
+A method that needs the receiver gets six and requires a heap buffer.
+The [boundary proof](../theories/Runtime/ArgumentBoundary.v) makes
+both calls on the same receiver with exactly the same inputs. The
+getter from the first call has changed the route taken by the second.
+
+The [dynamic contract](../theories/Runtime/ArgumentStack.v) runs
+reservation only for more than five arguments after this selection.
+A failed reservation skips the call. The method route still releases
+the selected target with the allocation exception pending. A successful
+reservation gives the callback the resulting world. Cleanup releases
+the buffer with the callback's pending error, then releases the target.
+The [Iris derivation](../theories/Iris/StackEntry.v) composes an
+allocator, lookup, vector invocation and cleanup. Argument roots
+re-establish liveness after lookup and again after reservation.
+`restrict_local` recovers the prior contract for the smaller domain.
+
+[The C proofs](../examples/variadic_calls/Stack.v) cover a function
+receiving itself six times and a method receiving its own receiver
+five times. Each takes one caller loan for all the occurrences of that
+object. The [standalone observer](../examples/variadic_calls/probe.c)
+counts six-pointer requests and frees in the memory domain and checks
+the arguments and the caller's reference count. It tests success,
+injected allocation failure and a raising callback for each of the
+function, bound and unbound routes. It restores the original allocator
+after each call.
+
+## Connecting decoded handles to the C client
+
+The [reader](../theories/Iris/CoveredLoans.v) consumes the actual
+words in order. For each word it opens one caller loan, learns the
+identity and its liveness, then restores that same loan before reading
+the next word. This works when the decoder needs an exclusive resource.
+[The exporter](../theories/Iris/StackExport.v) holds private roots
+across dispatch and returns them before the publisher consumes the
+successful result root. A failure instead publishes the absent value
+with the exception pending.
+
+[The linking rule](../theories/CAPI/ArgumentLink.v) asks an implementation
+to realize that sequence of operations at the selected arity.
+`links` relates the logical binding to a Caesium call with its final
+null sentinel. [The generated five-argument client](../examples/variadic_calls/Link.v)
+then follows from the component contracts and this link. Proving the
+actual CPython entry body satisfies `links` is a separate obligation.
+
+### A complete logical execution
+
+The [worked graph](../theories/Runtime/StackScene.v) gives the
+receiver, its class, the method name and the selected function stable
+identities. The original descriptor stays allocated during both calls.
+The [trace proof](../theories/Runtime/StackTrace.v) computes both
+invocations from the same six repeated occurrences of the receiver and
+one name. A failure stops the pair at that point.
+
+| Case | Last events | Successful result roots retained |
+| --- | --- | --- |
+| Both succeed | Free six words, then drop the selected target | 2 |
+| Getter raises | Replace the class field | 0 |
+| First body raises | Drop the plain function with an error pending | 0 |
+| Reservation fails | Request six words, then drop the selected target | 1 |
+| Second body raises | Free six words, then drop the target with the same error pending | 1 |
+
+[Buffer ownership](../theories/Iris/AreaLedger.v) uses a multiset of
+outstanding capacities. A successful reservation grants a permission
+for one release. This permits nested calls of equal size without
+identifying concrete addresses. [The service proofs](../theories/Iris/StackScene.v)
+acquire graph roots for selected methods, returned values and raised
+errors. [The execution proof](../examples/variadic_calls/Scene.v) starts
+with only the two input roots, checks all five cases and excludes any
+remaining buffer permission. On the second failure the first result can
+still keep the receiver alive, as the native `six_raises` test demonstrates.
+
+[The pointer adapter](../theories/CAPI/HandleTable.v) needs a stable,
+non-null address per identity and a left inverse. It provides no right
+to dereference those addresses. [The generated client](../examples/variadic_calls/Concrete.v)
+uses these handles and the graph services to prove the exact pointer,
+pending error and resulting world on either call. The body refinement
+at the foreign call remains a premise.
+
 ## When does ownership change?
 
 `PyObject_CallMethod` [looks up the attribute and checks callability](https://github.com/python/cpython/blob/v3.13.15/Objects/call.c#L615-L650)
@@ -116,9 +238,12 @@ integer and counted string arguments, including embedded nulls.
 
 The original object-only and ObjArgs contracts stay within the five-entry
 local stack. A method called through ObjArgs reserves one position for the
-receiver. The newer formatted contracts support both stack sizes. They
-assume a valid, non-null canonical format and a typed fixed import.
-The [C link theorems](../theories/CAPI/StackLink.v) derive the contracts
+receiver. The dynamic ObjArgs and formatted contracts support both stack sizes.
+[The ObjArgs binding](../theories/CAPI/ArgumentStack.v) bounds the arity
+so the pointer-array byte count fits the LP64 target. The formatted
+contracts assume a valid, non-null canonical format and a typed fixed
+import. The [C link theorems](../theories/CAPI/StackLink.v) derive the
+formatted contracts
 from the reader, constructors, buffer allocator, lookup, call and release
 services and a proof of the concrete entry body. These are explicit
 premises. The CPython observers test the behavior independently of the

@@ -1,6 +1,7 @@
 """The Python callbacks here are real functions, descriptors and tuple subclasses."""
 import ctypes as c
 import sys
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 obj, text = c.py_object, c.c_char_p
@@ -17,6 +18,8 @@ zero = client("zero")
 one = client("one", obj)
 two = client("two", obj, obj)
 method = client("method", obj, obj)
+six = client("six")
+method_five = client("method_five", obj)
 empty = client("empty", text)
 fmt = client("format", text, obj)
 pair = client("pair", text, obj, obj)
@@ -87,3 +90,107 @@ for exc_type, call in (
         pass
     else:
         raise AssertionError(exc_type)
+
+
+def echo(x, y):
+    assert x is y is echo
+    return x
+
+
+assert two(echo, echo, echo) is echo
+
+
+def repeat_self(*args):
+    assert len(args) == 6 and all(arg is repeat_self for arg in args)
+    return args[0]
+
+
+assert six(repeat_self) is repeat_self
+
+
+def aliases(call, count, failure):
+    # The getter returns a plain value and installs it as a method.
+    # Recording only lengths leaves no extra strong reference in the log.
+    events = []
+
+    class Retiring(property):
+        def __del__(self):
+            events.append("retired")
+
+    def target(*args):
+        assert all(arg is original() for arg in args)
+        events.append(len(args))
+        if failure == "body":
+            raise RuntimeError("body")
+        return args[0]
+
+    class Replacing:
+        @Retiring
+        def run(self):
+            events.append("lookup")
+            type(self).run = target
+            if failure == "getter":
+                raise RuntimeError("getter")
+            return target
+
+    receiver = Replacing()
+    original = weakref.ref(receiver)
+    try:
+        first = call(receiver)
+    except RuntimeError as raised:
+        assert failure is not None and raised.args == (failure,)
+        assert events == ["lookup", "retired"] + ([] if failure == "getter" else [count])
+        assert Replacing.run is target
+        return
+    assert failure is None
+    second = call(receiver)
+    assert first is second is receiver
+    assert events == ["lookup", "retired", count, count + 1]
+    del receiver, first
+    assert original() is second
+    del second
+    assert original() is None
+
+
+for failure in (None, "getter", "body"):
+    aliases(lambda x: method(x, "run", x), 1, failure)
+    aliases(lambda x: method_five(x, "run"), 5, failure)
+
+
+def six_raises():
+    events = []
+
+    def target(*args):
+        assert all(arg is original() for arg in args)
+        events.append(len(args))
+        if len(args) == 6:
+            raise ValueError("six")
+        return args[0]
+
+    class Switch:
+        @property
+        def run(self):
+            events.append("replace")
+            type(self).run = target
+            return target
+
+    receiver = Switch()
+    original = weakref.ref(receiver)
+    # Keep the descriptor alive independently of the class field.
+    descriptor = Switch.run
+    first = method_five(receiver, "run")
+    try:
+        method_five(receiver, "run")
+    except ValueError as raised:
+        assert raised.args == ("six",)
+    else:
+        raise AssertionError("second call should raise")
+    assert Switch.run is target and descriptor is not target
+    assert events == ["replace", 5, 6]
+    del receiver
+    assert original() is first
+    del first
+    assert original() is None
+
+
+six_raises()

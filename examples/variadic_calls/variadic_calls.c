@@ -3,7 +3,9 @@
 // snakeeyes-variadic PyObject_CallFunctionObjArgs(PyObject *)
 // snakeeyes-variadic PyObject_CallFunctionObjArgs(PyObject *, PyObject *)
 // snakeeyes-variadic PyObject_CallFunctionObjArgs(PyObject *, PyObject *, PyObject *)
+// snakeeyes-variadic PyObject_CallFunctionObjArgs(PyObject *, PyObject *, PyObject *, PyObject *, PyObject *, PyObject *, PyObject *)
 // snakeeyes-variadic PyObject_CallMethodObjArgs(PyObject *, PyObject *)
+// snakeeyes-variadic PyObject_CallMethodObjArgs(PyObject *, PyObject *, PyObject *, PyObject *, PyObject *, PyObject *)
 // snakeeyes-variadic PyObject_CallFunction()
 // snakeeyes-variadic PyObject_CallFunction(PyObject *)
 // snakeeyes-variadic PyObject_CallFunction(PyObject *, PyObject *)
@@ -47,4 +49,16 @@ PyObject *client_pair(PyObject *fn, const char *fmt, PyObject *x, PyObject *y)
 PyObject *client_named(PyObject *obj, const char *name, const char *fmt, PyObject *x)
 {
     return PyObject_CallMethod(obj, name, fmt, x);
+}
+
+PyObject *client_six(PyObject *receiver)
+{
+    return PyObject_CallFunctionObjArgs(receiver, receiver, receiver, receiver,
+                                        receiver, receiver, receiver, (PyObject *)NULL);
+}
+
+PyObject *client_method_five(PyObject *receiver, PyObject *value)
+{
+    return PyObject_CallMethodObjArgs(receiver, value, receiver, receiver,
+                                      receiver, receiver, receiver, (PyObject *)NULL);
 }
