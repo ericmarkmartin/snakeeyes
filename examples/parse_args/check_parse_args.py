@@ -126,3 +126,89 @@ assert type(target) is Before and flag.value == 0 and dest.value == 42
 flag.value = 23
 raises(ValueError, mixed, (Retype(target, Third), target), b"pO!", flag, Third, dest)
 assert type(target) is Third and flag.value == 23 and dest.value == 42
+
+
+# Direct argument unpacking uses tuple storage, even for a subclass
+# with overridden Python sequence methods.
+optional = fn("client_optional_or_self", obj, obj, text)
+
+
+class TrapTuple(tuple):
+    def __len__(self):
+        raise AssertionError("direct tuple size required")
+
+    def __getitem__(self, key):
+        raise AssertionError("direct tuple element required")
+
+    def __iter__(self):
+        raise AssertionError("unexpected iteration")
+
+
+def check_optional_retention():
+    owner = TrapTuple()
+    before = sys.getrefcount(owner)
+    fallback = optional(owner, b"|O:optional")
+    assert fallback is owner and sys.getrefcount(owner) == before + 1
+    del fallback
+    assert sys.getrefcount(owner) == before
+    raises(TypeError, optional, owner, b"O:required")
+    raises(SystemError, optional, [], b"|O")
+    assert optional(TrapTuple((None,)), b"|O") is None
+
+    item = Value()
+    weak = weakref.ref(item)
+    owner = TrapTuple((item,))
+    before = sys.getrefcount(item)
+    first = optional(owner, b"|O:O|O")
+    second = hold(owner, b"O;OO")
+    assert first is item and second is item
+    assert sys.getrefcount(item) == before + 2
+    del owner, item
+    gc.collect()
+    assert weak() is first
+    del first
+    assert weak() is second
+    del second
+    gc.collect()
+    assert weak() is None
+
+
+def check_direct_outputs():
+    x, sentinel = Value(), object()
+    one = TrapTuple((x,))
+    repeated = TrapTuple((x, x))
+    first, second = ptr(id(sentinel)), ptr(id(sentinel))
+    count = sys.getrefcount(x)
+    for parse in (pair, pair_v):
+        first.value = second.value = id(sentinel)
+        assert parse(one, b"O|O:OO|", first, second) == 1
+        assert first.value == id(x) and second.value == id(sentinel)
+        assert parse(repeated, b"OO;|O", first, second) == 1
+        assert first.value == second.value == id(x)
+    assert unpack(repeated, None, 1, 2, first, second) == 1
+    assert first.value == second.value == id(x)
+    raises(TypeError, optional, repeated, b"|O")
+    assert sys.getrefcount(x) == count
+
+
+check_optional_retention()
+check_direct_outputs()
+
+
+
+def check_retired_borrows():
+    item = Value()
+    weak = weakref.ref(item)
+    owner = TrapTuple((item, item))
+    first, second = ptr(), ptr()
+    assert pair_v(owner, b"OO", first, second) == 1
+    address = id(item)
+    assert first.value == second.value == address
+    del owner, item
+    gc.collect()
+    assert weak() is None
+    # These words still hold the old address. Do not dereference them.
+    assert first.value == second.value == address
+
+
+check_retired_borrows()

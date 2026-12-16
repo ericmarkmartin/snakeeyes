@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Text ParseArgs ParseKeywords.
 From SnakeEyes.Iris Require Import Contract ParseArgs ParseKeywords.
-From SnakeEyes.CAPI Require Import Reference AsciiConversion Forward ParseArgs ParseKeywords.
+From SnakeEyes.CAPI Require Import Reference AsciiConversion Forward ParseArgs ParseKeywords OutputCall.
 From SnakeEyes.Examples.ParseKeywords Require Import Code.
 Local Open Scope string_scope.
 
@@ -57,3 +57,23 @@ Section Clients.
       with "Hfn H"); [check_forwarder|check_arguments].
   Qed.
 End Clients.
+
+Section Retained.
+  Context `{!refinedcG Σ}.
+
+  (* The generated client reloads only the second destination after
+     success. In particular a failed call may leave a stale word. *)
+  Lemma wp_keyword_ref client api promote h k f ns p q r Φ :
+    fntbl_entry client (impl_client_keyword_ref promote api) -∗
+    WP keyword_call supplied api (h,k,f,ns,tt,[p;q;r]) {{ branch q promote Φ }} -∗
+    WP keyword_call supplied client (h,k,f,ns,tt,[p;q;r]) {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hcall".
+    iApply (wp_output_call q promote Φ
+      [("args",PtrOp);("kwargs",PtrOp);("fmt",PtrOp);("names",PtrOp);
+       ("first",PtrOp);("second",PtrOp);("third",PtrOp)] 5 _ api client
+      [val_of_loc h;val_of_loc k;val_of_loc f.1;val_of_loc ns.1;
+       val_of_loc p;val_of_loc q;val_of_loc r] "second" with "Hfn Hcall");
+      [check_output_call|check_arguments|done|done].
+  Qed.
+End Retained.

@@ -20,3 +20,13 @@ int client_keywords_v(PyObject *args, PyObject *kwargs, const char *fmt, char *c
 {
     return PyArg_VaParseTupleAndKeywords(args, kwargs, fmt, names, cursor);
 }
+
+/* Caller contract: the second argument is required, and its owner
+   keeps it live at the same address across subsequent comparisons. */
+PyObject *client_keyword_ref(PyObject *args, PyObject *kwargs, const char *fmt, char *const *names,
+                             PyObject **first, PyObject **second, PyObject **third)
+{
+    if (PyArg_ParseTupleAndKeywords(args, kwargs, fmt, names, first, second, third))
+        return (Py_XNewRef)(*second);
+    return NULL;
+}

@@ -86,3 +86,144 @@ for fn, keys in ((pair, xy), (cursor, xy), (triple, ("x", "y", "z"))):
                                {"x": y, "z": z}, {"other": x}, {1: z}):
                         error, words = expected(args, kw, names, required, positional)
                         attempt(fn, args, kw, fmt, names, error, words)
+
+
+# A keyword comparison can run after earlier object outputs have been
+# written. Only read the raw words below. An earlier borrow may be stale.
+def changing_keywords(mode):
+    import weakref
+
+    events = []
+    args = (x,)
+    table = (text * 4)(b"x", b"y", b"z", None)
+    slots = [ptr(id(marker)) for _ in range(3)]
+    kw = {}
+
+    class Earlier:
+        def __del__(self):
+            events.append("release y")
+
+    class Key(str):
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            if not str.__eq__(self, other):
+                return False
+            events.append("compare " + other)
+            # The positional and earlier named writes are visible.
+            assert slots[0].value == id(x)
+            assert slots[1].value == (id(marker) if mode == "grow" else earlier)
+            if mode == "grow":
+                kw["z"] = z
+            elif mode in ("remove", "raise"):
+                del kw["y"]
+                assert ref() is None
+                if mode == "raise":
+                    raise LookupError("z")
+            elif mode in ("duplicate", "extra"):
+                kw["x"] = x
+                if mode == "duplicate":
+                    return False
+            return True
+
+    if mode == "grow":
+        kw[Key("y")] = y
+    else:
+        kw["y"] = Earlier()
+        earlier = id(kw["y"])
+        ref = weakref.ref(kw["y"])
+        kw[Key("z")] = z
+
+    try:
+        code = triple(id(args), id(kw), b"O|OO", table, *slots)
+    except LookupError as error:
+        assert mode == "raise" and error.args == ("z",)
+    except TypeError as error:
+        assert mode == "duplicate" and "and position" in str(error)
+    else:
+        assert mode in ("grow", "remove", "extra") and code == 1
+
+    if mode == "grow":
+        assert events == ["compare y"] and kw["z"] is z
+        assert [slot.value for slot in slots] == [id(x), id(y), id(marker)]
+    else:
+        if mode in ("remove", "raise"):
+            assert events == ["compare z", "release y"] and ref() is None
+        else:
+            assert events == ["compare z"] and kw["x"] is x
+        last = id(marker) if mode in ("duplicate", "raise") else id(z)
+        assert [slot.value for slot in slots] == [id(x), earlier, last]
+
+
+for mode in ("grow", "remove", "raise", "duplicate", "extra"):
+    changing_keywords(mode)
+
+
+def non_string_match(fn):
+    class Alias:
+        def __hash__(self):
+            return hash("y")
+
+        def __eq__(self, other):
+            return other == "y"
+
+    # The sole lookup consumes the saved keyword count. CPython never
+    # reaches the leftover check that would reject a non-string key.
+    attempt(fn, (x,), {Alias(): y}, "OO", xy, None, (x, y))
+
+
+non_string_match(pair)
+non_string_match(cursor)
+
+# An independent owner keeps the second output usable. The successful
+# client promotes it only after the last comparison has removed the key.
+promote_second = load("client_keyword_ref", 3)
+promote_second.restype = ptr
+decref = c.pythonapi.Py_DecRef
+decref.argtypes = (ptr,)
+decref.restype = None
+
+
+def retained_keyword(fail):
+    import weakref
+
+    class Value:
+        pass
+
+    class RemoveEarlier(str):
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            if not str.__eq__(self, other):
+                return False
+            assert slots[1].value == ident
+            del kw["y"]
+            assert ref() is not None
+            if fail:
+                raise LookupError(other)
+            return True
+
+    args = (x,)
+    keeper = Value()
+    ident, ref = id(keeper), weakref.ref(keeper)
+    kw = {"y": keeper, RemoveEarlier("z"): z}
+    table = (text * 4)(b"x", b"y", b"z", None)
+    slots = [ptr(id(marker)) for _ in range(3)]
+    try:
+        result = promote_second(id(args), id(kw), b"OO|O", table, *slots)
+    except LookupError as error:
+        assert fail and error.args == ("z",)
+    else:
+        assert not fail and result == ident
+
+    assert "y" not in kw
+    assert [v.value for v in slots] == [id(x), ident, id(marker if fail else z)]
+    del keeper
+    if not fail:
+        assert ref() is not None
+        decref(result)
+    assert ref() is None
+
+
+retained_keyword(False)
+retained_keyword(True)

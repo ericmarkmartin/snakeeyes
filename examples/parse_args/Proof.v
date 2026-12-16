@@ -3,6 +3,8 @@ From SnakeEyes.Runtime Require Import Result Text Indexed ParseArgs.
 From SnakeEyes.Iris Require Import Contract ParseArgs.
 From SnakeEyes.CAPI Require Import Binary Ternary Stack StackPair Reference CString
   AsciiConversion Forward ParseArgs.
+From SnakeEyes.Runtime Require Import ArgumentChoice.
+From SnakeEyes.CAPI Require Import ArgumentChoice.
 From SnakeEyes.Examples.ParseArgs Require Import Code.
 Local Open Scope string_scope.
 
@@ -81,23 +83,31 @@ Section Parse.
     iPoseProof (wp_hold_calls live address m runtime receiver owned api promote h f bytes t w dest
       Hmatch with "Hapi Hpromote Ht Hfmt Hd Hw") as "H".
     iApply wps_goto. { rewrite /pair_local_blocks lookup_fmap. reflexivity. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=.
+    iApply (wps_selection _ a b dest h f.1 api promote _ with "Ha Hb H");
+      try done; rewrite /pair_local_blocks lookup_fmap; reflexivity.
+  Qed.
+
+  Theorem wp_optional allow client api promote h f bytes t w :
+    matches (shape allow) bytes -> h = address w t -> live w t ->
+    fntbl_entry client (impl_client_optional_or_self promote api) -∗
+    parse TupleInput 1 api -∗ xnewref_spec runtime owned live address promote -∗
+    live_argument receiver h (Some t) -∗ name f bytes -∗ runtime w None -∗
+    WP call_pair client h f.1 {{ post address m runtime receiver owned allow h f bytes t w }}.
+  Proof.
+    iIntros (Hmatch Haddr Hlive) "Hfn Hapi Hpromote Ht Hfmt Hw".
+    iApply (wp_pair_local (void*) "args" "fmt" "item" with "Hfn"); [done|done|done|].
+    iIntros (a b dest Ha Hb) "Ha Hb Hd".
+    iApply wps_goto. { rewrite /pair_local_blocks lookup_fmap. reflexivity. }
     iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply wp_call_bind. iApply @wp_value. simpl.
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
-    iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
-    iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
-    iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
-    iApply @wp_value. iApply (wp_wand with "H"). iIntros (v) "H".
-    iDestruct "H" as "[(%Hv & Hd & H)|[%Hv H]]".
-    - iApply wps_if; first exact Hv. simpl.
-      do 2 (iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl]).
-      iApply wps_return. by iFrame.
-    - iApply wps_if; first exact Hv. simpl.
-      iDestruct "H" as (ptr Hd) "[Hd H]".
-      iApply wps_goto. { rewrite lookup_fmap. reflexivity. } iNext.
-      rewrite /subst_stmt /subst_l /subst /=. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-      iApply (wp_ptr_local _ _ _ Hd with "Hd"). iIntros "Hd".
-      iDestruct (forget_pointer _ _ Hd with "Hd") as "Hd".
-      iApply (wp_wand with "H"). iIntros (r) "H". iApply wps_return. by iFrame.
+    have Hval : has_layout_val (val_of_loc h) void* by apply val_of_loc_n_length.
+    iApply (wps_store _ _ _ PtrOp _ _ Hval with "Hd").
+    iIntros (Hdest) "Hd".
+    iPoseProof (wp_calls live address m runtime receiver owned allow h f bytes t w api promote dest
+      Hmatch Haddr Hlive with "Hapi Hpromote Ht Hfmt [Hd] Hw") as "H".
+    { iFrame. iPureIntro. split; first done. apply val_of_loc_n_length. }
+    iApply (wps_selection _ a b dest h f.1 api promote _ with "Ha Hb H");
+      try done; rewrite /pair_local_blocks lookup_fmap; reflexivity.
   Qed.
 End Parse.

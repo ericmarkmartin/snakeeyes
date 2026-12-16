@@ -149,6 +149,9 @@
 theories/Runtime/Alias.v
 theories/Runtime/AppendLength.v
 theories/Runtime/AppendTruth.v
+theories/Runtime/ArgumentChoice.v
+theories/Runtime/ArgumentExample.v
+theories/Runtime/ArgumentSlots.v
 theories/Runtime/ArithmeticSlots.v
 theories/Runtime/ArrayAbort.v
 theories/Runtime/ArrayAvailable.v
@@ -360,6 +363,7 @@ theories/Runtime/FunctionStorage.v
 theories/Runtime/GC.v
 theories/Runtime/GILState.v
 theories/Runtime/GlobalLookup.v
+theories/Runtime/GraphArguments.v
 theories/Runtime/GraphCollection.v
 theories/Runtime/GraphCollectionAPI.v
 theories/Runtime/GraphCollectionExample.v
@@ -430,8 +434,15 @@ theories/Runtime/IteratorProgram.v
 theories/Runtime/IteratorStorage.v
 theories/Runtime/KeyedSize.v
 theories/Runtime/KeyedTemporary.v
+theories/Runtime/KeywordCode.v
+theories/Runtime/KeywordEdit.v
 theories/Runtime/KeywordExample.v
+theories/Runtime/KeywordFlow.v
+theories/Runtime/KeywordFormat.v
+theories/Runtime/KeywordHeap.v
 theories/Runtime/KeywordObjects.v
+theories/Runtime/KeywordPin.v
+theories/Runtime/KeywordRun.v
 theories/Runtime/LastRoot.v
 theories/Runtime/LegacyTLS.v
 theories/Runtime/Length.v
@@ -512,6 +523,7 @@ theories/Runtime/NumberObservation.v
 theories/Runtime/NumberSize.v
 theories/Runtime/NumberSizeProjection.v
 theories/Runtime/OSPrint.v
+theories/Runtime/ObjectFormat.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/ObjectTable.v
 theories/Runtime/Objects.v
@@ -719,8 +731,13 @@ theories/Iris/AppendLengthExample.v
 theories/Iris/AppendTruth.v
 theories/Iris/AppendTruthExample.v
 theories/Iris/Argument.v
+theories/Iris/ArgumentBorrow.v
+theories/Iris/ArgumentCursor.v
+theories/Iris/ArgumentExample.v
+theories/Iris/ArgumentHold.v
 theories/Iris/ArgumentList.v
 theories/Iris/ArgumentReader.v
+theories/Iris/ArgumentSlots.v
 theories/Iris/ArithmeticRetry.v
 theories/Iris/ArithmeticSlots.v
 theories/Iris/Array.v
@@ -960,6 +977,7 @@ theories/Iris/GILState.v
 theories/Iris/GlobalLookup.v
 theories/Iris/GraphAdjust.v
 theories/Iris/GraphAnswer.v
+theories/Iris/GraphArguments.v
 theories/Iris/GraphBootstrap.v
 theories/Iris/GraphCollection.v
 theories/Iris/GraphCollectionAPI.v
@@ -1065,6 +1083,14 @@ theories/Iris/KeyedRefinement.v
 theories/Iris/KeyedSize.v
 theories/Iris/KeyedTemporary.v
 theories/Iris/KeyedThen.v
+theories/Iris/KeywordAPI.v
+theories/Iris/KeywordClients.v
+theories/Iris/KeywordCode.v
+theories/Iris/KeywordEdit.v
+theories/Iris/KeywordFlow.v
+theories/Iris/KeywordGraph.v
+theories/Iris/KeywordHeap.v
+theories/Iris/KeywordRun.v
 theories/Iris/KeywordScan.v
 theories/Iris/KeywordScenario.v
 theories/Iris/LegacyTLS.v
@@ -1208,6 +1234,7 @@ theories/Iris/PendingCalls.v
 theories/Iris/PendingStorage.v
 theories/Iris/PoolCall.v
 theories/Iris/PopulateSet.v
+theories/Iris/Positional.v
 theories/Iris/Preconfiguration.v
 theories/Iris/PreparedSlot.v
 theories/Iris/ProbeStorage.v
@@ -1345,6 +1372,7 @@ theories/Iris/State.v
 theories/Iris/StateLifecycle.v
 theories/Iris/StateModules.v
 theories/Iris/StateRegistry.v
+theories/Iris/StateStep.v
 theories/Iris/StatefulDecode.v
 theories/Iris/StaticStorage.v
 theories/Iris/StatusCapture.v
@@ -1848,6 +1876,8 @@ theories/Palladium/TwoProjections.v
 theories/Palladium/Typing.v
 theories/Palladium/Unreachable.v
 theories/Palladium/UpdateTrace.v
+theories/CAPI/ArgumentChoice.v
+theories/CAPI/ArgumentSlots.v
 theories/CAPI/Array.v
 theories/CAPI/AsciiConversion.v
 theories/CAPI/AsyncExc.v
@@ -1947,6 +1977,8 @@ theories/CAPI/Iteration.v
 theories/CAPI/Keyed.v
 theories/CAPI/KeyedSize.v
 theories/CAPI/KeyedTemporary.v
+theories/CAPI/KeywordFlow.v
+theories/CAPI/KeywordPin.v
 theories/CAPI/LegacyTLS.v
 theories/CAPI/ListExchange.v
 theories/CAPI/LocaleStrings.v
@@ -1999,6 +2031,7 @@ theories/CAPI/OperatorBinding.v
 theories/CAPI/Operators.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/Output.v
+theories/CAPI/OutputCall.v
 theories/CAPI/OutputCell.v
 theories/CAPI/OverflowCell.v
 theories/CAPI/ParseArgs.v
@@ -2504,6 +2537,7 @@ examples/operators/Selected.v
 examples/os_print/Code.v
 examples/os_print/Proof.v
 examples/parse_args/Code.v
+examples/parse_args/Graph.v
 examples/parse_args/Mixed.v
 examples/parse_args/Proof.v
 examples/parse_binary/Code.v
@@ -2515,6 +2549,8 @@ examples/parse_encoded/Proof.v
 examples/parse_guards/Code.v
 examples/parse_guards/Proof.v
 examples/parse_keywords/Code.v
+examples/parse_keywords/Dynamic.v
+examples/parse_keywords/Pinned.v
 examples/parse_keywords/Proof.v
 examples/parse_mixed/Code.v
 examples/parse_mixed/Nested.v

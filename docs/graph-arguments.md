@@ -1,0 +1,85 @@
+# Positional object arguments on a graph
+
+The [positional parser](parse-args.md) specifies what each output
+word contains. The graph implementation also tracks whether the caller
+can still use that word after releasing the argument tuple.
+
+## Reading and publishing
+
+* [ObjectFormat](../theories/Runtime/ObjectFormat.v) decodes the bytes
+  of positional `O` formats. A leading `|` makes every unit optional.
+  The decoder stops at `:` or `;`, so the diagnostic suffix may itself
+  contain `O` and `|`. The `read_exact` and `unambiguous` theorems
+  characterize the accepted patterns in both directions.
+* [GraphArguments](../theories/Runtime/GraphArguments.v) reads the
+  tuple payload directly, including on a subclass. For `PyArg_Parse`
+  the single input is the object itself. For `PyArg_ParseTuple` and
+  `PyArg_VaParse` the elements are the arguments. `PyArg_UnpackTuple`
+  accepts explicit bounds. The preflight checks precede writes.
+* [ArgumentSlots](../theories/Iris/ArgumentSlots.v) walks the write
+  list using a primitive store contract. Each destination has its
+  own exclusive resource. If the parser stops after one of two outputs,
+  the second retains its previous bytes. The [C proof](../theories/CAPI/ArgumentSlots.v)
+  identifies this operation with `ParseArgs.apply_writes`, including
+  untouched words that have no pointer interpretation.
+* [The implementation](../theories/Iris/GraphArguments.v) composes an
+  authoritative graph read, the write loop and exception installation.
+  In this profile, two reserved roots supply instances for system and
+  type errors. Installing one acquires another root for the indicator.
+  Successful writes create no roots. The ordinary API contracts hide
+  the exact multiset tracked by `run_counted`.
+* [ArgumentCursor](../theories/Iris/ArgumentCursor.v) obtains the
+  output list from the active cursor, runs the direct parser on a
+  private snapshot, and preserves the original cursor on every return.
+  The native observer reads both arguments after `PyArg_VaParse`.
+
+## Retaining a result
+
+The generated [C clients](../examples/parse_args/parse_args.c) use the
+same successful tail. They load the output and call `Py_XNewRef`.
+`client_hold` requires one object and leaves its local uninitialized
+before parsing. `client_optional_or_self` initializes the local with
+its input tuple. With `|O`, the latter accepts an empty tuple and
+promotes the unchanged local. A supplied Python `None` overwrites the
+local with the address of the actual object.
+
+| Input to the optional client | After dropping the caller's tuple reference |
+| --- | --- |
+| Empty tuple | The returned root keeps the tuple alive. |
+| One element | The returned root keeps that element alive. |
+| More than one element | The type error is pending. No output is loaded. |
+| Non-tuple | The system error is pending. No output is loaded. |
+
+[ArgumentHold](../theories/Iris/ArgumentHold.v) executes initialization,
+parsing, conditional promotion and a separate caller drop. The empty
+case acquires a second root to the same identity before either root is
+released. [ArgumentExample](../theories/Iris/ArgumentExample.v) starts
+with a fresh graph, runs those steps and performs a tracing sweep.
+Its examples establish exactly which identities remain live and which
+are retired.
+
+[ArgumentBorrow](../theories/Iris/ArgumentBorrow.v) takes the case of a
+tuple containing the same object twice. Two distinct destinations get
+the same borrowed address. After dropping the tuple and collecting,
+both words remain intact, but neither supplies a valid borrow of the
+retired identity. The [native tests](../examples/parse_args/check_parse_args.py)
+use weak references to observe collection without dereferencing either
+word. A tuple subclass raises if iteration, indexing or length dispatch
+is attempted.
+
+## Scope
+
+The graph implementation realizes the public Iris interfaces for the
+positional object profile. Its diagnostic instances have fixed identity
+and it assumes a closed graph with fully initialized tuple payloads.
+It imposes no physical representation for addresses or variadic tails.
+The eight-unit bound for format parsing comes from the pinned
+`Python/getargs.c` cleanup storage. Explicit unpacking uses the supplied
+ordered count bounds.
+
+The [Caesium proofs](../examples/parse_args/Proof.v) use the public
+parser and promotion contracts. The [specializations](../examples/parse_args/Graph.v)
+derive precise output prefixes, optional aliasing and the result of
+each generated call for the graph model. These proofs leave the
+physical implementation of CPython's parser and its `va_copy` as
+separate obligations.

@@ -38,3 +38,13 @@ PyObject *client_hold(PyObject *args, const char *fmt)
         return (Py_XNewRef)(item);
     return NULL;
 }
+
+/* With |O an omitted argument leaves item pointing at the input tuple.
+   A supplied Python None overwrites it just like any other object. */
+PyObject *client_optional_or_self(PyObject *args, const char *fmt)
+{
+    PyObject *item = args;
+    if (PyArg_ParseTuple(args, fmt, &item))
+        return (Py_XNewRef)(item);
+    return NULL;
+}
