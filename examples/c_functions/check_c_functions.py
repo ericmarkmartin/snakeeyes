@@ -116,3 +116,63 @@ else:
     raise AssertionError("callback exception was lost")
 assert events == ["called", "called", "raised"]
 assert sys.getrefcount(value) == before
+
+# The old descriptor is acquired before the primary getter runs. A
+# class mutation during that getter must survive either kind of exit.
+def check_reentrant_lookup(missing, keep_owner):
+    trace = []
+    error = AttributeError("field") if missing else RuntimeError("field")
+
+    class Old:
+        def __get__(self, receiver, owner):
+            assert receiver is target and owner is Subject
+            trace.append("bind")
+
+            def saved(name):
+                assert name is literal
+                trace.append("saved")
+                return name
+
+            return saved
+
+    def replacement(self, name):
+        assert self is target and name is literal
+        trace.append("replacement")
+        return self
+
+    class Subject:
+        __getattr__ = Old()
+
+        def __getattribute__(self, name):
+            assert self is target and name is literal
+            trace.append("primary")
+            Subject.__getattr__ = replacement
+            raise error
+
+    target = Subject()
+    old = weakref.ref(vars(Subject)["__getattr__"])
+    owner = old() if keep_owner else None
+
+    def read():
+        return target.field
+
+    literal, = read.__code__.co_names
+    try:
+        answer = through_native(read)
+    except RuntimeError as exc:
+        assert not missing and exc is error and trace == ["primary"]
+    else:
+        assert missing and answer is literal and trace == ["primary", "bind", "saved"]
+    assert vars(Subject)["__getattr__"] is replacement
+    assert old() is owner
+    del owner
+    gc.collect()
+    assert old() is None
+    if missing:
+        assert through_native(read) is target
+        assert trace[-2:] == ["primary", "replacement"]
+
+
+for is_miss in (True, False):
+    for retained in (True, False):
+        check_reentrant_lookup(is_miss, retained)

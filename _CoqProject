@@ -1901,6 +1901,7 @@ examples/byte_escape/Proof.v
 examples/c_functions/Code.v
 examples/c_functions/Interop.v
 examples/c_functions/Proof.v
+examples/c_functions/Stack.v
 examples/calls/Code.v
 examples/calls/Constructors.v
 examples/calls/Proof.v
