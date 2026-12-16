@@ -2,6 +2,7 @@ From iris.base_logic.lib Require Import iprop.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Text BuildPlan BuildRead.
 From SnakeEyes.Iris Require Import Contract Realization BuildCall.
+Require SnakeEyes.Iris.ArgumentReader.
 
 (* Read two loans, run the decoder, return both loans. A binding chooses
    how to expose the byte string and the sequence of typed arguments. *)
@@ -10,19 +11,10 @@ Section Reader.
   Variable format : F -> text -> iProp Σ.
   Variable supplied : B -> list D -> iProp Σ.
 
-  Definition reader : binding Σ (F * B) (plan (text * list D)).
-  Proof.
-    refine {| run := λ a Φ, (∃ s ds t, format a.1 s ∗ supplied a.2 ds ∗
-      ⌜decode s ds = Some t⌝ ∗ (format a.1 s -∗ supplied a.2 ds -∗ Φ t))%I |}.
-    iIntros (a Φ Ψ) "H Hk". iDestruct "H" as (s ds t) "(Hf & Hv & He & H)".
-    iExists s,ds,t. iFrame. iIntros "Hf Hv". by iApply ("Hk" with "(H Hf Hv)").
-  Defined.
+  Definition reader := ArgumentReader.reader format supplied (@decode D).
 
   Lemma realize_reader : realizable reader.
-  Proof.
-    iIntros (a Φ) "H". iDestruct "H" as (s ds t) "(Hf & Hv & _ & H)".
-    iModIntro. iExists t. by iApply ("H" with "Hf Hv").
-  Qed.
+  Proof. apply ArgumentReader.realize_reader. Qed.
 
   Context {A : Type}.
   Variable spell : A -> text.
@@ -35,9 +27,8 @@ Section Reader.
       (λ v p, supplied v (flat_map args (leaves p)))
       (transform (project spell args)) reader.
   Proof.
-    iIntros "!>" (f v p) "[%Hok Hf] Hv".
-    iExists (render spell p), (flat_map args (leaves p)), (transform (project spell args) p).
-    iFrame. iSplit; first by iPureIntro; apply decode_plan.
-    iIntros "Hf Hv". by iFrame.
+    apply (ArgumentReader.read_inputs format supplied decode
+      (λ p, valid (render spell p)) (render spell) (λ p, flat_map args (leaves p))).
+    intros p _. by apply decode_plan.
   Qed.
 End Reader.
