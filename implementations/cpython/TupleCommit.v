@@ -50,6 +50,29 @@ Section Commit.
     (payload_fact γ η x 1 header (PrivateSlots TuplePayload (Some <$> ys)) ∗
       stored_tuple x ys)%I.
 
+  (* The graph update is independent of how the physical counts are
+     presented, including when one exact count is kept separate. *)
+  Lemma prepare_row w roots x ys :
+    new_tuple_at effects w x -> items_live w ys ->
+    sequence_store γ η w roots ==∗
+    ⌜complete_build (storage_construction effects) TuplePayload ys w (Returned x)
+      (tuple_ready_world w x ys)⌝ ∗
+    payload_fact γ η x 1 header (PrivateSlots TuplePayload (Some <$> ys)) ∗
+    root γ x ∗ sequence_store γ η (tuple_ready_world w x ys) (roots ⊎ {[+ x +]}).
+  Proof.
+    iIntros ([Hfresh Hclass] Hlive) "Hseq".
+    iMod (create_builder effects γ η w roots x TuplePayload (Z.of_nat (length ys))
+      (Nat2Z.is_nonneg _) Hfresh Hclass with "Hseq") as "(Hseq & Hb & %Hcreate)".
+    iMod (fill_batch effects _ _ _ _ _ _ _ ys with "Hseq Hb") as "(Hseq & Hb & %Hinstall)".
+    { intros z Hz. by apply live_insert, Hlive. }
+    rewrite put_again in Hinstall. iEval (rewrite put_again) in "Hseq".
+    iDestruct (ready_view effects _ _ _ _ _ _ _ ys with "Hseq Hb")
+      as "(%Hcontents & Hroot & Hready & Hseq)".
+    iModIntro. iSplit.
+    { iPureIntro. eexists. split; first exact Hcreate. by split. }
+    by iFrame.
+  Qed.
+
   Theorem tuple_prepare w roots pool x ys :
     residents_live resident w -> new_tuple_at effects w x -> outside x = 0%nat ->
     items_live w ys ->
@@ -71,15 +94,8 @@ Section Commit.
       have Hobj := Hconsistent _ _ _ Hx. rewrite /object_at Hfresh in Hobj. done. }
     iDestruct (tuple_link_counts ptr outside _ _ _ _ ys Hclosed Hroots Hfresh Houtside Hlive Hclass
       with "Hcounts Hlo Hsat") as "Hcounts".
-    iMod (create_builder effects γ η w roots x TuplePayload (Z.of_nat (length ys))
-      (Nat2Z.is_nonneg _) Hfresh Hclass with "Hseq") as "(Hseq & Hb & %Hcreate)".
-    iMod (fill_batch effects _ _ _ _ _ _ _ ys with "Hseq Hb") as "(Hseq & Hb & %Hinstall)".
-    { intros z Hz. by apply live_insert, Hlive. }
-    rewrite put_again in Hinstall. iEval (rewrite put_again) in "Hseq".
-    iDestruct (ready_view effects _ _ _ _ _ _ _ ys with "Hseq Hb")
-      as "(%Hcontents & Hroot & Hready & Hseq)".
-    iModIntro. iSplit.
-    { iPureIntro. eexists. split; first exact Hcreate. by split. }
+    iMod (prepare_row w roots x ys (conj Hfresh Hclass) Hlive with "Hseq")
+      as "($ & Hready & Hroot & Hseq)". iModIntro.
     iSplitL "Hready Hstored"; first by iFrame.
     iFrame "Hroot". iExists (roots ⊎ {[+ x +]}), pool.
     iSplit; first by iPureIntro; apply residents_put.

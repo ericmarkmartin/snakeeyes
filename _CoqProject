@@ -4518,3 +4518,6 @@ implementations/cpython/LeafRetirement.v
 implementations/cpython/CapsuleObserve.v
 implementations/cpython/CapsuleStorage.v
 implementations/cpython/CapsuleDrop.v
+implementations/cpython/LastReference.v
+implementations/cpython/TupleLastCounts.v
+implementations/cpython/TupleLast.v

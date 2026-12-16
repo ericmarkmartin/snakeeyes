@@ -58,6 +58,23 @@ Section Drop.
       fntbl_entry dec (impl_Py_DECREF dealloc check) ∗
       fntbl_entry check impl_snakeeyes_immortal_bit)%I.
 
+  Lemma wp_xdec_nonnull xdec dealloc p (Q : iProp Σ) :
+    xdecref_entries xdec dealloc -∗ can_release dealloc p Q -∗
+    WP call_ptr xdec p {{ _, Q }}.
+  Proof.
+    iIntros "Hentries Hrelease".
+    iDestruct "Hentries" as (dec check) "(Hxdec & Hdec & Hcheck)".
+    iAssert (loc_in_bounds p 0) as "#Hbounds".
+    { iDestruct "Hrelease" as (n q _) "[[#Hb _] _]".
+      iApply (loc_in_bounds_shorten with "Hb"). lia. }
+    iApply (wp_nullable_reference _ _ _ _ _ (val_to_of_loc p) with "Hxdec []").
+    { by iApply wp_if_precond_alloc. }
+    iDestruct (loc_in_bounds_ptr_in_range with "Hbounds") as %[Hlow _].
+    change (1 ≤ p.2) in Hlow.
+    rewrite decide_False; last by intros Hnull; rewrite Hnull in Hlow.
+    by iApply (release_nonnull with "Hdec Hcheck Hrelease").
+  Qed.
+
   (* The two cases share the caller's resources through additive
      conjunction. A one-shot deallocator can therefore receive any
      additional mutable fields required by a reentrant call. *)
@@ -68,7 +85,6 @@ Section Drop.
     WP call_ptr xdec (ptr x) {{ _, Q }}.
   Proof.
     iIntros "Hentries Hroot Hw Hnext".
-    iDestruct "Hentries" as (dec check) "(Hxdec & Hdec & Hcheck)".
     iAssert (can_release dealloc (ptr x) Q) with "[Hroot Hw Hnext]" as "Hrelease".
     { iDestruct "Hw" as (roots pool Hr)
         "((%Hconsistent & Hstore & Hauth) & Hcounts & Hupper & Hrows & Hreserve)".
@@ -79,14 +95,6 @@ Section Drop.
       - iIntros "Hstore Hcounts Hupper". iDestruct "Hnext" as "[_ Hstay]".
         iApply "Hstay". iExists (roots ∖ {[+ x +]}), pool.
         rewrite /sequence_store. by iFrame. }
-    iAssert (loc_in_bounds (ptr x) 0) as "#Hbounds".
-    { iDestruct "Hrelease" as (n q _) "[[#Hb _] _]".
-      iApply (loc_in_bounds_shorten with "Hb"). lia. }
-    iApply (wp_nullable_reference _ _ _ _ _ (val_to_of_loc (ptr x)) with "Hxdec []").
-    { by iApply wp_if_precond_alloc. }
-    iDestruct (loc_in_bounds_ptr_in_range with "Hbounds") as %[Hlow _].
-    change (1 ≤ (ptr x).2) in Hlow.
-    rewrite decide_False; last by intros Hnull; rewrite Hnull in Hlow.
-    by iApply (release_nonnull with "Hdec Hcheck Hrelease").
+    by iApply (wp_xdec_nonnull with "Hentries Hrelease").
   Qed.
 End Drop.
