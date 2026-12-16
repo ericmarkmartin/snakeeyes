@@ -52,3 +52,40 @@ for client, positive in ((lib.client_truth, 1), (lib.client_not, 0)):
         raise AssertionError("negative length succeeded")
 
 assert calls == ["bool", "bool"]
+
+# Each operation uses one effective method. A false answer keeps its
+# mutation, and Not must propagate a raised exception unchanged.
+class TruthList(list):
+    def __bool__(self):
+        self.append(self)
+        return False
+
+    def __len__(self):
+        raise AssertionError("a length slot ran after __bool__")
+
+
+class RefusedList(TruthList):
+    def __bool__(self):
+        raise failure
+
+
+for client, positive in ((lib.client_truth, 1), (lib.client_not, 0)):
+    for empty, full in (([], [0]), ((), (0,))):
+        assert client(empty) == 1 - positive
+        assert client(full) == positive
+
+    subject = TruthList([5])
+    roots = sys.getrefcount(subject)
+    assert client(subject) == 1 - positive
+    assert list.__len__(subject) == 2 and subject[1] is subject
+    assert sys.getrefcount(subject) == roots + 1
+    subject.clear()
+    assert sys.getrefcount(subject) == roots
+
+    refused = RefusedList([5])
+    try:
+        client(refused)
+    except ValueError as exc:
+        assert exc is failure and refused == [5]
+    else:
+        raise AssertionError("truth retried through a length slot")

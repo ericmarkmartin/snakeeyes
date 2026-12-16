@@ -148,6 +148,7 @@
 -Q examples/wide_text SnakeEyes.Examples.WideText
 theories/Runtime/Alias.v
 theories/Runtime/AppendLength.v
+theories/Runtime/AppendTruth.v
 theories/Runtime/ArithmeticSlots.v
 theories/Runtime/ArrayAbort.v
 theories/Runtime/ArrayAvailable.v
@@ -334,6 +335,7 @@ theories/Runtime/GraphSlice.v
 theories/Runtime/GraphSlot.v
 theories/Runtime/GraphSplice.v
 theories/Runtime/GraphTransfer.v
+theories/Runtime/GraphTruth.v
 theories/Runtime/GraphTuple.v
 theories/Runtime/Guarded.v
 theories/Runtime/HashInteger.v
@@ -628,6 +630,8 @@ theories/Iris/Adoption.v
 theories/Iris/Allocation.v
 theories/Iris/AppendLength.v
 theories/Iris/AppendLengthExample.v
+theories/Iris/AppendTruth.v
+theories/Iris/AppendTruthExample.v
 theories/Iris/Argument.v
 theories/Iris/ArgumentList.v
 theories/Iris/ArgumentReader.v
@@ -882,6 +886,7 @@ theories/Iris/GraphSnapshot.v
 theories/Iris/GraphSplice.v
 theories/Iris/GraphTransfer.v
 theories/Iris/GraphTransition.v
+theories/Iris/GraphTruth.v
 theories/Iris/GraphTuple.v
 theories/Iris/Guarded.v
 theories/Iris/GuardedLoop.v
@@ -1184,6 +1189,7 @@ theories/Iris/StatusCapture.v
 theories/Iris/StatusOutput.v
 theories/Iris/StorageRead.v
 theories/Iris/StoredDispatch.v
+theories/Iris/StoredTruth.v
 theories/Iris/StreamRoute.v
 theories/Iris/StreamWrite.v
 theories/Iris/StringBuffers.v
@@ -2216,6 +2222,7 @@ examples/traceback/Proof.v
 examples/transform/Code.v
 examples/transform/Proof.v
 examples/truth/Code.v
+examples/truth/GraphTruth.v
 examples/truth/Proof.v
 examples/tuple_pack/Code.v
 examples/tuple_pack/Proof.v
