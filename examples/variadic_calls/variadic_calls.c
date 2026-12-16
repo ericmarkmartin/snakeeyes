@@ -62,3 +62,14 @@ PyObject *client_method_five(PyObject *receiver, PyObject *value)
     return PyObject_CallMethodObjArgs(receiver, value, receiver, receiver,
                                       receiver, receiver, receiver, (PyObject *)NULL);
 }
+
+PyObject *client_method_repeated(PyObject *receiver, PyObject *value)
+{
+    PyObject *temporary = client_method_five(receiver, value);
+    if (temporary) {
+        PyObject *result = client_method_five(receiver, value);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

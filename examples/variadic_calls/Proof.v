@@ -162,9 +162,9 @@ Section Clients.
   Qed.
 End Clients.
 
-From SnakeEyes.Runtime Require Import Calls StackCall ArgumentStack.
-From SnakeEyes.Iris Require Import ArgumentList.
-From SnakeEyes.CAPI Require Import Reference BuildValue ArgumentStack.
+From SnakeEyes.Runtime Require Import Calls StackCall ArgumentStack RepeatCall.
+From SnakeEyes.Iris Require Import ArgumentList ReuseInput.
+From SnakeEyes.CAPI Require Import Reference BuildValue ArgumentStack RepeatCall.
 
 Section Repetitions.
   Context {W Key Slot E : Type} `{Countable Id, !refinedcG Σ}.
@@ -224,5 +224,29 @@ Section Repetitions.
     iApply (wp_wand with "Hcall"). iIntros (out) "[[Hp [Hn _]] Hr]".
     iApply wps_return. iFrame "Hp Hn Hr". iSplitL "Ha";
       by iApply forget_pointer.
+  Qed.
+
+  Variable release : Id -> option E -> W -> W -> Prop.
+  Local Notation route x name := (invoke_stack v mem MethodEntry [x;name;x;x;x;x;x]).
+
+  Theorem wp_method_repeated client fn api drop p n x name w :
+    ready_again (route x name) (λ u, is_text (calls v) u name) w ->
+    fntbl_entry client (impl_client_method_repeated drop fn) -∗
+    fntbl_entry fn (impl_client_method_five api) -∗
+    objects MethodEntry 7 api -∗ decref_spec runtime owned release drop -∗
+    owned_test owned wp_if_precond -∗
+    ref p x -∗ ref n name -∗ runtime w None -∗
+    WP call_pair client p n {{ out, ref p x ∗ ref n name ∗
+      result (twice (route x name) release w) out }}.
+  Proof.
+    iIntros (Hready) "Hclient #Hfn #Hapi Hdrop Htest Hp Hn Hw".
+    iPoseProof (wp_repeat_pair runtime owned (ref p x ∗ ref n name)%I
+      (λ u, is_text (calls v) u name) (route x name) release client fn drop p n w Hready
+      with "Hclient [] Hdrop Htest [Hp Hn] Hw") as "H"; last first.
+    - iApply (wp_wand with "H"). iIntros (out) "[[$ $] $]".
+    - by iFrame.
+    - iIntros "!>" (u Hu) "[Hp Hn] Hw".
+      iPoseProof (wp_method_five fn api p n x name u Hu with "Hfn Hapi Hp Hn Hw") as "H".
+      iApply (wp_wand with "H"). iIntros (out) "($ & $ & $)".
   Qed.
 End Repetitions.

@@ -56,21 +56,34 @@ Section Linked.
   Local Notation args := ([(6,6);(9,9);(6,6);(6,6);(6,6);(6,6);(6,6)] : list (nat * nat)).
   Local Notation loans := ([(6,6);(9,9)] : list (nat * nat)).
 
+
+  Lemma run_single w :
+    runtime w None -∗ hold 6 -∗ hold 9 -∗
+    run_effect runtime entry words (invoke_stack model memory MethodEntry words) w
+      (λ _ _, hold 6 ∗ hold 9).
+  Proof.
+    iIntros "Hw Hx Hn".
+    iPoseProof (entry_spec 7) as "#H".
+    iPoseProof ("H" $! args loans w with "[] [Hx Hn] Hw") as "Hrun".
+    { iPureIntro. split; first done. split; last done. intros a. rewrite !elem_of_cons. tauto. }
+    { rewrite /borrowed_list !big_sepL_cons big_sepL_nil. by iFrame. }
+    iApply (run_wand entry with "Hrun"). iIntros (out) "Hr".
+    iDestruct "Hr" as (after Hstep) "[Hl Hw]".
+    iEval (rewrite /borrowed_list !big_sepL_cons) in "Hl".
+    iDestruct "Hl" as "([_ Hx] & [_ Hn] & _)".
+    iExists after. by iFrame.
+  Qed.
+
   Theorem execute w :
     let r := method_run w in
     runtime w None -∗ hold 6 -∗ hold 9 ==∗
     runtime r.2 (pending r.1) ∗ hold 6 ∗ hold 9 ∗ success_refs hold r.1.
   Proof.
     iIntros (r) "Hw Hx Hn".
-    iPoseProof (entry_spec 7) as "#H".
-    iPoseProof ("H" $! args loans w with "[] [Hx Hn] Hw") as "Hrun".
-    { iPureIntro. split; first done. split; last done. intros a. rewrite !elem_of_cons. tauto. }
-    { rewrite /borrowed_list !big_sepL_cons big_sepL_nil. by iFrame. }
-    iMod (realize_effect_at runtime entry _ args.*1 _ w r.1 r.2 _
-      realize_entry (method_exact w) with "Hrun") as "(Hv & Hl & Hw)".
+    iPoseProof (run_single w with "Hw Hx Hn") as "Hrun".
+    iMod (realize_effect_at runtime entry _ words _ w r.1 r.2 _
+      realize_entry (method_exact w) with "Hrun") as "(Hv & [Hx Hn] & Hw)".
     iDestruct "Hv" as (v) "Hv". iDestruct (reference_exact with "Hv") as "[_ Hout]".
-    iEval (rewrite /borrowed_list !big_sepL_cons) in "Hl".
-    iDestruct "Hl" as "([_ Hx] & [_ Hn] & _)".
     iModIntro. iFrame "Hw Hx Hn". by destruct r.1.
   Qed.
 End Linked.

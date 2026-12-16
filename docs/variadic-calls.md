@@ -144,7 +144,7 @@ acquire graph roots for selected methods, returned values and raised
 errors. [The execution proof](../examples/variadic_calls/Scene.v) starts
 with only the two input roots, checks all five cases and excludes any
 remaining buffer permission. On the second failure the first result can
-still keep the receiver alive, as the native `six_raises` test demonstrates.
+still keep the receiver alive, as the native `repeated_alias` test demonstrates.
 
 [The pointer adapter](../theories/CAPI/HandleTable.v) needs a stable,
 non-null address per identity and a left inverse. It provides no right
@@ -152,6 +152,38 @@ to dereference those addresses. [The generated client](../examples/variadic_call
 uses these handles and the graph services to prove the exact pointer,
 pending error and resulting world on either call. The body refinement
 at the foreign call remains a premise.
+
+### Keeping the first result across a second call
+
+`client_method_repeated` calls the generated five-argument wrapper
+twice on the same receiver and name. If the first result is null, it
+immediately returns null. Otherwise it keeps that reference until
+after the second call, releases it exactly once with `Py_DecRef` and
+returns the second result.
+
+The [general rule](../theories/Runtime/RepeatCall.v) asks for a fresh
+precondition in every state that the first success can reach. The
+[Iris proof](../theories/Iris/RepeatCall.v) preserves all input loans
+and the second result through release of the first. That release can
+run a finalizer, including when the second call raised. The
+[generated client proof](../examples/variadic_calls/Proof.v) only
+requires the name to stay a string, so the receiver's class and
+method can change between calls.
+
+In the [worked graph](../theories/Iris/StackRepeated.v) every success
+returns the receiver. Its first result is always an extra reference.
+The [C proof](../examples/variadic_calls/Repeated.v) therefore needs
+just one live pointer for the branch test. It uses a
+[release link](../theories/CAPI/HandleDrop.v) that removes one graph
+root and defers collection. As with method dispatch, this link to the
+foreign body is a premise. On success the caller gets its two input
+loans and one additional receiver reference. On failure it gets the
+input loans and the precise exception.
+
+The native checks exercise this aliasing case and a separate object
+returned only by the first call. In the latter case a weak reference
+stays live inside the second callback, then the finalizer runs before
+control returns to Python, including on the raising path.
 
 ## When does ownership change?
 

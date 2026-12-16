@@ -73,12 +73,18 @@ Section Dispatch.
     iApply (run_effect_frame with "Hl"). by iApply (invoke_live _ _ Hok Hlive with "Hservice Hw").
   Qed.
 
+  Lemma realize_raw :
+    realizable read -> realizable worker -> realizable publish -> realizable raw_call.
+  Proof.
+    intros Hread Hworker Hpublish. apply realize_loan.
+    - by apply realize_list_binding.
+    - apply realize_publication; last done. by apply realize_scoped, realize_pass.
+  Qed.
+
   Theorem realize_export :
     realizable read -> realizable worker -> realizable publish ->
     realizes_with exported (λ out, ∃ x, result_reference denotes owns out x)%I.
   Proof.
-    intros Hread Hworker Hpublish. apply realize_reference, realize_loan.
-    - by apply realize_list_binding.
-    - apply realize_publication; last done. by apply realize_scoped, realize_pass.
+    intros Hread Hworker Hpublish. by apply realize_reference, realize_raw.
   Qed.
 End Dispatch.

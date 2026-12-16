@@ -624,6 +624,7 @@ theories/Runtime/RelativeNames.v
 theories/Runtime/Remainder.v
 theories/Runtime/RenderASCII.v
 theories/Runtime/RenderOverride.v
+theories/Runtime/RepeatCall.v
 theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/RequiredItem.v
@@ -685,6 +686,7 @@ theories/Runtime/SplicePreparation.v
 theories/Runtime/Ssize.v
 theories/Runtime/StackCall.v
 theories/Runtime/StackPlan.v
+theories/Runtime/StackRepeated.v
 theories/Runtime/StackScene.v
 theories/Runtime/StackTrace.v
 theories/Runtime/State.v
@@ -1358,6 +1360,8 @@ theories/Iris/Remainder.v
 theories/Iris/RenderASCII.v
 theories/Iris/RenderBytes.v
 theories/Iris/RenderFormat.v
+theories/Iris/RepeatCall.v
+theories/Iris/RepeatExecution.v
 theories/Iris/RepeatedFast.v
 theories/Iris/Reporting.v
 theories/Iris/Representation.v
@@ -1449,6 +1453,7 @@ theories/Iris/StackEntry.v
 theories/Iris/StackExport.v
 theories/Iris/StackMethod.v
 theories/Iris/StackPlan.v
+theories/Iris/StackRepeated.v
 theories/Iris/StackReserve.v
 theories/Iris/StackScene.v
 theories/Iris/StackState.v
@@ -1536,6 +1541,7 @@ theories/Iris/VectorForward.v
 theories/Iris/VectorKeys.v
 theories/Iris/VectorNames.v
 theories/Iris/VectorPrefix.v
+theories/Iris/VectorRelease.v
 theories/Iris/Warnings.v
 theories/Iris/WeakCleanup.v
 theories/Iris/WeakResurrection.v
@@ -2407,6 +2413,7 @@ theories/CAPI/FrameScopes.v
 theories/CAPI/FrozenImports.v
 theories/CAPI/GC.v
 theories/CAPI/GILState.v
+theories/CAPI/HandleDrop.v
 theories/CAPI/HandleTable.v
 theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
@@ -2518,6 +2525,7 @@ theories/CAPI/Raise.v
 theories/CAPI/ReadRelease.v
 theories/CAPI/Recursion.v
 theories/CAPI/Reference.v
+theories/CAPI/RepeatCall.v
 theories/CAPI/Reporting.v
 theories/CAPI/Representation.v
 theories/CAPI/RetainedCache.v
@@ -3175,6 +3183,7 @@ examples/variadic_calls/Code.v
 examples/variadic_calls/Concrete.v
 examples/variadic_calls/Link.v
 examples/variadic_calls/Proof.v
+examples/variadic_calls/Repeated.v
 examples/variadic_calls/Scene.v
 examples/variadic_calls/Stack.v
 examples/vectorcall/Code.v

@@ -20,6 +20,7 @@ two = client("two", obj, obj)
 method = client("method", obj, obj)
 six = client("six")
 method_five = client("method_five", obj)
+repeated = client("method_repeated", obj)
 empty = client("empty", text)
 fmt = client("format", text, obj)
 pair = client("pair", text, obj, obj)
@@ -157,13 +158,13 @@ for failure in (None, "getter", "body"):
     aliases(lambda x: method_five(x, "run"), 5, failure)
 
 
-def six_raises():
+def repeated_alias(release_in_c, fail):
     events = []
 
     def target(*args):
         assert all(arg is original() for arg in args)
         events.append(len(args))
-        if len(args) == 6:
+        if fail and len(args) == 6:
             raise ValueError("six")
         return args[0]
 
@@ -178,19 +179,80 @@ def six_raises():
     original = weakref.ref(receiver)
     # Keep the descriptor alive independently of the class field.
     descriptor = Switch.run
-    first = method_five(receiver, "run")
+    if not release_in_c:
+        first = method_five(receiver, "run")
     try:
-        method_five(receiver, "run")
+        result = (repeated if release_in_c else method_five)(receiver, "run")
     except ValueError as raised:
-        assert raised.args == ("six",)
+        assert fail and raised.args == ("six",)
     else:
-        raise AssertionError("second call should raise")
+        assert not fail and result is receiver
+        del result
     assert Switch.run is target and descriptor is not target
     assert events == ["replace", 5, 6]
     del receiver
-    assert original() is first
-    del first
+    if not release_in_c:
+        assert original() is first
+        del first
     assert original() is None
 
 
-six_raises()
+for in_c in (False, True):
+    for fail in (False, True):
+        repeated_alias(in_c, fail)
+
+
+def released_after_second(fail):
+    events = []
+
+    class First:
+        def __del__(self):
+            events.append("release")
+
+    def next_call(*args):
+        events.append(len(args))
+        assert len(args) == 6 and all(arg is receiver for arg in args)
+        assert pending() is not None
+        if fail == "second":
+            raise LookupError("second")
+        return receiver
+
+    def first_call(*args):
+        nonlocal pending
+        events.append(len(args))
+        assert len(args) == 5 and all(arg is receiver for arg in args)
+        if fail == "first":
+            raise LookupError("first")
+        value = First()
+        pending = weakref.ref(value)
+        return value
+
+    class Receiver:
+        @property
+        def run(self):
+            events.append("lookup")
+            type(self).run = next_call
+            if fail == "lookup":
+                raise LookupError("lookup")
+            return first_call
+
+    pending = None
+    receiver = Receiver()
+    try:
+        result = repeated(receiver, "run")
+    except LookupError as raised:
+        assert fail is not None and raised.args == (fail,)
+    else:
+        assert fail is None and result is receiver
+    assert Receiver.run is next_call
+    if fail == "lookup":
+        assert events == ["lookup"]
+    elif fail == "first":
+        assert events == ["lookup", 5]
+    else:
+        assert events == ["lookup", 5, 6, "release"]
+        assert pending() is None
+
+
+for failure in (None, "lookup", "first", "second"):
+    released_after_second(failure)
