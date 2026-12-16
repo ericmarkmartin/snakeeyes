@@ -1303,6 +1303,12 @@ theories/Palladium/AppendExamples.v
 theories/Palladium/Binding.v
 theories/Palladium/BorrowSweep.v
 theories/Palladium/Bounds.v
+theories/Palladium/BoxedHeap.v
+theories/Palladium/BoxedModel.v
+theories/Palladium/BoxedProgram.v
+theories/Palladium/BoxedSafety.v
+theories/Palladium/BoxedSupport.v
+theories/Palladium/BoxedTyping.v
 theories/Palladium/BranchExamples.v
 theories/Palladium/Budget.v
 theories/Palladium/CallbackExamples.v
@@ -1447,6 +1453,7 @@ theories/Palladium/FrameTransfer.v
 theories/Palladium/FrameTyping.v
 theories/Palladium/FramedReturn.v
 theories/Palladium/Framing.v
+theories/Palladium/GraphBoxing.v
 theories/Palladium/GuardedAction.v
 theories/Palladium/Handling.v
 theories/Palladium/HandlingExamples.v
