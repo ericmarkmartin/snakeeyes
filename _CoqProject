@@ -297,6 +297,7 @@ theories/Runtime/ExportResize.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FactoryCount.v
 theories/Runtime/FactoryMeasure.v
+theories/Runtime/FallibleAppend.v
 theories/Runtime/FastInput.v
 theories/Runtime/FileObjects.v
 theories/Runtime/FilteredLookup.v
@@ -833,6 +834,7 @@ theories/Iris/FactoryExample.v
 theories/Iris/FactoryFamily.v
 theories/Iris/FactoryMeasure.v
 theories/Iris/FactoryRun.v
+theories/Iris/FallibleAppend.v
 theories/Iris/FastInput.v
 theories/Iris/FastProgram.v
 theories/Iris/FileObjects.v
@@ -2053,6 +2055,10 @@ examples/length/PairedTruth.v
 examples/length/PairedTuple.v
 examples/length/Proof.v
 examples/length/Registration.v
+examples/length/ResizeChoice.v
+examples/length/ResizeGraph.v
+examples/length/ResizeSlots.v
+examples/length/ResizeTrace.v
 examples/length/ResolvedTruth.v
 examples/length/SelectionAfter.v
 examples/length/SelectionAppend.v

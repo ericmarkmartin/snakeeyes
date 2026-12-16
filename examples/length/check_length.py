@@ -622,17 +622,17 @@ def check_mixed_truth_slots():
 check_mixed_truth_slots()
 
 
+def list_capacity(obj):
+    # Read the allocation size without running any subclass slot.
+    size = list.__sizeof__(obj) - list.__sizeof__(type(obj)())
+    return size // ctypes.sizeof(ctypes.c_void_p)
+
+
 def check_spare_dispatch():
     # A first append on CPython allocates a four-pointer array.
-    # Inspect the list itself without running any subclass slot.
-    def capacity(obj):
-        empty = type(obj)()
-        size = list.__sizeof__(obj) - list.__sizeof__(empty)
-        return size // ctypes.sizeof(ctypes.c_void_p)
-
     target = TruthBox()
     target.append(5)
-    assert capacity(target) == 4
+    assert list_capacity(target) == 4
     initial = sys.getrefcount(target)
     first = lib.client_object_or(target, target)
     try:
@@ -643,7 +643,7 @@ def check_spare_dispatch():
             assert second == first and list.__len__(target) == 3
             assert sys.getrefcount(target) == initial + 4
             assert lib.client_guarded_length(target) == 0
-            assert target == [5, target, target, target] and capacity(target) == 4
+            assert target == [5, target, target, target] and list_capacity(target) == 4
             assert sys.getrefcount(target) == initial + 5
             target.clear()
             assert sys.getrefcount(target) == initial + 2
@@ -654,17 +654,61 @@ def check_spare_dispatch():
     assert sys.getrefcount(target) == initial
 
     target = AppendBox()
-    assert lib.client_guarded_length(target) == 0 and capacity(target) == 0
+    assert lib.client_guarded_length(target) == 0 and list_capacity(target) == 0
     target.append(5)
     initial = sys.getrefcount(target)
     target.append(target)
     target.append(target)
-    assert list.__len__(target) == 3 and capacity(target) == 4
+    assert list.__len__(target) == 3 and list_capacity(target) == 4
     assert lib.client_guarded_length(target) == 7
-    assert target == [5, target, target, target] and capacity(target) == 4
+    assert target == [5, target, target, target] and list_capacity(target) == 4
     assert sys.getrefcount(target) == initial + 3
     target.clear()
     assert sys.getrefcount(target) == initial
 
 
 check_spare_dispatch()
+
+
+def check_resize_dispatch():
+    # Each call starts with a full four-pointer array and forces
+    # list_resize through the generated C slot.
+    def full(cls):
+        obj = cls([1, 2, 3, 4])
+        assert list.__len__(obj) == list_capacity(obj) == 4
+        return obj
+
+    for cls, expected in ((TruthBox, 0), (AppendBox, 7)):
+        target = full(cls)
+        initial = sys.getrefcount(target)
+        assert lib.client_guarded_length(target) == expected
+        assert list_capacity(target) == 8
+        assert list.__len__(target) == 5 and target[-1] is target
+        assert sys.getrefcount(target) == initial + 1
+        target.clear()
+        assert sys.getrefcount(target) == initial
+
+    choices = ((lib.client_object_or, True), (lib.client_object_and, False))
+    for choose, use_other in choices:
+        for alias in (True, False):
+            target = full(TruthBox)
+            other = target if alias else object()
+            selected = other if use_other else target
+            initial = sys.getrefcount(target)
+            held = sys.getrefcount(selected)
+            result = choose(target, other)
+            try:
+                assert result == id(selected)
+                assert list_capacity(target) == 8
+                assert target == [1, 2, 3, 4, target]
+                assert sys.getrefcount(target) == initial + 1 + (selected is target)
+                assert sys.getrefcount(selected) == held + 1 + (selected is target)
+                target.clear()
+                assert sys.getrefcount(selected) == held + 1
+            finally:
+                decref(result)
+            assert sys.getrefcount(selected) == held
+            assert sys.getrefcount(target) == initial
+
+
+check_resize_dispatch()

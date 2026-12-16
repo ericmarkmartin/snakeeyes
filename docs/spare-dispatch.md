@@ -53,8 +53,9 @@ The generated guard now returns seven while filling the last slot.
 The concrete proofs assume a four-pointer allocation ticket, a
 represented live row, installed table fields and the relevant code
 entries. The general versions only require the spare capacity needed
-for this call. They cover successful in-place growth. Resizing and
-allocation failure require separate memory and exception resources.
+for this call. They cover successful in-place growth. [Resizing and
+allocation failure](resize-dispatch.md) use the full allocator and
+exception reserve services.
 The [native test](../examples/length/check_length.py) checks capacity
 from the list's storage size, observes five additional references
 after the three calls, then clears the list and releases both results.
