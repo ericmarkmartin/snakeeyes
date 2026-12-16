@@ -291,6 +291,47 @@ does not interpret the internals of CPython's vectorcall dispatcher
 or reference counter on this mixed stack. Those implementation WPs
 and their physical premises are described [above](#what-is-linked).
 
+### Echo with a physical reference count
+
+[EchoInstance.v](../implementations/cpython/EchoInstance.v) keeps the
+Palladium caller, the extension and the dispatch rules above. It installs
+the generated bodies of `Py_IncRef`, `Py_XINCREF` and `Py_INCREF` in the
+C function table. Now `client_echo` reaches the count word in memory.
+The import log stays empty. Only the argument has a physical header in
+this example. The other objects use the runtime graph.
+
+| Safety theorem | Roots for the argument on entry | Low 32 bits before and after a return |
+| --- | --- | --- |
+| `echo_ordinary` | One | 1 → 2 |
+| `echo_aliased` | Two | 2 → 3 |
+| `echo_saturated` | One, with a saturated count | 4294967295 → 4294967295 |
+
+The returned pointer names the same object in every case. The caller
+keeps its input loan and receives a new root, including at saturation.
+The other twelve header bytes stay unchanged. [MixedEchoSafety.v](../implementations/cpython/MixedEchoSafety.v)
+counts repeated roots separately and relates the word to roots, incoming
+graph edges and any supplied external references.
+
+The proof connects three levels of execution.
+
+1. [EchoBody.v](../examples/c_functions/EchoBody.v) invokes the increment
+   specification once. [EchoAdequacy.v](../implementations/cpython/EchoAdequacy.v)
+   supplies the CPython proofs. [NativeAdequacy.v](../theories/CAPI/NativeAdequacy.v)
+   turns their Iris postcondition into a statement about the final C heap.
+2. [NativeClosed.v](../theories/CAPI/NativeClosed.v) and
+   [NativeClosedWP.v](../theories/CAPI/NativeClosedWP.v) lift a safe,
+   self-contained Caesium computation into the shared stack. Progress
+   excludes an unresolved import at every reachable instruction.
+3. [CallerWP.v](../theories/Palladium/CallerWP.v) checks the forwarding
+   caller. In [MixedEcho.v](../implementations/cpython/MixedEcho.v),
+   `mixed_count_path` relates completed stack runs in both directions
+   to the abstract call and an actual Caesium path with the same result.
+
+These safety theorems still allow the stack allocation failure loop.
+The example covers the increment path in the generated Caesium code.
+Executable linking, the rest of the interpreter heap and the concrete
+dispatch back into Python remain separate obligations.
+
 ## Repeated crossings of the language boundary
 
 Suppose a Python program uses the two abstract extensions and we want

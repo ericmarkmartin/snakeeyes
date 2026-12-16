@@ -1859,6 +1859,7 @@ theories/Palladium/CallbackScript.v
 theories/Palladium/CallbackTiming.v
 theories/Palladium/Callbacks.v
 theories/Palladium/CallerSound.v
+theories/Palladium/CallerWP.v
 theories/Palladium/CaptureGraph.v
 theories/Palladium/CaptureReport.v
 theories/Palladium/CaptureStatement.v
@@ -2878,9 +2879,12 @@ theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
 theories/CAPI/NativeActions.v
+theories/CAPI/NativeAdequacy.v
 theories/CAPI/NativeBlocks.v
 theories/CAPI/NativeCapacity.v
 theories/CAPI/NativeCells.v
+theories/CAPI/NativeClosed.v
+theories/CAPI/NativeClosedWP.v
 theories/CAPI/NativeFallback.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeHistory.v
@@ -3116,6 +3120,7 @@ examples/c_functions/ContextCapture.v
 examples/c_functions/ContextRemoval.v
 examples/c_functions/DefaultHistory.v
 examples/c_functions/DefaultVerification.v
+examples/c_functions/EchoBody.v
 examples/c_functions/FinallyHistory.v
 examples/c_functions/FinallyVerification.v
 examples/c_functions/FlowCallbacks.v
@@ -5424,6 +5429,7 @@ implementations/cpython/UnicodeMoveStore.v
 implementations/cpython/UnicodeMoveRestore.v
 implementations/cpython/UnicodeMoveFallback.v
 implementations/cpython/UnicodeMove.v
+implementations/cpython/EchoAdequacy.v
 implementations/cpython/UnicodeCacheCompare.v
 implementations/cpython/UnicodeCacheCheck.v
 implementations/cpython/UnicodeCacheEmpty.v
@@ -5439,3 +5445,6 @@ implementations/cpython/UnicodeMoveLoan.v
 implementations/cpython/UnicodeMoveWorker.v
 implementations/cpython/UnicodeMoveReserve.v
 implementations/cpython/UnicodeMoveClient.v
+implementations/cpython/MixedEcho.v
+implementations/cpython/MixedEchoSafety.v
+implementations/cpython/EchoInstance.v

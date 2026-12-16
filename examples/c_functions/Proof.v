@@ -3,7 +3,7 @@ From iris.base_logic.lib Require Import invariants.
 From SnakeEyes.Runtime Require Import Result Effects MethodDef CFunctions.
 From SnakeEyes.Iris Require Import CFunctions.
 From SnakeEyes.CAPI Require Import Unary Binary Ternary Stack Reference Forward CFunctions.
-From SnakeEyes.Examples.CFunctions Require Import Code.
+From SnakeEyes.Examples.CFunctions Require Import Code EchoBody.
 Local Open Scope string_scope.
 
 Section Clients.
@@ -119,28 +119,10 @@ Section Clients.
     { apply val_to_loc_length. destruct self as [y|].
       - destruct Hself as [_ [Hval _]]. by eexists.
       - by eexists. }
-    iApply (wp_call (val_of_loc client) [s;val_of_loc p] with "Hfn").
-    - apply val_to_of_loc.
-    - constructor; first done. constructor; [apply val_of_loc_n_length|constructor].
-    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
-      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
-      inversion Hlayout as [|a ? tail ? Ha Htail]; subst.
-      inversion Htail as [|b ? rest ? Hb Hrest]; subst. inversion Hrest; subst.
-      simpl. iDestruct "Hargs" as "(Ha & Hb & _)".
-      iExists (λ v, (a ↦|void*| ∗ b ↦|void*| ∗ optional_ref owned (Some x) v ∗
-        ref p x ∗ runtime w None)%I). iSplitL.
-      + iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
-        iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-        iApply (wp_call_pointer _ _ _ _ Hb with "Hb"). iIntros "Hb".
-        iPoseProof ("Hinc" $! p (Some x) w None with "Hx Hw") as "Hcall".
-        iApply (wp_wand with "Hcall"). iIntros (v) "(Hx & Howned & Hw)".
-        iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. wps_bind.
-        iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb". iApply wps_return.
-        iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
-        iSplitL "Ha"; first by iExists s; iFrame.
-        by iFrame.
-      + iIntros (v) "(Ha & Hb & Howned & Hx & Hw)". iFrame "Ha Hb". iSplitR; first done.
-        iExists (Returned x). iFrame "Howned". iExists w. by iFrame.
+    iPoseProof ("Hinc" $! p (Some x) w None with "Hx Hw") as "Hcall".
+    iPoseProof (wp_echo_once _ _ _ _ _ Hwidth with "Hfn Hcall") as "Hrun".
+    iApply (wp_wand with "Hrun"). iIntros (v) "(-> & Hx & Howned & Hw)".
+    iFrame "Hx". iExists (Returned x). iFrame "Howned". iExists w. by iFrame.
   Qed.
   (* Calling a retrieved function pointer requires a separate proof for
      that code and convention. Neither getter certifies the prototype. *)
