@@ -620,3 +620,51 @@ def check_mixed_truth_slots():
 
 
 check_mixed_truth_slots()
+
+
+def check_spare_dispatch():
+    # A first append on CPython allocates a four-pointer array.
+    # Inspect the list itself without running any subclass slot.
+    def capacity(obj):
+        empty = type(obj)()
+        size = list.__sizeof__(obj) - list.__sizeof__(empty)
+        return size // ctypes.sizeof(ctypes.c_void_p)
+
+    target = TruthBox()
+    target.append(5)
+    assert capacity(target) == 4
+    initial = sys.getrefcount(target)
+    first = lib.client_object_or(target, target)
+    try:
+        assert first == id(target) and list.__len__(target) == 2
+        assert sys.getrefcount(target) == initial + 2
+        second = lib.client_object_and(target, target)
+        try:
+            assert second == first and list.__len__(target) == 3
+            assert sys.getrefcount(target) == initial + 4
+            assert lib.client_guarded_length(target) == 0
+            assert target == [5, target, target, target] and capacity(target) == 4
+            assert sys.getrefcount(target) == initial + 5
+            target.clear()
+            assert sys.getrefcount(target) == initial + 2
+        finally:
+            decref(second)
+    finally:
+        decref(first)
+    assert sys.getrefcount(target) == initial
+
+    target = AppendBox()
+    assert lib.client_guarded_length(target) == 0 and capacity(target) == 0
+    target.append(5)
+    initial = sys.getrefcount(target)
+    target.append(target)
+    target.append(target)
+    assert list.__len__(target) == 3 and capacity(target) == 4
+    assert lib.client_guarded_length(target) == 7
+    assert target == [5, target, target, target] and capacity(target) == 4
+    assert sys.getrefcount(target) == initial + 3
+    target.clear()
+    assert sys.getrefcount(target) == initial
+
+
+check_spare_dispatch()

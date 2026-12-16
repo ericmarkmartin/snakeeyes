@@ -2035,6 +2035,10 @@ examples/length/SelectionCounts.v
 examples/length/SelectionDispatch.v
 examples/length/SelectionRead.v
 examples/length/SetCount.v
+examples/length/SpareChoice.v
+examples/length/SpareDispatch.v
+examples/length/SpareExample.v
+examples/length/SpareGraph.v
 examples/length/TruthAllocated.v
 examples/length/TruthCallback.v
 examples/length/TruthComparison.v
@@ -3137,3 +3141,4 @@ implementations/cpython/TupleDiagnosticApi.v
 implementations/cpython/ListSelfAppend.v
 implementations/cpython/TupleSelf.v
 implementations/cpython/CursorScope.v
+implementations/cpython/ListSizeLoan.v
