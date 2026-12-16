@@ -105,6 +105,16 @@ link, installs it as the head, decrements the counter and calls
 `_Py_NewReference`. The checked layout places the tuple cache 16 bytes
 into the same interpreter freelists object used by the list proofs.
 
+The `tuplefree` mode of the
+[CPython generator](../scripts/generate-cpython-runtime) extracts
+`maybe_freelist_push` and `tupledealloc`. It checks the thread's
+recursion and deferred-deletion fields, the empty tuple singleton,
+type slots and bucket layout against the pinned headers. For the C
+frontend it spells out the loop's pre-decrement and makes the pointer
+test in the trashcan guard explicit. The generator forces emission of
+the private destructor and compares optimized native code across these
+two edits.
+
 [TupleRecycle.v](../implementations/cpython/TupleRecycle.v) discharges
 the reference reset with the extracted helper under the disabled-tracer
 condition. A recycled tuple retains its type and size. Its saved link

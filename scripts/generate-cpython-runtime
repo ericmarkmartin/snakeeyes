@@ -15,6 +15,7 @@ case "$module" in
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
+    tuplefree|TupleFreeCode.v) module=tuplefree; files=(tupleobject.c); target=TupleFreeCode.v ;;
     tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
     fromwide|FromWideCode.v) module=fromwide; files=(unicodeobject.c); target=FromWideCode.v ;;
     objectnew|ObjectNewCode.v) module=objectnew; files=(object.c); target=ObjectNewCode.v ;;
@@ -170,7 +171,7 @@ layouts = [
         *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview", "bytearrayconcat") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
-        *([(48, "destructor", "tp_dealloc")] if module in ("objectdrop", "bytearraynew") else []),
+        *([(48, "destructor", "tp_dealloc")] if module in ("objectdrop", "bytearraynew", "tuplefree") else []),
         *([(56, "Py_ssize_t", "tp_vectorcall_offset")] if module == "vectorcall" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
@@ -186,7 +187,7 @@ layouts = [
         *([(264, "PyObject *", "tp_dict")] if module == "hash" else []),
         *([(272, "descrgetfunc", "tp_descr_get")] if module == "hashslot" else []),
         *([(304, "allocfunc", "tp_alloc")] if module == "generic" else []),
-        *([(320, "freefunc", "tp_free")] if module in ("objectdrop", "bytearraynew") else []),
+        *([(320, "freefunc", "tp_free")] if module in ("objectdrop", "bytearraynew", "tuplefree") else []),
         *([(328, "inquiry", "tp_is_gc")] if module == "gcobserve" else []),
         *([(256, "PyTypeObject *", "tp_base")] if module in ("type", "typedata") else []),
         *([(344, "PyObject *", "tp_mro")] if module in ("type", "typemodule") else []),
@@ -298,7 +299,7 @@ if module == "typedata":
     checks += """
 _Static_assert(_Generic((ptrdiff_t)0, long: 1, default: 0), "ptrdiff_t");
 """
-if module in ("objectdrop", "bytearraynew"):
+if module in ("objectdrop", "bytearraynew", "tuplefree"):
     callbacks.extend([("destructor", "void", "PyObject *"), ("freefunc", "void", "void *")])
 if module == "generic":
     callbacks.append(("allocfunc", "PyObject *", "PyTypeObject *, Py_ssize_t"))
@@ -337,7 +338,7 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "bytesview", "bytearrayview", "bytearraynew", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice", "utf8fill"):
+if module in ("container", "type", "indexed", "bytesbuffer", "bytesview", "bytearrayview", "bytearraynew", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice", "tuplefree", "utf8fill"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     layouts.append(("PyListObject", "listobject", 40, [
@@ -1229,7 +1230,7 @@ _Static_assert(_Generic(&PyErr_Format,
     PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplenew", "tupleslice"):
+if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplefree", "tuplenew", "tupleslice"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -1565,7 +1566,31 @@ extern int _Py_IsImmortal(PyObject *);
     checks += """
 _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
 """
-if module == "tuplepool":
+if module == "tuplefree":
+    declarations += """
+typedef struct _ts {
+    unsigned char pad0[52];
+    int c_recursion_remaining;
+    unsigned char pad56[112];
+    PyObject *delete_later;
+    unsigned char pad176[136];
+} PyThreadState;
+extern PyTypeObject PyTuple_Type;
+extern PyThreadState *PyThreadState_Get(void);
+extern void PyObject_GC_UnTrack(void *);
+extern void Py_XDECREF(PyObject *);
+extern void _PyTrash_thread_deposit_object(PyThreadState *, PyObject *);
+extern void _PyTrash_thread_destroy_chain(PyThreadState *);
+"""
+    checks += """
+LAYOUT(PyThreadState, 312);
+_Static_assert(offsetof(PyThreadState, c_recursion_remaining) == 52 &&
+    _Generic(&((PyThreadState *)0)->c_recursion_remaining, int *: 1, default: 0), "remaining");
+_Static_assert(offsetof(PyThreadState, delete_later) == 168 &&
+    _Generic(&((PyThreadState *)0)->delete_later, PyObject **: 1, default: 0), "delete_later");
+_Static_assert(_Generic(&PyTuple_Type, PyTypeObject *: 1, default: 0), "PyTuple_Type");
+"""
+if module in ("tuplepool", "tuplefree"):
     declarations += """
 struct _Py_tuple_freelist {
     PyTupleObject *items[20];
@@ -2137,7 +2162,7 @@ _Static_assert(_Generic(&PyErr_SetObject, void (*)(PyObject *, PyObject *): 1, d
         ("RuntimeError", "list_error", 64, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
-if module in ("memoryerror", "tuplecollect"):
+if module in ("memoryerror", "tuplecollect", "tuplefree"):
     runtime_path = [
         ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
         ("RuntimeStatic", "statics", 74560, 0, "singletons"),
@@ -2173,8 +2198,8 @@ if module in ("unicodechar", "fromwide"):
     ]
 if bytes_constructor:
     runtime_path = [("_PyRuntimeState", "runtime", 283408, 13864, "static_objects")]
-if bytes_constructor or module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat", "unicodefrom", "unicodechar", "fromwide"):
-    leaf, leaf_size = ("PyTupleObject", 32) if module in ("memoryerror", "tuplecollect") else ("PyObject", 16)
+if bytes_constructor or module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide"):
+    leaf, leaf_size = ("PyTupleObject", 32) if module in ("memoryerror", "tuplecollect", "tuplefree") else ("PyObject", 16)
     if module in ("unicodechar", "fromwide"):
         leaf, leaf_size = "struct _Py_global_strings", 53728
     if bytes_constructor:
@@ -2276,7 +2301,7 @@ if module == "listconcat":
     native += "#include <internal/pycore_dict.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
-if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop"):
+if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop"):
     native += "#include <internal/pycore_runtime.h>\n"
 if module == "capsule":
     # This private layout is declared only inside the implementation file.
@@ -2572,6 +2597,10 @@ def extract(texts):
     elif module == "repeathelpers":
         inline = [r"static inline void _Py_RefcntAdd", r"static inline void\n_Py_memory_repeat"]
         exports = {}
+    elif module == "tuplefree":
+        inline.extend([r"static inline int Py_IS_TYPE", r"static inline Py_ssize_t Py_SIZE"])
+        exports = {"tupleobject.c": [r"static inline int\nmaybe_freelist_push",
+                                     r"static void\ntupledealloc"]}
     elif module == "tuplepool":
         inline = []
         exports = {"tupleobject.c": [r"static inline PyTupleObject \*\nmaybe_freelist_pop"]}
@@ -2872,6 +2901,7 @@ noops = {
     "container": [("    ((void) (0));\n", 4), ("((void) (0)), ", 3)],
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
     "repeathelpers": [("    ((void) (0));\n", 1), ("    ((void)0);\n", 1)],
+    "tuplefree": [("        ((void)0);\n", 1), ("    ((void) (0));\n", 2)],
     "tuplepool": [("    ((void) (0));\n", 1), ("            ((void)0);\n", 1)],
     "tupleslice": [("    ((void) (0));\n", 2)],
     "tuplenew": [("    ((void) (0));\n", 2)],
@@ -3485,6 +3515,44 @@ CHECK_BULK(memcpy, void *, void *, const void *, size_t);
     for header in [sources["listobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
                        text=True, check=True)
+
+if module == "tuplefree":
+    types = """
+#define CHECK_DROP(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_DROP(tupledealloc, void, PyTupleObject *);
+CHECK_DROP(maybe_freelist_push, int, PyTupleObject *);
+CHECK_DROP(_Py_object_freelists_GET, struct _Py_object_freelists *, void);
+CHECK_DROP(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_DROP(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_DROP(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_DROP(PyThreadState_Get, PyThreadState *, void);
+CHECK_DROP(PyObject_GC_UnTrack, void, void *);
+CHECK_DROP(Py_XDECREF, void, PyObject *);
+CHECK_DROP(_PyTrash_thread_deposit_object, void, PyThreadState *, PyObject *);
+CHECK_DROP(_PyTrash_thread_destroy_chain, void, PyThreadState *);
+"""
+    for header in [sources["tupleobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+    # As for list_clear, make the pre-decrement explicit for RefinedC.
+    # Force emission of the private destructor during the native comparison.
+    original = unit.read_text()
+    before = """    while (--i >= 0) {
+        Py_XDECREF(((PyObject*)((op->ob_item[i]))));
+    }"""
+    if original.count(before) != 1 or original.count("--i") != 1:
+        raise SystemExit("unexpected tuple deallocation loop")
+    after = before.replace("while (--i", "i = i - 1;\n    while (i").replace(
+        "\n    }", "\n        i = i - 1;\n    }")
+    # The left operand of && must have integer type in the frontend.
+    pending = "tstate->delete_later &&"
+    if original.count(pending) != 1:
+        raise SystemExit("unexpected tuple trashcan condition")
+    adapted = original.replace(before, after).replace(pending, "tstate->delete_later != (void *)0 &&")
+    keep = "\nvoid (*const checked_drop)(PyTupleObject *) = tupledealloc;\n"
+    if object_code(original + keep) != object_code(adapted + keep):
+        raise SystemExit("tuple destructor adaptation changed native code")
+    unit.write_text(adapted)
 
 if module == "tuplepool":
     types = """
