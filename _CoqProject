@@ -1370,6 +1370,7 @@ theories/Palladium/ExpressionRebinding.v
 theories/Palladium/ExpressionRuns.v
 theories/Palladium/ExpressionSafety.v
 theories/Palladium/ExpressionSequence.v
+theories/Palladium/ExpressionTraceOwnership.v
 theories/Palladium/ExpressionTyping.v
 theories/Palladium/ExpressionWP.v
 theories/Palladium/FixedFrame.v
