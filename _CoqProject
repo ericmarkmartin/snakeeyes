@@ -5497,3 +5497,12 @@ implementations/cpython/UnicodeDropBinding.v
 implementations/cpython/UnicodeDropAppend.v
 implementations/cpython/UnicodeDropClients.v
 implementations/cpython/EchoPath.v
+implementations/cpython/UnicodeInplaceFrame.v
+implementations/cpython/UnicodeInplaceSlot.v
+implementations/cpython/UnicodeInplaceMath.v
+implementations/cpython/UnicodeInplaceStart.v
+implementations/cpython/UnicodeInplacePurge.v
+implementations/cpython/UnicodeInplaceRequest.v
+implementations/cpython/UnicodeInplaceCommit.v
+implementations/cpython/UnicodeInplaceFinish.v
+implementations/cpython/UnicodeInplace.v

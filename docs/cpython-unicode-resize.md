@@ -206,3 +206,30 @@ oversized requests for all four classes. They pass the sole
 reference by address, write the entire new suffix through
 `client_write` before publishing it and verify that the original slot
 still supports a write after the failed request.
+
+## Indirect data buffers
+
+`UnicodeInplace.wp_resize_inplace` verifies the second resizer
+extracted by `unicodemove`. The Unicode header stays at its original
+address. Its data pointer at offset 56 names a separate buffer, so
+the requested byte count is `(n + 1) * kind` without a header.
+The extra unit holds the terminator. `UnicodeInplaceMath` proves
+the first size guard equivalent to the signed byte bound for all
+three kinds.
+
+The proof distinguishes a shared UTF-8 cache from a separate one
+before calling the allocator. A shared cache follows the successful
+reallocation. A separate cache can already have been released and
+cleared when reallocation fails. On success the code publishes the
+data pointer, updates the shared cache if present, stores the length
+and writes the zero terminator through `PyUnicode_WRITE`. Only then
+does it check the four-byte `wchar_t` bound. A negative return from
+this final check still carries the updated fields and buffer.
+`uin_late_check` proves that only one- and two-byte kinds can pass
+the first check while failing the second. The arithmetic result
+does not establish that allocations of this size can succeed.
+
+This control-flow theorem is conditional on services in `uin_resize`
+for inspecting the header, cache management, allocation and reporting
+errors. It does not establish that standard public constructors can
+produce a modifiable noncompact string.
