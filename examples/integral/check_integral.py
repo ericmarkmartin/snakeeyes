@@ -1,6 +1,7 @@
 """Integer payloads, __index__ effects, and caller-owned overflow storage."""
 import ctypes as c
 import sys
+import warnings
 
 lib = c.PyDLL(sys.argv[1])
 top = 2**63 - 1
@@ -91,3 +92,43 @@ direction.restype = c.c_int
 for n, sign in [(-top-2, -1), (-top-1, 0), (-1, 0), (top, 0), (top+1, 1)]:
     assert direction(Index(n)) == direction(Subclass(n)) == sign
 expect(LookupError, direction, Broken())
+
+# A short-lived integer subclass lets us observe the order between
+# releasing __index__'s result and installing OverflowError.
+
+lib.inspect_integer_type.argtypes = []
+lib.inspect_integer_type.restype = c.py_object
+lib.inspect_finalized.argtypes = []
+lib.inspect_finalized.restype = c.c_int
+ObservedInt = lib.inspect_integer_type()
+
+
+class ObservedIndex(Index):
+    def __index__(self):
+        return ObservedInt(self.n)
+
+
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    for fn, expected in [(lib.client_as_int, 1), (lib.client_as_long, 1), (lib.client_as_ll, 2)]:
+        for n in [-1, 0, 3]:
+            assert fn(ObservedIndex(n)) == n
+            assert lib.inspect_finalized() == 1
+        for n in [-2**90, 2**90]:
+            expect(OverflowError, fn, ObservedIndex(n))
+            observed = lib.inspect_finalized()
+            assert observed == expected, (fn, n, observed)
+
+        # Passing the integer itself does not borrow a new temporary.
+        value = ObservedInt(2**90)
+        expect(OverflowError, fn, value)
+        assert lib.inspect_finalized() == 0
+        del value
+        assert lib.inspect_finalized() == 1
+
+    # Turning the subclass warning into an error preempts conversion.
+    # Both APIs now release the temporary with an exception pending.
+    warnings.simplefilter("error", DeprecationWarning)
+    for fn in [lib.client_as_int, lib.client_as_long, lib.client_as_ll]:
+        expect(DeprecationWarning, fn, ObservedIndex(2**90))
+        assert lib.inspect_finalized() == 2

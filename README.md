@@ -862,6 +862,9 @@ provenance evidence needed to recover a usable C pointer.
   signed conversions, checked unsigned conversions and unsigned masks.
   `PyLong_AsLongAndOverflow` and `PyLong_AsLongLongAndOverflow` report
   overflow through caller-owned storage, with a clear exception indicator.
+  [The order of release and error reporting](docs/long-order.md) matters
+  for `PyLong_AsLong` and `PyLong_AsLongLong`. A finalizer on the
+  temporary integer can distinguish the two even on LP64.
   The [runtime rules](theories/Runtime/Integral.v) also describe integer
   constructors and `PyBool_FromLong`. A strong reference may point to a
   cached integer or boolean.
