@@ -5636,3 +5636,11 @@ implementations/cpython/UnicodeWarmZero.v
 implementations/cpython/NoArgsSteps.v
 implementations/cpython/NoArgsRelay.v
 implementations/cpython/NoArgsRelayWP.v
+implementations/cpython/LastDispatch.v
+implementations/cpython/UnicodeSubtypeSource.v
+implementations/cpython/UnicodeSubtypeCheck.v
+implementations/cpython/UnicodeSubtypeClient.v
+implementations/cpython/UnicodeSubtypeRead.v
+implementations/cpython/UnicodeSubtypeWrite.v
+implementations/cpython/UnicodeSubtypeReserve.v
+implementations/cpython/UnicodeSubtypeLinked.v

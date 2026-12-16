@@ -479,6 +479,30 @@ for length in (0, 3):
     assert observed == [p.value]
     assert take(p) == "resize"[:length]
 
+# A sole subtype reference still takes the copy path. An oversized
+# request preserves the receiver and any cached view. On a later
+# success the finalizer sees the replacement, including for growth.
+for value in samples:
+    seed = value + "\0"
+    for warmed in (False, True):
+        for delta in (-1, 1):
+            observed = []
+            p = owned(WatchedText(seed))
+            original = p.value
+            if warmed:
+                view = check_view(p, seed)
+            fails(MemoryError, resize, c.byref(p), sys.maxsize)
+            assert p.value == original and not observed
+            if warmed:
+                assert check_view(p, seed) == view
+            assert resize(c.byref(p), len(seed) + delta) == 0
+            assert p.value != original and observed == [p.value]
+            if delta == 1:
+                assert write_private(p, len(seed), ord(value[0])) == 0
+            result = take(p)
+            assert type(result) is str
+            assert result == (value if delta == -1 else seed + value[0])
+
 p = owned(canonical)
 fails(SystemError, resize, c.byref(p), -1)
 assert p.value == id(canonical)

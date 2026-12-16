@@ -324,3 +324,43 @@ callbacks still have to honor their own allocator contracts. No
 reference to the old string or access to its bytes survives in the
 postcondition. The native test also checks the zero-length result
 after warming the cache.
+
+## A subtype with a single owner
+
+`UnicodeSubtypeLinked.wp_client_resize_subtype` covers noncompact
+subtypes with an indirect data pointer. The initial type's Unicode
+flag must be set and its address must differ from the base type's.
+The constructor layout in `unicode_subtype_new` motivates these
+premises. The constructor and its `tp_alloc` callback remain outside
+this proof.
+
+For a changed positive length, `unicode_modifiable` fails even with
+a count of one. An existing hash can stop the test early. Otherwise
+the state has no interning bits and the exact-type comparison fails.
+The extracted `resize_copy` obtains the source class and length and
+uses `PyUnicode_New` and `_PyUnicode_FastCopyCharacters` to copy
+the shorter of the old and requested lengths into an exact base
+string. A growth result owns uninitialized space after this prefix
+and a zero terminator at the requested index. The copy proof returns
+the entire old data pointer, state byte and character storage.
+`UnicodeCopyAt` and `UnicodeResizeReserve` share the byte-copy and
+allocation proofs with the borrowed, multiple-owner case.
+
+On failure the slot and all old fields survive alongside the reserve's
+pending memory error. On success the slot is updated before the old
+count reaches zero. `LastDispatch.wp_last_dispatch` follows
+`Py_DECREF` and `_Py_Dealloc` through selection of the destructor.
+It supports a tracer callback, disabled in this reserve instance.
+The subtype's `tp_dealloc` contract receives the published slot,
+new prefix, old fields, zero count, and any additional resources
+supplied by the caller. The result after this callback is its own
+postcondition. For Python-defined classes, `subtype_dealloc`,
+including finalization and possible resurrection, remains an
+implementation obligation.
+
+The native tests use a Python `str` subclass with a finalizer recording
+the address stored in the slot. They check an oversized request followed by a shrink
+or growth, with and without a warmed UTF-8 view. Failure preserves
+the cached address and skips the finalizer. The finalizer sees the
+new address on success. A growth test initializes the additional
+character before reading the result.
