@@ -844,6 +844,26 @@ operands, a successful guard returning zero with an empty list, and a
 deliberately small count bound that forces the first read to raise.
 That last case retains the original self-edge and a live exception.
 
+On the C side [GuardPair.v](../examples/length/GuardPair.v) links the
+generated guard through CPython's truth and size dispatchers. The
+two dispatchers can choose different slots. The proof recovers the
+world after the truth test before doing the second lookup.
+[DrainingClient.v](../examples/length/DrainingClient.v) specializes
+the two contracts to the same draining method. It also proves that
+`client_object_and` and `client_object_or` provide a new reference
+which can be passed to `client_length`. The caller keeps the new
+reference even if the measurement raises. The proof uses the
+dispatcher and promotion bodies and assumes the corresponding table,
+method, error and reference-count contracts. The named method and
+C implementation share an effect specification. Executing them
+together would need a separate interoperability theorem.
+
+[The native cases](../examples/length/check_length.py) use a list
+subclass with the same sequence of effects. They check the actual
+number of method calls, the result pointer, the self-edge removal
+and the net change in reference count for both aliased and distinct
+operands.
+
 ## Computing a refinement
 
 [Infer.v](../theories/Palladium/Infer.v) lowers a named program, checks

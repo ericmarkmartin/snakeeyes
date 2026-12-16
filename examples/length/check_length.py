@@ -328,3 +328,142 @@ for choose, second_on_true in ((lib.client_object_and, True), (lib.client_object
     else:
         raise AssertionError("the operand selector dropped the truth error")
     assert sys.getrefcount(right) == before
+
+
+# The truth call uses the saved count. It can choose the now-empty
+# receiver, whose next count can differ without another mutation.
+class DrainingList(list):
+    def __init__(self, nonempty):
+        super().__init__()
+        self.observed = []
+        if nonempty:
+            self.append(self)
+
+    def __len__(self):
+        count = list.__len__(self)
+        self.observed.append(count)
+        self.clear()
+        return count
+
+
+for nonempty in (False, True):
+    left = DrainingList(nonempty)
+    assert lib.client_guarded_length(left) == 0
+    assert left.observed == ([1, 0] if nonempty else [0])
+    assert list.__len__(left) == 0
+
+    for choose, second_on_true in ((lib.client_object_and, True), (lib.client_object_or, False)):
+        for same in (False, True):
+            left = DrainingList(nonempty)
+            right = left if same else Fallback()
+            expected = right if nonempty == second_on_true else left
+            before = sys.getrefcount(expected)
+            result = choose(left, right)
+            try:
+                assert result == id(expected)
+                assert list.__len__(left) == 0 and left.observed == [int(nonempty)]
+                # The list lost its self-edge. The client gained one root.
+                removed = int(nonempty and expected is left)
+                assert sys.getrefcount(expected) == before - removed + 1
+                if expected is left:
+                    assert lib.client_length(expected) == 0
+                    assert left.observed == [int(nonempty), 0]
+                else:
+                    try:
+                        lib.client_length(expected)
+                    except TypeError:
+                        assert left.observed == [int(nonempty)]
+                    else:
+                        raise AssertionError("fallback unexpectedly supported len")
+            finally:
+                decref(result)
+            assert sys.getrefcount(expected) == before - removed
+
+
+# Size reads on a list subclass can use distinct effective operations.
+def check_size_protocols():
+    class ReversingList(list):
+        def __len__(self):
+            self.reverse()
+            return list.__len__(self)
+
+    for api in (lib.client_length, lib.client_length_alias,
+                lib.client_sequence_size, lib.client_sequence_length,
+                lib.client_mapping_size, lib.client_mapping_length):
+        target = ReversingList([5, 5, 4])
+        assert lib.client_list_size(target) == 3 and target == [5, 5, 4]
+        assert api(target) == 3 and target == [4, 5, 5]
+
+    target = ReversingList([5, 5, 4])
+    assert lib.client_item_after_len(target) == id(target[2])
+    assert target == [4, 5, 5]
+
+    # AppendBox overrides the sequence slot and inherits list's mapping
+    # slot. Object size must prefer the former when both are present.
+    for size, sequence, mapping in (
+        (lib.client_length, lib.client_sequence_size, lib.client_mapping_size),
+        (lib.client_length_alias, lib.client_sequence_length, lib.client_mapping_length),
+    ):
+        target = AppendBox([5, 5])
+        assert mapping(target) == 2 and target == [5, 5]
+        assert size(target) == 7 and mapping(target) == 3
+        assert sequence(target) == 7 and mapping(target) == 4
+        assert target[2] is target and target[3] is target
+        target.clear()
+
+    # This wrapper reads the third entry only after the callback
+    # succeeds. The callback changed the row even on the index miss.
+    target = AppendBox([5])
+    try:
+        lib.client_item_after_len(target)
+    except IndexError:
+        assert lib.client_list_size(target) == 2 and target[1] is target
+    else:
+        raise AssertionError("expected an index miss after append")
+    assert lib.client_item_after_len(target) == id(target)
+    assert lib.client_list_size(target) == 3 and target[2] is target
+    target.clear()
+
+
+check_size_protocols()
+
+def check_append_indices():
+    get = ctypes.pythonapi.PySequence_GetItem
+    get.argtypes = [ctypes.py_object, ctypes.c_ssize_t]
+    get.restype = ctypes.c_void_p
+    delete = ctypes.pythonapi.PySequence_DelItem
+    delete.argtypes = get.argtypes
+    delete.restype = ctypes.c_int
+    replace = ctypes.pythonapi.PySequence_SetItem
+    replace.argtypes = [*get.argtypes, ctypes.py_object]
+    replace.restype = ctypes.c_int
+
+    # The callback reports seven even though it appends to a short
+    # list. Adjust -6 to index 1 and acquire the just-added self edge.
+    target = AppendBox([5])
+    initial = sys.getrefcount(target)
+    alias = get(target, -6)
+    try:
+        assert alias == id(target) and target == [5, target]
+        assert sys.getrefcount(target) == initial + 2
+        assert delete(target, -5) == 0 and target == [5, target]
+        try:
+            get(target, -1)
+        except IndexError:
+            assert target == [5, target, target]
+        else:
+            raise AssertionError("expected adjusted index 6 to be out of range")
+        assert replace(target, -4, 4) == 0 and target == [5, target, target, 4]
+        value = get(target, 3)
+        try:
+            assert value == id(target[3]) and lib.client_list_size(target) == 4
+        finally:
+            decref(value)
+        target.clear()
+        assert sys.getrefcount(target) == initial + 1
+    finally:
+        decref(alias)
+    assert sys.getrefcount(target) == initial
+
+
+check_append_indices()

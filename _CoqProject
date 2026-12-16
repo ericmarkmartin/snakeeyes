@@ -1922,7 +1922,9 @@ examples/iteration/Proof.v
 examples/legacy_tls/Code.v
 examples/legacy_tls/Proof.v
 examples/length/Code.v
+examples/length/DrainingClient.v
 examples/length/GraphSize.v
+examples/length/GuardPair.v
 examples/length/Method.v
 examples/length/MethodGraph.v
 examples/length/MethodLoan.v
