@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Result Effects Indexed Construction Sequen
   BuilderProfile TuplePack Packing.
 From SnakeEyes.Iris Require Import Contract ArgumentList Ownership Methods TuplePack PackState Packing.
 From SnakeEyes.CAPI Require Import Ssize Reference Binding TuplePack HandleTable HandleDrop
-  RootPointer PackLink.
+  CheckedHandle RootPointer PackLink.
 
 Section Checked.
   Context `{Countable Id, !Infinite Id, !refinedcG Σ, !objectsG Σ Id,
@@ -17,7 +17,7 @@ Section Checked.
   Local Notation state := (packing_state policy γ η ρ empty).
   Local Notation hold := (root γ).
   Local Notation receive := (at_pointer tab hold).
-  Local Notation read := (read_pointer tab).
+  Local Notation read := (checked_read tab).
   Local Notation give := (publish_pointer tab).
   Local Notation worker := (raw_pack policy γ η ρ empty index_value read give).
 
@@ -25,9 +25,20 @@ Section Checked.
 
   (* The continuation can now inspect the returned pointer in C. The
      worker and its transitions agree with the plain pack entry. *)
-  Definition checked_packs arity (fn : loc) : iProp Σ :=
+  Definition checked_packs_using (input : binding Σ loc Id) arity (fn : loc) : iProp Σ :=
     (□ ∀ n args Φ, ⌜length args = arity⌝ -∗
-      run worker (n,args) (λ v, checked v -∗ Φ v) -∗ WP pack_call fn (n,args) {{ Φ }})%I.
+      run (raw_pack policy γ η ρ empty index_value input give) (n,args)
+        (λ v, checked v -∗ Φ v) -∗ WP pack_call fn (n,args) {{ Φ }})%I.
+
+  Definition checked_packs := checked_packs_using read.
+
+  Lemma checked_packs_from_total arity fn :
+    checked_packs_using (read_pointer tab) arity fn -∗ checked_packs arity fn.
+  Proof.
+    iIntros "#Hfn !>" (n args Φ Hlen) "H".
+    iApply ("Hfn" with "[//]"). iEval (rewrite pack_domain) in "H".
+    by iDestruct "H" as "[_ $]".
+  Qed.
 
   Lemma forget_check arity fn :
     checked_packs arity fn -∗ packs policy γ η ρ empty tab arity fn.
@@ -45,7 +56,7 @@ Section Checked.
     iIntros (<- Hn Hcover) "#Hbody Hl Hw".
     iPoseProof (run_pack policy γ η ρ empty index_value (argument receive) read give
       pointer_value receive n args loans w Hn Hcover with "[] [] Hl Hw") as "H".
-    - iApply read_spec.
+    - iApply checked_spec.
     - iApply publish_spec.
     - iApply ("Hbody" $! n args.*1 _ with "[]"); first by rewrite length_fmap.
       iApply (run_wand worker with "H"). iIntros (v) "H Hcheck".

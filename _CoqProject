@@ -2414,7 +2414,9 @@ theories/CAPI/CString.v
 theories/CAPI/Calls.v
 theories/CAPI/Capsules.v
 theories/CAPI/CharMap.v
+theories/CAPI/CheckedArguments.v
 theories/CAPI/CheckedHandle.v
+theories/CAPI/CheckedList.v
 theories/CAPI/CheckedPointer.v
 theories/CAPI/CodecErrors.v
 theories/CAPI/CodecRegistry.v

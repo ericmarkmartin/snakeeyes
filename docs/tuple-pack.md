@@ -67,7 +67,11 @@ test retains a tuple element, then observes that it outlives the tuple.
 
 [The linked client proofs](../examples/tuple_pack/Graph.v) use a
 [typed entry link](../theories/CAPI/PackLink.v) and a stable table of
-opaque pointers. The empty client gets the singleton's exact address.
+opaque pointers.
+[The decoder](../theories/CAPI/CheckedList.v) requires a table entry for
+every argument word, even on allocation failure. `pack_domain` proves that
+this precondition excludes null and leaves all valid calls unchanged.
+The empty client gets the singleton's exact address.
 The repeated client gets the fresh tuple address or null with the
 allocation error pending. The proof that an actual foreign body
 realizes this link remains an implementation obligation.

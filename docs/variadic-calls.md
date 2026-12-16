@@ -119,6 +119,14 @@ null sentinel. [The generated five-argument client](../examples/variadic_calls/L
 then follows from the component contracts and this link. Proving the
 actual CPython entry body satisfies `links` is a separate obligation.
 
+[The checked argument proof](../theories/CAPI/CheckedArguments.v)
+places the sentinel outside the list of object words. Every word in the
+list must belong to the pointer table. `wp_scene_checked` and
+`wp_repeated_checked` use this precondition, so the foreign body has no
+obligation to decode null or unknown addresses as objects.
+`restrict_arguments` derives the checked link from a previous proof
+that worked with a total decoder.
+
 ### A complete logical execution
 
 The [worked graph](../theories/Runtime/StackScene.v) gives the
