@@ -21,27 +21,30 @@ Section New.
       WP Call (Val (allocate_gc e)) [Val t;Val u;Val v]
        {{ r, (⌜r = val_of_loc NULL_loc⌝ ∗ failure) ∨ ∃ p, ⌜r = val_of_loc p⌝ ∗ raw_block R p }})%I.
 
-  Definition allocated_block t R (p : loc) : iProp Σ :=
-    (⌜p.2 ≠ 0⌝ ∗ object_type p t ∗ low_count p 1 ∗ upper_half p ∗ R p)%I.
+  Definition allocated_block_with (header : loc -> loc -> iProp Σ) t R (p : loc) : iProp Σ :=
+    (⌜p.2 ≠ 0⌝ ∗ header p t ∗ low_count p 1 ∗ upper_half p ∗ R p)%I.
 
-  Definition gc_new_result e t flags n R failure r : iProp Σ :=
+  Definition gc_new_result_with header e t flags n R failure r : iProp Σ :=
     (gc_type_data e t flags n ∗
-      ((⌜r = val_of_loc NULL_loc⌝ ∗ failure) ∨ ∃ p, ⌜r = val_of_loc p⌝ ∗ allocated_block t R p))%I.
+      ((⌜r = val_of_loc NULL_loc⌝ ∗ failure) ∨ ∃ p, ⌜r = val_of_loc p⌝ ∗ allocated_block_with header t R p))%I.
 
-  Lemma wps_initialize e f t flags n R failure p :
+  Definition allocated_block := allocated_block_with object_type.
+  Definition gc_new_result := gc_new_result_with object_type.
+
+  Lemma wps_initialize_full e f t flags n R failure p :
     has_layout_loc (type_slot f) void* -> has_layout_loc (result_slot f) void* ->
     type_slot f ↦ val_of_loc t -∗ result_slot f ↦ val_of_loc p -∗
     size_slot f ↦|it_layout u64| -∗ prefix_slot f ↦|it_layout u64| -∗
     initialize_entries (initialize_env e) (initialize e) -∗
     gc_type_data e t flags n -∗ raw_block R p -∗
-    WPs Goto "#2" {{ gc_new_blocks e f, gc_new_post f (gc_new_result e t flags n R failure) }}.
+    WPs Goto "#2" {{ gc_new_blocks e f, gc_new_post f (gc_new_result_with type_word e t flags n R failure) }}.
   Proof.
     iIntros (Ha Ho) "Ha Ho Hs Hp Hinit (Hflags & Hsize & Hsat & Htrace)
       (%Hnz & Htype & Hcount & HR)".
     gc_new_jump. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
     iApply (wp_ptr_local _ _ _ Ho with "Ho"). iIntros "Ho".
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
-    iPoseProof (wp__PyObject_Init with "Hinit Htype Hcount Hsat Htrace") as "Hcall".
+    iPoseProof (wp__PyObject_Init_full with "Hinit Htype Hcount Hsat Htrace") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "(Htype & Hlo & Hhi & Hsat & Htrace)".
     iApply wps_exprs. iApply step_fupd_intro; first done. iNext.
     wps_bind. iApply (wp_ptr_local _ _ _ Ho with "Ho"). iIntros "Ho". iApply wps_return.
@@ -54,10 +57,10 @@ Section New.
   (* The raw allocator receives the two sizes computed from the actual
      type fields. On failure it can report its own exception resource.
      The caller keeps the remaining bytes and the entire GC prefix in R. *)
-  Theorem wp__PyObject_GC_New e api t flags n R failure :
+  Theorem wp__PyObject_GC_New_full e api t flags n R failure :
     plain_gc_flags flags -> n ∈ u64 ->
     gc_new_entries e api -∗ gc_type_data e t flags n -∗ gc_allocator e t n R failure -∗
-    WP call_ptr api t {{ gc_new_result e t flags n R failure }}.
+    WP call_ptr api t {{ gc_new_result_with type_word e t flags n R failure }}.
   Proof.
     iIntros (Hplain Hn) "Hcode (Hflags & Hbasic & Hsat & Htrace) Halloc".
     iApply (wp_gc_dimensions _ _ _ _ _ _ Hplain Hn with "Hcode Hflags Hbasic").
@@ -88,7 +91,24 @@ Section New.
       iApply (wp_ptr_local _ _ _ Ho with "Ho"). iIntros "Ho".
       iApply (wp_test_nonnull with "Hb"). iApply (wps_if _ _ _ _ _ _ _ 0); first done.
       gc_new_jump.
-      by iApply (wps_initialize _ _ _ _ _ _ _ _ Ha Ho with
+      by iApply (wps_initialize_full _ _ _ _ _ _ _ _ Ha Ho with
         "Ha Ho Hs Hp Hinit [$Hflags $Hbasic $Hsat $Htrace] Hblock").
+  Qed.
+
+  (* Read-only clients can forget the exact type-word permission.
+     Clients which will free the allocation keep the stronger result. *)
+  Theorem wp__PyObject_GC_New e api t flags n R failure :
+    plain_gc_flags flags -> n ∈ u64 ->
+    gc_new_entries e api -∗ gc_type_data e t flags n -∗ gc_allocator e t n R failure -∗
+    WP call_ptr api t {{ gc_new_result e t flags n R failure }}.
+  Proof.
+    iIntros (Hplain Hn) "Hcode Hdata Halloc".
+    iPoseProof (wp__PyObject_GC_New_full _ _ _ _ _ _ _ Hplain Hn
+      with "Hcode Hdata Halloc") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "[Hdata [Hfail|Hok]]".
+    - iFrame "Hdata". by iLeft.
+    - iFrame "Hdata". iRight. iDestruct "Hok" as (p) "(-> & %Hnz & Htype & Hrest)".
+      iExists p. iFrame "Hrest". iSplit; first done. iSplit; first done.
+      by iApply (type_word_borrow with "Htype").
   Qed.
 End New.

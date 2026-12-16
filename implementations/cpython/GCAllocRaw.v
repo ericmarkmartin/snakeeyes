@@ -52,41 +52,56 @@ Section Raw.
     rewrite -Hlen. by iApply heap_mapsto_loc_in_bounds.
   Qed.
 
-  (* The caller obtains a single range of writable, aligned bytes.
-     Contiguity gives all header and payload permissions and bounds. *)
+  Definition gc_payload p (n : nat) : iProp Σ :=
+    (loc_in_bounds p (16 + 8 * n) ∗ word_array (p +ₗ 16) n)%I.
+
+  (* Plain GC objects start with two links, a count and a type word.
+     Splitting these four words does not inspect the payload. *)
+  Lemma gc_word_memory m n :
+    word_array m (4 + n)%nat -∗
+    prefix_space (gc_object m) ∗ raw_block (λ p, gc_payload p n) (gc_object m).
+  Proof.
+    iIntros "Hwords".
+    iAssert (loc_in_bounds m (8 * (4 + n))) as "#Hb";
+      first by iApply (word_array_bounds with "Hwords").
+    iAssert (loc_in_bounds (gc_object m) (16 + 8 * n)) as "#Hp".
+    { iApply (loc_in_bounds_offset with "Hb"); first done. all: destruct m; simpl; lia. }
+    iAssert (loc_in_bounds (gc_object m) 16) as "#Hbase".
+    { iApply (loc_in_bounds_shorten with "Hp"). lia. }
+    iDestruct (loc_in_bounds_ptr_in_range with "Hp") as %[Hnz _].
+    change (1 ≤ (gc_object m).2) in Hnz.
+    iDestruct (word_array_cons m (3 + n) with "Hwords") as "[Hnext Hwords]".
+    iDestruct (word_array_cons_at with "Hwords") as "[Hprev Hwords]".
+    iSplitL "Hnext Hprev".
+    { rewrite /prefix_space gc_head_object. iFrame.
+      iApply (loc_in_bounds_shorten with "Hb"). lia. }
+    iDestruct (word_array_cons (gc_object m) with "Hwords") as "[Hcount Hwords]".
+    iDestruct (word_array_cons_at with "Hwords") as "[Htype Hwords]".
+    iSplit; first by iPureIntro; lia.
+    iSplitL "Htype"; first by iFrame "Hbase Htype".
+    iSplitL "Hcount"; first by iFrame "Hbase Hcount".
+    by iFrame "Hp Hwords".
+  Qed.
+
   Lemma function_memory m c :
     word_array m (method_words c) -∗
     prefix_space (gc_object m) ∗ raw_block (λ p, blank_fields p ∗ class_field c p None) (gc_object m).
   Proof.
     iIntros "Hwords".
-    iAssert (loc_in_bounds m (8 * method_words c)) as "#Hb";
-      first by iApply (word_array_bounds with "Hwords").
-    iAssert (loc_in_bounds (gc_object m) 56) as "#Hp".
-    { iApply (loc_in_bounds_offset with "Hb"); first done. all: destruct c; destruct m; simpl; lia. }
-    iAssert (loc_in_bounds (gc_object m) 16) as "#Hbase".
-    { iApply (loc_in_bounds_shorten with "Hp"). lia. }
-    iDestruct (loc_in_bounds_ptr_in_range with "Hp") as %[Hnz _].
-    change (1 ≤ (gc_object m).2) in Hnz.
     pose k := if c is DefiningClass then 1%nat else 0%nat.
-    have Hk : method_words c = S (S (S (S (S (S (S (S (S k)))))))) by destruct c.
+    have Hk : method_words c = (4 + (5 + k))%nat by destruct c.
     iEval (rewrite Hk) in "Hwords".
-    iDestruct (word_array_cons with "Hwords") as "[Hnext Hwords]".
-    iDestruct (word_array_cons_at with "Hwords") as "[Hprev Hwords]".
-    iSplitL "Hnext Hprev".
-    { rewrite /prefix_space gc_head_object. iFrame.
-      iApply (loc_in_bounds_shorten with "Hb"). destruct c; simpl; lia. }
-    iDestruct (word_array_cons (gc_object m) with "Hwords") as "[Hcount Hwords]".
-    iDestruct (word_array_cons_at with "Hwords") as "[Htype Hwords]".
+    iDestruct (gc_word_memory with "Hwords") as "[$ (%Hnz & $ & $ & #Hb & Hwords)]".
+    iSplit; first done.
+    iAssert (loc_in_bounds (gc_object m) 56) as "#Hp".
+    { iApply (loc_in_bounds_shorten with "Hb"). lia. }
     iDestruct (word_array_cons_at with "Hwords") as "[Hdef Hwords]".
     iDestruct (word_array_cons_at with "Hwords") as "[Hself Hwords]".
     iDestruct (word_array_cons_at with "Hwords") as "[Hmodule Hwords]".
     iDestruct (word_array_cons_at with "Hwords") as "[Hweak Hwords]".
     iDestruct (word_array_cons_at with "Hwords") as "[Hvector Hwords]".
-    iSplit; first by iPureIntro; destruct m; simpl in *; lia.
-    iSplitL "Htype"; first by iFrame "Hbase Htype".
-    iSplitL "Hcount"; first by iFrame "Hbase Hcount".
     iSplitR "Hwords"; first by iFrame "Hp Hdef Hself Hmodule Hweak Hvector".
     destruct c; try done. iDestruct (word_array_cons with "Hwords") as "[Hcls _]".
-    iSplit; last done. iApply (loc_in_bounds_offset with "Hb"); first done. all: destruct m; simpl; lia.
+    by iFrame "Hb Hcls".
   Qed.
 End Raw.

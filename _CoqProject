@@ -4610,3 +4610,11 @@ implementations/cpython/ByteArrayNewApi.v
 implementations/cpython/ByteArrayNewClient.v
 implementations/cpython/ByteArrayReclaim.v
 implementations/cpython/ByteArrayNewRelease.v
+implementations/cpython/CapsuleWrite.v
+implementations/cpython/CapsuleInit.v
+implementations/cpython/CapsuleMemory.v
+implementations/cpython/CapsuleNew.v
+implementations/cpython/CapsuleHeap.v
+implementations/cpython/CapsuleAllocation.v
+implementations/cpython/CapsuleReserved.v
+implementations/cpython/TransientGC.v

@@ -59,6 +59,41 @@ Section Allocation.
      resources. A successful request schedules GC if needed. Failure
      leaves the allocation counter and breaker unchanged, but may
      transfer a reserve exception onto the generation list. *)
+  Theorem wp_gc_alloc_layout a g xdec dec inc init sched b get_type tp bytes words
+      (fields R : loc -> iProp Σ) w z :
+    ¬ bytes > max_int i64 - 16 -> Z.of_nat (word_extent words) = 16 + bytes ->
+    (allocations_count z + 1) ∈ i32 ->
+    recovery_code a g xdec dec inc init -∗ services a sched b get_type -∗
+    malloc_api (aligned_ticket token) ObjectDomain (object_malloc a) -∗
+    heap w None -∗ controls z -∗
+    (∀ mem, word_array mem words -∗
+      prefix_space (gc_object mem) ∗ raw_block fields (gc_object mem)) -∗
+    (∀ p, fields p -∗ gc_fresh p -∗ token ObjectDomain (gc_head p) (word_extent words) -∗
+      heap w None -∗ controls (after_link z) -∗ R p) -∗
+    gc_allocator g tp bytes R (recovery w ∗ controls z).
+  Proof.
+    iIntros (Hsmall Hwords Hinc) "(Halloc & Hreport & Hreserve) Hservices Hmalloc Hw Hctrl Hlayout Hresult".
+    iDestruct (reserve_tls with "Hw") as "[Htls Hrestore]".
+    iApply (wp_gc_alloc with "Halloc Htls").
+    rewrite /allocator_service decide_False; last done.
+    iIntros (size Hsize). iPoseProof (wp_storage_block _ _ _ _ _ Hwords Hsize with "Hmalloc") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (r) "[%Hr|Hblock]".
+    - iExists NULL_loc. iSplit; first done. iLeft. iSplit; first done.
+      iPoseProof (reserve_failure with "Hreport Hreserve Hrestore") as "Hfail".
+      iIntros "Htls". iApply (wp_wand with "(Hfail Htls)"). iIntros (v) "[-> Hafter]". by iFrame.
+    - iDestruct "Hblock" as (mem [Hr Hnz]) "[Hticket Hwords]".
+      iDestruct ("Hlayout" with "Hwords") as "[Hprefix Hraw]".
+      iExists mem. iSplit; first done. iRight. iExists (gc_object mem).
+      iSplit; first by rewrite gc_head_object. iFrame "Hprefix". iIntros "Htls Hprefix".
+      iPoseProof ("Hrestore" with "Htls") as "Hw".
+      iPoseProof (wp_link_reserved e c d t interp cls mt collecting word a sched b
+        get_type _ w z Hinc with "Hservices Hw Hctrl Hprefix") as "Hlink".
+      iApply (wp_wand with "Hlink"). iIntros (v) "(Hw & Hctrl & Hfresh)".
+      iDestruct "Hraw" as "(%Hlive & Htype & Hcount & Hfields)".
+      iSplit; first done. iFrame "Htype Hcount".
+      iApply ("Hresult" with "Hfields Hfresh [Hticket] Hw Hctrl"). by rewrite gc_head_object.
+  Qed.
+
   Theorem wp_gc_alloc_reserved a g xdec dec inc init sched b get_type tp k w z :
     (allocations_count z + 1) ∈ i32 ->
     recovery_code a g xdec dec inc init -∗ services a sched b get_type -∗
@@ -66,27 +101,13 @@ Section Allocation.
     heap w None -∗ controls z -∗
     gc_allocator g tp (function_size k) (reserved_block k w z) (recovery w ∗ controls z).
   Proof.
-    iIntros (Hinc) "(Halloc & Hreport & Hreserve) Hservices Hmalloc Hw Hctrl".
-    iDestruct (reserve_tls with "Hw") as "[Htls Hrestore]".
-    iApply (wp_gc_alloc with "Halloc Htls").
+    iIntros (Hinc) "Hcode Hservices Hmalloc Hw Hctrl".
     have Hsmall : ¬ function_size k > max_int i64 - 16 by destruct k.
-    rewrite /allocator_service decide_False; last done.
-    iIntros (size Hsize). iPoseProof (wp_method_block _ _ _ _ Hsize with "Hmalloc") as "Hcall".
-    iApply (wp_wand with "Hcall"). iIntros (r) "[%Hr|Hblock]".
-    - iExists NULL_loc. iSplit; first done. iLeft. iSplit; first done.
-      iPoseProof (reserve_failure with "Hreport Hreserve Hrestore") as "Hfail".
-      iIntros "Htls". iApply (wp_wand with "(Hfail Htls)"). iIntros (v) "[-> Hafter]". by iFrame.
-    - iDestruct "Hblock" as (mem [Hr Hnz]) "[Hticket Hwords]".
-      iDestruct (function_memory with "Hwords") as "[Hprefix Hraw]".
-      iExists mem. iSplit; first done. iRight. iExists (gc_object mem).
-      iSplit; first by rewrite gc_head_object. iFrame "Hprefix". iIntros "Htls Hprefix".
-      iPoseProof ("Hrestore" with "Htls") as "Hw".
-      iPoseProof (wp_link_reserved e c d t interp cls mt collecting word a sched b
-        get_type _ w z Hinc with "Hservices Hw Hctrl Hprefix") as "Hlink".
-      iApply (wp_wand with "Hlink"). iIntros (v) "(Hw & Hctrl & Hfresh)".
-      iDestruct "Hraw" as "(%Hlive & Htype & Hcount & Hblank & Hcls)".
-      iSplit; first done. iFrame "Htype Hcount".
-      rewrite /reserved_block gc_head_object. by iFrame.
+    iApply (wp_gc_alloc_layout _ _ _ _ _ _ _ _ _ _ _ (method_words k)
+      (λ p, blank_fields p ∗ class_field k p None)%I _ _ _ Hsmall (method_request_size k) Hinc
+      with "Hcode Hservices Hmalloc Hw Hctrl []").
+    - iIntros (mem). by iApply function_memory.
+    - iIntros (p) "[Hblank Hcls] Hfresh Hticket Hw Hctrl". by iFrame.
   Qed.
 
   Theorem wp_gc_new_reserved a g xdec dec inc init sched b get_type tp k w z N tbl api flags :

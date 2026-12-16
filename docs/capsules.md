@@ -33,6 +33,32 @@ concrete deallocation proof. CPython's capsule destructor invokes
 generated client code while `PyTuple_SetItem` is still on the stack.
 The callback reads the new occupant of the slot that owned the capsule.
 
+## The CPython constructor
+
+[The constructor proof](../implementations/cpython/CapsuleNew.v) follows
+the null payload guard in `PyCapsule_New`. A null input takes the
+`ValueError` branch before allocation. For a valid payload, allocation
+can still fail. The successful path initializes the pointer, name,
+context, destructor, traversal function and clear function. The last
+two fields start at null, and the capsule starts off the GC list.
+
+[`wp_capsule_reserved`](../implementations/cpython/CapsuleReserved.v)
+connects that path to the GC allocator, the object-domain allocator
+table and the memory-error reserve. With the pinned layout, one
+80-byte allocation contains two GC words, two header words and the
+six capsule fields. The proof retains the allocator ticket for that
+exact block. Failure sets the pending exception from the reserve and
+preserves the allocation count and breaker. Success increments the
+counter and may request collection. Freeing the temporary can
+[restore the counter](../implementations/cpython/TransientGC.v)
+while leaving a collection request pending.
+
+The [setter proof](../implementations/cpython/CapsuleWrite.v) handles
+valid calls to `PyCapsule_SetName`, `PyCapsule_SetContext` and
+`PyCapsule_SetDestructor`. It requires permission to write the field
+and preserves the payload and the supplied raw address. Lifetimes
+of the pointees remain the client's responsibility.
+
 ## Validation and import
 
 The [find client](../examples/capsules/capsules.c) checks validity before
