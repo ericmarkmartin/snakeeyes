@@ -4406,6 +4406,7 @@ implementations/cpython/BytesResizePosition.v
 implementations/cpython/BytesResize.v
 implementations/cpython/BytesResizeService.v
 implementations/cpython/BytesViewCode.v
+implementations/cpython/SizeWord.v
 implementations/cpython/BytesViewRow.v
 implementations/cpython/CStringLength.v
 implementations/cpython/BytesStringCode.v
