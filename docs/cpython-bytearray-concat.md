@@ -98,3 +98,18 @@ inputs, either side empty, embedded zeros, resize after release, skipped
 second callbacks, replacement of an exporter error and effects on the
 left input. The known-array theorems cover the built-in slots. Custom
 exporters must satisfy the more general callback obligations above.
+
+## Failure during export
+
+`BufferSelected.wp_get_missing` proves the actual no-slot path in
+`PyObject_GetBuffer` for legal flags. It returns −1 without touching the
+descriptor. Its one-name format call is a checked external adapter.
+`ByteArrayConcatFailure.wp_array_concat_left_failure` then handles the
+outer two-name error, never asks the second exporter, and never releases
+either descriptor. `ByteArrayConcatRight.wp_array_concat_right_failure`
+instead issues a real export on the rooted left input, handles a failed
+right acquisition and releases only the left. Both proofs cover missing
+slots and failing slots that preserve `len == -1`. A custom failing slot
+returns its own postcondition, so a mutation of the first buffer can
+survive a later exception. Whether a formatter replaced or preserved an
+earlier exception is part of its adapter contract.

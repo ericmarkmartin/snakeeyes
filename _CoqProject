@@ -4592,6 +4592,7 @@ implementations/cpython/ByteArrayGet.v
 implementations/cpython/ByteArrayHeap.v
 implementations/cpython/ByteArrayRuntime.v
 implementations/cpython/ByteArrayRegister.v
+implementations/cpython/BufferSelected.v
 implementations/cpython/ByteArrayAcquire.v
 implementations/cpython/ByteArrayGuard.v
 implementations/cpython/ByteArrayBusy.v
@@ -4692,3 +4693,5 @@ implementations/cpython/ByteArrayConcatPair.v
 implementations/cpython/ByteArrayConcatKnown.v
 implementations/cpython/ByteArrayConcatReserve.v
 implementations/cpython/ByteArrayConcatLinked.v
+implementations/cpython/ByteArrayConcatFailure.v
+implementations/cpython/ByteArrayConcatRight.v

@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Result Objects BufferExports BufferAccess.
 From SnakeEyes.Iris Require Import Contract Ownership BufferExports BufferAccess.
 From SnakeEyes.CAPI Require Import BufferLayout BufferAccess.
 From SnakeEyes.CPython Require Import ReferenceCode ReferenceCounts ReleaseCounts
-  BufferCode BufferRequest BufferGetFrame BufferGet BufferFillFrame BufferFillOwner
+  BufferCode BufferRequest BufferGetFrame BufferGet BufferSelected BufferFillFrame BufferFillOwner
   BufferValidFill BytesViewRow ByteArrayViewCode ByteArrayGetFrame ByteArrayFill ByteArrayGet
   ByteArrayHeap ByteArrayRuntime ByteArrayRegister.
 
@@ -126,12 +126,8 @@ Section Acquire.
     iIntros (Hv Hflags) "#Hcode Hh Hp Hw".
     iPoseProof "Hcode" as "(_ & #Hapi & #Htype & _)".
     iDestruct (known_array with "Hh Hw") as %(-> & Hx & Hlive).
-    iApply (wp_get_frame (ag_get f) (ag_api f) (ptr x) p v flags _ Hv with "Hapi").
-    iIntros (frame Hl) "Hstack".
-    iApply (wps_get_flags _ _ _ _ _ _ _ Hl Hv with "Hstack"). iIntros "Hstack".
-    rewrite Hflags.
     iPoseProof (array_loan _ _ _ _ _ _ _ _ _ _ false _ Hx Hlive with "Hw Hh") as "Hloan".
-    iApply (wps_select_get _ _ _ _ _ _ _ _ _ Hl Hv with "Htype Hstack Hloan").
+    iApply (wp_get_selected _ _ _ _ _ _ _ _ _ Hv Hflags with "Hapi Htype Hloan").
     iIntros "[Hh Hw]". iPoseProof (array_get_calls with "Hcode") as "#Hcalls".
     have Hslot : get_slot model w x = Some tt by cbn [array_model get_slot]; rewrite Hx.
     by iApply (wp_get_callback model runtime receiver ptr id auxiliary ticket locate
