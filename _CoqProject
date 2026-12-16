@@ -306,6 +306,9 @@ theories/Runtime/CollisionTrace.v
 theories/Runtime/Comparison.v
 theories/Runtime/ComparisonTrace.v
 theories/Runtime/Compilation.v
+theories/Runtime/CompilerLedger.v
+theories/Runtime/CompilerProgram.v
+theories/Runtime/CompilerStages.v
 theories/Runtime/ComplexAccess.v
 theories/Runtime/ComplexCases.v
 theories/Runtime/ComplexGraph.v
@@ -733,6 +736,7 @@ theories/Runtime/RadixRoundTrip.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
 theories/Runtime/ReflectedComparison.v
+theories/Runtime/RegisteredDrop.v
 theories/Runtime/RelativeNames.v
 theories/Runtime/ReleaseProgram.v
 theories/Runtime/ReloadLedger.v
@@ -1065,6 +1069,8 @@ theories/Iris/Comparison.v
 theories/Iris/ComparisonDispatch.v
 theories/Iris/ComparisonResult.v
 theories/Iris/Compilation.v
+theories/Iris/CompilerProgram.v
+theories/Iris/CompilerStages.v
 theories/Iris/ComplexCases.v
 theories/Iris/ComplexGraph.v
 theories/Iris/ComplexMethods.v
@@ -1623,6 +1629,7 @@ theories/Iris/RegisteredBuilder.v
 theories/Iris/RegisteredCache.v
 theories/Iris/RegisteredCall.v
 theories/Iris/RegisteredClear.v
+theories/Iris/RegisteredDrop.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
 theories/Iris/RegisteredHook.v
@@ -1679,6 +1686,7 @@ theories/Iris/RunLookup.v
 theories/Iris/SavedIndicator.v
 theories/Iris/SavedRetry.v
 theories/Iris/ScalarLoan.v
+theories/Iris/ScalarResult.v
 theories/Iris/ScalarRetry.v
 theories/Iris/ScalarStatus.v
 theories/Iris/Scan.v

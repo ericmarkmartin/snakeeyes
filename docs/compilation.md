@@ -45,3 +45,38 @@ Native checks cover all start modes, filesystem decoding, source encoding
 cookies, C-string truncation, audit rejection and both error branches.
 A weak reference to the executing code object checks that the temporary
 strong reference has been released.
+
+## Partial initialization and ownership
+
+[CompilerStages](../theories/Runtime/CompilerStages.v) factors the
+recognized-start case into two nested lifetimes. The outer one owns
+the decoded filename. The inner one owns the parser arena. Both
+release actions observe the pending error and can update callback state.
+
+| Failure | Remaining cleanup |
+| --- | --- |
+| Filename decode | None |
+| Arena allocation | Release the filename |
+| Audit, parsing, or emission | Free the arena, then release the filename |
+
+A successful call also runs both cleanup actions before returning the
+code. The [Iris contract](../theories/Iris/CompilerStages.v) lends the
+arena ticket to audit, parse and emit. Emission consumes any private
+syntax-tree resource even on failure. This contract works with linear
+tickets and caller-supplied string storage.
+
+[CompilerProgram](../theories/Runtime/CompilerProgram.v) supplies an
+executable model for one selected start. Its arena and tree belong to
+callback state. The [graph binding](../theories/Iris/CompilerProgram.v)
+tracks ordinary ownership separately from the indicator. A successful
+compile leaves one additional root for the code object. A failure
+restores the entire ordinary input multiset. This also holds when the
+filename, code or pending exception share an identity.
+
+The compiler stages are external services here. To recover the original
+public contract, each must refine the corresponding primitive and the
+final code must satisfy `CompilerStages.certificate`. This checks the
+code shape and connects the filename after both cleanups to the string
+observed immediately after decoding. The proofs cover composition,
+ownership and cleanup. They leave correctness of parsing and code
+generation to the supplied runtime.
