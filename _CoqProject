@@ -2747,3 +2747,10 @@ implementations/cpython/ListConcatCode.v
 implementations/cpython/ConcatProbe.v
 implementations/cpython/ConcatDispatch.v
 implementations/cpython/ListConcatSlot.v
+implementations/cpython/ListExtend.v
+implementations/cpython/ListConcatRoute.v
+implementations/cpython/ListConcatModel.v
+implementations/cpython/ListConcatSelf.v
+implementations/cpython/ListConcatClients.v
+implementations/cpython/ListExtendCode.v
+implementations/cpython/ListExtendPublic.v
