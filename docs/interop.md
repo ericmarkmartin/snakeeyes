@@ -72,8 +72,8 @@ these proofs.
   **every** result and final world of that frame. `relay_exit` proves
   the corresponding equivalence for individual executions, including
   mutations followed by an exception. The generated `client_relay`
-  invokes `PyObject_CallNoArgs` on the borrowed argument. `wp_relay`
-  uses the step into the C function to discharge the later modality.
+  invokes `PyObject_CallNoArgs` on the borrowed argument.
+  [`wp_relay`](../examples/c_functions/Proof.v) uses the step into the C function to discharge the later modality.
 
 ## What is linked
 

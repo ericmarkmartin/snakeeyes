@@ -233,3 +233,51 @@ Section Clients.
     by iDestruct "H" as (out after [-> ->]) "[$ $]".
   Qed.
 End Clients.
+
+From SnakeEyes.Runtime Require Import Calls.
+From SnakeEyes.CAPI Require Import Calls.
+
+Section Relay.
+  Context `{!refinedcG Σ} {W Id E : Type}.
+  Variable public : call_model W Id E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable owned : loc -> Id -> iProp Σ.
+  Local Notation ref := (reference owned).
+  Local Notation recursive := (noargs_spec public runtime ref owned).
+
+  (* The first concrete step enters the C function. A recursive use of
+     the abstract call specification only becomes available under that
+     step. The public call's result and indicator pass through unchanged. *)
+  Lemma wp_relay live address fn api :
+    fntbl_entry fn (impl_client_relay api) -∗
+    ▷ recursive api -∗
+    callback_api runtime owned owned live address
+      (λ _ x, apply_call public x None None) fn.
+  Proof.
+    iIntros "#Hfn #Hcall !>" (s p self x w Hself) "Hx Hw".
+    have Hwidth : has_layout_val s void*.
+    { apply val_to_loc_length. destruct self as [y|].
+      - destruct Hself as [_ [Hval _]]. by eexists.
+      - by eexists. }
+    iApply (wp_call (val_of_loc fn) [s;val_of_loc p] with "Hfn").
+    - apply val_to_of_loc.
+    - constructor; first done. constructor; [apply val_of_loc_n_length|constructor].
+    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_nil_inv_r with "Hlocals") as %->.
+      inversion Hlayout as [|a ? tail ? Ha Htail]; subst.
+      inversion Htail as [|b ? rest ? Hb Hrest]; subst. inversion Hrest; subst.
+      simpl. iDestruct "Hargs" as "(Ha & Hb & _)".
+      iExists (λ v, (a ↦|void*| ∗ b ↦|void*| ∗ ref p x ∗
+        object_post runtime owned (apply_call public x None None w) v)%I). iSplitL.
+      + iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+        iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+        iApply (wp_call_pointer _ _ _ _ Hb with "Hb"). iIntros "Hb".
+        iApply (wp_wand with "(Hcall Hx Hw)"). iIntros (v) "H".
+        iApply wps_return. iFrame "H".
+        iSplitL "Ha"; first by iExists s; iFrame.
+        by iApply (forget_pointer with "Hb").
+      + iIntros (v) "(Ha & Hb & Hx & H)". iFrame "Ha Hb". iSplitR; first done.
+        iDestruct "H" as (out after Hrun) "Hout".
+        iExists out. destruct out; iDestruct "Hout" as "[$ Hw]"; iExists after; by iFrame.
+  Qed.
+End Relay.
