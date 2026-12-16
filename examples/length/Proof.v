@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Length ContainerSize Indexed.
-From SnakeEyes.CAPI Require Import Size Unary Binary ContainerSize Stack Branch IntBranch Indexed Array.
+From SnakeEyes.CAPI Require Import Size Unary Binary ContainerSize Stack StackPair Branch IntBranch Indexed Array.
 From SnakeEyes.Examples.Length Require Import Code.
 
 Local Open Scope string_scope.
@@ -52,6 +52,58 @@ Section Client.
       iApply (wp_wand with "H"). iIntros (u) "H". iApply wps_return.
       iPoseProof (forget_int _ _ _ _ Hm Hv with "Hm") as "Hm".
       iFrame "Hm H". by iApply (forget_pointer with "Ha").
+  Qed.
+
+  (* The two clients differ only in the local promoted on each
+     branch. [second_on_true] selects the AND form. *)
+  Definition operand_body (second_on_true : bool) :=
+    if second_on_true then impl_client_object_and else impl_client_object_or.
+  Definition operand_pointer (second_on_true : bool) (p q : loc) b :=
+    if Bool.eqb second_on_true b then q else p.
+
+  Local Ltac operand_jump :=
+    iApply wps_goto; [rewrite lookup_fmap; reflexivity|iNext; simpl].
+
+  Local Ltac operand_exit Ha Hb Hm Hv :=
+    iApply wps_return;
+    iPoseProof (forget_int _ _ _ _ Hm Hv with "Hm") as "Hm";
+    iFrame "Hm H";
+    iSplitL "Ha"; [by iApply (forget_pointer with "Ha")|by iApply (forget_pointer with "Hb")].
+
+  Lemma wp_client_operand second_on_true client test promote p q Φ :
+    fntbl_entry client (operand_body second_on_true test promote) -∗
+    WP call_ptr test p {{ v, ∃ k, ⌜val_to_Z v i32 = Some k⌝ ∗
+      ((⌜k = -1⌝ ∗ Φ (val_of_loc NULL_loc)) ∨
+       (∃ b, ⌜k = bool_to_Z b⌝ ∗
+        WP call_ptr promote (operand_pointer second_on_true p q b) {{ Φ }})) }} -∗
+    WP call_pair client p q {{ Φ }}.
+  Proof.
+    iIntros "Hfn Htest". destruct second_on_true.
+    all: iApply (wp_pair_local (it_layout i32) "x" "y" "truth" with "Hfn");
+      [done|done|done|];
+      iIntros (a b m Ha Hb) "Ha Hb Hm"; rewrite /pair_local_blocks;
+      iApply wps_goto; [rewrite lookup_fmap; reflexivity|];
+      iNext; rewrite /subst_stmt /subst_l /subst /=; wps_bind;
+      iApply (wp_call_pointer _ _ _ _ Ha with "Ha"); iIntros "Ha";
+      iApply (wp_wand with "Htest"); iIntros (v) "H"; iDestruct "H" as (k Hv) "H";
+      iApply (wps_store _ _ _ (IntOp i32) _ _ (val_to_Z_length _ _ _ Hv) with "Hm");
+      iIntros (Hm) "Hm"; wps_bind; iApply wp_left_operand;
+      iApply (wp_int_local _ _ _ _ _ Hm Hv with "Hm"); iIntros "Hm";
+      iApply (wp_int_lt _ _ _ _ 0); [exact Hv|done|];
+      iNext; iApply wps_if; [apply i2v_bool_Some|];
+      iDestruct "H" as "[[-> H]|H]";
+      [simpl; operand_jump; operand_exit Ha Hb Hm Hv|].
+    all: iDestruct "H" as (answer ->) "H";
+      rewrite (bool_decide_false (bool_to_Z answer < 0)); [|destruct answer; simpl; lia]; simpl;
+      do 2 operand_jump; wps_bind; iApply wp_left_operand;
+      iApply (wp_int_local _ _ _ _ _ Hm Hv with "Hm"); iIntros "Hm";
+      iApply (wp_int_eq _ _ _ _ 0); [exact Hv|done|];
+      iNext; iApply wps_if; [apply i2v_bool_Some|];
+      destruct answer; simpl; [do 2 operand_jump|operand_jump].
+    all: wps_bind;
+      first [iApply (wp_call_pointer _ _ _ _ Ha with "Ha"); iIntros "Ha"
+            |iApply (wp_call_pointer _ _ _ _ Hb with "Hb"); iIntros "Hb"];
+      iApply (wp_wand with "H"); iIntros (u) "H"; operand_exit Ha Hb Hm Hv.
   Qed.
 
   (* Both generated bodies first branch on the status of the

@@ -258,3 +258,73 @@ for fail_at in (None, "truth", "size"):
     else:
         assert fail_at is None and n == 3
     assert obj == ([item, "truth"] if fail_at == "truth" else [item, "truth", "size"])
+
+
+# Both arguments are borrowed. On normal return the client owns
+# one reference to the selected operand, even when the inputs alias.
+decref = ctypes.pythonapi.Py_DecRef
+decref.argtypes = [ctypes.c_void_p]
+decref.restype = None
+
+
+class Fallback:
+    def __bool__(self):
+        raise AssertionError("the right operand was tested")
+
+
+class ClearOnTest(list):
+    def __bool__(self):
+        self.clear()
+        return False
+
+
+for choose, second_on_true in ((lib.client_object_and, True), (lib.client_object_or, False)):
+    choose.argtypes = [ctypes.py_object, ctypes.py_object]
+    choose.restype = ctypes.c_void_p
+
+    for nonempty in (False, True):
+        for same in (False, True):
+            left = AppendBox([item, item] if nonempty else [])
+            right = left if same else Fallback()
+            expected = right if nonempty == second_on_true else left
+            refs = sys.getrefcount(left), sys.getrefcount(right)
+            result = choose(left, right)
+            assert result == id(expected)
+            assert list.__len__(left) == (2 if nonempty else 0)
+            assert sys.getrefcount(left) == refs[0] + (expected is left)
+            assert sys.getrefcount(right) == refs[1] + (expected is right)
+            decref(result)
+            assert refs == (sys.getrefcount(left), sys.getrefcount(right))
+
+    right = Fallback()
+    left = ClearOnTest([right, right])
+    before = sys.getrefcount(right)
+    result = choose(left, right)
+    assert result == id(left if second_on_true else right) and left == []
+    assert sys.getrefcount(right) == before - 2 + (not second_on_true)
+    decref(result)
+    assert sys.getrefcount(right) == before - 2
+
+    for same in (False, True):
+        left = TruthBox([item, item])
+        right = left if same else Fallback()
+        before = sys.getrefcount(left)
+        result = choose(left, right)
+        assert result == id(left if second_on_true else right)
+        assert list.__len__(left) == 3 and left[2] is left
+        assert sys.getrefcount(left) == before + 1 + (same or second_on_true)
+        decref(result)
+        left.clear()
+        assert sys.getrefcount(left) == before
+
+    right = Fallback()
+    left = GuardedList([item])
+    left.fail_at = "truth"
+    before = sys.getrefcount(right)
+    try:
+        choose(left, right)
+    except ValueError as error:
+        assert error is failure and left == [item, "truth"]
+    else:
+        raise AssertionError("the operand selector dropped the truth error")
+    assert sys.getrefcount(right) == before

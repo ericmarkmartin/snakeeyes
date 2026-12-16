@@ -14,7 +14,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
 | Share a tuple between clients | [Two readers of one tuple](#two-readers-of-one-tuple) and [letting an item outlive its tuple](#letting-an-item-outlive-its-tuple) |
 | Test an object and refine each branch | [Testing an object](#testing-an-object), [what the checker learns](#what-the-checker-learns) and [CPython’s truth dispatch](#following-cpythons-truth-dispatch) |
-| Follow an object returned by `and` or `or` | [Returning an operand](#returning-an-operand) |
+| Follow an object returned by `and` or `or` | [Returning an operand](#returning-an-operand) and [the C clients](#keeping-the-selected-operand-in-c) |
 | Reuse a typing rule for a new operation | [Removing and returning one item](#removing-and-returning-one-item) |
 | Track an alias through mutation and failure | [Computing a refinement](#computing-a-refinement) and [retrying an append](#retrying-an-append) |
 | Reason about an overridden length method | [Executing a length method](#executing-a-length-method) and [unknown dispatch](#when-the-effective-method-is-unknown) |
@@ -1596,6 +1596,46 @@ for both classes, forces each allocation failure and retries. The
 Python-defined callbacks that mutate before raising, checking both
 exception identity and the state left by each call.
 
+### Keeping the selected operand in C
+
+The two [clients](../examples/length/length.c) take borrowed `x` and
+`y`. Both call `PyObject_IsTrue(x)` once. `client_object_or` returns
+a new reference to `x` on true and `y` on false. `client_object_and`
+reverses that choice. Neither tests `y` separately. If the test
+raises, they return `NULL` without calling `Py_NewRef`.
+
+[PairedSelection.v](../examples/length/PairedSelection.v) proves the
+generated bodies against the shared truth and ownership contracts.
+Each exit carries the [Palladium execution](#returning-an-operand)
+for the same world transition. The C pointer and reference ownership
+are additional facts in the C proof. [SelectionDispatch.v](../examples/length/SelectionDispatch.v)
+uses CPython's truth dispatcher and reference helpers, assuming a
+representation of its slots, their handlers and the count resources.
+Two specializations expose the storage used on those paths.
+
+* [SelectionRead.v](../examples/length/SelectionRead.v) follows the
+  mapping slot to the stored list size. A fraction of a published row
+  suffices. The caller recovers the same row and size cell, both
+  argument roots and one extra root for the selected object.
+  [SelectionCounts.v](../examples/length/SelectionCounts.v) tracks
+  just one physical count cell if the pointers coincide. Saturation
+  can leave its bits unchanged. Inferring which operand won from
+  the returned pointer requires distinct pointers.
+* [SelectionAppend.v](../examples/length/SelectionAppend.v) tests a
+  two-item list whose boolean method appends the list itself and
+  returns false. The other argument is the repeated item or the
+  list itself. [SelectionAfter.v](../examples/length/SelectionAfter.v)
+  promotes the selected pointer using its count **after** the append,
+  even if the array moved. Allocation failure restores the original
+  slots, leaves the pending exception rooted and returns no new root.
+
+These paired proofs establish corresponding outcomes under their
+initial representation assumptions. They do not transfer Iris
+resources between running C and Palladium machines. The
+[native cases](../examples/length/check_length.py) check identity,
+the added reference, aliased arguments, callbacks that remove both
+list edges and mutation before an exception.
+
 ### Two owned tuple projections in C
 
 [PairedTuple.v](../examples/length/PairedTuple.v) pairs
@@ -1814,7 +1854,7 @@ raises cannot cause a second deletion.
 The [C proof](../examples/list_pop/Proof.v) checks each pop against
 the list’s current size and contents. It needs evidence that these
 views are available again [after cleanup](../examples/list_pop/Retry.v).
-The [recovery relation](../theories/Palladium/RetryOnce.v) permits
+The [recovery relation](../theories/Runtime/RetryOnce.v) permits
 cleanup to modify the list. If a client needs to select the same
 occurrence twice, it must show that recovery restores the relevant
 state.

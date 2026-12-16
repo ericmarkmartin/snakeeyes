@@ -141,3 +141,29 @@ Py_ssize_t client_guarded_length(PyObject *receiver)
     }
     return PyObject_Size(receiver);
 }
+
+/* Both inputs are borrowed. The selected operand escapes as an
+   owned reference. A raised test publishes neither operand. */
+PyObject *client_object_or(PyObject *x, PyObject *y)
+{
+    int truth = PyObject_IsTrue(x);
+    if (truth < 0) {
+        return NULL;
+    }
+    if (truth == 0) {
+        return (Py_NewRef)(y);
+    }
+    return (Py_NewRef)(x);
+}
+
+PyObject *client_object_and(PyObject *x, PyObject *y)
+{
+    int truth = PyObject_IsTrue(x);
+    if (truth < 0) {
+        return NULL;
+    }
+    if (truth == 0) {
+        return (Py_NewRef)(x);
+    }
+    return (Py_NewRef)(y);
+}
