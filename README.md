@@ -20,6 +20,11 @@ selected CPython bodies.
 of two lookups in the same machine. A descriptor can remove its class
 entry and the saved fallback can reenter C. Each successful callback
 returns a new root, even if it returns the original argument.
+[Nested handlers](docs/compiled-callbacks.md#nested-handlers-in-a-single-native-history)
+track which exception a bare `raise` sees during cleanup.
+After [a C setter clears an exception's context](docs/compiled-callbacks.md#clearing-the-stored-context),
+the caller can still use the original exception through a reference
+returned by the getter.
 
 [Palladium](docs/palladium.md) is an experimental runtime language that
 shares SnakeEyes' Iris ownership rules and size contract. Its typing
@@ -160,6 +165,11 @@ realizes reads and promotion directly on the graph. [Sequence builders](docs/seq
 keep incomplete payloads private until every slot is filled. During
 [replacement of an occupied tuple slot](docs/occupied-tuple.md), a
 destructor called by the setter can already read the new element.
+The [tuple witness](docs/occupied-tuple.md#from-allocation-to-a-published-tuple)
+checks this observation from allocation through publication. With
+[an empty cache](docs/occupied-tuple.md#starting-with-an-empty-cache)
+the tuple and the observer can fail to allocate at different points.
+Only the latter failure leaves a cached tuple for a retry.
 [Sequence conversions](docs/sequence-conversion.md) distinguish a fresh
 snapshot from an extra reference to the same exact tuple. An iterable
 subclass can call user code while the conversion runs. The [graph
@@ -829,7 +839,10 @@ failure and document two excluded package setup failures in CPython. [Path hooks
 track recursive entry, lookup errors and changes to the hook list.
 [Absolute and relative imports](docs/import-level.md) connect package
 resolution, cache lookup and loader callbacks to the object selected by
-an import with or without a fromlist. [Import hooks](docs/import-hooks.md)
+an import with or without a fromlist. A
+[repeated import](docs/import-level.md#a-finalizer-can-rescue-the-first-result)
+uses a reference installed in the cache by a finalizer during the
+first call. [Import hooks](docs/import-hooks.md)
 cover frame and builtins lookup, the high-level import result and reloading
 a module even when it replaces itself. [Bytecode metadata](docs/import-metadata.md)
 distinguishes the static cache tag from a magic number obtained through
@@ -1148,7 +1161,11 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 - [String mutation](docs/string-mutation.md) tracks the strong reference
   in an output slot. The append and resize rules distinguish clearing a
   slot on failure from preserving it, and keep uninitialized positions
-  distinct from NULs.
+  distinct from NULs. CPython implementation proofs cover
+  [bytes concatenation](docs/cpython-bytes-concat.md),
+  [private and shared bytes resizing](docs/cpython-bytes-realloc.md),
+  [Unicode copying and widening](docs/cpython-unicode-append.md)
+  and [resizing a shared string](docs/cpython-unicode-resize.md#resizing-a-shared-object).
 - [Character maps and encoded objects](docs/charmap.md) cover map
   inversion, lookup and encoding, including the Latin-1 fallback.
   A composed client borrows the default encoding name and decodes
