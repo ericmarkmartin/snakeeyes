@@ -40,6 +40,14 @@ can see [two different final lengths](docs/palladium.md#when-a-callback-raises-a
 [Evidence about the callback body](docs/palladium.md#refining-a-known-implementation)
 can rule one out.
 
+[Truth tests](docs/palladium.md#testing-before-measuring) can skip a size
+callback or dispatch through a different slot. [The C clients for `and`
+and `or`](docs/palladium.md#keeping-the-selected-operand-in-c) retain the selected operand
+even when testing the first operand mutates it. [Two tuple readers](docs/palladium.md#two-readers-of-one-tuple)
+share read permission while retaining separate references. The proof
+tracks an item that survives collection of its tuple, including when
+two slots pointed at the same object.
+
 [A paired proof](docs/palladium.md#following-cpythons-actual-length-dispatch)
 checks a generated C client and a named Palladium program that use a
 length method with a side effect. The method appends the list to itself
@@ -119,7 +127,11 @@ realizes reads and promotion directly on the graph. [Sequence builders](docs/seq
 keep incomplete payloads private until every slot is filled.
 [Sequence conversions](docs/sequence-conversion.md) distinguish a fresh
 snapshot from an extra reference to the same exact tuple. An iterable
-subclass can call user code while the conversion runs.
+subclass can call user code while the conversion runs. The [graph
+rules](docs/graph-conversion.md) also track ownership through repeated
+conversion, [slicing](docs/graph-slices.md) and retirement of old rows.
+[Signed indexing](docs/graph-signed.md) follows a list subclass whose
+length method reverses the items before a negative index is used.
 [Length hints](docs/length-hints.md) can affect the initial allocation
 after the iterator is acquired. An estimate of zero still allows items.
 [Building from an iterator](docs/sequence-iteration.md) follows list and tuple
@@ -471,7 +483,11 @@ so one generated client can append and then reverse the resulting list.
 follow the displacement of array entries, resize and rollback.
 Clearing detaches the array before releasing items in reverse order.
 [In-place repetition](docs/cpython-list.md#sequence-repetition) uses that
-clear path for nonpositive multipliers.
+clear path for nonpositive multipliers. [In-place concatenation](docs/cpython-list.md#in-place-concatenation)
+handles self-extension and distinct exact lists. [List conversion](docs/cpython-list.md#sequence-list-conversion)
+verifies a strong item read through cleanup of the temporary. [Tuple
+conversion](docs/cpython-tuple.md) transfers the copied references to
+tuple slots and handles the empty singleton.
 [Reference increments](implementations/cpython/Increment.v) check both
 the ordinary increment and the no-store path for a saturated count.
 [Reference counts](docs/reference-counts.md) connect these memory
@@ -1000,6 +1016,10 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
 - [Formatted objects](docs/formatted-objects.md) describe the bytes and
   Unicode constructors, their cursor lifetimes and the differing results
   for `%.0s`. A client takes an exception after releasing the result.
+- [Typed Unicode fields](docs/format-fields.md) combine integer and text
+  conversions with callbacks. A generated client retries `%R:%S` on the
+  same cursor after clearing a rendering error. Its proof follows the
+  changed receiver and the release of the temporary on either exit.
 - [String-key clients](examples/names/Proof.v) extend attribute, mapping
   and dictionary operations to C names. [The runtime rules](theories/Runtime/Names.v)
   track decoding, temporary reference release, legacy attribute slots

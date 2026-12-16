@@ -298,6 +298,7 @@ theories/Runtime/ForkRecovery.v
 theories/Runtime/FormatFields.v
 theories/Runtime/FormatNumber.v
 theories/Runtime/FormatRead.v
+theories/Runtime/FormatScenario.v
 theories/Runtime/FormatSyntax.v
 theories/Runtime/FormattedErrors.v
 theories/Runtime/FormattedObjects.v
@@ -614,6 +615,7 @@ theories/Runtime/Weakrefs.v
 theories/Runtime/WideText.v
 theories/Runtime/WithIterator.v
 theories/Runtime/Writer.v
+theories/Runtime/WriterTrace.v
 theories/Iris/Adoption.v
 theories/Iris/Allocation.v
 theories/Iris/Argument.v
@@ -2160,7 +2162,9 @@ examples/type_spec/Proof.v
 examples/unicode_errors/Code.v
 examples/unicode_errors/Proof.v
 examples/unicode_format/Code.v
+examples/unicode_format/Numbers.v
 examples/unicode_format/Proof.v
+examples/unicode_format/Retry.v
 examples/utf8_roundtrip/Code.v
 examples/utf8_roundtrip/Proof.v
 examples/variadic_calls/Code.v

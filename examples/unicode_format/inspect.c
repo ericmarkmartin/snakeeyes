@@ -25,3 +25,19 @@ PyObject *inspect_repeat(const char *fmt, PyObject *a, PyObject *b)
 {
     return repeat(fmt, a, b);
 }
+
+PyObject *client_retry(const char *, va_list);
+
+static PyObject *retry(const char *fmt, ...)
+{
+    va_list cursor;
+    va_start(cursor, fmt);
+    PyObject *result = client_retry(fmt, cursor);
+    va_end(cursor);
+    return result;
+}
+
+PyObject *inspect_retry(const char *fmt, PyObject *a, PyObject *b)
+{
+    return retry(fmt, a, b);
+}

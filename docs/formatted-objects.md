@@ -1,7 +1,9 @@
 # Formatting Python strings and bytes
 
-`PyUnicode_FromFormat`, `PyBytes_FromFormat` and their `V` variants use
-the [one-string format profile](sys-output.md#shared-format-profile).
+[Typed Unicode fields](format-fields.md) support mixed arguments,
+callbacks and a second call on a preserved cursor. This page describes
+what `PyUnicode_FromFormat`, `PyBytes_FromFormat` and their `V` variants
+share in the [one-string format profile](sys-output.md#shared-format-profile).
 The checked variadic calls pass one `const char *`. All four constructor
 contracts return both input loans and either a new reference with known
 contents or NULL with an exception pending.

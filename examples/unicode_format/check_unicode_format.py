@@ -142,3 +142,26 @@ expect(ValueError, literal, b"\xff")
 expect(ValueError, one, b"%9223372036854775808S", x)
 expect(SystemError, character, b"%1c", 65)
 expect(SystemError, literal, b"%")
+
+# The generated retry body clears precisely the first failure. The
+# second call observes prior mutation but starts at the same cursor.
+retry = wrapper("inspect_retry", c.py_object, c.py_object)
+events.clear()
+x.first = True
+assert retry(b"%R:%S", x, x) == "R:S"
+assert events == ["repr", "repr", "release", "str"]
+events.clear()
+assert retry(b"%R:%S", x, x) == "R:S"
+assert events == ["repr", "release", "str"]
+
+
+class AlwaysRaises:
+    def __repr__(self):
+        events.append("raise")
+        raise ValueError(len(events))
+
+
+events.clear()
+error = expect(ValueError, retry, b"%R:%S", AlwaysRaises(), x)
+assert error.args == (2,) and events == ["raise", "raise"]
+assert error.__context__ is None

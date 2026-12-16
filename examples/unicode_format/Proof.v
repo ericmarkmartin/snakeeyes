@@ -1,6 +1,7 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import UnicodeFormat.
-From SnakeEyes.CAPI Require Import Forward Vararg BuildInput BuildCall FormatArgs UnicodeFormat.
+From SnakeEyes.Runtime Require Import Result Effects Exception RetryOnce UnicodeFormat.
+From SnakeEyes.Iris Require Import ReuseInput.
+From SnakeEyes.CAPI Require Import Forward Exception Reference Retry Vararg BuildInput BuildCall FormatArgs UnicodeFormat.
 From SnakeEyes.Examples.UnicodeFormat Require Import Code.
 Require SnakeEyes.CAPI.VaList.
 Local Open Scope string_scope.
@@ -143,3 +144,41 @@ Section Clients.
       "fmt" "args" client entry _). check_forwarder.
   Qed.
 End Clients.
+
+Definition retry_params := [("fmt",PtrOp);("args",PtrOp)].
+Lemma retry_body clear entry :
+  retries retry_params "value" (impl_client_retry clear entry) clear entry.
+Proof. unfold retry_params. check_retry. Qed.
+
+Section Retry.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable m : model W O loc E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver unicode owned : loc -> O -> iProp Σ.
+  Variable dismiss : E -> W -> W -> Prop.
+  Variable project : VaList.projection Σ.
+
+  Definition inputs f p x :=
+    (fmt f x ∗ VaList.active project p (args x) ∗ loans receiver unicode x)%I.
+
+  (* The physical cursor survives a failing conversion, even though
+     the conversion and clearing the exception can both call Python. *)
+  Theorem wp_retry client clear entry f p x w :
+    fntbl_entry client (impl_client_retry clear entry) -∗
+    via_list m runtime receiver unicode owned project entry -∗
+    clear_spec runtime dismiss clear -∗ owned_test owned wp_if_precond -∗
+    inputs f p x -∗ runtime w None -∗
+    WP cursor_call client (f,p) {{ v, inputs f p x ∗
+      object_post runtime owned (retry_once (operation m x) dismiss w) v }}.
+  Proof.
+    iIntros "Hfn #Hapi Hclear Htest Hin Hw".
+    iApply (wp_retry_at runtime owned (operation m x) dismiss entry [val_of_loc f.1; val_of_loc p]
+      w (inputs f p x) retry_params "value" _ client clear (retry_body clear entry)
+      with "Hfn [] Hclear Htest Hin Hw"); first check_arguments.
+    iIntros "!>" (fresh _) "(Hf & Hp & Hx) Hw".
+    iPoseProof (wp_format_v m runtime receiver unicode owned project entry f p x fresh
+      with "Hapi Hf Hp Hx Hw") as "H".
+    iApply (wp_wand with "H").
+    by iIntros (v) "($ & $ & $ & $)".
+  Qed.
+End Retry.

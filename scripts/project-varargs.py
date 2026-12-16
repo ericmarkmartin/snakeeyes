@@ -173,12 +173,27 @@ def check_cursors(code, include):
     direct = re.compile(
         rf", va_list (\w+) \) \{{ return (?:{calls}) \( ((?:\w+ , )+)\1 \) ; \}}"
     )
+    # Only cursor-preserving APIs are eligible for the retry shape.
+    # Both calls must read the very same parameter and format, with
+    # no intervening operation on the caller's cursor.
+    retry = re.compile(
+        r", va_list (?P<cursor>\w+) \) \{ PyObject \* (?P<tmp>\w+) = "
+        r"(?P<api>PyUnicode_FromFormatV|Py_VaBuildValue) "
+        r"\( (?P<fmt>\w+) , (?P=cursor) \) ; if \( (?P=tmp) \) "
+        r"\{ return (?P=tmp) ; \} PyErr_Clear \( \) ; "
+        r"return (?P=api) \( (?P=fmt) , (?P=cursor) \) ; \}"
+    )
     for i, token in enumerate(tokens):
         if token != "va_list":
             continue
-        match = direct.match(" ".join(tokens[i - 1:]))
-        if not match or match.group(1) in match.group(2).split():
-            raise ValueError("va_list must be a final parameter forwarded exactly once")
+        tail = " ".join(tokens[i - 1:])
+        match = direct.match(tail)
+        if match and match.group(1) not in match.group(2).split():
+            continue
+        match = retry.match(tail)
+        if match and len({match["cursor"], match["fmt"], match["tmp"]}) == 3:
+            continue
+        raise ValueError("va_list must be a final parameter in a checked forward or retry")
 
 
 def validate(code, include):

@@ -120,4 +120,23 @@ check(cursor.replace("fmt, values", "fmt, 0"), False)
 check(cursor.replace("fmt, values", "values, values"), False)
 check(cursor.replace("Py_VaBuildValue", "Py_BuildValue"), False)
 check(cursor + "va_list saved;\n", False)
+retry = """
+PyObject *client_retry(const char *fmt, va_list values)
+{
+    PyObject *item = PyUnicode_FromFormatV(fmt, values);
+    if (item) { return item; }
+    PyErr_Clear();
+    return PyUnicode_FromFormatV(fmt, values);
+}
+"""
+assert check(retry) == header + retry
+check(cursor + retry)
+check(retry.replace("PyUnicode_FromFormatV", "Py_VaBuildValue"))
+check(retry.replace("PyUnicode_FromFormatV", "PyBytes_FromFormatV"), False)
+check(retry.replace("PyUnicode_FromFormatV", "Py_VaBuildValue", 1), False)
+check(retry.replace("PyErr_Clear();", "va_end(values); PyErr_Clear();"), False)
+check(retry.replace("return PyUnicode_FromFormatV(fmt,", "return PyUnicode_FromFormatV(item,"), False)
+check(retry.replace("fmt, values", "values, values"), False)
+check(retry.replace("if (item)", "if (!item)"), False)
+check(retry.replace("fmt, values", "fmt, 0", 1), False)
 print(f"checked {len(samples)} variadic prefixes, named and multi-arity projections, va_list forwarding")

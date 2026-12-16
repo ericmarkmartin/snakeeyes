@@ -89,7 +89,7 @@ cat > target.h <<'HEADER'
 #define __cerbty_wchar_t int
 HEADER
 # Cerberus uses int for va_list. The host passes the adjusted parameter
-# as a pointer. project-varargs.py only accepts direct forwarding here.
+# as a pointer. project-varargs.py checks forwarding and copy-preserving retries.
 if grep -qw va_list "$source_file"; then
     cat >> target.h <<'HEADER'
 #define _STDARG_H_

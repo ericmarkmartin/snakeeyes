@@ -30,10 +30,13 @@ On the pinned x86-64 Linux target, the native parameter adjusts from an
 array of one 24-byte element to a pointer. The generator checks this shape
 and the eight-byte alignment with the native compiler. Cerberus's
 placeholder `int` would give the wrong parameter representation. For
-straight forwarding, the front end instead sees an opaque pointer.
-The source checker restricts `va_list` to a trailing parameter forwarded
-once to an approved API. The verified wrapper neither creates nor
-traverses the list.
+these calls, the front end sees an opaque pointer. The source checker
+restricts `va_list` to a trailing parameter. It accepts a single forward
+to an approved API. For the two copying entries `PyUnicode_FromFormatV`
+and `Py_VaBuildValue`, it also recognizes a
+[checked retry](format-fields.md#cursor-lifetime-and-evidence) with the
+same format and cursor after `PyErr_Clear`. The wrapper itself never
+creates, traverses or ends a list.
 
 `CAPI/VaList.v` gives each cursor exclusive storage plus a projection
 relating the cursor to typed arguments and its backing storage. Active

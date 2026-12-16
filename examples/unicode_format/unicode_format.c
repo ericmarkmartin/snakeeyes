@@ -83,3 +83,15 @@ PyObject *client_v(const char *fmt, va_list args)
 {
     return PyUnicode_FromFormatV(fmt, args);
 }
+
+/* PyUnicode_FromFormatV traverses a private copy. If formatting raised,
+   discard that exception and try again on the original cursor. */
+PyObject *client_retry(const char *fmt, va_list args)
+{
+    PyObject *value = PyUnicode_FromFormatV(fmt, args);
+    if (value) {
+        return value;
+    }
+    PyErr_Clear();
+    return PyUnicode_FromFormatV(fmt, args);
+}
