@@ -135,3 +135,27 @@ a checked pointer to the promoted object and proves the temporary is
 retired. The foreign links are obligations on the chosen implementation.
 The graph worker and release are realizable independently of the C
 calling convention.
+
+### Two inputs with the same address
+
+[PairFailure](../examples/parse_args/PairFailure.v) verifies
+`client_build_pair_and_hold`. It passes one pointer twice to the
+variadic builder, then calls the optional single-argument parser and
+drops the tuple before returning. The builder can fail first. If
+it succeeds, the parser always rejects the pair. Both branches
+return null and leave the corresponding exception pending.
+
+The ownership statement distinguishes all four patterns. One loan
+covers both retained reads in `(OO)`. The mixed patterns need both
+a loan and a separate root. In `(NN)` both words require their own
+root and there is no loan. Given a base multiset plus precisely the
+transfers, the client restores the base exactly, including arbitrary
+other occurrences of the same identity. Only a successful allocation
+creates a new retired identity.
+
+The [native regression](../examples/parse_args/check_parse_args.py)
+checks the four patterns using an externally owned item. A second
+test gives both references to the builder, checks that the parser's
+named diagnostic survives cleanup and observes the child disappearing
+through a weak reference. Immediate child deallocation is a CPython
+observation. This graph profile only retires the tuple immediately.

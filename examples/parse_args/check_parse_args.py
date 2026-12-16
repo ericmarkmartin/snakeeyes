@@ -249,3 +249,33 @@ def check_build_hold():
 
 
 check_build_hold()
+
+
+def check_build_pair_failure():
+    inspect = fn("inspect_build_pair", obj, c.c_int, obj, text)
+    move_pair = fn("inspect_move_fresh_pair", obj, obj)
+    item = Value()
+    before = sys.getrefcount(item)
+    for flags in range(4):
+        raises(TypeError, inspect, flags, item, b"|O:alias_pair")
+        assert sys.getrefcount(item) == before
+
+    seen = []
+
+    def make():
+        value = Value()
+        seen.append(weakref.ref(value))
+        return value
+
+    # CPython also collects the now-unreferenced child. The parser's
+    # diagnostic must remain intact across both transfer releases.
+    try:
+        move_pair(make)
+    except TypeError as error:
+        assert "made_pair" in str(error)
+    else:
+        raise AssertionError("a pair cannot satisfy |O")
+    assert len(seen) == 1 and seen[0]() is None
+
+
+check_build_pair_failure()

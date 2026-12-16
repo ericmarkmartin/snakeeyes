@@ -48,3 +48,26 @@ PyObject *inspect_build_transfer(int grouped, PyObject *item, const char *format
 {
     return client_build_and_hold(grouped ? "(N)" : "N", Py_NewRef(item), format);
 }
+
+extern PyObject *client_build_pair_and_hold(const char *, PyObject *, const char *);
+
+PyObject *inspect_build_pair(int transfers, PyObject *item, const char *format)
+{
+    /* One retained input may justify both O words. Give each N a
+       separate occurrence, including when both words alias. */
+    if (transfers & 1)
+        Py_IncRef(item);
+    if (transfers & 2)
+        Py_IncRef(item);
+    const char *formats[4] = {"(OO)", "(NO)", "(ON)", "(NN)"};
+    return client_build_pair_and_hold(formats[transfers & 3], item, format);
+}
+
+PyObject *inspect_move_fresh_pair(PyObject *factory)
+{
+    PyObject *item = PyObject_CallNoArgs(factory);
+    if (!item)
+        return NULL;
+    Py_IncRef(item);
+    return client_build_pair_and_hold("(NN)", item, "|O:made_pair");
+}

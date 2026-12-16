@@ -1,6 +1,7 @@
 #define Py_LIMITED_API 0x030D0000
 #include <Python.h>
 // snakeeyes-variadic Py_BuildValue(PyObject *)
+// snakeeyes-variadic Py_BuildValue(PyObject *, PyObject *)
 // snakeeyes-variadic PyArg_Parse(PyObject **)
 // snakeeyes-variadic PyArg_ParseTuple(PyObject **)
 // snakeeyes-variadic PyArg_ParseTuple(PyObject **, PyObject **)
@@ -57,6 +58,20 @@ PyObject *client_build_and_hold(const char *build_format, PyObject *item, const 
     PyObject *temporary = Py_BuildValue(build_format, item);
     if (temporary) {
         PyObject *result = client_hold(temporary, parse_format);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}
+
+/* A negative test for a caller expecting at most one positional
+   argument. Each N consumes a separate reference to the same object. */
+PyObject *client_build_pair_and_hold(const char *build_format, PyObject *item,
+                                    const char *parse_format)
+{
+    PyObject *temporary = Py_BuildValue(build_format, item, item);
+    if (temporary) {
+        PyObject *result = client_optional_or_self(temporary, parse_format);
         Py_DecRef(temporary);
         return result;
     }

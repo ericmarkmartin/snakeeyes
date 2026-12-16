@@ -3145,6 +3145,7 @@ examples/parse_args/Graph.v
 examples/parse_args/Groups.v
 examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
+examples/parse_args/PairFailure.v
 examples/parse_args/Proof.v
 examples/parse_args/Roundtrip.v
 examples/parse_args/RoundtripRun.v

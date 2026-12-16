@@ -136,40 +136,57 @@ End Parse.
 
 From SnakeEyes.CAPI Require Import StackThree WithTemporary.
 
-(* Both calls take two pointers. The result of the second call is saved
-   and returned even when null, after dropping the first result. *)
-Lemma wp_build_temporary `{!refinedcG Σ} client make hold drop f p g (Φ : val -> iProp Σ) :
-  fntbl_entry client (impl_client_build_and_hold drop hold make) -∗
-  WP call_pair make f p {{ temporary_steps (λ t, call_pair hold t g) drop Φ }} -∗
+Definition temporary_body (twice : bool) :=
+  if twice then impl_client_build_pair_and_hold else impl_client_build_and_hold.
+
+Definition build_input (twice : bool) make f p :=
+  if twice then call_three make f (val_of_loc p) p else call_pair make f p.
+
+(* The second wrapper reads the same pointer twice for the build call.
+   Both save the result of the nested parser, drop the temporary and
+   return the saved result even when null. *)
+Lemma wp_build_steps `{!refinedcG Σ} twice client make hold drop f p g (Φ : val -> iProp Σ) :
+  fntbl_entry client (temporary_body twice drop hold make) -∗
+  WP build_input twice make f p {{ temporary_steps (λ t, call_pair hold t g) drop Φ }} -∗
   WP call_three client f (val_of_loc p) g {{ Φ }}.
 Proof.
   iIntros "Hfn Hstart".
   iApply (wp_three_pair (void*) (void*) "build_format" "item" "parse_format"
-    "result" "temporary" with "Hfn"); [done|done|done|].
+    "result" "temporary" with "Hfn");
+    [by destruct twice|by destruct twice|by destruct twice|].
   iIntros (a b c v t Ha Hb Hc) "Ha Hb Hc Hv Ht".
-  iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
-  iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-  iApply wp_call_bind. iApply @wp_value. simpl.
-  iApply (wp_ptr_local with "Ha"); first done. iIntros "Ha".
-  iApply (wp_ptr_local with "Hb"); first done. iIntros "Hb".
-  iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
-  iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
-  iApply (wp_wand with "Hstart"). iIntros (z) "H".
-  iApply (wps_choose_pointer (λ h, call_pair hold h g) drop Φ with "Ht H"). iSplit.
-  - iIntros "Ht Hnull".
-    iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
-    iNext. iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
-    iNext. iApply wps_return.
-    iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
-    iFrame "Ha Hb Hc Hv Ht". iApply "Hnull". iPureIntro. apply val_to_of_loc.
-  - iIntros (h Ht) "Ht Hcheck".
-    iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
-    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_ptr_local with "Ht"); first done. iIntros "Ht".
-    iApply (wp_ptr_local with "Hc"); first done. iIntros "Hc".
-    iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
-    iApply (wp_wand with "Hcheck"). iIntros (r) "Hsaved".
-    iApply (wps_save_pointer drop Φ _ _ _ _ _ _ Ht with "Ht Hv Hsaved").
-    iIntros "Ht Hv Hpost". by iFrame.
+  destruct twice; iApply wps_goto;
+    [rewrite /three_pair_blocks lookup_fmap; reflexivity| |
+     rewrite /three_pair_blocks lookup_fmap; reflexivity| ];
+    iNext; rewrite /subst_stmt /subst_l /subst /=; wps_bind;
+    iApply wp_call_bind; iApply @wp_value; simpl;
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"); iIntros "Ha";
+    iApply (wp_ptr_local _ _ _ Hb with "Hb"); iIntros "Hb".
+  1: iApply (wp_ptr_local _ _ _ Hb with "Hb"); iIntros "Hb".
+  all: iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha";
+    iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb";
+    iApply (wp_wand with "Hstart"); iIntros (z) "H";
+    iApply (wps_choose_pointer (λ h, call_pair hold h g) drop Φ with "Ht H"); iSplit.
+  1,3: iIntros "Ht Hnull";
+    iApply wps_goto; [rewrite /three_pair_blocks lookup_fmap; reflexivity|];
+    iNext; iApply wps_goto; [rewrite /three_pair_blocks lookup_fmap; reflexivity|];
+    iNext; iApply wps_return;
+    iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc";
+    iFrame "Ha Hb Hc Hv Ht"; iApply "Hnull"; iPureIntro; apply val_to_of_loc.
+  all: iIntros (h Ht) "Ht Hcheck";
+    iApply wps_goto; [rewrite /three_pair_blocks lookup_fmap; reflexivity|];
+    iNext; rewrite /subst_stmt /subst_l /subst /=; wps_bind;
+    iApply wp_call_bind; iApply @wp_value; simpl;
+    iApply (wp_ptr_local _ _ _ Ht with "Ht"); iIntros "Ht";
+    iApply (wp_ptr_local _ _ _ Hc with "Hc"); iIntros "Hc";
+    iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc";
+    iApply (wp_wand with "Hcheck"); iIntros (r) "Hsaved";
+    iApply (wps_save_pointer drop Φ _ _ _ _ _ _ Ht with "Ht Hv Hsaved");
+    iIntros "Ht Hv Hpost"; by iFrame.
 Qed.
+
+Lemma wp_build_temporary `{!refinedcG Σ} client make hold drop f p g (Φ : val -> iProp Σ) :
+  fntbl_entry client (impl_client_build_and_hold drop hold make) -∗
+  WP call_pair make f p {{ temporary_steps (λ t, call_pair hold t g) drop Φ }} -∗
+  WP call_three client f (val_of_loc p) g {{ Φ }}.
+Proof. apply (wp_build_steps false). Qed.
