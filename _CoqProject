@@ -1676,6 +1676,8 @@ theories/Palladium/SlotBinding.v
 theories/Palladium/SlotExamples.v
 theories/Palladium/SlotProgram.v
 theories/Palladium/StableMeasure.v
+theories/Palladium/StackCallbackGraph.v
+theories/Palladium/StackCallbackSafety.v
 theories/Palladium/StackCallbacks.v
 theories/Palladium/StackGraph.v
 theories/Palladium/StackLink.v
