@@ -15,6 +15,7 @@ case "$module" in
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
     tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
+    unicodefrom|UnicodeFromCode.v) module=unicodefrom; files=(unicodeobject.c); target=UnicodeFromCode.v ;;
     tupleslice|TupleSliceCode.v) module=tupleslice; files=(tupleobject.c); target=TupleSliceCode.v ;;
     tuplenew|TupleNewCode.v) module=tuplenew; files=(tupleobject.c); target=TupleNewCode.v ;;
     tuplecollect|TupleCollectCode.v) module=tuplecollect; files=(abstract.c listobject.c tupleobject.c); target=TupleCollectCode.v ;;
@@ -41,6 +42,7 @@ case "$module" in
     search|SearchCode.v) module=search; files=(abstract.c); target=SearchCode.v ;;
     hashslot|HashSlotCode.v) module=hashslot; files=(typeobject.c abstract.c object.c); target=HashSlotCode.v ;;
     hash|HashCode.v) module=hash; files=(object.c typeobject.c); target=HashCode.v ;;
+    capsule|CapsuleCode.v) module=capsule; files=(capsule.c); target=CapsuleCode.v ;;
     modules|ModuleCode.v) module=modules; files=(moduleobject.c); target=ModuleCode.v ;;
     typemodule|TypeModuleCode.v) module=typemodule; files=(typeobject.c); target=TypeModuleCode.v ;;
     typeslot|TypeSlotCode.v) module=typeslot; files=(typeobject.c); target=TypeSlotCode.v ;;
@@ -244,6 +246,17 @@ if module == "hashslot":
     callbacks.append(("descrgetfunc", "PyObject *", "PyObject *, PyObject *, PyObject *"))
 if module == "hash":
     layouts.append(("managed_static_type_state", "managed_type", 48, [(24, "PyObject *", "tp_dict")]))
+if module == "capsule":
+    callbacks.extend([
+        ("PyCapsule_Destructor", "void", "PyObject *"),
+        ("visitproc", "int", "PyObject *, void *"),
+        ("traverseproc", "int", "PyObject *, visitproc, void *"),
+    ])
+    layouts.append(("PyCapsule", "capsule", 64, [
+        (16, "void *", "pointer"), (24, "const char *", "name"),
+        (32, "void *", "context"), (40, "PyCapsule_Destructor", "destructor"),
+        (48, "traverseproc", "traverse_func"), (56, "inquiry", "clear_func"),
+    ]))
 if module in ("typemodule", "modules"):
     declarations += "typedef struct PyModuleDef PyModuleDef;\n"
 if module == "modules":
@@ -993,6 +1006,21 @@ _Static_assert(_Generic(&PyErr_Format,
     PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
+if module == "capsule":
+    declarations += """
+extern PyTypeObject PyCapsule_Type;
+extern PyObject *PyExc_ValueError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern PyObject *_PyObject_GC_New(PyTypeObject *);
+extern void PyObject_GC_UnTrack(void *);
+extern void PyObject_GC_Del(void *);
+extern int strcmp(const char *, const char *);
+"""
+    checks += """
+_Static_assert(_Generic(&PyCapsule_Type, PyTypeObject *: 1, default: 0), "PyCapsule_Type");
+_Static_assert(_Generic(&PyExc_ValueError, PyObject **: 1, default: 0), "PyExc_ValueError");
+"""
+
 if module == "modules":
     declarations += """
 extern PyTypeObject PyModule_Type;
@@ -1383,6 +1411,16 @@ _Static_assert(offsetof(struct _Py_tuple_freelist, numfree) == 160 &&
     "tuple freelist counts");
 """
 
+if module == "unicodefrom":
+    declarations += """
+typedef unsigned long size_t;
+typedef enum { _Py_ERROR_UNKNOWN = 0 } _Py_error_handler;
+extern PyObject *PyExc_SystemError;
+extern PyObject *PyExc_OverflowError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern size_t strlen(const char *);
+extern PyObject *unicode_decode_utf8(const char *, Py_ssize_t, _Py_error_handler, const char *, Py_ssize_t *);
+"""
 if module == "tupleslice":
     declarations += """
 extern PyTypeObject PyTuple_Type;
@@ -1585,7 +1623,17 @@ if module in ("hashslot", "sysformat"):
         else ("RuntimeHashName", "hash_name", 56, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
-if module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat"):
+if module == "unicodefrom":
+    runtime_path = [
+        ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
+        ("RuntimeStatic", "statics", 74560, 0, "singletons"),
+        ("RuntimeSingletons", "singletons", 74560, 20712, "strings"),
+        ("RuntimeStrings", "strings", 53728, 0, "literals"),
+        ("RuntimeLiterals", "literals", 1184, 752, "_py_empty"),
+        ("RuntimeEmpty", "empty", 48, 0, "_ascii"),
+        ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
+    ]
+if module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "sysformat", "unicodefrom"):
     leaf, leaf_size = ("PyTupleObject", 32) if module in ("memoryerror", "tuplecollect") else ("PyObject", 16)
     child, child_size = leaf, leaf_size
     for ty, tag, size, offset, field in reversed(runtime_path):
@@ -1682,8 +1730,11 @@ if module == "listconcat":
     native += "#include <internal/pycore_dict.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
-if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "sysformat"):
+if module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "sysformat", "unicodefrom"):
     native += "#include <internal/pycore_runtime.h>\n"
+if module == "capsule":
+    # This private layout is declared only inside the implementation file.
+    native = (work / "Objects/capsule.c").read_text()
 for header in [native, declarations]:
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + checks,
                    text=True, check=True)
@@ -1733,6 +1784,17 @@ def extract(texts):
             "typeobject.c": [r"static inline PyObject \*\nlookup_tp_dict", r"PyObject \*\n_PyType_GetDict"],
             "object.c": [r"Py_hash_t\nPyObject_HashNotImplemented", r"Py_hash_t\nPyObject_Hash"],
         }
+    elif module == "capsule":
+        inline.append(r"static inline int Py_IS_TYPE")
+        exports = {"capsule.c": [
+            r"static int\n_is_legal_capsule", r"static int\nname_matches",
+            r"PyObject \*\nPyCapsule_New", r"int\nPyCapsule_IsValid",
+            r"void \*\nPyCapsule_GetPointer", r"const char \*\nPyCapsule_GetName",
+            r"PyCapsule_Destructor\nPyCapsule_GetDestructor", r"void \*\nPyCapsule_GetContext",
+            r"int\nPyCapsule_SetPointer", r"int\nPyCapsule_SetName",
+            r"int\nPyCapsule_SetDestructor", r"int\nPyCapsule_SetContext",
+            r"static void\ncapsule_dealloc",
+        ]}
     elif module == "modules":
         # ProtocolCode supplies PyObject_TypeCheck. TypeModuleCode supplies
         # _PyModule_GetDef and _PyModule_GetState.
@@ -1940,6 +2002,12 @@ def extract(texts):
     elif module == "tuplepool":
         inline = []
         exports = {"tupleobject.c": [r"static inline PyTupleObject \*\nmaybe_freelist_pop"]}
+    elif module == "unicodefrom":
+        inline = []
+        exports = {"unicodeobject.c": [
+            r"static inline PyObject\* unicode_get_empty",
+            r"PyObject \*\nPyUnicode_DecodeUTF8Stateful", r"PyObject \*\nPyUnicode_DecodeUTF8",
+            r"PyObject \*\nPyUnicode_FromString", r"PyObject \*\nPyUnicode_FromStringAndSize"]}
     elif module == "tupleslice":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE",
                        r"static inline Py_ssize_t Py_SIZE"])
@@ -2192,6 +2260,15 @@ diagnostics = {
                    ("bad_internal_message", '"bad argument to internal function"', 1)],
     "hashslot": [("hash_type_error", '"__hash__ method should return an integer"', 1)],
     "hash": [("unhashable_type", '"unhashable type: \'%.200s\'"', 1)],
+    "capsule": [
+        (f"invalid_{fn}", f'"PyCapsule_{fn}" " called with invalid PyCapsule object"', 1)
+        for fn in ("GetPointer", "GetName", "GetDestructor", "GetContext",
+                   "SetPointer", "SetName", "SetDestructor", "SetContext")
+    ] + [
+        ("capsule_new_null", '"PyCapsule_New called with null pointer"', 1),
+        ("capsule_set_null", '"PyCapsule_SetPointer called with null pointer"', 1),
+        ("capsule_wrong_name", '"PyCapsule_GetPointer called with incorrect name"', 1),
+    ],
     "modules": [("module_filename", '"Objects/moduleobject.c"', 1)],
     "typemodule": [
         ("static_type", '"PyType_GetModule: Type \'%s\' is not a heap type"', 1),
@@ -2275,6 +2352,11 @@ diagnostics = {
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
     "gcnewvar": [("gc_filename", '"Python/gc.c"', 1)],
+    "unicodefrom": [
+        ("unicode_overflow", '"input too long"', 1),
+        ("unicode_negative", '"Negative size passed to PyUnicode_FromStringAndSize"', 1),
+        ("unicode_null", '"NULL string with positive size with NULL passed to PyUnicode_FromStringAndSize"', 1),
+    ],
     "tupleslice": [("tuple_filename", '"Objects/tupleobject.c"', 1)],
     "tuplenew": [("tuple_filename", '"Objects/tupleobject.c"', 1),
                  ("tuple_assignment_message", '"tuple assignment index out of range"', 1)],
@@ -2566,6 +2648,26 @@ _Static_assert(_Generic(&_Py_object_freelists_GET,
 _Static_assert(_Generic(&_Py_NewReference, void (*)(PyObject *): 1, default: 0), "_Py_NewReference");
 """
     for header in [sources["tupleobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
+if module == "unicodefrom":
+    types = """
+#define CHECK_TEXT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(_Py_ERROR_UNKNOWN == 0 && _Generic((_Py_error_handler)0, unsigned int: 1, default: 0),
+    "unknown error handler");
+_Static_assert(_Generic(&PyExc_SystemError, PyObject **: 1, default: 0), "PyExc_SystemError");
+_Static_assert(_Generic(&PyExc_OverflowError, PyObject **: 1, default: 0), "PyExc_OverflowError");
+CHECK_TEXT(strlen, size_t, const char *);
+CHECK_TEXT(PyErr_SetString, void, PyObject *, const char *);
+CHECK_TEXT(unicode_get_empty, PyObject *, void);
+CHECK_TEXT(unicode_decode_utf8, PyObject *, const char *, Py_ssize_t, _Py_error_handler, const char *, Py_ssize_t *);
+CHECK_TEXT(PyUnicode_DecodeUTF8Stateful, PyObject *, const char *, Py_ssize_t, const char *, Py_ssize_t *);
+CHECK_TEXT(PyUnicode_DecodeUTF8, PyObject *, const char *, Py_ssize_t, const char *);
+CHECK_TEXT(PyUnicode_FromString, PyObject *, const char *);
+CHECK_TEXT(PyUnicode_FromStringAndSize, PyObject *, const char *, Py_ssize_t);
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
 
 if module == "tupleslice":
@@ -3568,6 +3670,34 @@ CHECK_HASH(PyObject_Hash, Py_hash_t, PyObject *);
                  Py_TYPE(((PyObject*)((v))))->tp_name)""",
         "snakeeyes_unhashable", "PyObject *exc, const char *fmt, const char *name",
         "exc, fmt, name")
+
+if module == "capsule":
+    types = """
+#define CHECK_CAPSULE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_CAPSULE(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_CAPSULE(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_CAPSULE(PyErr_SetString, void, PyObject *, const char *);
+CHECK_CAPSULE(_PyObject_GC_New, PyObject *, PyTypeObject *);
+CHECK_CAPSULE(PyObject_GC_UnTrack, void, void *);
+CHECK_CAPSULE(PyObject_GC_Del, void, void *);
+CHECK_CAPSULE(strcmp, int, const char *, const char *);
+CHECK_CAPSULE(_is_legal_capsule, int, PyObject *, const char *);
+CHECK_CAPSULE(name_matches, int, const char *, const char *);
+CHECK_CAPSULE(PyCapsule_New, PyObject *, void *, const char *, PyCapsule_Destructor);
+CHECK_CAPSULE(PyCapsule_IsValid, int, PyObject *, const char *);
+CHECK_CAPSULE(PyCapsule_GetPointer, void *, PyObject *, const char *);
+CHECK_CAPSULE(PyCapsule_GetName, const char *, PyObject *);
+CHECK_CAPSULE(PyCapsule_GetDestructor, PyCapsule_Destructor, PyObject *);
+CHECK_CAPSULE(PyCapsule_GetContext, void *, PyObject *);
+CHECK_CAPSULE(PyCapsule_SetPointer, int, PyObject *, void *);
+CHECK_CAPSULE(PyCapsule_SetName, int, PyObject *, const char *);
+CHECK_CAPSULE(PyCapsule_SetDestructor, int, PyObject *, PyCapsule_Destructor);
+CHECK_CAPSULE(PyCapsule_SetContext, int, PyObject *, void *);
+CHECK_CAPSULE(capsule_dealloc, void, PyObject *);
+"""
+    for header in [sources["capsule.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "modules":
     types = """

@@ -3220,3 +3220,5 @@ implementations/cpython/TupleSliceApi.v
 implementations/cpython/TupleSliceClients.v
 implementations/cpython/TupleSliceDiagnostic.v
 implementations/cpython/TupleSliceStorage.v
+implementations/cpython/CapsuleCode.v
+implementations/cpython/UnicodeFromCode.v
