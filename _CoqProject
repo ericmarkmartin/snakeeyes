@@ -5556,3 +5556,7 @@ implementations/cpython/UnicodeInplaceZero.v
 implementations/cpython/UnicodeInplacePublish.v
 implementations/cpython/UnicodeInplaceMemory.v
 implementations/cpython/UnicodeInplacePhysical.v
+implementations/cpython/UnicodeInplaceBindings.v
+implementations/cpython/UnicodeInplaceWorker.v
+implementations/cpython/UnicodeInplaceReserve.v
+implementations/cpython/UnicodeInplaceClient.v

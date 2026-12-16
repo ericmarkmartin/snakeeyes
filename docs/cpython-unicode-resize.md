@@ -252,3 +252,19 @@ valid Python strings. `uin_outcome` separates first-guard failure, where
 all fields survive, from realloc failure, where the old data is still
 owned but a separate cache is gone. Error reporting and the two
 allocator interfaces are still parameters here.
+
+`UnicodeInplaceClient.wp_client_resize_indirect` links this storage
+proof to the generated `client_resize` through `PyUnicode_Resize`,
+`unicode_resize` and `unicode_modifiable`. It assumes a positive changed
+length, an exact object with one owner, no stored hash or interning
+and the indicated noncompact layout. These are conditional premises.
+The ordinary private-string native cases exercise the compact path.
+
+The indirect client result preserves the caller's slot, reference
+count, hash and type fields in all three error cases and on success.
+`UnicodeInplaceReserve.uin_result` identifies which fields and allocator
+tickets remain and distinguishes a recovered memory error from an
+empty error indicator. The proof uses the extracted `PyErr_NoMemory`,
+`PyObject_Realloc` and, for a separate cache, `PyMem_Free`. The pinned
+allocator tables share the reserve's runtime address. Their callback
+contracts and the initial reserve resources remain inputs.
