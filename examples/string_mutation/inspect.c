@@ -35,3 +35,20 @@ void test_pending(PyObject **receiver, int unicode)
     else
         client_concat(receiver, NULL);
 }
+
+Py_UCS4 client_fill_read(PyObject *receiver, Py_ssize_t count,
+                         Py_ssize_t index, Py_UCS4 ch);
+
+PyObject *test_fill(const char *seed, Py_ssize_t count,
+                    Py_ssize_t index, Py_UCS4 ch, Py_UCS4 *result)
+{
+    PyObject *s = PyUnicode_FromString(seed);
+    if (!s)
+        return NULL;
+    *result = client_fill_read(s, count, index, ch);
+    if (*result == 4294967295U) {
+        Py_DecRef(s);
+        return NULL;
+    }
+    return s;
+}

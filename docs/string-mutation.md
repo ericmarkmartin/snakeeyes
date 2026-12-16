@@ -47,3 +47,18 @@ the representation's character limit in that order. `finish_growth` and
 growth restores a complete string and a normal owned reference. A failed
 write returns the original builder. The native adapter exercises this with
 a uniquely owned ASCII string and never exposes an incomplete string.
+
+`client_fill_read` writes the same code point to successive positions and
+reads one selected index only after the last successful write. Its
+[loop proof](../examples/string_mutation/Fill.v) checks each signed
+increment against the representable loop bound. When the count equals
+the number of cells, [the client theorem](../examples/string_mutation/Proof.v)
+records the exact initialized prefix, the untouched suffix and every
+committed world transition if a write fails. Failure returns the
+`Py_UCS4` error sentinel and leaves the exception pending. If every
+write succeeds, the read sees a fully initialized string, even if
+the caller passed an entirely blank builder. A read failure keeps
+all the writes. For an in-range index and writes permitted in each
+reachable world, `wp_client_fill_success` gives the selected code point
+and a normal owned reference. There is also a
+[link to the extracted allocator and loop calls](cpython-unicode.md#filling-a-fresh-string).

@@ -162,3 +162,22 @@ assert grow(ord("c")) == "abc"
 assert grow(0) == "ab\0"
 fails(ValueError, grow, 128)
 fails(ValueError, grow, 0x110000)
+
+# Obtain the only reference in C so the write guard can succeed.
+fill = bind("test_fill", c.c_char_p, size, size, c.c_uint32,
+            c.POINTER(c.c_uint32), result=obj)
+selected = c.c_uint32()
+for seed, ch in (("xy", 0), ("abcd", 127), ("ÿa", 128), ("üç", 255),
+                 ("πab", 256), ("漢字", 65535), ("🌞☔", 65536),
+                 ("🐍⚗️", 0x10ffff)):
+    for i in range(len(seed)):
+        s = fill(seed.encode(), len(seed), i, ch, c.byref(selected))
+        assert selected.value == ch and s == chr(ch) * len(seed)
+assert fill(b"abcd", 2, 2, 65, c.byref(selected)) == "AAcd"
+assert selected.value == ord("c")
+for count, i in ((0, -1), (2, -1), (2, 2), (3, 0)):
+    fails(IndexError, fill, b"ab", count, i, 65, c.byref(selected))
+    assert selected.value == 0xffffffff
+for seed, ch in (("ab", 128), ("üa", 256), ("漢字", 65536), ("🐍🐍", 0x110000)):
+    fails(ValueError, fill, seed.encode(), 2, 0, ch, c.byref(selected))
+    assert selected.value == 0xffffffff

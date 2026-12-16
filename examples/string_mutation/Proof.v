@@ -1,8 +1,8 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Text Codecs StringMutation.
 From SnakeEyes.Iris Require Import Contract.
-From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Reference StringMutation.
-From SnakeEyes.Examples.StringMutation Require Import Code.
+From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Reference Text StringMutation.
+From SnakeEyes.Examples.StringMutation Require Import Code Prefix Fill FillApi.
 
 Definition append_client kind mode :=
   match kind, mode with
@@ -118,5 +118,47 @@ Section Clients.
     unfold size_value in Hi. unfold code_value in Hc.
     iApply (wp_forward [("receiver", PtrOp); ("index", IntOp ssize_t); ("ch", IntOp u32)]
       client api [val_of_loc p; v; c] with "Hfn Hcall"); [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_client_fill_read client read write p nv jv cv x old index ch w :
+    size_value nv (Z.of_nat (length old)) -> size_value jv index -> code_value cv ch ->
+    storage_view model Characters w x old ->
+    fntbl_entry client (impl_client_fill_read read write) -∗
+    write_api model runtime owned_ref building write -∗
+    read_spec (strings (codecs model)) runtime owned_ref read -∗
+    storage_ref owned_ref building Characters p x old -∗ runtime w None -∗
+    WP fill_read client p nv jv cv {{
+      fill_result model runtime owned_ref building p x old ch index w }}.
+  Proof.
+    iIntros (Hn Hj Hch Hview) "Hfn Hwrite Hread Hp Hw".
+    iApply (wp_fill_read _ _ _ _ _ _ _ _ _ _
+      (filling model runtime owned_ref building p x old ch w) _ Hn Hj Hch
+      with "Hfn [Hwrite] [Hp Hw] [Hread]").
+    - by iApply (fill_from_write model runtime owned_ref building write p cv x old ch index w Hch
+        with "Hwrite").
+    - iExists w. rewrite fill_start. iFrame. iPureIntro. split; [constructor|done].
+    - rewrite Z.max_r; last lia. iIntros "Hfill".
+      by iApply (read_filled model runtime owned_ref building read p jv x old ch index w Hj
+        with "Hread Hfill").
+  Qed.
+
+  Theorem wp_client_fill_success client read write p nv jv cv x old index ch w :
+    size_value nv (Z.of_nat (length old)) -> size_value jv index -> code_value cv ch ->
+    storage_view model Characters w x old -> permitted model x old ch w ->
+    0 ≤ index < Z.of_nat (length old) ->
+    fntbl_entry client (impl_client_fill_read read write) -∗
+    write_api model runtime owned_ref building write -∗
+    read_spec (strings (codecs model)) runtime owned_ref read -∗
+    storage_ref owned_ref building Characters p x old -∗ runtime w None -∗
+    WP fill_read client p nv jv cv {{ v,
+      ∃ after, ⌜filled model x old ch w (Z.of_nat (length old)) after ∧
+                 string_view (strings (codecs model)) after x (replicate (length old) ch) ∧
+                 val_to_Z v u32 = Some ch⌝ ∗ owned_ref p x ∗ runtime after None }}.
+  Proof.
+    iIntros (Hn Hj Hch Hview Hok Hindex) "Hfn Hwrite Hread Hp Hw".
+    iPoseProof (wp_client_fill_read _ _ _ _ _ _ _ _ _ _ _ _ Hn Hj Hch Hview
+      with "Hfn Hwrite Hread Hp Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "Hv".
+    by iApply (fill_success model runtime owned_ref building p x old ch index w v Hindex Hok with "Hv").
   Qed.
 End Clients.

@@ -52,6 +52,33 @@ assertion, names the two checked string literals and specializes the sole
 native object code for the adapter on the pinned target. The initial
 file-and-line rule takes this adapter as a service.
 
+## Reporting an invalid argument
+
+The `badargument` mode extracts `PyErr_BadArgument` from
+`Python/errors.c`. It checks both sets of declarations and names the
+literal `bad argument type for built-in operation`. The generated body
+receives the same thread accessor and internal setter used by the other
+diagnostics. [DiagnosticCall](../implementations/cpython/DiagnosticCall.v)
+shares their thread lookup and global class load. Each proof checks the
+statement of the generated body, including its own return operand.
+
+[BadArgument](../implementations/cpython/BadArgument.v) verifies the
+generated `client_bad_argument` against `builtin_spec`. The return value
+is zero and the indicator carries the newly pending exception. The
+literal loan must supply a valid class from `PyExc_TypeError` and be
+restorable in the world reached after any callbacks. A model premise
+relates the setter's result to `BadArgument`, including the case where
+message creation raises a different exception.
+
+[BadArgumentCounts](../implementations/cpython/BadArgumentCounts.v)
+also proves a single call directly against the fixed message. It
+executes `PyUnicode_FromString` on a bounded literal and supplies its
+decoder from the [ASCII path](cpython-unicode.md#the-native-ascii-prefix-loops).
+It derives pointer testability from a live root, gets the current
+thread from its counted runtime and executes the temporary message's
+`Py_DECREF`. The scan and allocation resources for this message,
+`strlen`, object installation and final deallocation remain parameters.
+
 ## Formatting the internal diagnostic
 
 [DiagnosticFormat.v](../implementations/cpython/DiagnosticFormat.v)

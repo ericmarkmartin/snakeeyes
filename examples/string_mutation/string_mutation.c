@@ -50,3 +50,15 @@ int client_array_resize(PyObject *receiver, Py_ssize_t index)
 {
     return PyByteArray_Resize(receiver, index);
 }
+
+Py_UCS4 client_fill_read(PyObject *receiver, Py_ssize_t count,
+                         Py_ssize_t index, Py_UCS4 ch)
+{
+    Py_ssize_t i = 0L;
+    while (i < count) {
+        if (PyUnicode_WriteChar(receiver, i, ch))
+            return 4294967295U;
+        i = i + 1L;
+    }
+    return PyUnicode_ReadChar(receiver, index);
+}

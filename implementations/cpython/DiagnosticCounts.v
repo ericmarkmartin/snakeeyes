@@ -24,20 +24,33 @@ Section Counts.
   Local Notation owned := (counted_owned γ ptr).
   Local Notation model := (exceptions_api em).
 
-  Definition text_helpers e dealloc check :=
-    (unsized_spec (message_codec model) runtime owned (DecodeText UTF8) (str_decode e) ∗
-     MessageError.set_spec em runtime receiver owned (install_text e t) ∗
+  Definition install_helpers e dealloc check :=
+    (MessageError.set_spec em runtime receiver owned (install_text e t) ∗
      fntbl_entry (str_drop e) (ReleaseCode.impl_Py_DECREF dealloc check) ∗
      fntbl_entry check impl_snakeeyes_immortal_bit ∗
      deallocate_last γ ptr outside state finalize dealloc)%I.
+
+  (* These actions are shared by unsized input and by diagnostics
+     whose UTF-8 decoding is verified only for a fixed message. *)
+  Lemma counted_message_actions e dealloc check :
+    message_compatible outside finalize em ->
+    install_helpers e dealloc check -∗ message_actions em runtime receiver owned e t.
+  Proof.
+    iIntros (Hmsg) "(Hset & Hd & Hcheck & Hfree)".
+    iFrame "Hset". iSplit; first iApply counted_test.
+    by iApply (counted_message_release with "Hd Hcheck Hfree").
+  Qed.
+
+  Definition text_helpers e dealloc check :=
+    (unsized_spec (message_codec model) runtime owned (DecodeText UTF8) (str_decode e) ∗
+      install_helpers e dealloc check)%I.
 
   Lemma counted_text_services e dealloc check :
     message_compatible outside finalize em ->
     text_helpers e dealloc check -∗ string_services em runtime receiver owned e t.
   Proof.
-    iIntros (Hmsg) "(Hdecode & Hset & Hd & Hcheck & Hfree)".
-    iFrame "Hdecode Hset". iSplit; first iApply counted_test.
-    by iApply (counted_message_release with "Hd Hcheck Hfree").
+    iIntros (Hmsg) "[$ Hinstall]".
+    by iApply (counted_message_actions with "Hinstall").
   Qed.
 
   (* The two clients link to the same thread state and internal setter.
