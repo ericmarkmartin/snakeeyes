@@ -10,6 +10,8 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | If you want to… | Start here |
 | --- | --- |
 | Run a complete Rocq example | [A first proof](#a-first-proof) |
+| Lower a compositional expression such as `return obj.field` | [Returning an expression](#returning-an-expression) |
+| Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
 | Share a tuple between clients | [Two readers of one tuple](#two-readers-of-one-tuple) and [letting an item outlive its tuple](#letting-an-item-outlive-its-tuple) |
@@ -24,6 +26,77 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Allow a length method to change its own answer | [A length method that clears its receiver](#a-length-method-that-clears-its-receiver) |
 | Connect tuple reads to CPython | [Two owned tuple projections in C](#two-owned-tuple-projections-in-c) |
 | Compare a program with generated C | [The shared contract](#comparing-a-generated-c-client) and [CPython’s dispatch](#following-cpythons-actual-length-dispatch) |
+
+## Returning an expression
+
+[Expression.v](../theories/Palladium/Expression.v) gives a single
+`Expr.Return` over an untyped expression. For `return obj.field`,
+the receiver comes from the local named `obj`. The name comes from
+slot 0 of the code object's name table. The compiler produces the
+following three operations, followed by the machine's return step.
+
+```coq
+From Stdlib Require Import String List.
+From SnakeEyes.Palladium Require Import Expression ExpressionMachine ExpressionLower.
+Import ListNotations.
+Local Open Scope string_scope.
+
+Example lower_field :
+  lower_return (Layout ["obj"] 0 1)
+    (Expr.Return (Expr.GetAttr (Expr.Local "obj") (Expr.NameLiteral 0))) =
+  Some [ReadLocal 0; LoadNameLiteral 0; LookupAttribute].
+Proof. reflexivity. Qed.
+```
+
+The layout contains local names, the number of constants and the
+number of name literals. [ExpressionLower.v](../theories/Palladium/ExpressionLower.v)
+rejects an unknown local or out-of-bounds table index. Python global
+names resolve at runtime. `Expr.Global i` first loads a literal
+and then performs a lookup in the current world.
+`Expr.Call f args` evaluates the callable first, then its arguments
+from left to right, then invokes that callable with the resulting
+object identities. Loading a name never chooses a builtin by spelling.
+
+The language distinguishes an object identity from a raw scalar.
+`Expr.Constant i` reads an object from the constant table, including
+when the object happens to be a Python integer. `Expr.Scalar z` and
+`Expr.RawLength x` compute internal scalars. Either kind of value can
+be returned. `Expr.BoxInteger` invokes the runtime's integer constructor,
+which can fail.
+
+[ExpressionEval.v](../theories/Palladium/ExpressionEval.v) specifies
+the source operations in order.
+[ExpressionMachine.v](../theories/Palladium/ExpressionMachine.v)
+executes postfix instructions using a stack of temporaries. Each
+successful operation replaces its inputs with its result. An exception
+skips the rest of the expression and preserves the world delivered
+by the failing operation.
+
+[ExpressionCompiler.v](../theories/Palladium/ExpressionCompiler.v)
+proves the translation for an arbitrary initial stack and suffix.
+[ExpressionRuns.v](../theories/Palladium/ExpressionRuns.v) connects
+it to the operational machine in two ways. `lower_return_possible`
+preserves exactly the result and state of each possible terminating
+execution. `lower_return_safe` equates universal source safety with
+the machine's Iris `NotStuck` adequacy for any postcondition. A
+callback with no allowed outcome therefore fails the safety test.
+
+[ExpressionFields.v](../theories/Palladium/ExpressionFields.v) shows
+that a literal and a dynamic name held in a local perform the same
+lookup when they denote the same object.
+[CodeNames.v](../theories/Runtime/CodeNames.v) records its
+[Unicode payload](../theories/Runtime/Text.v) separately from
+identity. [ExpressionEffects.v](../theories/Palladium/ExpressionEffects.v)
+connects the operation to the shared attribute lookup protocol.
+
+In [ExpressionHook.v](../theories/Palladium/ExpressionHook.v), slot 0
+holds string object 6 with payload `field`. The receiver's primary
+attribute method replaces the class's fallback and raises.
+The first read binds the saved descriptor and returns object 6.
+A second read sees the replacement and returns receiver 2. In a
+separate case the exception does not match `AttributeError`, so
+it escapes as object 7 with the class change still visible.
+Each example proves safety and supplies an execution witness.
 
 ## A first proof
 

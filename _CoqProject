@@ -1331,6 +1331,15 @@ theories/Palladium/ErrorMapping.v
 theories/Palladium/Examples.v
 theories/Palladium/ExceptionalJoin.v
 theories/Palladium/Execution.v
+theories/Palladium/Expression.v
+theories/Palladium/ExpressionCompiler.v
+theories/Palladium/ExpressionEffects.v
+theories/Palladium/ExpressionEval.v
+theories/Palladium/ExpressionFields.v
+theories/Palladium/ExpressionHook.v
+theories/Palladium/ExpressionLower.v
+theories/Palladium/ExpressionMachine.v
+theories/Palladium/ExpressionRuns.v
 theories/Palladium/FixedFrame.v
 theories/Palladium/ForeignMeasurement.v
 theories/Palladium/ForeignReplay.v
