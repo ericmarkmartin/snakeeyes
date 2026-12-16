@@ -211,3 +211,99 @@ def check_reentrant_lookup(missing, keep_owner):
 for is_miss in (True, False):
     for retained in (True, False):
         check_reentrant_lookup(is_miss, retained)
+
+
+# Match Palladium's ManagerWitness. These callable instances have no
+# descriptor binding step. The property replaces the class entry only
+# after WITH has acquired the old exit. The next use sees the edit.
+def check_saved_exit(case):
+    events = []
+    normal = case in {"normal", "reject"}
+    entry_error, outer, truth_error = LookupError(), RuntimeError(), ValueError()
+
+    class BodyError(Exception):
+        def __bool__(self):
+            assert self is error and sys.exception() is self
+            events.append("test")
+            if case == "truth":
+                raise truth_error
+            return case == "suppress"
+
+    error = BodyError()
+
+    class Enter:
+        def __call__(self):
+            return manager.field
+
+    class Leave:
+        def __call__(self, cls, value, tb):
+            assert self is saved()
+            events.append("exit")
+            if normal:
+                assert cls is value is tb is None and sys.exception() is outer
+                if case == "reject":
+                    raise error
+            else:
+                assert cls is BodyError and value is sys.exception() is error
+                assert tb is error.__traceback__
+                if case == "replace":
+                    raise outer
+            return echo_fn(value)
+
+    class Manager:
+        __enter__ = Enter()
+        __exit__ = Leave()
+
+        @property
+        def field(self):
+            events.append("get")
+            Manager.__exit__ = replacement
+            if case == "entry":
+                raise entry_error
+            return self
+
+    manager, replacement = Manager(), object()
+    saved = weakref.ref(Manager.__exit__)
+
+    def run():
+        with manager as value:
+            assert value is manager and Manager.__exit__ is replacement
+            if events == ["get"]:
+                gc.collect()
+                assert saved() is not None
+            events.append("body")
+            if normal:
+                return echo_fn(value)
+            raise error
+        return None
+
+    try:
+        raise error
+    except BodyError:
+        try:
+            raise outer
+        except RuntimeError:
+            try:
+                result = run()
+            except (LookupError, BodyError, RuntimeError, ValueError) as exc:
+                assert exc is {"entry": entry_error, "reject": error, "propagate": error,
+                               "replace": outer, "truth": truth_error}[case]
+            else:
+                assert result is {"normal": manager, "suppress": None}[case]
+            assert sys.exception() is outer and Manager.__exit__ is replacement
+            expected = ["get"] if case == "entry" else ["get", "body", "exit"]
+            if case in {"suppress", "propagate", "truth"}:
+                expected.append("test")
+            assert events == expected
+            if case != "entry":
+                try:
+                    run()
+                except TypeError:
+                    assert events == expected + ["get", "body"]
+                else:
+                    raise AssertionError("second use must call the non-callable replacement")
+        assert sys.exception() is error
+
+
+for exit_case in ("normal", "reject", "suppress", "propagate", "replace", "truth", "entry"):
+    check_saved_exit(exit_case)

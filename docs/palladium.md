@@ -29,7 +29,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Retry a call after the callback changes a global | [Native reentry](#changing-a-global-during-native-reentry) and [the one-shot handler](#clearing-an-exception-and-retrying-a-call) |
 | Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
-| Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) |
+| Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
 | Check a recursive Python caller and a native callee | [Recursive calls on the shared stack](#recursive-calls-on-the-shared-stack) |
@@ -2035,6 +2035,58 @@ the caller's retained objects, the prior handled slots, and any
 result or pending exception. Suppression exports neither a result
 nor an exception. The profile uses logical root release and allows
 deferred collection. It gives no guarantee of immediate finalization.
+
+#### Replacing the exit in a getter
+
+[`verified_manager`](../theories/Palladium/ManagerWitness.v) runs entry
+and exit as Python frames. The class stores callable objects which
+already have what they need. The following sketch shows their bodies.
+
+```python
+def enter():
+    return manager.field
+
+def leave(cls, value, trace):
+    return respond(value)
+
+with manager as value:
+    return body(value)
+```
+
+[ManagerHeap.v](../theories/Palladium/ManagerHeap.v) gives the manager
+identity 2 and the original exit identity 5. Reading `field` installs
+a non-callable replacement 14, even on the path where the getter
+raises. The saved reference is enough to keep 5 live. After this edit
+no other object points to 5, so `old_exit_sweep` shows that a sweep
+keeps 5 exactly when it has a root.
+
+[ManagerMethod.v](../theories/Palladium/ManagerMethod.v) resolves
+successful unary calls to the native Echo. A rejected call raises the
+error for the current handler scope. On an exceptional exit, the body
+error becomes the middle argument and the active handled exception.
+Outside the call the original handler slots include another reference
+to that same error.
+
+| Case when the getter succeeds | First activation | Reuse with the class already changed |
+| --- | --- | --- |
+| `BodyReturns` | Completed with the same receiver 2 | Raised 13 |
+| `ExitRejects` | Raised 13 after a successful body | Raised 13 |
+| `ExitSuppresses` | Suppressed | Raised 17 |
+| `ExitPropagates` | Restored 13 | Raised 17 |
+| `ExitReplaces` | Replaced 13 with 17 | Raised 17 |
+| `TruthRejects` | Truth test raised 16 | Raised 17 |
+
+If the getter raises, all six cases finish with 11 before the body or
+exit can run. [ManagerMethodTyping.v](../theories/Palladium/ManagerMethodTyping.v)
+proves the getter's field update under the saved roots and checks the
+exit frame from its syntax. [ManagerMethodSafety.v](../theories/Palladium/ManagerMethodSafety.v)
+links these proofs for every handler stack. The [step proofs](../theories/Palladium/ManagerMethodSteps.v)
+determine the outcomes of the actual nested calls.
+[ManagerMethodEffects.v](../theories/Palladium/ManagerMethodEffects.v)
+and [ManagerOutcome.v](../theories/Palladium/ManagerOutcome.v)
+apply the [prefix rules](../theories/Palladium/ManagerTrace.v)
+to recover the table from those calls. For every row and starting
+state the proof gives both a completed run and safety for all runs.
 
 ### Reusing a proof with a partial runtime
 
