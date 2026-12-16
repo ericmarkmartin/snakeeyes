@@ -321,7 +321,9 @@ theories/Runtime/GraphListEdit.v
 theories/Runtime/GraphListExchange.v
 theories/Runtime/GraphListRelease.v
 theories/Runtime/GraphProxy.v
+theories/Runtime/GraphSigned.v
 theories/Runtime/GraphSlice.v
+theories/Runtime/GraphSlot.v
 theories/Runtime/GraphSplice.v
 theories/Runtime/GraphTransfer.v
 theories/Runtime/GraphTuple.v
@@ -534,6 +536,7 @@ theories/Runtime/SetSingleton.v
 theories/Runtime/SetStorage.v
 theories/Runtime/SetterOverride.v
 theories/Runtime/Signals.v
+theories/Runtime/SignedScript.v
 theories/Runtime/SliceIndices.v
 theories/Runtime/Slices.v
 theories/Runtime/SnapshotIndex.v
@@ -814,6 +817,7 @@ theories/Iris/GC.v
 theories/Iris/GILRegistration.v
 theories/Iris/GILScopes.v
 theories/Iris/GILState.v
+theories/Iris/GraphAdjust.v
 theories/Iris/GraphBootstrap.v
 theories/Iris/GraphCollection.v
 theories/Iris/GraphCollectionAPI.v
@@ -840,6 +844,7 @@ theories/Iris/GraphListEdit.v
 theories/Iris/GraphListExample.v
 theories/Iris/GraphListExchange.v
 theories/Iris/GraphListRelease.v
+theories/Iris/GraphMeasure.v
 theories/Iris/GraphPlainRetirement.v
 theories/Iris/GraphProxy.v
 theories/Iris/GraphRead.v
@@ -848,8 +853,12 @@ theories/Iris/GraphReentry.v
 theories/Iris/GraphRemainder.v
 theories/Iris/GraphReplies.v
 theories/Iris/GraphRoots.v
+theories/Iris/GraphRoutes.v
+theories/Iris/GraphSigned.v
+theories/Iris/GraphSignedExample.v
 theories/Iris/GraphSlice.v
 theories/Iris/GraphSliceExample.v
+theories/Iris/GraphSlot.v
 theories/Iris/GraphSnapshot.v
 theories/Iris/GraphSplice.v
 theories/Iris/GraphTransfer.v
@@ -1048,6 +1057,7 @@ theories/Iris/RealizeBuild.v
 theories/Iris/RealizeEffects.v
 theories/Iris/RealizeFilter.v
 theories/Iris/RealizeHint.v
+theories/Iris/RealizeIndex.v
 theories/Iris/RealizeLookup.v
 theories/Iris/RealizeMap.v
 theories/Iris/RealizeOwned.v
@@ -1083,6 +1093,7 @@ theories/Iris/Search.v
 theories/Iris/Send.v
 theories/Iris/Sequence.v
 theories/Iris/SequenceAccess.v
+theories/Iris/SequenceBootstrap.v
 theories/Iris/SequenceCalls.v
 theories/Iris/SequenceClear.v
 theories/Iris/SequenceConversion.v
@@ -1117,6 +1128,8 @@ theories/Iris/SetState.v
 theories/Iris/SetStorage.v
 theories/Iris/SetterOverride.v
 theories/Iris/Signals.v
+theories/Iris/SignedExecution.v
+theories/Iris/SignedScript.v
 theories/Iris/Size.v
 theories/Iris/SliceIndices.v
 theories/Iris/Slices.v
@@ -1844,6 +1857,7 @@ examples/indexed/Exchange.v
 examples/indexed/Finalizer.v
 examples/indexed/Installed.v
 examples/indexed/Proof.v
+examples/indexed/Signed.v
 examples/indexed/Tuple.v
 examples/integer/Code.v
 examples/integer/Proof.v

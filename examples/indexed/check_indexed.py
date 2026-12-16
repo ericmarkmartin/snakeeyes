@@ -347,3 +347,98 @@ decref(one)
 assert watch_member() is not None
 decref(two)
 assert watch_member() is None
+
+
+# Signed adjustment calls the subclass before the item method. Its
+# changes survive an invalid adjusted index and a length overflow.
+def check_signed_dispatch():
+    trace = []
+    first = object()
+    last = object()
+
+    class Flip(list):
+        def __len__(self):
+            trace.append("length")
+            self.reverse()
+            return list.__len__(self)
+
+        def __getitem__(self, index):
+            trace.append(("get", index))
+            if index < 0:
+                raise IndexError
+            return list.__getitem__(self, index)
+
+        def __setitem__(self, index, obj):
+            trace.append(("set", index))
+            if index < 0:
+                raise IndexError
+            list.__setitem__(self, index, obj)
+
+        def __delitem__(self, index):
+            trace.append(("delete", index))
+            if index < 0:
+                raise IndexError
+            list.__delitem__(self, index)
+
+    target = Flip([first, first, last])
+    before = sys.getrefcount(first)
+    ptr = lib.client_sequence_get(target, -1)
+    assert ptr == id(first) and target == [last, first, first]
+    assert sys.getrefcount(first) == before + 1
+    assert lib.client_sequence_set(target, -2, last) == 0
+    assert target == [first, last, last]
+    assert lib.client_sequence_delete(target, -3) == 0
+    assert target == [last, first]
+    assert trace == ["length", ("get", 2), "length", ("set", 1),
+                     "length", ("delete", 0)]
+    decref(ptr)
+    assert sys.getrefcount(first) == before - 1
+
+    trace.clear()
+    before = sys.getrefcount(last)
+    bad_index(lib.client_sequence_set, target, -3, last)
+    assert trace == ["length", ("set", -1)]
+    assert target == [first, last] and sys.getrefcount(last) == before
+
+    class Overflow(Flip):
+        def __len__(self):
+            super().__len__()
+            return sys.maxsize + 1
+
+    trace.clear()
+    target = Overflow([first, last])
+    try:
+        lib.client_sequence_delete(target, -1)
+    except OverflowError:
+        pass
+    else:
+        raise AssertionError("length overflow was ignored")
+    assert trace == ["length"] and target == [last, first]
+
+    class NoAssignment(tuple):
+        def __len__(self):
+            raise AssertionError("missing assignment slot should bypass length")
+
+    immutable = NoAssignment((first, last))
+    for fn, args in ((lib.client_sequence_set, (last,)), (lib.client_sequence_delete, ())):
+        try:
+            fn(immutable, -1, *args)
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("tuple mutation succeeded")
+
+    # The removed last owner observes the shifted list and can append.
+    trace.clear()
+
+    class Removed:
+        def __del__(self):
+            trace.append(tuple(target))
+            target.append(first)
+
+    target = [first, Removed(), last]
+    assert lib.client_sequence_delete(target, -2) == 0
+    assert trace == [(first, last)] and target == [first, last, first]
+
+
+check_signed_dispatch()
