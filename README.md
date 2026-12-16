@@ -1070,6 +1070,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   condition on that release, the proof recovers the original text on
   success. The [model](theories/Runtime/TextTransform.v) gives exact
   rules for a subset of percent formatting and stable translations.
+- The [CPython UTF-8 constructors](docs/cpython-unicode.md) share one
+  decoder specification, including the partial-input path, the empty
+  singleton and the construction of diagnostic strings.
 - [Codec clients](examples/codecs/Proof.v) exercise built-in encoders and
   decoders, filesystem and locale conversion, named codecs and error
   handlers. [The UTF-8 roundtrip](docs/codecs.md) preserves every valid

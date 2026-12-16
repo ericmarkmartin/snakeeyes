@@ -3279,3 +3279,7 @@ implementations/cpython/UnicodeInput.v
 implementations/cpython/UnicodeWorker.v
 implementations/cpython/UnicodeApi.v
 implementations/cpython/UnicodeClients.v
+implementations/cpython/UnicodeDiagnostic.v
+implementations/cpython/UnicodeOverflow.v
+implementations/cpython/UnicodeSingleton.v
+implementations/cpython/UnicodeSizeError.v

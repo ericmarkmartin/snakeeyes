@@ -52,6 +52,29 @@ result = sized_array(raw, len(raw))
 assert type(result) is bytearray and result == raw
 assert sized_unicode(raw, len(raw)) == sample
 fails(UnicodeDecodeError, sized_unicode, b"\xff", 1)
+empty = ""
+assert sized_unicode(None, 0) is empty
+assert sized_unicode(b"", 0) is empty
+for source, n, reason in [
+    (None, -1, "Negative size passed to PyUnicode_FromStringAndSize"),
+    (b"data", -1, "Negative size passed to PyUnicode_FromStringAndSize"),
+    (None, 1, "NULL string with positive size with NULL passed to PyUnicode_FromStringAndSize"),
+]:
+    try:
+        sized_unicode(source, n)
+    except SystemError as error:
+        assert str(error) == reason
+    else:
+        raise AssertionError("invalid Unicode source accepted")
+
+# Shortest encodings at each width and both sides of the surrogate gap.
+edges = "\x7f\x80\u07ff\u0800\ud7ff\ue000\uffff\U00010000\U0010ffff"
+encoded_edges = edges.encode()
+assert sized_unicode(encoded_edges, len(encoded_edges)) == edges
+for malformed in (b"\xc0\x80", b"\xe0\x9f\xbf", b"\xed\xa0\x80",
+                  b"\xf0\x8f\xbf\xbf", b"\xf4\x90\x80\x80", b"A\xf0\x9f"):
+    fails(UnicodeDecodeError, sized_unicode, malformed, len(malformed))
+
 assert bind("encode_fs", obj)(sample) == os.fsencode(sample)
 assert bind("fs", ptr)(raw) == "A"
 assert bind("sized_fs", ptr, size)(raw, len(raw)) == os.fsdecode(raw)
