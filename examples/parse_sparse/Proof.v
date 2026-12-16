@@ -3,6 +3,8 @@ From SnakeEyes.Runtime Require Import Result Text Indexed BufferAccess BufferExp
   ParseArgs ParseKeywords ParseGuards ParseScalars ParseViews SparsePinned.
 From SnakeEyes.CAPI Require Import Forward Reference AsciiConversion BufferAccess
   ParseArgs ParseKeywords ParseSparse SparsePinned.
+Require SnakeEyes.CAPI.StackArgs SnakeEyes.CAPI.ScalarStatus.
+Require SnakeEyes.CAPI.ReadRelease SnakeEyes.CAPI.ParseProfile.
 Require SnakeEyes.CAPI.ParseScalars SnakeEyes.CAPI.VaList.
 From SnakeEyes.Examples.ParseSparse Require Import Code.
 Local Open Scope string_scope.
@@ -90,3 +92,36 @@ Section Clients.
       Ht Hd Hstable Hfmt Hr with "H Hh Hk Hf Hns Hp Hcls Hq Hn Hw").
   Qed.
 End Clients.
+
+Section Consumer.
+  Context `{!refinedcG Σ}.
+
+  (* The generated body reads the flag exactly once before release.
+     Its caller can lend the original output to a reentering callback. *)
+  Lemma wp_client_sparse_consume client api release h k f ns p q n (Φ : val -> iProp Σ) :
+    fntbl_entry client (impl_client_sparse_consume release api) -∗
+    WP keyword_call ParseArgs.supplied api (h,k,f,ns,tt,[p;q;n])
+      {{ ReadRelease.branch n p release Φ }} -∗
+    WP keyword_call ParseArgs.supplied client (h,k,f,ns,tt,[p;q;n]) {{ Φ }}.
+  Proof.
+    refine (ReadRelease.wp_read_release n p release Φ
+      (formals ["view";"middle";"flag"]) 6 4 "saved" _ api client
+      (val_of_loc <$> [h;k;f.1;ns.1;p;q;n]) "flag" "view" _ _ _ _ _ _).
+    1: ReadRelease.check_reads_first.
+    1: apply ParseProfile.pointers_typed.
+    all: done.
+  Qed.
+
+  Lemma wp_client_sparse_checked client consume probe h k (f ns : input) p q n
+      (Φ : val -> iProp Σ) :
+    fntbl_entry client (impl_client_sparse_checked probe consume) -∗
+    ScalarStatus.steps consume probe n (val_of_loc <$> [h;k;f.1;ns.1;p;q;n]) Φ -∗
+    WP keyword_call ParseArgs.supplied client (h,k,f,ns,tt,[p;q;n]) {{ Φ }}.
+  Proof.
+    refine (ScalarStatus.wp_checked (formals ["view";"middle";"flag"]) "saved" 6 _
+      consume probe client (val_of_loc <$> [h;k;f.1;ns.1;p;q;n]) "flag" n Φ _ _ _ _).
+    1: StackArgs.check_local.
+    1: apply ParseProfile.pointers_typed.
+    all: done.
+  Qed.
+End Consumer.

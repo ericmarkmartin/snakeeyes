@@ -20,3 +20,30 @@ int client_sparse_v(PyObject *args, PyObject *kwargs, const char *fmt, char *con
 {
     return PyArg_VaParseTupleAndKeywords(args, kwargs, fmt, names, cursor);
 }
+
+/* For s*|O$p the first export is mandatory. The caller supplies an
+   initialized flag in case the optional predicate is absent. */
+int client_sparse_consume(PyObject *args, PyObject *kwargs, const char *fmt,
+                          char *const *names, Py_buffer *view,
+                          PyObject **middle, int *flag)
+{
+    if (PyArg_ParseTupleAndKeywords(args, kwargs, fmt, names, view, middle, flag)) {
+        int saved = *flag;
+        PyBuffer_Release(view);
+        return saved;
+    }
+    return -1;
+}
+
+/* An omitted predicate may leave any int, including -1. Check the
+   indicator, then publish the snapshot back to the original cell. */
+int client_sparse_checked(PyObject *args, PyObject *kwargs, const char *fmt,
+                          char *const *names, Py_buffer *view,
+                          PyObject **middle, int *flag)
+{
+    int saved = client_sparse_consume(args, kwargs, fmt, names, view, middle, flag);
+    if (PyErr_Occurred())
+        return 0;
+    *flag = saved;
+    return 1;
+}

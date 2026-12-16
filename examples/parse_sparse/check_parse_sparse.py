@@ -107,3 +107,114 @@ for typed in (False, True):
                    fmt, names, *outputs)
         assert not calls and middle.value == 123 and flag.value == 42
         data.append(4)
+
+
+class FlagWriter(Source):
+    def __init__(self, flag, change):
+        self.flag = flag
+        self.change = change
+
+    def __release_buffer__(self, view):
+        calls.append(("flag", self.flag.value))
+        if self.change == "add":
+            self.flag.value = 91
+        super().__release_buffer__(view)
+
+
+# Removing the keyword inside __bool__ gives the parser's temporary
+# the last reference. Its release can change later duplicate checks.
+def releasing_predicate(entry, change, typed):
+    calls.clear()
+    data[0] = ord("A")
+    view, middle, flag = Buffer(), ptr(123), integer(42)
+    kwargs = {}
+
+    class Probe:
+        def __hash__(self):
+            return hash("x")
+
+        def __eq__(self, key):
+            calls.append(("probe", key, flag.value, view.obj is not None))
+            raise RuntimeError("late comparison")
+
+    class LastOwner:
+        def __bool__(self):
+            del kwargs["z"]
+            calls.append(("test", flag.value, view.obj is not None))
+            return True
+
+        def __del__(self):
+            calls.append(("last", flag.value, view.obj is not None))
+            if change == "add":
+                kwargs["x"] = object()
+            else:
+                kwargs.clear()
+                if change == "duplicate":
+                    kwargs["x"] = object()
+                elif change == "unknown":
+                    kwargs["other"] = object()
+                elif change == "nonstring":
+                    kwargs[7] = object()
+                elif change == "probe":
+                    kwargs[Probe()] = object()
+
+    if change != "add":
+        kwargs["other"] = object()
+    kwargs["z"] = LastOwner()
+    extra = (int,) if typed else ()
+    types = (c.py_object,) if typed else ()
+    fmt = b"s*|O!$p:sample" if typed else b"s*|O$p:sample"
+    test = bind(getattr(lib, entry + ("_type" if typed else "")), integer, *prefix, *types, *suffix)
+    checked = entry == "client_sparse_checked"
+    consume = checked or entry == "client_sparse_consume"
+    exporter = FlagWriter(flag, change) if consume else source
+    args = (exporter,), kwargs, fmt, names, view, *extra, middle, flag
+    trace = [("get", 0), ("test", 42, True), ("last", 1, True)]
+    if change == "add":
+        # The saved count reached zero before the finalizer inserted x.
+        assert test(*args) == 1 and set(kwargs) == {"x"}
+        if not consume:
+            assert calls == trace and view.obj
+            raises(BufferError, data.append, 9)
+            release(view)
+    elif change == "probe":
+        error = raises(RuntimeError, test, *args)
+        assert str(error) == "late comparison"
+        trace.append(("probe", "x", 1, True))
+    else:
+        error = raises(TypeError, test, *args)
+        expected_message = {
+            "clear": "invalid keyword argument",
+            "duplicate": "and position",
+            "unknown": "unexpected keyword argument 'other'",
+            "nonstring": "keywords must be strings",
+        }[change]
+        assert expected_message in str(error), (entry, change, error)
+    if consume:
+        trace.append(("flag", 1))
+    assert calls == trace + [("drop", ord("A"))], calls
+    assert flag.value == (91 if consume and not checked and change == "add" else 1)
+    assert middle.value == 123 and view.obj is None
+    data.append(2)
+
+
+for entry in ("client_sparse", "inspect_sparse", "client_sparse_consume", "client_sparse_checked"):
+    for typed in ((False, True) if entry in ("client_sparse", "inspect_sparse") else (False,)):
+        for change in ("add", "clear", "duplicate", "unknown", "nonstring", "probe"):
+            releasing_predicate(entry, change, typed)
+
+
+# Both null and empty kwargs skip z. Even -1 can be a successful
+# return when the caller's default is copied before release.
+for kwargs in ({}, c.py_object()):
+    for default in (17, 0, -1, -(2**31), 2**31 - 1):
+        for checked in (False, True):
+            calls.clear()
+            view, middle, flag = Buffer(), ptr(123), integer(default)
+            fn = lib.client_sparse_checked if checked else lib.client_sparse_consume
+            ret = fn((FlagWriter(flag, "add"),), kwargs, b"s*|O$p", names, view, middle, flag)
+            assert ret == (1 if checked else default)
+            assert calls == [("get", 0), ("flag", default), ("drop", ord("A"))]
+            assert flag.value == (default if checked else 91)
+            assert view.obj is None and middle.value == 123
+            data.append(3)
