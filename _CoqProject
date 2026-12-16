@@ -5815,3 +5815,4 @@ implementations/cpython/DispatchSteps.v
 implementations/cpython/DispatchLink.v
 implementations/cpython/DispatchWP.v
 implementations/cpython/DispatchRelayWP.v
+implementations/cpython/DispatchBinding.v

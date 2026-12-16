@@ -3,13 +3,14 @@ From iris.program_logic Require Import adequacy.
 From iris.proofmode Require Import proofmode.
 From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Objects Result Effects CallStack.
+From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.Iris Require Import Ownership RootList GraphBootstrap.
 From SnakeEyes.Palladium Require Import Language Execution Binding SequentialWP TokenAdequacy
-  StackWP ExpressionGraph NestedCalls NestedGraph.
+  StackWP CallerWP ExpressionGraph NestedCalls NestedGraph.
 From SnakeEyes.CAPI Require Import NativeMachine NativeStackStorage.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge NestedExecution.
 From SnakeEyes.CPython Require Import Increment ReferenceCounts EchoAdequacy
-  NestedBinding CountedNesting NestedRoots NoArgsSteps.
+  NestedBinding NestedStack CountedCall CountedNesting NestedRoots NoArgsSteps.
 
 Local Open Scope nat_scope.
 
@@ -27,26 +28,30 @@ Definition nested_observation depth ptr n tail log (r : api_result nat nat)
    nested call. Its return frees exactly one frame. At the outermost
    exit no pending frees remain between the observed count and the
    physical heap. *)
-Theorem counted_chain_safe site depth ptr syms start n tail log :
-  counted_link_at site ptr syms start n tail -> count_matches 1 n ->
-  adequate (Λ:=stack_language (chain_program depth false ptr syms site)) NotStuck
+Theorem counted_entry_safe imports depth ptr syms start n tail log :
+  (∀ `{!invGS counted_Σ, !objectsG counted_Σ nat,
+        !ghost_varG counted_Σ (machine_state ((unit * list nat) * state) nat)} δ γ,
+    machine_token (Id:=nat) δ (((tt,log),start),None) -∗
+    object_store γ (nest_heap depth tt) (nested_pins depth) ∗ root γ 11 -∗
+    run (stack_call (open_chain depth false ptr syms imports) δ)
+      (13,[10;thunk_id depth]) (frame_reply δ (after_retain ptr γ (nest_heap depth tt)
+        (nested_pins depth) (λ _ _, 0) 11 n (tt,log)
+        (unwinds [] (counted_result (address_of ptr 11) n tail))))) ->
+  adequate (Λ:=stack_language (open_chain depth false ptr syms imports)) NotStuck
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
     (nested_observation depth ptr n tail log).
 Proof.
-  intros Hlink Hn.
-  pose (p := chain_program depth false ptr syms site).
+  intros Hentry.
+  pose (p := open_chain depth false ptr syms imports).
   pose (graph := nest_heap depth tt).
   pose (roots := nested_pins depth).
-  have Hmatch : count_matches (external_count (λ _ _, 0) graph 11 + multiplicity 11 roots) n.
-  { by rewrite /graph /roots initial_nested_count. }
   apply (token_adequacy (stack_language p) counted_Σ).
   iIntros (Hinv δ) "Ht". iApply (sequential_update (stack_sequence p) δ).
   iMod (bootstrap_graph graph roots (nest_closed depth tt) (nested_live depth))
     as (γ) "([Hs _] & _ & Hroots)".
   iEval (rewrite /roots /nested_pins roots_from_multiset list_roots_cons) in "Hroots".
   iDestruct "Hroots" as "[Hx Hothers]".
-  iPoseProof (invoke_chain depth ptr syms start n tail site Hlink δ γ graph roots
-    (λ _ _, 0) log Hmatch _ _ (suspend_empty start) with "Ht [$Hs $Hx]") as "Hrun".
+  iPoseProof (Hentry _ _ _ δ γ with "Ht [$Hs $Hx]") as "Hrun".
   iModIntro. iApply "Hrun". iIntros (r) "H".
   iDestruct "H" as (u) "[Ht H]". iDestruct "H" as "(%H & Hs & Hx & Hnew)".
   destruct H as (-> & Hu & Hword & Hcount).
@@ -58,6 +63,19 @@ Proof.
     /graph /roots initial_nested_count in Hcount.
   split; first done. split; first done. split; first exact Hu. split; first exact Hword.
   split; [exact Hcount|exact Htwice].
+Qed.
+
+Theorem counted_chain_safe site depth ptr syms start n tail log :
+  counted_link_at site ptr syms start n tail -> count_matches 1 n ->
+  adequate (Λ:=stack_language (chain_program depth false ptr syms site)) NotStuck
+    (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
+    (nested_observation depth ptr n tail log).
+Proof.
+  intros Hlink Hn. apply (counted_entry_safe (chain_imports ptr syms site)).
+  intros G O M δ γ.
+  refine (invoke_chain depth ptr syms start n tail site Hlink δ γ (nest_heap depth tt)
+    (nested_pins depth) (λ _ _, 0) log _ _ _ (suspend_empty start)).
+  by rewrite initial_nested_count.
 Qed.
 
 Corollary counted_nested_safe depth ptr syms start n tail log :
