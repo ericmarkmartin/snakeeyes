@@ -1386,6 +1386,7 @@ theories/Palladium/ExpressionLower.v
 theories/Palladium/ExpressionMachine.v
 theories/Palladium/ExpressionNest.v
 theories/Palladium/ExpressionOwnership.v
+theories/Palladium/ExpressionProduct.v
 theories/Palladium/ExpressionProgress.v
 theories/Palladium/ExpressionRebinding.v
 theories/Palladium/ExpressionRefinement.v
@@ -1428,6 +1429,7 @@ theories/Palladium/FrameOpenTyping.v
 theories/Palladium/FrameOperands.v
 theories/Palladium/FrameOperations.v
 theories/Palladium/FramePositional.v
+theories/Palladium/FrameProduct.v
 theories/Palladium/FrameResults.v
 theories/Palladium/FrameSafety.v
 theories/Palladium/FrameSequences.v
