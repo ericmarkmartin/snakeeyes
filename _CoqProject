@@ -620,6 +620,7 @@ theories/Runtime/ModuleExecution.v
 theories/Runtime/ModuleFunctions.v
 theories/Runtime/ModuleMetadata.v
 theories/Runtime/ModuleNamespace.v
+theories/Runtime/ModulePublish.v
 theories/Runtime/ModuleRemoval.v
 theories/Runtime/ModuleRunner.v
 theories/Runtime/Modules.v
@@ -730,6 +731,8 @@ theories/Runtime/ProxyCallback.v
 theories/Runtime/ProxyExample.v
 theories/Runtime/ProxyIndex.v
 theories/Runtime/ProxyLookup.v
+theories/Runtime/PublishAgreement.v
+theories/Runtime/PublishProgram.v
 theories/Runtime/QueueSchedule.v
 theories/Runtime/QuietEffect.v
 theories/Runtime/RadixRoundTrip.v
@@ -1476,6 +1479,7 @@ theories/Iris/ModuleExecution.v
 theories/Iris/ModuleFunctions.v
 theories/Iris/ModuleMetadata.v
 theories/Iris/ModuleNamespace.v
+theories/Iris/ModulePublish.v
 theories/Iris/ModuleRemoval.v
 theories/Iris/ModuleRunner.v
 theories/Iris/Modules.v
@@ -1599,6 +1603,7 @@ theories/Iris/ProxyObservation.v
 theories/Iris/ProxyRun.v
 theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
+theories/Iris/PublishProgram.v
 theories/Iris/PublishedExecution.v
 theories/Iris/QueueSchedule.v
 theories/Iris/Quiet.v
