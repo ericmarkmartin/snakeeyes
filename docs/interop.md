@@ -300,11 +300,16 @@ C function table. Now `client_echo` reaches the count word in memory.
 The import log stays empty. Only the argument has a physical header in
 this example. The other objects use the runtime graph.
 
-| Safety theorem | Roots for the argument on entry | Low 32 bits before and after a return |
+Each theorem in [EchoPath.v](../implementations/cpython/EchoPath.v)
+combines safety for every execution with a terminating execution from
+the same starting state.
+
+| Theorem | Roots for the argument on entry | Low 32 bits before and after a return |
 | --- | --- | --- |
-| `echo_ordinary` | One | 1 → 2 |
-| `echo_aliased` | Two | 2 → 3 |
-| `echo_saturated` | One, with a saturated count | 4294967295 → 4294967295 |
+| `echo_one` | One | 1 → 2 |
+| `echo_alias` | Two | 2 → 3 |
+| `echo_last_store` | One, with an immortal count | 4294967294 → 4294967295 |
+| `echo_saturated_run` | One, with a saturated count | 4294967295 → 4294967295 |
 
 The returned pointer names the same object in every case. The caller
 keeps its input loan and receives a new root, including at saturation.
@@ -327,9 +332,36 @@ The proof connects three levels of execution.
    `mixed_count_path` relates completed stack runs in both directions
    to the abstract call and an actual Caesium path with the same result.
 
-These safety theorems still allow the stack allocation failure loop.
-The example covers the increment path in the generated Caesium code.
-Executable linking, the rest of the interpreter heap and the concrete
+The witnesses specify the final C state exactly. The function table is
+unchanged. The heap contains just the updated header. All seven stack
+allocations have dead records, including the two integer locals of
+`Py_INCREF`. A subsequent call can reuse the addresses with fresh
+allocation identities.
+
+#### Finding a finite Caesium execution
+
+[NativeExecute.v](../theories/CAPI/NativeExecute.v) searches for a
+path through a subset of Caesium. It takes the generated expression,
+the starting state, a depth limit and a list of proposed stack locations.
+Every successful result carries a proof built from the ordinary Caesium
+steps. [NativeSegment.v](../theories/CAPI/NativeSegment.v) composes the
+steps under their actual evaluation contexts.
+
+* [NativeFrameCheck.v](../theories/CAPI/NativeFrameCheck.v) evaluates
+  arguments in order, substitutes locals, enters the function table
+  body and releases slots on return.
+* [NativeWitness.v](../theories/CAPI/NativeWitness.v) checks provenance,
+  alignment, allocation history, byte ranges and locks.
+  [NativeMemory.v](../theories/CAPI/NativeMemory.v) follows both phases
+  of non-atomic reads and writes.
+* [NativeOperators.v](../theories/CAPI/NativeOperators.v) justifies
+  arithmetic, casts, pointer offsets and null tests using the original
+  operator rules.
+
+The checker rejects a six-slot plan for Echo and reuse of the dead
+allocation identities. Rejection makes no claim about other paths.
+The safety proofs still allow the stack allocation failure loop.
+Executable linking, the rest of the interpreter heap and concrete
 dispatch back into Python remain separate obligations.
 
 ## Repeated crossings of the language boundary

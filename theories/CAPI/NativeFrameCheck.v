@@ -1,0 +1,77 @@
+From caesium Require Import notation.
+From SnakeEyes.CAPI Require Import NativeMachine NativeWitness NativeSegment.
+
+Definition installed (fn : function) (args locals : list loc) :=
+  {| rf_fn := subst_function
+       (zip (fn.(f_args).*1 ++ fn.(f_local_vars).*1) (val_of_loc <$> (args ++ locals))) fn;
+     rf_locs := zip args fn.(f_args).*2 ++ zip locals fn.(f_local_vars).*2 |}.
+
+Definition start (rf : runtime_function) := to_rtstmt rf (Goto rf.(rf_fn).(f_init)).
+
+(* Choose argument locations followed by local locations, but initialize
+   locals before arguments as required by CallS. Each successful block
+   check consumes a fresh allocation ID. *)
+Definition check_entry vf vs σ (slots : list loc) :
+    checked (λ r : answer runtime_function,
+      advances (to_rtexpr (Call (Val vf) (Val <$> vs))) σ (start r.(output)) r.(final)).
+Proof.
+  destruct (pointer vf) as [[[|p|] a] Hf|]; [exact Rejected|exact Rejected| |exact Rejected].
+  destruct (σ.(st_fntbl) !! a) as [fn|] eqn:Hfn; last exact Rejected.
+  pose (args := take (length fn.(f_args)) slots).
+  pose (rest := drop (length fn.(f_args)) slots).
+  pose (locals := take (length fn.(f_local_vars)) rest).
+  destruct (values_fit vs fn.(f_args).*2) as [_ Hv|]; last exact Rejected.
+  destruct (slots_aligned args fn.(f_args).*2) as [_ Ha|]; last exact Rejected.
+  destruct (slots_aligned locals fn.(f_local_vars).*2) as [_ Hl|]; last exact Rejected.
+  destruct (stack_slots σ.(st_heap) locals
+      ((λ p, replicate p.2.(ly_size) MPoison) <$> fn.(f_local_vars)))
+    as [hs Hlocals|]; last exact Rejected.
+  destruct (stack_slots hs args vs) as [hs' Hargs|]; last exact Rejected.
+  refine (Accepted (Answer (installed fn args locals)
+    {| st_heap := hs'; st_fntbl := σ.(st_fntbl) |} (drop (length fn.(f_local_vars)) rest)) _).
+  subst vf. apply expression. unfold start. cbn [output final].
+  eapply (CallS args locals σ hs hs' _ vs (fn_loc a) _ fn); try done.
+  - apply val_to_of_loc.
+  - by rewrite (Forall2_length _ _ _ Ha) length_fmap.
+  - by rewrite (Forall2_length _ _ _ Hl) length_fmap.
+Defined.
+
+Definition check_exit rf v σ (slots : list loc) :
+    execution (to_rtstmt rf (Return (Val v))) σ.
+Proof.
+  destruct (pop_slots σ.(st_heap) rf.(rf_locs)) as [hs Hs|]; last exact Rejected.
+  refine (Accepted (Answer v {| st_heap := hs; st_fntbl := σ.(st_fntbl) |} slots) _).
+  by apply statement, ReturnS.
+Defined.
+
+Definition in_call f vs (es : list expr) :=
+  Expr (RTCall (of_val f) ((Expr <$> (RTVal <$> vs)) ++ (to_rtexpr <$> es))).
+
+Lemma in_call_end f vs :
+  advances (in_call f vs []) = advances (to_rtexpr (Call (Val f) (Val <$> vs))).
+Proof. unfold in_call. cbn [to_rtexpr]. by rewrite app_nil_r -!list_fmap_compose. Qed.
+
+Lemma in_call_next f vs e es σ v τ :
+  advances (to_rtexpr e) σ (of_val v) τ ->
+  advances (in_call f vs (e :: es)) σ (in_call f (vs ++ [v]) es) τ.
+Proof.
+  intros H. unfold in_call. rewrite !fmap_app -app_assoc.
+  exact (inside (ExprCtx (CallRCtx f vs (to_rtexpr <$> es))) _ _ _ _ H).
+Qed.
+
+(* Evaluate each argument once. Its successor sees the resulting heap
+   and consumes only the remaining slots. *)
+Definition expr_runner := ∀ e σ, list loc -> execution (to_rtexpr e) σ.
+Definition stmt_runner := ∀ rf s σ, list loc -> execution (to_rtstmt rf s) σ.
+
+Fixpoint check_arguments (run : expr_runner) f vs es σ (slots : list loc) {struct es} :
+    checked (λ r : answer (list val), advances (in_call f vs es) σ
+      (to_rtexpr (Call (Val f) (Val <$> r.(output)))) r.(final)).
+Proof.
+  destruct es as [|e es].
+  - refine (Accepted (Answer vs σ slots) _). rewrite in_call_end. apply stay.
+  - destruct (run e σ slots) as [r Hr|]; last exact Rejected.
+    destruct (check_arguments run f (vs ++ [r.(output)]) es r.(final) r.(unused))
+      as [rs Hrs|]; last exact Rejected.
+    refine (Accepted rs _). eapply follow; last exact Hrs. by apply in_call_next.
+Defined.
