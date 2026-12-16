@@ -1473,6 +1473,7 @@ theories/Palladium/FrameStackRuns.v
 theories/Palladium/FrameStackWP.v
 theories/Palladium/FrameSteps.v
 theories/Palladium/FrameSweep.v
+theories/Palladium/FrameThunk.v
 theories/Palladium/FrameTrace.v
 theories/Palladium/FrameTransfer.v
 theories/Palladium/FrameTyping.v
@@ -1549,6 +1550,8 @@ theories/Palladium/NamedFrames.v
 theories/Palladium/NamedRuns.v
 theories/Palladium/NamedTrace.v
 theories/Palladium/NamedUpdate.v
+theories/Palladium/NestedCalls.v
+theories/Palladium/NestedGraph.v
 theories/Palladium/ObjectAnalysis.v
 theories/Palladium/ObjectBranch.v
 theories/Palladium/ObjectCatchChecks.v
@@ -2020,6 +2023,8 @@ examples/c_functions/MixedPrograms.v
 examples/c_functions/MixedRefinement.v
 examples/c_functions/MixedSafety.v
 examples/c_functions/MixedWP.v
+examples/c_functions/NestedExecution.v
+examples/c_functions/NestedSafety.v
 examples/c_functions/Proof.v
 examples/c_functions/Stack.v
 examples/calls/Code.v

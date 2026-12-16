@@ -117,6 +117,41 @@ else:
 assert events == ["called", "called", "raised"]
 assert sys.getrefcount(value) == before
 
+
+# Mirror the alternating stack in NestedSafety.v. Each nullary frame
+# captures a particular callable and a particular argument.
+def thunk(fn, argument):
+    def run():
+        return fn(argument)
+
+    return run
+
+
+for depth in (0, 2, 20):
+    returning = thunk(echo_fn, value)
+    raising = thunk(relay, None)
+    for _ in range(depth):
+        returning = thunk(relay, returning)
+        raising = thunk(relay, raising)
+    saved = sys.getrefcount(value)
+    result = relay(returning)
+    assert result is value and sys.getrefcount(value) == saved + 1
+    del result
+    assert sys.getrefcount(value) == saved
+    try:
+        relay(raising)
+    except TypeError as exc:
+        tb = exc.__traceback__.tb_next
+        for _ in range(depth + 1):
+            assert tb.tb_frame.f_code is raising.__code__
+            tb = tb.tb_next
+        assert tb is None
+    else:
+        raise AssertionError("a non-callable reached through relays must raise")
+    del returning, raising
+assert sys.getrefcount(value) == before
+
+
 # The old descriptor is acquired before the primary getter runs. A
 # class mutation during that getter must survive either kind of exit.
 def check_reentrant_lookup(missing, keep_owner):

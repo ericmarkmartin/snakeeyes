@@ -290,3 +290,78 @@ uses the abstract object graph for their imported operations. It
 does not interpret the internals of CPython's vectorcall dispatcher
 or reference counter on this mixed stack. Those implementation WPs
 and their physical premises are described [above](#what-is-linked).
+
+## Repeated crossings of the language boundary
+
+Suppose a Python program uses the two abstract extensions and we want
+to install the generated methods. Calls can now leave several C frames
+suspended. Requiring an inner call to return exactly the same Caesium
+state would exclude a successful inner `echo`. It frees its argument
+slots, but Caesium retains records of past allocations.
+
+[NativeHistory.v](../theories/CAPI/NativeHistory.v) specifies what must
+survive a call. The function table and heap bytes are unchanged, each
+old allocation record is still present, and a valid heap remains valid.
+[NativeResume.v](../theories/CAPI/NativeResume.v) uses these facts to
+release a suspended caller's parameters. The Python world is separate
+and may change on either exit.
+
+The proofs work for arbitrary Python frame registries that dispatch
+these native methods only at unary calls. The retained-reference
+operation may update the binding's private state while preserving the
+abstract world.
+
+| Result | What it guarantees |
+| --- | --- |
+| [`projected_termination`](../examples/c_functions/CallbackProjection.v) | Every completed generated execution gives an abstract execution with the same object or exception and final Python world. |
+| [`realized_termination`](../examples/c_functions/CallbackRealization.v) | For each abstract execution there is a finite amount of free native space sufficient to construct a matching generated execution. |
+| [`generated_calls`](../examples/c_functions/CallbackGraph.v) | Given the frame proofs, Iris establishes the recursive call contract with graph roots and the static method table. |
+| [`generated_refinement`](../examples/c_functions/CallbackSafety.v) | For checked call expressions, a client can supply an abstract postcondition proof and an abstract completion. All generated runs are safe, all completions satisfy that postcondition, and sufficient space gives a completion. |
+
+The last two statements use the fallback that raises a designated live
+exception for an unknown callable or unsupported arity. The checker
+handles locals, constants, name literals and nested calls. Effectful
+operations such as field reads need additional frame evidence.
+
+[NativeCapacity.v](../theories/CAPI/NativeCapacity.v) reserves 16
+aligned bytes per simultaneously active method on the target ABI.
+Sequential calls can reuse the same bytes with fresh allocation
+identities. A suspended relay adds one frame to its callee's bound.
+The space premise is only for constructing a witness. Even with enough
+space, the machine can take the allocation failure loop.
+
+### A Python callback that enters C again
+
+[NestedCalls.v](../theories/Palladium/NestedCalls.v) proves the
+abstract result first. For a depth of two, a successful run has this
+call sequence.
+
+```text
+Python caller
+  C relay(thunk_2)
+    Python thunk_2
+      C relay(thunk_1)
+        Python thunk_1
+          C relay(thunk_0)
+            Python thunk_0
+              C echo(value)
+```
+
+Each [thunk](../theories/Palladium/FrameThunk.v) loads two rooted
+constants and calls the first with the second as its argument.
+[NestedGraph.v](../theories/Palladium/NestedGraph.v) constructs a finite
+closed heap with separate callable and code identities for each thunk.
+The failing variant replaces the last echo with a relay to an
+unsupported object. That exception passes unchanged through every
+saved C and Python continuation.
+
+[`nested_safe` and `nested_returns`](../examples/c_functions/NestedSafety.v)
+cover every finite depth `d`. The first proves safety and the precise
+result. The second uses [the binding's trace](../examples/c_functions/NestedExecution.v)
+to exhibit a run given space for `d + 2` methods. Echo records exactly
+one increment on the original object. The failing variant records none.
+`nested_verified` checks both variants at depth two from the concrete
+empty heap, including the allocation bound and method table.
+[Native tests](../examples/c_functions/check_c_functions.py) exercise
+depths 0, 2 and 20 against CPython and check result identity, reference
+counts and traceback depth.

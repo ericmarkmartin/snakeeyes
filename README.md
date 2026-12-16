@@ -10,8 +10,11 @@ pending errors.
 call contract. A [mixed execution proof](docs/interop.md#safety-of-the-mixed-program)
 follows a Palladium caller into a generated Caesium function and back
 into Python. It tracks the suspended C frame, object ownership, a class
-mutation and the original exception identity. The C API imports have
-abstract contracts. Separate proofs cover selected CPython bodies.
+mutation and the original exception identity.
+[Repeated reentry](docs/interop.md#repeated-crossings-of-the-language-boundary)
+is verified at arbitrary nesting depth for two generated extensions.
+The C API imports have abstract contracts. Separate proofs cover
+selected CPython bodies.
 
 [Palladium](docs/palladium.md) is an experimental runtime language that
 shares SnakeEyes' Iris ownership rules and size contract. Its typing
@@ -76,8 +79,9 @@ Both exits preserve the caller's loans. [The generated C proofs](examples/c_func
 connect completed `echo` and `relay` calls to matching stack executions.
 The [CPython specialization](implementations/cpython/StackClients.v)
 uses the extracted reference increment and no-argument call bodies.
-Concrete callback implementations and executable linking to Caesium
-remain open.
+The [mixed stack](examples/c_functions/NestedSafety.v) executes the
+generated methods with abstract imports. Linking the concrete CPython
+imports into that stack remains open.
 
 ## Check the proofs
 
