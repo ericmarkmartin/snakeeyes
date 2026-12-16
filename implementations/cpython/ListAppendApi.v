@@ -40,12 +40,32 @@ Section ListAPI.
   Definition resize_allowed :=
     ∀ w rw, on_index_error effects ResizeFailed w (selected_error interp rw) w.
 
-  Theorem wp_PyList_Append env e api :
-    resize_allowed -> list_append_code env e api -∗ append_spec runtime receiver arrays api.
+  (* Keep the pool explicit for clients that need the identity of the
+     exception and the state of the reserve after a failed allocation. *)
+  Definition at_pool rw := list_runtime token γ η ptr outside resident
+    (λ actual err, (⌜actual = rw⌝ ∗ reserve actual err)%I).
+
+  Lemma reveal_pool w err :
+    runtime w err ⊣⊢ ∃ rw, at_pool rw w err.
   Proof.
-    intros Hallowed. iIntros "(#Hentries & #Hgrow & #Hdec & #Htest & #Hservices) !>"
-      (p q x y items w Hitems) "Hp Hq Hw".
-    iDestruct "Hw" as (roots rw Hresident) "(Hseq & Hcounts & Hupper & Hrows & Hpool)".
+    iSplit.
+    - iIntros "H". iDestruct "H" as (roots rw Hr) "(Hs & Hc & Hu & Hl & Hp)".
+      iExists rw, roots, rw. by iFrame.
+    - iIntros "H". iDestruct "H" as (rw roots actual Hr) "(Hs & Hc & Hu & Hl & _ & Hp)".
+      iExists roots, actual. by iFrame.
+  Qed.
+
+  Lemma wp_append_pool env e api p q x y items w rw :
+    contents arrays ListPayload w x = Some items ->
+    list_append_code env e api -∗ receiver p x -∗ receiver q y -∗ at_pool rw w None -∗
+    WP call_pair api p q {{ v, receiver p x ∗ receiver q y ∗
+      ((⌜val_to_Z v i32 = Some 0⌝ ∗ ∃ after,
+        ⌜append_call arrays x items w y (Returned tt) after⌝ ∗ at_pool rw after None) ∨
+       (⌜val_to_Z v i32 = Some (-1)⌝ ∗ at_pool (consume_reserve rw) w
+          (Some (selected_error interp rw)))) }}.
+  Proof.
+    iIntros (Hitems) "(#Hentries & #Hgrow & #Hdec & #Htest & #Hservices) Hp Hq Hw".
+    iDestruct "Hw" as (roots actual Hresident) "(Hseq & Hcounts & Hupper & Hrows & -> & Hpool)".
     iDestruct (list_handle_live _ _ _ _ _ _ _ _ Hresident with "Hseq Hp") as %[-> _].
     iDestruct (list_handle_live _ _ _ _ _ _ _ _ Hresident with "Hseq Hq") as %[-> Hy].
     iDestruct (open_list_row _ _ _ _ _ _ _ Hitems with "Hrows") as (header Hrow)
@@ -70,9 +90,7 @@ Section ListAPI.
       iAssert (stored_list token ptr x header items) with "[Htype Hflags Hheader Hslots]" as "Hentry".
       { iExists base, cap, flags. by iFrame. }
       iPoseProof (close_list_row _ _ _ _ _ _ _ _ Hrow with "Hpub Hentry Hrest") as "Hrows".
-      iModIntro. iExists (Raised (selected_error interp rw)), w.
-      iSplit; first by iPureIntro; apply InsertFailed, Hallowed.
-      iSplit; first done. iExists roots, (consume_reserve rw). by iFrame.
+      iModIntro. iRight. iSplit; first done. iExists roots, (consume_reserve rw). by iFrame.
     - iDestruct "Hfresh" as (fresh) "(_ & Hheader & Hslots & Hpool)".
       iDestruct "Hrestore" as "[_ Hok]". iDestruct ("Hok" with "Hlo Hhi") as "[Hcounts Hupper]".
       iDestruct (transfer_append _ _ _ _ _ _ _ _ Hx with "Hcounts Hupper") as "[Hcounts Hupper]".
@@ -82,9 +100,24 @@ Section ListAPI.
       { iExists fresh, (after_capacity (length items) cap), flags.
         rewrite fmap_app length_app Nat2Z.inj_add. by iFrame. }
       iPoseProof (update_list_row with "Hpub Hentry Hrest") as "Hrows".
-      iModIntro. iExists (Returned tt), (put_payload w x header (Published ListPayload (items ++ [y]))).
-      iSplit; first done. iSplit; first done. iExists roots, rw.
+      iModIntro. iLeft. iSplit; first done.
+      iExists (put_payload w x header (Published ListPayload (items ++ [y]))).
+      iSplit; first done. iExists roots, rw.
       iSplit; first by iPureIntro; apply residents_put.
       by iFrame.
+  Qed.
+
+  Theorem wp_PyList_Append env e api :
+    resize_allowed -> list_append_code env e api -∗ append_spec runtime receiver arrays api.
+  Proof.
+    intros Hallowed. iIntros "#Hcode !>" (p q x y items w Hitems) "Hp Hq Hw".
+    iDestruct (reveal_pool with "Hw") as (rw) "Hw".
+    iPoseProof (wp_append_pool _ _ _ _ _ _ _ _ _ _ Hitems with "Hcode Hp Hq Hw") as "H".
+    iApply (wp_wand with "H"). iIntros (v) "($ & $ & [[%Hv H]|[%Hv Hw]])".
+    - iDestruct "H" as (after Hstep) "Hw". iExists (Returned tt), after.
+      iSplit; first done. iSplit; first done. rewrite reveal_pool. by iExists rw.
+    - iExists (Raised (selected_error interp rw)), w.
+      iSplit; first by iPureIntro; apply InsertFailed, Hallowed.
+      iSplit; first done. rewrite reveal_pool. by iExists (consume_reserve rw).
   Qed.
 End ListAPI.

@@ -3163,3 +3163,4 @@ implementations/cpython/DiagnosticOutcome.v
 implementations/cpython/ListDiagnosticFormat.v
 implementations/cpython/TupleFormat.v
 implementations/cpython/TupleSliceCode.v
+implementations/cpython/ListAliasAppend.v
