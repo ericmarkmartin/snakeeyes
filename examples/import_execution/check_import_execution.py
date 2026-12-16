@@ -491,3 +491,145 @@ try:
 finally:
     external._fix_up_module = original_fixup
     sys.modules.pop(spelling, None)
+
+
+# The first part of publish decodes a filesystem filename. Only the
+# second part interprets those bytes as the UTF-8 import name.
+class CompileDenied(Exception):
+    pass
+
+
+observing = False
+compile_log = []
+module_refs = []
+code_refs = []
+
+
+def retire_code(_):
+    removed = sys.modules.pop(name, None)
+    compile_log.append(("retired", removed is not None))
+
+
+def remember():
+    code_refs.append(weakref.ref(sys._getframe(1).f_code, retire_code))
+    compile_log.append("executed")
+
+
+class RetireDictionary:
+    def __del__(self):
+        saved = sys.modules.pop(name, None)
+        compile_log.append(("namespace dropped", saved is code_refs[-1]()))
+
+
+def publish_code():
+    sys.modules[name] = sys._getframe(1).f_code
+
+
+def audit_publish(event, args):
+    if not observing or event != "compile" or args[1] != filename:
+        return
+    source, path = args
+    compile_log.append((source, path))
+    if path == name:
+        made = types.ModuleType(name)
+        made.remember = remember
+        if source == b"remember(); publish_code()":
+            made.publish_code = publish_code
+            made.marker = RetireDictionary()
+        sys.modules[name] = made
+        module_refs.append(weakref.ref(made))
+        if source == b"deny()":
+            raise CompileDenied
+
+
+sys.addaudithook(audit_publish)
+try:
+    observing = True
+    filename = os.fsdecode(b"\xff")
+    try:
+        publish(b"pass", b"\xff")
+    except UnicodeDecodeError:
+        assert compile_log == [(b"pass", filename)]
+    else:
+        raise AssertionError("the importer accepted a non-UTF-8 module name")
+
+    compile_log.clear()
+    filename = "_snakeeyes_generation_failure"
+    assert filename not in sys.modules
+    try:
+        publish(b"return", filename.encode())
+    except SyntaxError as failure:
+        assert failure.msg == "'return' outside function"
+        assert compile_log == [(b"return", filename)] and filename not in sys.modules
+    else:
+        raise AssertionError("top-level return unexpectedly compiled")
+
+    # Both pointers alias. The module contains a binding for the
+    # identifier that doubles as its own name and source expression.
+    filename = os.fsdecode(octets)
+    compile_log.clear()
+    shared = types.ModuleType(spelling)
+    setattr(shared, spelling, 123)
+    shared.__builtins__ = vars(builtins)
+    sys.modules[spelling] = shared
+    assert publish(buffer, buffer) is shared
+    assert compile_log == [(octets, filename)] and buffer.raw == octets + b"\0"
+
+    # An audit callback can insert a module, including on an exit
+    # that never reaches the importer. There is no import rollback.
+    filename = name
+    for invalid, reason in [(b"deny()", CompileDenied), (b"x =", SyntaxError)]:
+        compile_log.clear()
+        try:
+            publish(invalid, key)
+        except reason:
+            assert compile_log == [(invalid, filename)]
+            assert sys.modules.pop(name) is module_refs[-1]()
+        else:
+            raise AssertionError("compilation unexpectedly completed")
+
+    compile_log.clear()
+    assert publish(b"pass", key) is module_refs[-1]() is sys.modules.pop(name)
+    assert compile_log == [(b"pass", filename)]
+
+    # A weak observer of the code object evicts the module when the
+    # temporary code dies. The result holds it independently by then.
+    compile_log.clear()
+    kept = publish(b"remember()", key)
+    assert compile_log == [(b"remember()", filename), "executed", ("retired", True)]
+    assert kept is module_refs[-1]() and code_refs[-1]() is None and name not in sys.modules
+    del kept
+    gc.collect()
+    assert module_refs[-1]() is None
+
+    # The object returned by import can even be the temporary code.
+    # A namespace finalizer removes the cache entry after the read.
+    compile_log.clear()
+    source = b"remember(); publish_code()"
+    same_code = publish(source, key)
+    assert same_code is code_refs[-1]() and isinstance(same_code, types.CodeType)
+    assert name not in sys.modules and module_refs[-1]() is None
+    assert compile_log == [(source, filename), "executed", ("namespace dropped", True)]
+    del same_code
+    gc.collect()
+    assert code_refs[-1]() is None and compile_log[-1] == ("retired", False)
+
+    # The client still drops the code on an exceptional return, but
+    # the traceback retains another reference until the handler exits.
+    compile_log.clear()
+    source = b"remember(); raise LookupError('publish test')"
+    try:
+        publish(source, key)
+    except LookupError as error:
+        assert error.args == ("publish test",) and name not in sys.modules
+        assert code_refs[-1]() is not None
+        assert compile_log == [(source, filename), "executed"]
+    else:
+        raise AssertionError("evaluation failure was suppressed")
+    gc.collect()
+    assert code_refs[-1]() is None
+    assert compile_log[-1] == ("retired", False)
+finally:
+    observing = False
+    sys.modules.pop(name, None)
+    sys.modules.pop(spelling, None)

@@ -31,6 +31,11 @@ Inductive mode :=
 Inductive event :=
   | NameBytes (raw : text)
   | FileBytes (raw : text)
+  | OpenArena
+  | AuditSource (raw : text) (filename : nat)
+  | ParseSource
+  | EmitCode
+  | RecycleArena (error : option nat)
   | InferSource (cached bootstrap : nat)
   | ClearInference (error : nat)
   | Probe (d n : nat)

@@ -733,6 +733,8 @@ theories/Runtime/ProxyIndex.v
 theories/Runtime/ProxyLookup.v
 theories/Runtime/PublishAgreement.v
 theories/Runtime/PublishProgram.v
+theories/Runtime/PublishScene.v
+theories/Runtime/PublishTrace.v
 theories/Runtime/QueueSchedule.v
 theories/Runtime/QuietEffect.v
 theories/Runtime/RadixRoundTrip.v
@@ -1609,6 +1611,7 @@ theories/Iris/ProxyRun.v
 theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
 theories/Iris/PublishBinding.v
+theories/Iris/PublishExample.v
 theories/Iris/PublishExport.v
 theories/Iris/PublishProgram.v
 theories/Iris/PublishServices.v
@@ -3585,6 +3588,7 @@ examples/import_execution/Cases.v
 examples/import_execution/Code.v
 examples/import_execution/Execution.v
 examples/import_execution/Proof.v
+examples/import_execution/PublishCases.v
 examples/import_execution/Published.v
 examples/import_hooks/Cases.v
 examples/import_hooks/Code.v

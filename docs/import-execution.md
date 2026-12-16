@@ -349,3 +349,37 @@ multiset behind the public state. This path exercises publication,
 resolution and release between the two calls. It implements the same
 contract as the direct graph program. Linking the generated client to
 physical CPython functions still requires proofs of those C services.
+
+### Publication traces
+
+[Twelve schedules](../theories/Runtime/PublishScene.v) exercise partial
+construction, two different decodes of the same bytes and callbacks that
+change the module table. [PublishTrace](../theories/Runtime/PublishTrace.v)
+checks their complete event histories. Failure to allocate the arena
+releases just the filename. Rejection by an audit callback first frees
+the arena, then releases the filename. The callback's module insertion
+survives, as import has never begun. A later failure decoding the UTF-8
+name releases the issued code with that failure still pending.
+
+The [graph fixture](../theories/Iris/PublishExample.v) starts with one
+caller occurrence for the interpreter table. It exercises all three
+individual services and can drop its result to return to that initial
+multiset. [PublishCases](../examples/import_execution/PublishCases.v)
+checks matching outcomes for the generated client under its C service
+contracts, including one fraction used for both source and name.
+
+In the self-return case, module code replaces its cache entry with its
+own code object. The importer takes a strong result. A namespace finalizer
+removes the cache entry before the client releases its temporary. The
+caller still owns the result, even though the two references designate
+the same object.
+
+The [native test](../examples/import_execution/check_import_execution.py)
+uses a compile audit hook, namespace finalizers and weak references to
+observe these orderings on the pinned interpreter. It also checks that
+the code can die on the client's release, or stay alive through a
+traceback after an evaluation error. A release in the abstract history
+records a reference being dropped. The counted model covers service
+loans and the exception indicator. Traceback edges and exactly when a
+weak observer runs are external callback behavior. The test runs in
+its own process and disables its audit hook after these cases.
