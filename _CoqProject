@@ -1190,6 +1190,7 @@ theories/Iris/TypeInfo.v
 theories/Iris/TypeSpec.v
 theories/Iris/UTF8Roundtrip.v
 theories/Iris/UnicodeErrors.v
+theories/Iris/UnicodeSteps.v
 theories/Iris/VariadicCalls.v
 theories/Iris/VectorArguments.v
 theories/Iris/VectorCall.v
@@ -1212,6 +1213,7 @@ theories/Iris/WithIterator.v
 theories/Iris/WriteLoan.v
 theories/Iris/WriteThenDelete.v
 theories/Iris/Writer.v
+theories/Iris/WriterHandle.v
 theories/Iris/WriterLink.v
 theories/Iris/WriterPut.v
 theories/Iris/WriterString.v
@@ -1540,6 +1542,7 @@ theories/CAPI/Floating.v
 theories/CAPI/ForkHooks.v
 theories/CAPI/FormatArgs.v
 theories/CAPI/FormatReader.v
+theories/CAPI/FormatUnpack.v
 theories/CAPI/FormattedErrors.v
 theories/CAPI/FormattedObjects.v
 theories/CAPI/Forward.v
@@ -1675,6 +1678,7 @@ theories/CAPI/TypeInfo.v
 theories/CAPI/TypeSpec.v
 theories/CAPI/UTF8Roundtrip.v
 theories/CAPI/Unary.v
+theories/CAPI/UnicodeDispatch.v
 theories/CAPI/UnicodeErrors.v
 theories/CAPI/UnicodeFormat.v
 theories/CAPI/UnicodeLink.v
