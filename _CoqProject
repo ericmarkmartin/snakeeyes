@@ -338,6 +338,7 @@ theories/Runtime/ExtensionDef.v
 theories/Runtime/FactoryCount.v
 theories/Runtime/FactoryMeasure.v
 theories/Runtime/FallibleAppend.v
+theories/Runtime/FallibleBuild.v
 theories/Runtime/FastInput.v
 theories/Runtime/FileObjects.v
 theories/Runtime/FilteredLookup.v
@@ -1015,6 +1016,7 @@ theories/Iris/FactoryFamily.v
 theories/Iris/FactoryMeasure.v
 theories/Iris/FactoryRun.v
 theories/Iris/FallibleAppend.v
+theories/Iris/FallibleBuild.v
 theories/Iris/FastInput.v
 theories/Iris/FastProgram.v
 theories/Iris/FileObjects.v
@@ -2540,6 +2542,7 @@ theories/CAPI/ExceptionSetup.v
 theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExportResize.v
 theories/CAPI/ExtensionDef.v
+theories/CAPI/FallibleBuild.v
 theories/CAPI/FileObjects.v
 theories/CAPI/FloatText.v
 theories/CAPI/Floating.v
@@ -2932,6 +2935,7 @@ examples/construction/Code.v
 examples/construction/Observer.v
 examples/construction/Proof.v
 examples/construction/Setup.v
+examples/construction/Witness.v
 examples/conversion/BufferCases.v
 examples/conversion/Cached.v
 examples/conversion/Code.v
