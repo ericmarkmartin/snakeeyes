@@ -96,6 +96,23 @@ assert whole is pair and sys.getrefcount(pair) == count + 1
 del whole
 assert sys.getrefcount(pair) == count
 assert tuples(pair, 2, 1) == ()
+
+# A negative stop on an exact empty receiver normalizes to a full span.
+empty = ()
+assert tuples(empty, -sys.maxsize - 1, -1) is empty
+assert tuples(pair, len(pair), sys.maxsize) is empty
+
+# A partial copy keeps its own reference for each occurrence.
+member = object()
+source = (None, member, member, None)
+before = sys.getrefcount(member)
+part = tuples(source, 1, 3)
+assert len(part) == 2 and part[0] is part[1] is member
+assert sys.getrefcount(member) == before + 2
+del part
+assert sys.getrefcount(member) == before
+assert tuples(source, 3, -1) is empty
+assert sys.getrefcount(member) == before
 assert concrete(xs, -2, -1) == [] and abstract(xs, -2, -1) == [1]
 assert delete(xs, -2, -1) == 0 and xs == [1, 3, 3]
 ys = [8, 9]

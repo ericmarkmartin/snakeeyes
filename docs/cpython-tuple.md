@@ -246,6 +246,54 @@ immortality specialization. The list remains reachable through the
 tuple and both caller roots for the list are gone. The proof keeps the
 tuple row and its root. It makes no claim about cycle collection.
 
+## Slicing a published tuple
+
+The `tupleslice` extraction checks the pinned `PyTuple_GetSlice` and
+`tupleslice` signatures and the helpers used on both routes.
+[TupleSliceDispatch](../implementations/cpython/TupleSliceDispatch.v)
+checks for NULL and the tuple feature bit, with an explicit diagnostic
+call at `Objects/tupleobject.c:435` on rejection.
+[TupleSliceEntry](../implementations/cpython/TupleSliceEntry.v) links the
+accepted route through the two extracted bodies. A tuple subclass has
+the feature bit and can still fail the subsequent exact-type comparison.
+
+For a tuple of length `n`, CPython computes `lo = max(0, i)` and
+`hi = max(lo, min(j, n))`. [TupleSliceSegment](../implementations/cpython/TupleSliceSegment.v)
+proves `hi - lo` equals the length of the API's clipped `segment`,
+including reversed intervals and starts beyond the end. A complete
+normalized span of an exact tuple returns the receiver with an extra
+root. A subclass takes the copy path even for a complete span.
+[TupleSliceRows](../implementations/cpython/TupleSliceRows.v) proves the
+class test from live headers, runs the actual retain or
+`_PyTuple_FromArray` path and returns the original array fraction.
+The copy uses a reversible loan of the selected cells. Repeated values
+are retained once per occurrence. The source row also returns on
+allocation failure. The copy route inherits the allocation, tracking
+and empty-singleton premises of [TupleResult](../implementations/cpython/TupleResult.v).
+
+The pointer bound matters separately from the count. CPython forms
+`a->ob_item + lo` before the callee can branch on zero length.
+[TupleSliceCopy](../implementations/cpython/TupleSliceCopy.v) derives
+validity for pointer formation when `lo ≤ max(1, n)` from the supplied
+row. For positive `n` the one-past pointer at `n` is sufficient, since
+the copy reads no cells there. For `n = 0`, the proof requires the full
+32-byte tuple layout with its declared `ob_item[1]`, which also justifies
+an offset of one. Greater offsets require independent evidence that
+the computed pointer lies within or one past the allocation in Caesium.
+An empty interval alone cannot establish it. The native checks use
+starts at or below the logical end.
+
+[TupleSliceModel](../implementations/cpython/TupleSliceModel.v) connects
+the implementation result to `slice_get` with `storage_arrays` and
+`tuple_materialized`. For an exact empty receiver and a negative stop,
+the normalized span can be full while the generic relation uses its
+empty-copy clause. The refinement assumes that an exact empty receiver
+is the canonical singleton. [TupleSliceClients](../implementations/cpython/TupleSliceClients.v)
+links the generated Stable ABI `client_tuple_slice` to that postcondition
+for the stated bounds. Its separate reuse theorem needs neither the
+singleton premise nor allocation services. Its copy theorem exposes
+the full output row, singleton or failure resources.
+
 ## Creating private tuples
 
 The `tuplenew` extraction takes `PyTuple_New`, `PyTuple_SetItem` and
