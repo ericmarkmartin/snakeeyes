@@ -124,6 +124,35 @@ checks capture, entry and final cleanup, and [ManagerHistory.v](../examples/c_fu
 assembles the individual histories. The history result for every
 completion holds without the space premise.
 
+### Reading the field before entry
+
+The [two checked statements](palladium.md#checking-the-manager-expression)
+run their header and suite on this same stack. In
+[WithBindings.v](../examples/c_functions/WithBindings.v), `statement_runs`
+relates completed executions to the named statements.
+[WithContract.v](../examples/c_functions/WithContract.v) proves their
+public Iris contract across the generated methods.
+[WithHistory.v](../examples/c_functions/WithHistory.v) composes the
+header and manager histories and skips the second action if the
+header fails.
+
+With a successful getter and Echo as the body,
+[`statement_comparison`](../examples/c_functions/WithVerification.v)
+exhibits both runs from the initial C state.
+
+| Statement | Exit saved | Retains, newest first | Completion |
+| --- | --- | --- | --- |
+| `with x as x: return body(x)` | 5 | `[12, 2]` | Return 2 |
+| `with x.field as x: return body(x)` | 14 | `[2]` | Raise 13 |
+
+Each log records the actual increment imports. In the second run
+Echo already retained 2 when the replacement exit failed. The
+statement releases both the bound local and the discarded answer
+through the logical ownership protocol. The private history records
+increments only, so it cannot be used as a count of live roots.
+
+### Continuing after suppression
+
 For [two blocks](palladium.md#when-a-suppressed-exception-resumes-execution)
 [CompiledSuppression.v](../examples/c_functions/CompiledSuppression.v)
 applies the same client proof to this binding.

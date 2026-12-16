@@ -2387,6 +2387,7 @@ theories/Palladium/WithEffects.v
 theories/Palladium/WithExamples.v
 theories/Palladium/WithLink.v
 theories/Palladium/WithProgram.v
+theories/Palladium/WithProjection.v
 theories/Palladium/WithSafety.v
 theories/Palladium/WithSource.v
 theories/Palladium/WithTransfer.v
@@ -2785,6 +2786,10 @@ examples/c_functions/Stack.v
 examples/c_functions/SuppressionHistory.v
 examples/c_functions/SuppressionVerification.v
 examples/c_functions/TraceBounds.v
+examples/c_functions/WithBindings.v
+examples/c_functions/WithContract.v
+examples/c_functions/WithHistory.v
+examples/c_functions/WithVerification.v
 examples/calls/Code.v
 examples/calls/Constructors.v
 examples/calls/Proof.v

@@ -2177,6 +2177,14 @@ even when it differs from the input.
   initializes one graph with the caller's enclosing handler slots
   and checks liveness on every normal and exceptional completion.
 
+[WithProjection.v](../theories/Palladium/WithProjection.v) transfers
+these requirements to a runtime with private state. Entry can
+mutate that state. The suite gets the world that actually resulted
+from entry. The caller recovers the public postcondition on either
+outcome. The [generated C instance](compiled-callbacks.md#reading-the-field-before-entry)
+runs both headers, the suite and the saved Python methods on the same
+stack as Echo. It retains the native history across exceptions.
+
 #### When a suppressed exception resumes execution
 
 The body of each block tries to return. Only suppression can reach
