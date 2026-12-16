@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Result Objects BufferExports BufferAccess.
 From SnakeEyes.Iris Require Import Contract Ownership BufferExports BufferAccess.
 From SnakeEyes.CAPI Require Import BufferAccess.
 From SnakeEyes.CPython Require Import ReferenceCounts ReleaseCode Release ReleaseCounts
-  BufferCode BufferStorage BufferRegistration BufferRelease BufferFillOwner BufferInstall BytesHeap.
+  BufferCode BufferStorage BufferRegistration BufferRelease BufferFillOwner BufferInstall BufferOwner BytesHeap BytesAccess.
 
 Section Owner.
   Context {E : Type}
@@ -58,35 +58,24 @@ Section Owner.
     fntbl_entry check impl_snakeeyes_immortal_bit -∗
     drop_owner owner_model owner_runtime owner_reference dec.
   Proof.
-    iIntros "#Hdec #Hcheck !>" (h y w err _) "[-> Howner] Hw".
-    iApply (release_nonnull with "Hdec Hcheck").
-    iApply (counted_release_one γ ptr outside capsule (λ _ _ _ _, False)
-      dealloc h x w err with "[] Howner Hw").
-    iIntros (roots o _ Hnone _) "Hstore _ Hrest _".
-    iDestruct "Hrest" as "(_ & _ & _ & _ & Hroot & _)".
-    iDestruct (root_present with "Hstore Hroot") as %Hin. contradiction.
+    iApply (drop_pinned_owner owner_model γ ptr outside capsule x _ _ _ eq_refl).
+    intros w err. by iIntros "(_ & _ & _ & _ & $ & _)".
   Qed.
 
   Lemma owner_methods :
     ⊢ release_methods owner_model owner_runtime ptr start auxiliary owner_ticket locate.
   Proof.
-    iIntros "!>" (p i w err) "[Hfields [%Hx Hticket]] Hw".
-    iDestruct (known_owner d γ κ ptr outside keep_owner fmt p i w err
-      with "[$Hfields $Hticket] Hw") as %[Hbytes Hlive].
-    iApply (bytes_loan _ _ _ _ _ _ _ _ _ _ true
-      (active (view_fields ptr start auxiliary) owner_ticket p i) Hbytes Hlive
-      with "Hw [$Hfields $Hticket]"). done.
+    iApply (pin_methods owner_model owner_runtime ptr start auxiliary
+      (export_ticket γ κ) locate x). iApply bytes_release_methods.
   Qed.
 
   Lemma retire_owner :
     ⊢ retire_without_hook owner_model owner_runtime owner_reference ptr auxiliary owner_ticket.
   Proof.
-    iIntros "!>" (p i w err Hnone) "Haux [%Hx Hticket] Hw".
-    iPoseProof (registered_retirement γ κ ptr outside payload owner_model auxiliary
-      with "[]") as "#Hretire".
-    { iIntros "!>" (q j) "[_ Htail]". by iApply (installed_suffix with "Htail"). }
-    iMod ("Hretire" $! p i w err with "[//] Haux Hticket Hw") as "(Htail & Howner & Hw)".
-    iModIntro. by iFrame.
+    iApply (pin_retirement owner_model owner_runtime (counted_owned γ ptr)
+      ptr auxiliary (export_ticket γ κ) x).
+    iApply (registered_retirement γ κ ptr outside payload owner_model auxiliary).
+    iIntros "!>" (q j) "[_ Htail]". by iApply (installed_suffix with "Htail").
   Qed.
 
   Theorem wp_bytes_owner_release api dec ty check dealloc :

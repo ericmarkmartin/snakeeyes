@@ -73,6 +73,36 @@ for data in [b"", b"a", b"\0", b"a\0b", b"\xff\x80", BytesSubclass(b"sub"),
         assert c.string_at(p, len(data) + 1) == value + b"\0"
     value.extend(b"more")  # the pointer is no longer used
 
+class ArraySubclass(bytearray):
+    def __len__(self):
+        raise AssertionError("the direct bytearray view reads ob_size")
+
+    def __getitem__(self, index):
+        raise AssertionError("the first byte comes from ob_start")
+
+
+# Empty arrays share the global terminator, including an empty subclass.
+empty, another = bytearray(), ArraySubclass()
+assert as_array(empty) == as_array(another) and first(another) == 0
+
+for cls in (bytearray, ArraySubclass):
+    value = cls(b"prefix\xff\x80\0logical-data")
+    start = as_array(value)
+    del value[:6]
+    # This pinned implementation can advance ob_start in the allocation.
+    assert as_array(value) == start + 6
+    assert first(value) == 255
+    with memoryview(value) as first_view:
+        with memoryview(value) as second_view:
+            zero_first(value)
+            assert first_view[0] == second_view[0] == first(value) == 0
+            assert bytes(second_view) == b"\0\x80\0logical-data"
+            fails(BufferError, value.append, 42)
+        fails(BufferError, value.append, 42)
+    value.append(42)
+    assert bytes(value) == b"\0\x80\0logical-data*"
+
+
 for value in [bytearray(), "abc", None]:
     buf, n = ptr(1), size(23)
     fails(SystemError, bytes_size, value, None, n)

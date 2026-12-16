@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Result Objects BufferExports BufferAccess.
 From SnakeEyes.Iris Require Import Contract Ownership BufferExports BufferAccess.
 From SnakeEyes.CAPI Require Import Unary Ssize BufferAccess.
 From SnakeEyes.CPython Require Import ReleaseCode ReleaseCounts BufferCode
-  BufferGetFrame BufferFillFrame BytesHeap BytesSimple BytesOwner.
+  BufferGetFrame BufferFillFrame BufferPinnedClient BytesHeap BytesSimple BytesOwner.
 From SnakeEyes.Examples.BufferAccess Require Import Code Proof.
 
 Section Clients.
@@ -34,17 +34,12 @@ Section Clients.
   Lemma wp_bytes_owner_get :
     bytes_get_code d f -∗ simple_get_api model held owner_receiver ptr start auxiliary ticket (bytes_get f).
   Proof.
-    iIntros "#Hcode !>" (h p y w) "[-> Hh] Hp Hw".
-    iDestruct (known_bytes with "Hh Hw") as %(_ & Hx & _).
-    iPoseProof (wp_bytes_simple_get d γ κ ptr outside (keep_owner γ rest x) f
-      (λ _ _ _ _, True) (λ _ _ _ _, False) with "Hcode") as "#Hget".
-    iApply (wp_wand with "(Hget Hh Hp Hw)"). iIntros (v) "Hpost".
-    iDestruct "Hpost" as (out Hv) "[Hh Hpost]".
-    iDestruct "Hpost" as (after Hacquire) "[Hw Hview]".
-    destruct (bytes_simple _ _ _ _ _ _ _ Hx Hacquire) as (i & -> & Howner & _).
-    iDestruct "Hview" as "[Hfields Hticket]".
-    iExists (Returned i). iSplit; first done. iSplitL "Hh"; first by iFrame.
-    iExists after. by iFrame.
+    iIntros "#Hcode".
+    iApply (pin_simple_get model held receiver ptr start auxiliary (export_ticket γ κ) x).
+    - intros h w i after Hget. iIntros "[%Hx _] _".
+      destruct (bytes_simple _ _ _ _ _ _ _ Hx Hget) as (j & [= ->] & Howner & _). done.
+    - by iApply (wp_bytes_simple_get d γ κ ptr outside (keep_owner γ rest x) f
+        (λ _ _ _ _, True) (λ _ _ _ _, False) with "Hcode").
   Qed.
 
   Lemma bytes_export_result w out after :

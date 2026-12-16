@@ -99,21 +99,20 @@ Section Clients.
       iFrame "Hh". iExists out, after. by iFrame.
   Qed.
 
-  Lemma wp_first client api p x data w err :
-    buffer (codecs model) ByteArray w x = Some data ->
-    fntbl_entry client (impl_client_first api) -∗ array_api model runtime receiver api -∗
-    receiver p x -∗ runtime w err -∗
-    WP call_ptr client p {{ v, ⌜val_to_Z v u8 = Some (hd 0 data)⌝ ∗ receiver p x ∗ runtime w err }}.
+  (* These single-call lemmas also accept a concrete runtime row.
+     The continuation becomes usable after the byte access. *)
+  Lemma wp_first_loan client api p data (R : iProp Σ) :
+    fntbl_entry client (impl_client_first api) -∗
+    WP call_ptr api p {{ v, ∃ k P, read_loan k data v P ∗ (P -∗ R) }} -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v u8 = Some (hd 0 data)⌝ ∗ R }}.
   Proof.
-    iIntros (Hdata) "Hfn #Hapi Hp Hw".
+    iIntros "Hfn Hcall".
     iApply (wp_unary with "Hfn"). iIntros (arg blocks Harg) "Harg".
     rewrite /subst_stmt /subst_l /subst /LValue /=.
     wps_bind. wp_bind. iApply wp_operand. iApply wp_call_bind. iApply @wp_value. simpl.
     iApply (wp_deref with "Harg"); [by right|apply val_to_of_loc|exact Harg|apply val_of_loc_n_length|].
     iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
-    iPoseProof ("Hapi" $! p x w data err with "[//] Hp Hw") as "Hcall".
-    iApply (wp_wand with "Hcall"). iIntros (v) "[Hp H]".
-    iDestruct "H" as (k Hview) "Hread".
+    iApply (wp_wand with "Hcall"). iIntros (v) "(%k & %P & Hread & Hnext)".
     iDestruct (read_first with "Hread") as (b frac [Hv Hfirst]) "[Hb Hclose]".
     iApply (wp_cast_loc _ _ k); first done. iNext.
     iApply (wp_deref with "Hb"); [by right|exact Hv|by apply has_layout_loc_1|done|].
@@ -121,7 +120,41 @@ Section Clients.
     have Hbyte : val_to_Z [MByte b None] u8 = Some (byte_val b) by done.
     rewrite (mem_cast_id_int _ _ _ Hbyte). iApply wps_return.
     iSplitL "Harg". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
-    iFrame "Hp". iSplit; first by rewrite -Hfirst. iApply ("Hclose" with "Hb").
+    iSplit; first by rewrite -Hfirst. by iApply ("Hnext" with "(Hclose Hb)").
+  Qed.
+
+  Lemma wp_first client api p x data w err :
+    buffer (codecs model) ByteArray w x = Some data ->
+    fntbl_entry client (impl_client_first api) -∗ array_api model runtime receiver api -∗
+    receiver p x -∗ runtime w err -∗
+    WP call_ptr client p {{ v, ⌜val_to_Z v u8 = Some (hd 0 data)⌝ ∗ receiver p x ∗ runtime w err }}.
+  Proof.
+    iIntros (Hdata) "Hfn #Hapi Hp Hw".
+    iApply (wp_first_loan with "Hfn").
+    iPoseProof ("Hapi" $! p x w data err with "[//] Hp Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "(Hp & %k & _ & Hread)".
+    iExists k, (runtime w err). iFrame "Hread". iIntros "Hw". by iFrame.
+  Qed.
+
+  Lemma wp_zero_first_loan client api p c data (R : iProp Σ) :
+    fntbl_entry client (impl_client_zero_first api) -∗
+    WP call_ptr api p {{ v, ∃ k K, mutable_loan k (c :: data) v K ∗ (K (0 :: data) -∗ R) }} -∗
+    WP call_ptr client p {{ _, R }}.
+  Proof.
+    iIntros "Hfn Hcall".
+    iApply (wp_unary with "Hfn"). iIntros (arg blocks Harg) "Harg".
+    rewrite /subst_stmt /subst_l /subst /LValue /=.
+    wps_bind. iApply (wp_cast_int _ _ (i2v 0 u8) 0); [done|done|]. iNext.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_deref with "Harg"); [by right|apply val_to_of_loc|exact Harg|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
+    iApply (wp_wand with "Hcall"). iIntros (v) "(%k & %K & Hwrite & Hnext)".
+    iDestruct (write_first with "Hwrite") as "(%Hv & Hb & Hclose)".
+    iApply wps_assign; [by right|exact Hv|]. iModIntro. iFrame "Hb". iSplit; first done.
+    iNext. iIntros "Hz". iMod ("Hclose" with "Hz") as "HK".
+    iModIntro. iApply wps_return.
+    iSplitL "Harg". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
+    by iApply "Hnext".
   Qed.
 
   Lemma wp_zero_first client api p x c data w err :
@@ -132,20 +165,10 @@ Section Clients.
       ⌜buffer (codecs model) ByteArray after x = Some (0 :: data)⌝ }}.
   Proof.
     iIntros (Hdata) "Hfn #Hapi Hp Hw".
-    iApply (wp_unary with "Hfn"). iIntros (arg blocks Harg) "Harg".
-    rewrite /subst_stmt /subst_l /subst /LValue /=.
-    wps_bind. iApply (wp_cast_int _ _ (i2v 0 u8) 0); [done|done|]. iNext.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (wp_deref with "Harg"); [by right|apply val_to_of_loc|exact Harg|apply val_of_loc_n_length|].
-    iNext. iIntros (st) "Harg". rewrite mem_cast_id_loc.
+    iApply (wp_zero_first_loan _ _ _ c data with "Hfn").
     iPoseProof ("Hapi" $! p x w (c :: data) err with "[] Hp Hw") as "Hcall"; first done.
-    iApply (wp_wand with "Hcall"). iIntros (v) "H".
-    iDestruct "H" as (k Hview) "Hwrite".
-    iDestruct (write_first with "Hwrite") as "(%Hv & Hb & Hclose)".
-    iApply wps_assign; [by right|exact Hv|]. iModIntro. iFrame "Hb". iSplit; first done.
-    iNext. iIntros "Hz". iMod ("Hclose" with "Hz") as (after Hafter) "[Hp Hw]".
-    iModIntro. iApply wps_return.
-    iSplitL "Harg". { iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length. }
+    iApply (wp_wand with "Hcall"). iIntros (v) "(%k & _ & Hwrite)".
+    iExists k, _. iFrame "Hwrite". iIntros "(%after & %Hafter & Hp & Hw)".
     iFrame "Hp". iExists after. iFrame. iPureIntro. exact (proj1 (proj2 (proj2 Hafter))).
   Qed.
 End Clients.

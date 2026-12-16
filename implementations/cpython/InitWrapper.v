@@ -63,18 +63,19 @@ Section Init.
         WP Call (Val (report_oom d)) [] {{ r, ⌜val_to_loc r = Some NULL_loc⌝ ∗ Q }}
      else loc_in_bounds p 0 ∗ WP init_call (init_worker d i) (val_of_loc p) h i {{ _, Q }})%I.
 
-  (* Both legal encodings of a null input take the error branch. *)
-  Lemma wp_public_init d api v p h i Q :
+  (* The public initializer and allocating _PyObject_New family share
+     the same three return blocks, even though one uses a parameter
+     and the other a just-written local for the pointer. *)
+  Lemma wps_init_tail d i a b c blocks v p h (Q : iProp Σ) :
+    blocks !! "#1" = Some (expr: (worker_call d i a b c); Return (use{PtrOp} (Val a)))%E ->
+    blocks !! "#2" = Some (Return (init_error d i)) ->
+    blocks !! "#3" = Some (Goto "#1") ->
+    has_layout_loc a void* -> has_layout_loc b void* ->
     val_to_loc v = Some p -> has_count i ->
-    fntbl_entry api (init_body d i) -∗ init_request d i p h Q -∗
-    WP init_call api v h i {{ r, ⌜val_to_loc r = Some p⌝ ∗ Q }}.
+    a ↦ v -∗ b ↦ val_of_loc h -∗ count_local i c -∗ init_request d i p h Q -∗
+    WPs (init_guard a) {{ blocks, init_post_frame i a b c (λ r, ⌜val_to_loc r = Some p⌝ ∗ Q) }}.
   Proof.
-    iIntros (Hv Hi) "Hfn Hrequest".
-    iApply (wp_init_frame "tp" _ _ _ _ _ _ _ with "Hfn");
-      [by destruct i|by destruct i|by destruct i|exact Hv|done|].
-    iIntros (a b c Ha Hb) "Ha Hb Hc".
-    destruct (init_code d i a b c) as (H0 & H1 & H2 & H3).
-    iApply wps_goto; first exact H0. iNext. rewrite /init_guard. wps_bind.
+    iIntros (H1 H2 H3 Ha Hb Hv Hi) "Ha Hb Hc Hrequest". rewrite /init_guard. wps_bind.
     iApply wp_left_operand. iApply (wp_reference_load _ _ _ _ Ha Hv with "Ha"). iIntros "Ha".
     rewrite /init_request. destruct (decide (p = NULL_loc)) as [->|Hnz].
     - iApply (wp_is_null _ _ Hv). iApply (wps_if _ _ _ _ _ _ _ 1); first done.
@@ -93,5 +94,21 @@ Section Init.
       iApply wps_exprs. iApply step_fupd_intro => //. iNext.
       wps_bind. iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
       iApply wps_return. iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha". by iFrame.
+  Qed.
+
+  (* Both legal encodings of a null input take the error branch. *)
+  Lemma wp_public_init d api v p h i Q :
+    val_to_loc v = Some p -> has_count i ->
+    fntbl_entry api (init_body d i) -∗ init_request d i p h Q -∗
+    WP init_call api v h i {{ r, ⌜val_to_loc r = Some p⌝ ∗ Q }}.
+  Proof.
+    iIntros (Hv Hi) "Hfn Hrequest".
+    iApply (wp_init_frame "tp" _ _ _ _ _ _ _ with "Hfn");
+      [by destruct i|by destruct i|by destruct i|exact Hv|done|].
+    iIntros (a b c Ha Hb) "Ha Hb Hc".
+    destruct (init_code d i a b c) as (H0 & H1 & H2 & H3).
+    iApply wps_goto; first exact H0. iNext.
+    by iApply (wps_init_tail _ _ _ _ _ _ _ _ _ _ H1 H2 H3 Ha Hb Hv Hi
+      with "Ha Hb Hc Hrequest").
   Qed.
 End Init.

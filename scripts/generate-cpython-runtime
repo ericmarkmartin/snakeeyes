@@ -17,7 +17,9 @@ case "$module" in
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
     tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
     fromwide|FromWideCode.v) module=fromwide; files=(unicodeobject.c); target=FromWideCode.v ;;
+    objectnew|ObjectNewCode.v) module=objectnew; files=(object.c); target=ObjectNewCode.v ;;
     objectdrop|ObjectDropCode.v) module=objectdrop; files=(object.c typeobject.c); target=ObjectDropCode.v ;;
+    bytearrayview|ByteArrayViewCode.v) module=bytearrayview; files=(bytearrayobject.c); target=ByteArrayViewCode.v ;;
     bytesstring|BytesStringCode.v) module=bytesstring; files=(bytesobject.c); target=BytesStringCode.v ;;
     bytesview|BytesViewCode.v) module=bytesview; files=(bytesobject.c); target=BytesViewCode.v ;;
     bytesnew|BytesNewCode.v) module=bytesnew; files=(bytesobject.c); target=BytesNewCode.v ;;
@@ -333,11 +335,16 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "bytesview", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice", "utf8fill"):
+if module in ("container", "type", "indexed", "bytesbuffer", "bytesview", "bytearrayview", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice", "utf8fill"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     layouts.append(("PyListObject", "listobject", 40, [
         (24, "PyObject **", "ob_item"), (32, "Py_ssize_t", "allocated"),
+    ]))
+if module == "bytearrayview":
+    layouts.append(("PyByteArrayObject", "bytearrayobject", 56, [
+        (24, "Py_ssize_t", "ob_alloc"), (32, "char *", "ob_bytes"),
+        (40, "char *", "ob_start"), (48, "Py_ssize_t", "ob_exports"),
     ]))
 if module == "listconcat":
     declarations += "typedef struct opaque_dict PyDictObject;\ntypedef struct opaque_set PySetObject;\n"
@@ -779,6 +786,18 @@ extern PyObject *gc_alloc(PyTypeObject *, size_t, size_t);
 extern void _PyObject_InitVar(PyVarObject *, PyTypeObject *, Py_ssize_t);
 """
 
+if module == "objectnew":
+    declarations += """
+typedef unsigned long size_t;
+typedef struct varobject PyVarObject;
+extern size_t _PyObject_SIZE(PyTypeObject *);
+extern size_t _PyObject_VAR_SIZE(PyTypeObject *, Py_ssize_t);
+extern void *PyObject_Malloc(size_t);
+extern PyObject *PyErr_NoMemory(void);
+extern void _PyObject_Init(PyObject *, PyTypeObject *);
+extern void _PyObject_InitVar(PyVarObject *, PyTypeObject *, Py_ssize_t);
+"""
+
 if module in ("gcnew", "objectdrop"):
     declarations += """
 typedef enum {
@@ -889,6 +908,16 @@ _Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
 """
 if module == "bytesstring":
     declarations += "extern size_t strlen(const char *);\n"
+if module == "bytearrayview":
+    empty = 'char _PyByteArray_empty_string[] = "";'
+    if sources["bytearrayobject.c"].count(empty) != 1:
+        raise SystemExit("unexpected empty bytearray storage")
+    declarations += empty + "\n"
+    declarations += """
+extern PyObject *PyExc_BufferError;
+extern void PyErr_SetString(PyObject *, const char *);
+extern int PyBuffer_FillInfo(Py_buffer *, PyObject *, void *, Py_ssize_t, int, int);
+"""
 if module == "bytesview":
     declarations += """
 typedef unsigned long size_t;
@@ -2360,6 +2389,9 @@ def extract(texts):
     elif module == "gcnewvar":
         inline = []
         exports = {"Python/gc.c": [r"PyVarObject \*\n_PyObject_GC_NewVar"]}
+    elif module == "objectnew":
+        inline = []
+        exports = {"object.c": [r"PyObject \*\n_PyObject_New", r"PyVarObject \*\n_PyObject_NewVar"]}
     elif module == "objectdrop":
         exports = {"object.c": [r"void\n_Py_Dealloc"],
                    "typeobject.c": [r"static void\nobject_dealloc"]}
@@ -2382,6 +2414,12 @@ def extract(texts):
         exports = {"methodobject.c": [r"PyCFunction\nPyCFunction_GetFunction",
                                        r"PyObject \*\nPyCFunction_GetSelf",
                                        r"int\nPyCFunction_GetFlags"]}
+    elif module == "bytearrayview":
+        inline = [r"static inline Py_ssize_t Py_SIZE", r"static inline char\* PyByteArray_AS_STRING"]
+        exports = {"bytearrayobject.c": [
+            r"static int\nbytearray_getbuffer", r"static void\nbytearray_releasebuffer",
+            r"static int\n_canresize", r"char \*\nPyByteArray_AsString",
+        ]}
     elif module == "bytesview":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE",
                        r"static inline char\* PyBytes_AS_STRING", r"static inline Py_ssize_t PyBytes_GET_SIZE"])
@@ -2737,7 +2775,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -2836,6 +2874,10 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "bytearrayview": [
+        ("array_null_view", '"bytearray_getbuffer: view==NULL argument is obsolete"', 1),
+        ("array_busy", '"Existing exports of data: object cannot be re-sized"', 1),
+    ],
     "bytesstring": [
         ("string_overflow", '"byte string is too long"', 1),
     ],
@@ -3608,6 +3650,40 @@ CHECK_ENCODE(ucs1lib_utf8_encoder, char *, _PyBytesWriter *, PyObject *,
         raise SystemExit("sequencing Latin-1 encoder increments changed native code")
     subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
                    text=True, check=True)
+    unit.write_text(adapted)
+
+if module == "bytearrayview":
+    source = sources["bytearrayobject.c"]
+    slots = """static PyBufferProcs bytearray_as_buffer = {
+    (getbufferproc)bytearray_getbuffer,
+    (releasebufferproc)bytearray_releasebuffer,
+};"""
+    if source.count(slots) != 1:
+        raise SystemExit("unexpected bytearray buffer slot table")
+    types = """
+#define CHECK_ARRAY(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&_PyByteArray_empty_string, char (*)[1]: 1, default: 0), "empty byte");
+_Static_assert(_Generic(&PyExc_BufferError, PyObject **: 1, default: 0), "PyExc_BufferError");
+CHECK_ARRAY(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_ARRAY(PyByteArray_AS_STRING, char *, PyObject *);
+CHECK_ARRAY(PyByteArray_AsString, char *, PyObject *);
+CHECK_ARRAY(bytearray_getbuffer, int, PyByteArrayObject *, Py_buffer *, int);
+CHECK_ARRAY(bytearray_releasebuffer, void, PyByteArrayObject *, Py_buffer *);
+CHECK_ARRAY(_canresize, int, PyByteArrayObject *);
+CHECK_ARRAY(PyBuffer_FillInfo, int, Py_buffer *, PyObject *, void *, Py_ssize_t, int, int);
+CHECK_ARRAY(PyErr_SetString, void, PyObject *, const char *);
+"""
+    original = unit.read_text()
+    for text in [source, original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=text + types,
+                       text=True, check=True)
+    adapted = original
+    for disabled, expected in [("    ((void) (0));\n", 5), ("((void) (0)), ", 1)]:
+        if adapted.count(disabled) != expected:
+            raise SystemExit("unexpected bytearray view assertion expansion")
+        adapted = adapted.replace(disabled, "")
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("removing bytearray view disabled assertions changed native code")
     unit.write_text(adapted)
 
 if module == "bytesview":
@@ -5598,6 +5674,23 @@ CHECK_GCVAR(_PyObject_GC_NewVar, PyVarObject *, PyTypeObject *, Py_ssize_t);
     for header in [sources["Python/gc.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
 
+if module == "objectnew":
+    types = """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+#define CHECK_NEW(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_NEW(_PyObject_SIZE, size_t, PyTypeObject *);
+CHECK_NEW(_PyObject_VAR_SIZE, size_t, PyTypeObject *, Py_ssize_t);
+CHECK_NEW(PyObject_Malloc, void *, size_t);
+CHECK_NEW(PyErr_NoMemory, PyObject *, void);
+CHECK_NEW(_PyObject_Init, void, PyObject *, PyTypeObject *);
+CHECK_NEW(_PyObject_InitVar, void, PyVarObject *, PyTypeObject *, Py_ssize_t);
+CHECK_NEW(_PyObject_New, PyObject *, PyTypeObject *);
+CHECK_NEW(_PyObject_NewVar, PyVarObject *, PyTypeObject *, Py_ssize_t);
+"""
+    for header in [sources["object.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
 if module == "objectdrop":
     for name, fn in [("object.c", "_Py_Dealloc"), ("typeobject.c", "object_dealloc")]:
         types = f"""
@@ -6078,7 +6171,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then

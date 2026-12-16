@@ -41,3 +41,8 @@ loads a byte from a temporary bytes object and releases the object
 before returning. Its API proof covers the empty buffer's terminator.
 The fresh-allocation proof follows the C implementation through the
 last reference and the allocator's free callback.
+
+The [CPython bytearray proof](cpython-bytearray.md) follows
+`PyByteArray_AsString` through its inline helper. It proves the
+generated first-byte read and overwrite on concrete memory and
+tracks active exports through the get and release hooks.
