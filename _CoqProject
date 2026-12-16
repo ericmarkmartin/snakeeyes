@@ -4786,6 +4786,7 @@ implementations/cpython/CapsuleRegister.v
 implementations/cpython/CapsuleBuild.v
 implementations/cpython/CapsuleLinked.v
 implementations/cpython/TupleFreeCode.v
+implementations/cpython/ConcatExport.v
 implementations/cpython/ByteArrayConcatExport.v
 implementations/cpython/ByteArrayConcatBuffer.v
 implementations/cpython/ByteArrayConcatViews.v
@@ -4825,6 +4826,7 @@ implementations/cpython/TupleFreeLoop.v
 implementations/cpython/TupleFreeStorage.v
 implementations/cpython/TupleFreeReturn.v
 implementations/cpython/TupleFree.v
+implementations/cpython/FreshHeader.v
 implementations/cpython/ByteArrayHistoryFresh.v
 implementations/cpython/ByteArrayHistoryModel.v
 implementations/cpython/ByteArrayHistoryResult.v
@@ -4860,3 +4862,12 @@ implementations/cpython/BytesConcatDispatch.v
 implementations/cpython/BytesConcatCopied.v
 implementations/cpython/BytesConcatNew.v
 implementations/cpython/BytesConcatSingleton.v
+implementations/cpython/BytesConcatBuffer.v
+implementations/cpython/BytesConcatAccess.v
+implementations/cpython/SharedCounts.v
+implementations/cpython/BytesConcatCommit.v
+implementations/cpython/BytesConcatViews.v
+implementations/cpython/BytesConcatRegular.v
+implementations/cpython/BytesConcatSelf.v
+implementations/cpython/BytesConcatFresh.v
+implementations/cpython/BytesConcatReserve.v

@@ -117,6 +117,67 @@ for fn in (concat, concat_del):
     assert p.value is None
     assert sys.getrefcount(buf) == count
 
+# During Py_CLEAR and Py_SETREF a finalizer sees the published slot.
+class WatchedBytes(bytes):
+    def __del__(self):
+        observed.append(p.value)
+
+
+for fn in (concat, concat_del):
+    p = ptr()
+    fn(c.byref(p), None)
+    assert p.value is None
+
+    observed = []
+    p = owned(WatchedBytes(b"old"))
+    fn(c.byref(p), None)
+    assert p.value is None and observed == [None]
+
+    observed.clear()
+    p = owned(WatchedBytes(b"old"))
+    fn(c.byref(p), owned(buf) if fn is concat_del else id(buf))
+    assert observed == [p.value]
+    assert take(p) == b"old\0xy"
+
+    observed.clear()
+    bad = object()
+    p = owned(WatchedBytes(b"old"))
+    fails(TypeError, fn, c.byref(p), owned(bad) if fn is concat_del else id(bad))
+    assert p.value is None and observed == [None]
+
+    # Two exports may share all their source bytes. A nonempty result
+    # must be fresh, with one outstanding input reference per caller.
+    for raw in (b"x", b"ab", b"A\0B", b"abc\0", bytes(range(256))):
+        original = bytes(bytearray(raw))
+        before = sys.getrefcount(original)
+        p = owned(original)
+        fn(c.byref(p), owned(original) if fn is concat_del else id(original))
+        assert p.value != id(original)
+        assert take(p) == raw + raw
+        assert sys.getrefcount(original) == before
+        assert original == raw
+
+    original = bytes(range(10))
+    before = sys.getrefcount(original)
+    empty = b""
+    p = owned(empty)
+    fn(c.byref(p), owned(original) if fn is concat_del else id(original))
+    assert take(p) is original
+    p = owned(original)
+    fn(c.byref(p), owned(empty) if fn is concat_del else id(empty))
+    assert take(p) is original
+    assert sys.getrefcount(original) == before
+
+    # Two empty non-exact operands go through the static bytes singleton.
+    left = bytearray()
+    right = memoryview(b"")
+    p = owned(left)
+    fn(c.byref(p), owned(right) if fn is concat_del else id(right))
+    assert take(p) is empty
+    left.extend(b"released")
+    right.release()
+
+
 assert unique_concat(buf) == b"ab\0xy"
 fails(TypeError, unique_concat, object())
 assert array_concat(memoryview(b"b"), buf) == bytearray(b"b\0xy")
