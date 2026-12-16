@@ -1,7 +1,7 @@
 From Stdlib Require Import ssreflect.
 From stdpp Require Import list.
 From SnakeEyes.Runtime Require Import Result Effects Interop NativeExamples
-  CallStack CallExecution Participants NativeStack.
+  CallStack CallExecution Participants ParticipantRuns NativeStack.
 
 (* The implementation has no access to the outcomes of nested calls.
    Recover the specifications of the two native bodies from their
@@ -25,21 +25,7 @@ Section Callbacks.
     | Request f xs k => ∃ r mid, call m f xs w r mid ∧
         run (ForwardExit r) (mid,pending r) out after
     end.
-  Proof.
-    split.
-    - intros Hbody. inversion Hbody as [c' s r u H|c' s qq u err r last H Hnext|
-        c' s f xs k u v mid r last H Hcall Hresume]; subst;
-        destruct H as ([q err'|g ys slot|reply] & Hstep & Hact); try discriminate.
-      + injection Hact as <-. exists (Respond out), after. done.
-      + injection Hact as -> ->. exists (Continue q err'), u. done.
-      + injection Hact as <- <- ->. exists (Request f xs slot), u. split; [done|by exists v, mid].
-    - intros ([q err|f xs k|r] & u & Hstep & H).
-      + eapply (BodyNext _ _ _ (inr q) u err); last done. exists (Continue q err). done.
-      + destruct H as (v & mid & Hcall & Hnext).
-        eapply (BodyCall _ _ _ f xs (inr k) u v mid); [|exact Hcall|exact Hnext].
-        exists (Request f xs k). done.
-      + destruct H as [-> ->]. constructor. exists (Respond out). done.
-  Qed.
+  Proof. exact (unfold_native choose python (callbacks fallback) c σ out after). Qed.
 
   Lemma forward_exact w r out after :
     run (ForwardExit r) (w,pending r) out after <-> out = r ∧ after = w.

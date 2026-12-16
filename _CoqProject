@@ -490,6 +490,7 @@ theories/Runtime/ParseSparse.v
 theories/Runtime/ParseStrings.v
 theories/Runtime/ParseUnits.v
 theories/Runtime/ParseViews.v
+theories/Runtime/ParticipantRuns.v
 theories/Runtime/Participants.v
 theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
@@ -1762,6 +1763,10 @@ theories/CAPI/ModuleFunctions.v
 theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
+theories/CAPI/NativeActions.v
+theories/CAPI/NativeFocus.v
+theories/CAPI/NativeMachine.v
+theories/CAPI/NativeRuns.v
 theories/CAPI/NativeSignals.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/Nullary.v

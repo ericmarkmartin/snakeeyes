@@ -192,11 +192,33 @@ count access. The relay proof requires the [vectorcall implementation
 resources](cpython-vectorcall.md), including its callback and fallback
 obligations.
 
-The stack executes abstract native instructions. The Caesium proofs
-establish matching outcomes under these implementation premises.
-Running a single machine with Caesium memory, C instructions and
-Palladium continuations would also require a concrete ABI transition
-semantics and a linking proof. The [native test](../examples/c_functions/check_c_functions.py)
+These results use the participant with abstract native instructions.
+The [native test](../examples/c_functions/check_c_functions.py)
 runs the generated clients in CPython and checks alias counts, nested
 reentry, the original exception identity, mutation of the class, and
 descriptor lifetime with and without a surviving owner.
+
+## Stepping C on the shared stack
+
+[NativeMachine.v](../theories/CAPI/NativeMachine.v) supplies another
+participant for sequential Caesium. It pairs the abstract world with
+Caesium's heap and function table. Each ordinary instruction takes
+one Caesium primitive step. A call to an external import can finish
+immediately or suspend with a request to dispatch an object. The
+suspended frame saves the evaluation context, including any C callers.
+When the callee returns, the context receives an object pointer or
+null and continues in the callee's final state. The pending exception
+distinguishes different errors with the same null representation.
+
+[NativeFocus.v](../theories/CAPI/NativeFocus.v) proves the active
+call site unique. The bridge only applies at addresses absent from
+the C function table. [NativeActions.v](../theories/CAPI/NativeActions.v)
+shows that a reducible instruction cannot also take an import step.
+[NativeRuns.v](../theories/CAPI/NativeRuns.v) gives equivalences for
+completed runs through instructions, imports, reentry and returns.
+Caesium's stack allocation failure can keep stepping forever and
+cannot justify any completed call.
+
+The binding assumes injective, non-null object pointers. Its import
+relation describes the supported calls and their effects. Ownership
+and physical implementation obligations still need separate proofs.
