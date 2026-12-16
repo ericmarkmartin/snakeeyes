@@ -79,6 +79,36 @@ Section Execution.
 
   Local Notation protocol := (λ t, manager_calls p t config (none_value config)).
   Local Notation ops t proj := (job_binding δ (proj (protocol t))).
+  (* Both ordinary suites and typed catch clauses use the same
+     evaluations and manager operations at any handler depth. *)
+  Theorem linked_statement_rules :
+    returns_from seg -> (∀ t, p t = mixed choose python (native t)) ->
+    (∀ t, exit_inputs_ready heap (model t) (none_value config)) ->
+    (□ ∀ t, linked_at t) -∗
+    (□ ∀ t, method_spec (model t) (state t) hold (ops t lookup_job)) -∗
+    (□ ∀ t, scoped_test_spec (model t) state hold t (ops t verdict_job)) -∗
+    □ ∀ t, statement_rules (Name:=Name) (actual t) (model t) table (needs t)
+      (state t) hold fixed δ (protocol t) (execute t).
+  Proof.
+    iIntros (Hr Hp Hargs) "#Hcalls #Hlookup #Htest".
+    iIntros "!>" (t).
+    iPoseProof ("Hcalls" $! t) as "#Hbase".
+    iPoseProof ("Hlookup" $! t) as "#Hmethod".
+    iPoseProof ("Htest" $! t) as "#Hverdict".
+    iPoseProof (stack_discard p t config (none_value config) γ η δ heap extra) as "#Hdrop".
+    iPoseProof (stack_restore p t config (none_value config) γ η δ heap extra) as "#Hrestore".
+    iPoseProof (stack_enter p t config (none_value config) γ η δ heap extra
+      with "Hbase") as "#Henter".
+    iPoseProof (stack_exit p t config (none_value config) γ η δ heap extra (Hargs t)
+      with "Hcalls") as "#Hexit".
+    iSplit; first by iApply (stack_expression_rules t Hr (Hp t)).
+    iSplit.
+    - iApply (implement_enter with "[] Henter Hdrop").
+      iApply (implement_capture with "Hmethod Hdrop").
+    - iSplit; last iApply close_with_slots.
+      iApply (implement_scoped_leave with "Hexit Hverdict Hrestore Hdrop").
+  Qed.
+
   Variable names : list Name.
   Variable source : Stmt.statement Name.
   Variable code : Stmt.code.
@@ -109,22 +139,7 @@ Section Execution.
     4: iApply (managed_raise with "Hinactive").
     3: iApply managed_finally.
     2: iApply managed_recovery.
-    iIntros "!>" (t).
-    iPoseProof ("Hcalls" $! t) as "#Hbase".
-    iPoseProof ("Hlookup" $! t) as "#Hmethod".
-    iPoseProof ("Htest" $! t) as "#Hverdict".
-    iPoseProof (stack_discard p t config (none_value config) γ η δ heap extra) as "#Hdrop".
-    iPoseProof (stack_restore p t config (none_value config) γ η δ heap extra) as "#Hrestore".
-    iPoseProof (stack_enter p t config (none_value config) γ η δ heap extra
-      with "Hbase") as "#Henter".
-    iPoseProof (stack_exit p t config (none_value config) γ η δ heap extra (Hargs t)
-      with "Hcalls") as "#Hexit".
-    iSplit; first by iApply (stack_expression_rules t Hr (Hp t)).
-    iSplit.
-    - iApply (implement_enter with "[] Henter Hdrop").
-      iApply (implement_capture with "Hmethod Hdrop").
-    - iSplit; last iApply close_with_slots.
-      iApply (implement_scoped_leave with "Hexit Hverdict Hrestore Hdrop").
+    iApply (linked_statement_rules Hr Hp Hargs with "Hcalls Hlookup Htest").
   Qed.
 
   Theorem link_direct_statement_with :

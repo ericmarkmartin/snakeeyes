@@ -34,6 +34,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Run new calls after catching a failure | [Calling from a bare exception handler](#calling-from-a-bare-exception-handler) |
 | Keep, replace or suppress a pending exit during cleanup | [Returning through finally](#returning-through-finally) |
 | Re-raise the active exception or request a runtime error | [Bare raise](#bare-raise) |
+| Select a handler by evaluating a catch expression | [Checking except clauses](#checking-except-clauses) |
 | Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
@@ -2330,8 +2331,9 @@ completion and all-run safety on the abstract stack. The
 [native fixture](../examples/c_functions/check_c_functions.py) also
 checks the observed C calls, exception reuse and handler restoration
 on CPython. This fragment handles bare `except` suites that return or
-raise. Exception type matching and `except ... as name` cleanup
-require separate rules.
+raise. The following [typed handler rules](#checking-except-clauses)
+add matching. They leave the clearing of an `except ... as name`
+binding open.
 
 #### Returning through finally
 
@@ -2433,6 +2435,88 @@ occurrence with `InactiveRaise`, even when dynamic evidence will
 later suffice. [StatementServices.v](../theories/Palladium/StatementServices.v)
 keeps the binding's progress evidence separate from projection of
 completed calls.
+
+#### Checking except clauses
+
+```python
+def select_handler(fail, probe, first, second, echo, x):
+    try:
+        return fail(x)
+    except probe(first):
+        return echo(x)
+    except echo(second):
+        return echo(second)
+```
+
+[CatchProgram.v](../theories/Palladium/CatchProgram.v) checks this
+client. The first call either returns `x` or raises it. The guard
+`probe(first)` runs only on failure, with the original exception
+active and the pending indicator clear. It can call back into the
+runtime and raise a new exception. A nonmatch continues with
+`echo(second)` in the world after the first test.
+
+| Outcome of the protected call and guards | Result |
+| --- | --- |
+| Body succeeds despite an invalid first target | Returns 13, skips both guards |
+| Exact class or matching superclass in a tuple | Returns the caught object 13 |
+| First class misses, second class matches | Returns the second target 30 |
+| Empty tuple followed by a nonmatching class | Re-raises 13 |
+| Matching class followed by an invalid member in one tuple | Raises 16 with context 13 |
+| Nested tuple | Raises 16 with context 13 |
+| Evaluating the first guard raises | Raises 17 with context 13 |
+
+[CatchPattern.v](../theories/Palladium/CatchPattern.v) proves the
+executable validator agrees with a class or a flat tuple of classes.
+It checks every tuple member before dispatch. [CatchDecision.v](../theories/Palladium/CatchDecision.v)
+then uses [the shared matching relation](../theories/Runtime/Errors.v).
+A valid Python test satisfies that relation. The reverse implication
+has a counterexample in [CatchHeap.v](../theories/Palladium/CatchHeap.v).
+The C matcher can descend into a nested tuple that Python rejects.
+An invalid target invokes the runtime's error service.
+
+The [native test](../examples/c_functions/check_c_functions.py) uses
+a metaclass to distinguish two operations on the pinned CPython build.
+Normalizing `raise original` can call
+`BodyError.__subclasscheck__(BodyError)` before the handler is active.
+The test allows this normalization check and rejects a subclass
+or instance hook during matching. The example starts its formal
+matching proof with a normalized exception. It makes no claim that
+other forms of raising or constructing an exception avoid hooks.
+
+[CatchSource.v](../theories/Palladium/CatchSource.v) accepts a
+protected statement and an ordered list of guards, each with a
+statement suite. A bare fallback is optional and must be last.
+The suites use the earlier statement fragment, including managers,
+bare handlers and cleanup. This separate list form does not yet
+allow a typed handler list inside another such suite. The checker
+rejects a scalar guard before execution. An object-valued guard
+needs dynamic validation, even when its static sort is known.
+
+* [CatchJobs.v](../theories/Palladium/CatchJobs.v), [CatchRuns.v](../theories/Palladium/CatchRuns.v)
+  and [CatchStack.v](../theories/Palladium/CatchStack.v) prove that
+  completed executions of the lowered code agree with the named
+  program. Each guard is evaluated at most once.
+* [CatchWP.v](../theories/Palladium/CatchWP.v) releases the temporary
+  target root even on an invalid target. The rule assumes a logical
+  release with no finalizer effects. [CatchTyping.v](../theories/Palladium/CatchTyping.v)
+  requests runtime evidence for reached branches.
+  [CatchLink.v](../theories/Palladium/CatchLink.v) uses the same
+  mixed-stack rules as ordinary statements.
+* [CatchTrace.v](../theories/Palladium/CatchTrace.v) separates failures
+  of the expression and of validation. The raising operation owns
+  any change to exception context. [StackFailure.v](../theories/Palladium/StackFailure.v)
+  allows a failed call to update the graph.
+  [CatchHeapWP.v](../theories/Palladium/CatchHeapWP.v) stores a link
+  to 13 and creates an independent pending root for its replacement.
+  This graph profile uses a reserved edge for `__context__`, with
+  no Python attribute lookup. Both replacements begin unlinked.
+  Breaking existing cycles and constructing tracebacks are outside
+  this profile.
+* [CatchResult.v](../theories/Palladium/CatchResult.v) identifies
+  all eight outcomes. [CatchSafety.v](../theories/Palladium/CatchSafety.v)
+  proves an actual completing execution and all-run safety for each.
+  The `catch_raised` corollary checks the context edge in the
+  resulting graph. These proofs use the abstract Echo entry.
 
 #### Using one proof across bindings
 

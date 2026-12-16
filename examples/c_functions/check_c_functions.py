@@ -635,3 +635,89 @@ try:
     raise RuntimeError()
 except RuntimeError as outer:
     check_active(inherited_handler, outer)
+
+
+# The complete target must be valid before any member can match.
+# A class check in an except clause uses the exception hierarchy.
+class NoMatchHooks(type):
+    def __instancecheck__(cls, obj):
+        raise AssertionError("unexpected instance hook")
+
+    def __subclasscheck__(cls, sub):
+        # Normalizing "raise original" can ask this question
+        # before Python enters the except machinery.
+        if cls is BodyError and sub is cls and sys.exception() is None:
+            return True
+        raise AssertionError("unexpected subclass hook during matching")
+
+
+class FamilyError(Exception, metaclass=NoMatchHooks):
+    pass
+
+
+class BodyError(FamilyError):
+    pass
+
+
+class MissError(FamilyError):
+    pass
+
+
+def select_handler(fail, probe, first, second, echo, x):
+    try:
+        return fail(x)
+    except probe(first):
+        return echo(x)
+    except echo(second):
+        return echo(second)
+
+
+def check_handler(case, first, second, count):
+    original = BodyError()
+    replacement = RuntimeError()
+    seen = []
+
+    def failure(arg):
+        if sys.exception() is None:
+            assert arg is original
+            raise original
+        assert arg is first and sys.exception() is original
+        raise replacement
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            assert frame.f_code is select_handler.__code__
+            seen.append(sys.exception())
+
+    fail = echo_fn if case == "success" else failure
+    probe = failure if case == "guard_error" else echo_fn
+    profile = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = select_handler(fail, probe, first, second, echo_fn, original)
+    except BodyError as error:
+        assert case == "miss"
+        assert error is original and error.__context__ is None
+    except TypeError as error:
+        assert case in ("invalid", "nested")
+        assert error.__context__ is original
+    except RuntimeError as error:
+        assert case == "guard_error"
+        assert error is replacement and error.__context__ is original
+    else:
+        assert case in ("success", "exact", "tuple", "later")
+        assert result is (second if case == "later" else original)
+    finally:
+        sys.setprofile(profile)
+    assert sys.exception() is None
+    assert seen == [None if case == "success" else original] * count
+
+
+check_handler("success", (BodyError, "field"), FamilyError, 1)
+check_handler("exact", BodyError, FamilyError, 2)
+check_handler("tuple", (MissError, FamilyError), FamilyError, 2)
+check_handler("later", MissError, FamilyError, 3)
+check_handler("miss", (), MissError, 2)
+check_handler("invalid", (BodyError, "field"), FamilyError, 1)
+check_handler("nested", ((MissError, FamilyError),), FamilyError, 1)
+check_handler("guard_error", BodyError, FamilyError, 0)
