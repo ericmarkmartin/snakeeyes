@@ -359,8 +359,42 @@ including finalization and possible resurrection, remains an
 implementation obligation.
 
 The native tests use a Python `str` subclass with a finalizer recording
-the address stored in the slot. They check an oversized request followed by a shrink
-or growth, with and without a warmed UTF-8 view. Failure preserves
+the address stored in the slot. They check an oversized request
+followed by a shrink or growth, with and without a warmed UTF-8 view. Failure preserves
 the cached address and skips the finalizer. The finalizer sees the
 new address on success. A growth test initializes the additional
 character before reading the result.
+
+### Reclaiming noncompact storage
+
+`UnicodeIndirectDrop.wp_unicode_dealloc_indirect` follows the
+extracted base destructor on a live, noncompact, uninterned Unicode
+object. Its cache may be absent, shared with the data or distinct.
+`UnicodeInplaceTests.uin_probe_from` lets the destructor and the
+indirect resize proof share the real pointer tests while retaining
+their respective storage permissions and allocator domains.
+
+`UnicodeSubtypeBody.us_raw` includes the final zero code unit even
+for an empty string. A separate cache owns its own allocation and
+terminator. `us_warm_cache` derives distinct addresses from the
+exclusive spans. The destructor calls `PyMem_Free` on a separate
+cache first, then on the character buffer. A shared view causes only
+the latter call. The 64-byte prefix returned by
+`UnicodeSubtypeDrop.wp_unicode_dealloc_subtype` includes the stale
+pointer storage, padding, count and type words. The `tp_free`
+continuation can supply any additional storage needed for a larger
+object or a GC allocation.
+
+Two client results instantiate the direct C subtype case.
+
+- `UnicodeSubtypeDirect.wp_client_resize_direct` handles a positive
+  length change with copy and reserved error recovery.
+- `UnicodeSubtypeZero.wp_client_resize_direct_zero` handles publication
+  of the empty singleton in place of a nonempty receiver.
+
+These specializations require a 64-byte object-domain allocation
+with no GC prefix, the base `unicode_dealloc` installed as
+`tp_dealloc`, and `PyObject_Free` as `tp_free`. The allocation
+callbacks must satisfy their own contracts. This profile discharges
+the destructor call for the standard C slots. A Python class with
+a finalizer still uses the separate callback premise above.

@@ -39,6 +39,16 @@ Section Fields.
     | _ => emp
     end.
 
+  (* The two cache probes need a live data span and readable state,
+     but do not depend on the allocator of the span. Carry its ticket
+     and the state permission through the reads unchanged. *)
+  Definition uin_storage p n d raw cache (state ticket : iProp Σ) :=
+    (state ∗ view_cache p (uin_cache_ptr d cache) (uin_cache_size n cache) ∗
+      (ticket ∗ d ↦ raw) ∗ uin_side d cache)%I.
+
+  Definition uin_view p n d raw cache state ticket :=
+    (uin_slot p d ∗ uin_storage p n d raw cache state ticket)%I.
+
   Definition uin_buffer d raw :=
     owned_block (aligned_ticket token) ObjectDomain d raw.
 

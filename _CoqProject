@@ -5662,3 +5662,11 @@ implementations/cpython/UnicodeSubtypeWrite.v
 implementations/cpython/UnicodeSubtypeReserve.v
 implementations/cpython/UnicodeSubtypeLinked.v
 implementations/cpython/WrappedInstance.v
+implementations/cpython/UnicodeIndirectBlock.v
+implementations/cpython/UnicodeIndirectDrop.v
+implementations/cpython/UnicodeSubtypeBlank.v
+implementations/cpython/UnicodeSubtypeBody.v
+implementations/cpython/UnicodeSubtypeDrop.v
+implementations/cpython/UnicodeSubtypeStatic.v
+implementations/cpython/UnicodeSubtypeDirect.v
+implementations/cpython/UnicodeSubtypeZero.v
