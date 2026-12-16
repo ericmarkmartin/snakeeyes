@@ -1465,6 +1465,9 @@ theories/Palladium/Language.v
 theories/Palladium/Length.v
 theories/Palladium/LengthFusion.v
 theories/Palladium/LengthFusionTyping.v
+theories/Palladium/LengthGuard.v
+theories/Palladium/LengthSpecialCases.v
+theories/Palladium/LengthSpecialize.v
 theories/Palladium/ListEdits.v
 theories/Palladium/ListPop.v
 theories/Palladium/ListTransfer.v
