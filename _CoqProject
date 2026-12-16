@@ -1767,10 +1767,16 @@ theories/CAPI/Modules.v
 theories/CAPI/Mutation.v
 theories/CAPI/Names.v
 theories/CAPI/NativeActions.v
+theories/CAPI/NativeBlocks.v
+theories/CAPI/NativeCells.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeMachine.v
+theories/CAPI/NativePair.v
+theories/CAPI/NativeRead.v
+theories/CAPI/NativeReturn.v
 theories/CAPI/NativeRuns.v
 theories/CAPI/NativeSignals.v
+theories/CAPI/NativeStart.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/Nullary.v
 theories/CAPI/Number.v
