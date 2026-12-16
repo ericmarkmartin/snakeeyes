@@ -12,6 +12,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Run a complete Rocq example | [A first proof](#a-first-proof) |
 | Lower a compositional expression such as `return obj.field` | [Returning an expression](#returning-an-expression) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
+| Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
 | Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
@@ -160,6 +161,98 @@ accept shared lookup and positional call contracts at a binding
 that establishes progress and covers all permitted transitions.
 A proof about a native function still needs an implementation-specific
 connection to the binding before it establishes mixed execution.
+
+## Calling an expression frame
+
+```python
+def echo(x):
+    return x
+```
+
+[Runtime/Interop.v](../theories/Runtime/Interop.v) describes calls by
+the evaluated callable identity, argument list and world. The
+[Iris contract](../theories/Iris/Interop.v) borrows the callable and
+arguments. In this example the caller recovers each loan and gains
+a separate owned reference to `x`. This also works for `echo(echo)`.
+
+[ExpressionFrame.v](../theories/Palladium/ExpressionFrame.v) describes
+a code object by its identity, positional parameters, literal pools
+and statement. The checked entry rejects duplicate parameters and
+requires exactly as many positional arguments as parameters. The
+same object can occur at several positions.
+[ExpressionDispatch.v](../theories/Palladium/ExpressionDispatch.v)
+can route unsupported calls to the runtime's fallback. The fallback
+defines whether a call raises an arity error or uses another convention.
+
+[ExpressionEntry.v](../theories/Palladium/ExpressionEntry.v)
+runs the compiled instructions under their Iris weakest precondition.
+The Python frame boundary accepts an object or a pending exception.
+A scalar result needs explicit boxing to cross it.
+[ExpressionFrameRoots.v](../theories/Palladium/ExpressionFrameRoots.v)
+keeps the code identity and literal tables alive for the duration
+of the call, then releases those roots on either exit.
+
+[ExpressionBody.v](../theories/Palladium/ExpressionBody.v) offers
+three ways to establish the shared `body_spec`.
+
+| Rule | Evidence supplied by the frame implementation |
+| --- | --- |
+| `frame_body_spec` | Checked lowering, liveness and semantic typing for the selected inputs |
+| `frame_body_from_runtime` | The same facts derived by inspecting the current runtime and argument loans |
+| `frame_body_wp` | A proof of the body's weakest precondition using resources available at the call |
+
+[ExpressionRefinement.v](../theories/Palladium/ExpressionRefinement.v)
+lets a postcondition use the actual execution trace. A proof against
+an abstract specification can thus also establish the body's
+concrete expression transition relation.
+[ExpressionIdentity.v](../theories/Palladium/ExpressionIdentity.v)
+proves that the compiled `echo` and the abstract native Echo have the
+same returned identity and world on unary calls. The theorem
+`run_identity_frame` exposes the three references separately.
+A [generated C implementation](../examples/c_functions/Proof.v)
+can be verified against the shared protocol on its own.
+
+## Guarded callbacks
+
+```python
+def forward(g):
+    return g()
+```
+
+The proof of `forward` may use the runtime's call contract inside
+its body. To avoid circular reasoning, the linker gives it a
+**guarded** hypothesis, written `▷ call_spec` in Iris.
+[ExpressionForward.v](../theories/Palladium/ExpressionForward.v)
+makes that hypothesis available after the machine actually reads
+`g`. [ExpressionCallWP.v](../theories/Palladium/ExpressionCallWP.v)
+then passes the evaluated callable and argument loans to the
+nested call. The proof must justify the transition binding for
+that particular invocation.
+
+[ExpressionLink.v](../theories/Palladium/ExpressionLink.v) uses
+`link_recursive` for a table whose selection depends on callable
+identity and arguments. This forwarding frame accepts one argument.
+Its nested call takes zero arguments, so a different entry must
+handle it. The other entries in this example implement abstract
+runtime transitions. [ExpressionTransition.v](../theories/Palladium/ExpressionTransition.v)
+covers an entry that changes state outside the object graph.
+[ExpressionLinkSafety.v](../theories/Palladium/ExpressionLinkSafety.v)
+initializes the graph and derives operational safety for the compiled
+frame from the linked contract.
+
+[ExpressionLinkCases.v](../theories/Palladium/ExpressionLinkCases.v)
+allows a native callback to choose either exit. The proof covers
+both and supplies both traces, starting with a counter of `w`.
+
+| Callback exit | Counter | Pending | Abstract steps |
+| --- | --- | --- | --- |
+| Returns itself, object 3 | `w + 1` | Clear | 3 |
+| Raises object 7 | `w + 2` | Object 7 | 2 |
+
+The exception skips the final return instruction. The proof runs
+the Palladium frame with the abstract callback relation. Connecting
+a particular C or Rust implementation requires a separate argument
+that its execution realizes the selected transition.
 
 ## A first proof
 
