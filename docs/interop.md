@@ -586,3 +586,19 @@ permits divergence on allocation failure.
    to release all pending frames in the resulting heap. The caller's
    header contains the incremented count after Echo or its original
    bytes after a missing call.
+
+#### Replacing Python callback bodies with C
+
+[FramedAgreement.v](../implementations/cpython/FramedAgreement.v)
+starts with the [same nested caller](../theories/Palladium/NestedFrames.v)
+and a per-call choice of implementations. The `from_python` corollary
+uses checked Python bodies for both `echo(x)` and `relay(x)` throughout
+the source program. On the target side both entries use the generated
+C functions with the CPython wrapper and increment chain installed.
+
+`replace_callbacks` transports any verified source postcondition for
+this caller. The target proof adds the physical observation. The
+`replacement_exits` theorem gives the same returned object or exception
+in both directions under the stack bound. These statements concern
+the outer caller's observations. The intermediate frames, step counts
+and allocation histories differ between the two implementations.

@@ -5760,3 +5760,4 @@ implementations/cpython/UnicodeSpanCache.v
 implementations/cpython/UnicodeASCIIApi.v
 implementations/cpython/UnicodeASCIIReserve.v
 implementations/cpython/UnicodeSliceConstructors.v
+implementations/cpython/FramedAgreement.v
