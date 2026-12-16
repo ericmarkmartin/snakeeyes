@@ -3235,3 +3235,8 @@ implementations/cpython/TupleReentry.v
 implementations/cpython/TupleDisplace.v
 implementations/cpython/TupleObserver.v
 implementations/cpython/TupleReentryClients.v
+implementations/cpython/ArgumentFrame.v
+implementations/cpython/UnicodeDecode.v
+implementations/cpython/UnicodeEmpty.v
+implementations/cpython/UnicodeSized.v
+implementations/cpython/UnicodeString.v
