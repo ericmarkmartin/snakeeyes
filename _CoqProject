@@ -1781,6 +1781,7 @@ theories/CAPI/Indexed.v
 theories/CAPI/Indicator.v
 theories/CAPI/IntBranch.v
 theories/CAPI/Integer.v
+theories/CAPI/IntegerProfile.v
 theories/CAPI/Integral.v
 theories/CAPI/Interop.v
 theories/CAPI/Introspection.v
@@ -2113,6 +2114,7 @@ examples/integer/Code.v
 examples/integer/Proof.v
 examples/integral/Code.v
 examples/integral/Order.v
+examples/integral/Profile.v
 examples/integral/Proof.v
 examples/introspection/Code.v
 examples/introspection/Proof.v

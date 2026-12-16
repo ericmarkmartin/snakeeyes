@@ -35,6 +35,9 @@ Section Clients.
   Variable runtime : World -> option Exception -> iProp Σ.
   Variable receiver owned_ref : loc -> Object -> iProp Σ.
 
+  (* The caller supplies the abstract narrowing contract. Profile.v
+     selects CPython's per-operation contract, including the separate
+     PyLong_AsLongLong cleanup order. *)
   Lemma wp_narrow_client op client api p obj w :
     fntbl_entry client (narrow_client op api) -∗ narrow_spec model runtime receiver op api -∗
     receiver p obj -∗ runtime w None -∗

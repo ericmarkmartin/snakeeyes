@@ -41,6 +41,10 @@ Section Integral.
   Variable runtime : World -> option Exception -> iProp Σ.
   Variable receiver owned_ref : loc -> Object -> iProp Σ.
 
+  (* This contract is parametric in the conversion effect. For an
+     indexed CPython model, use IntegerProfile.extraction_spec to select
+     the cleanup order. AsLongLong can release the temporary while an
+     overflow error is already pending. *)
   Definition narrow_post op p obj w v : iProp Σ :=
     let it := target_type op in
     let sentinel := match policy op with CheckedSigned => -1 | _ => max_int it end in

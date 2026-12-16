@@ -58,6 +58,18 @@ successful `-1`, a failing subclass warning, overflow with a temporary,
 and overflow on a direct integer. Their WP proofs assume the appropriate
 runtime binding at the C call boundary.
 
+For all eight scalar extraction clients,
+[IntegerProfile.v](../theories/CAPI/IntegerProfile.v) chooses a schedule
+from the API name. `extraction_spec` uses `ReportFirst` for
+`AsLongLong`, `ReleaseFirst` for `AsLong`, and the existing integer
+rules for the six other operations. [Profile.v](../examples/integral/Profile.v)
+proves the generated wrappers against that contract. Clients can recover
+the previous `narrow_post` using `wp_compatible_client`. Only
+`AsLongLong` needs `covers_failures`, and only at the current receiver
+and world. `wp_known_client` discharges it for an existing integer.
+The earlier `narrow_spec` and `wp_narrow_client` remain valid for
+abstract runtimes that supply their stated conversion effect.
+
 ## Executable example and native test
 
 [LongObservation](../theories/Runtime/LongObservation.v) uses a fixed
@@ -76,4 +88,4 @@ whether the indicator is clear. The [test](../examples/integral/check_integral.p
 checks the hook, the Python exception seen by the caller and direct
 subclass inputs. It additionally checks `PyLong_AsInt`, which shares
 `PyLong_AsLongAndOverflow` on this target. The native adapter is test
-code. The formal client proofs concern `client_as_long` and `client_as_ll`.
+code. The dedicated order proofs concern `client_as_long` and `client_as_ll`.
