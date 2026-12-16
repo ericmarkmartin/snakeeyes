@@ -5,6 +5,7 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
+    builtinlen|BuiltinLenCode.v) module=builtinlen; files=(Python/bltinmodule.c); target=BuiltinLenCode.v ;;
     sysformat|SysFormatCode.v) module=sysformat; files=(Python/sysmodule.c); target=SysFormatCode.v ;;
     formaterror|FormatErrorCode.v) module=formaterror; files=(Python/errors.c); target=FormatErrorCode.v ;;
     memoryerror|MemoryErrorCode.v) module=memoryerror; files=(exceptions.c); target=MemoryErrorCode.v ;;
@@ -96,6 +97,8 @@ if [[ $module == recursion ]]; then
     sources+=("$root/Python/ceval_macros.h" "$root/Python/generated_cases.c.h" "$root/Python/opcode_targets.h")
 elif [[ $module == sysformat ]]; then
     sources+=("$root/Python/stdlib_module_names.h" "$root/Python/clinic/sysmodule.c.h")
+elif [[ $module == builtinlen ]]; then
+    sources+=("$root/Python/clinic/bltinmodule.c.h")
 fi
 tar -xf "$archive" -C "$work" --strip-components=1 "${sources[@]}"
 (
@@ -439,6 +442,11 @@ extern void Py_DECREF(PyObject *);
 """
 if module == "formaterror":
     declarations += "extern void _PyErr_SetObject(PyThreadState *, PyObject *, PyObject *);\n"
+if module == "builtinlen":
+    declarations += """
+extern Py_ssize_t PyObject_Size(PyObject *);
+extern PyObject *PyLong_FromSsize_t(Py_ssize_t);
+"""
 if module == "sysformat":
     declarations += """
 typedef struct _IO_FILE FILE;
@@ -1672,6 +1680,9 @@ def extract(texts):
         inline = []
         exports = {"exceptions.c": [r"static struct _Py_exc_state\*\nget_exc_state",
                                      r"static PyObject \*\nget_memory_error"]}
+    elif module == "builtinlen":
+        inline = []
+        exports = {"Python/bltinmodule.c": [r"static PyObject \*\nbuiltin_len"]}
     elif module == "sysformat":
         inline = [r"static inline PyThreadState\*\n_PyThreadState_GET"]
         exports = {"Python/sysmodule.c": [r"static int\nsys_pyfile_write_unicode", r"static void\nsys_format"]}
@@ -2079,6 +2090,7 @@ if module == "rawmemory":
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "builtinlen": [("        ((void) (0));\n", 1)],
     "sysformat": [("    ((void) (0));\n", 1)],
     "memoryerror": [("    ((void)0);\n", 2)],
     "memory": [("    ((void)0);\n", 18)],
@@ -2382,6 +2394,17 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "builtinlen":
+    types = """
+#define CHECK_LEN(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_LEN(builtin_len, PyObject *, PyObject *, PyObject *);
+CHECK_LEN(PyObject_Size, Py_ssize_t, PyObject *);
+CHECK_LEN(PyLong_FromSsize_t, PyObject *, Py_ssize_t);
+"""
+    for source in [*sources.values(), unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
 
 if module in ("formaterror", "sysformat"):
     # A va_list parameter is adjusted to a pointer on this ABI. Check

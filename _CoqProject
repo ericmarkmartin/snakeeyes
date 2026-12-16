@@ -3033,3 +3033,4 @@ implementations/cpython/TupleSet.v
 implementations/cpython/SysRoute.v
 implementations/cpython/SysFormat.v
 implementations/cpython/SysFormatApi.v
+implementations/cpython/BuiltinLenCode.v
