@@ -4617,4 +4617,8 @@ implementations/cpython/CapsuleNew.v
 implementations/cpython/CapsuleHeap.v
 implementations/cpython/CapsuleAllocation.v
 implementations/cpython/CapsuleReserved.v
+implementations/cpython/LastRetain.v
+implementations/cpython/LeafAllocation.v
+implementations/cpython/LeafRegistration.v
 implementations/cpython/TransientGC.v
+implementations/cpython/LeafAddress.v

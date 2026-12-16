@@ -115,15 +115,18 @@ Section Counts.
   Definition counted_owned p x : iProp Σ :=
     (⌜p = ptr x⌝ ∗ root γ x)%I.
 
-  Lemma expose_count h roots x :
-    live h x -> physical_counts h roots -∗
+  (* An isolated object can have its count word held by another rule.
+     The remaining words still count edges in the entire graph. *)
+  Lemma expose_count_in (index : object_heap Id) h roots x :
+    live index x -> ([∗ map] y ↦ v ∈ index, count_cell h roots y v) -∗
     ∃ n, ⌜0 < n⌝ ∗ low_count (ptr x) n ∗
-      (low_count (ptr x) (incremented n) -∗ physical_counts h (roots ⊎ {[+ x +]})).
+      (low_count (ptr x) (incremented n) -∗
+        [∗ map] y ↦ v ∈ index, count_cell h (roots ⊎ {[+ x +]}) y v).
   Proof.
-    intros [d Hx]. rewrite /physical_counts (big_sepM_delete _ h x (Some d) Hx).
+    intros [d Hx]. rewrite (big_sepM_delete _ index x (Some d) Hx).
     iIntros "[Hcell Hrest]". iDestruct "Hcell" as (n Hmatch) "Hword".
     iExists n. iFrame "Hword". iSplit; first by iPureIntro; destruct Hmatch as [[? ?] _].
-    iIntros "Hword". rewrite (big_sepM_delete _ h x (Some d) Hx). iSplitL "Hword".
+    iIntros "Hword". rewrite (big_sepM_delete _ index x (Some d) Hx). iSplitL "Hword".
     - iExists (incremented n). iFrame. iPureIntro.
       rewrite multiplicity_disj_union multiplicity_singleton_eq.
       rewrite !Nat.add_1_r Nat.add_succ_r. by apply count_increment.
@@ -132,6 +135,12 @@ Section Counts.
       rewrite /count_cell multiplicity_disj_union multiplicity_singleton_ne; last congruence.
       by rewrite Nat.add_0_r.
   Qed.
+
+  Lemma expose_count h roots x :
+    live h x -> physical_counts h roots -∗
+    ∃ n, ⌜0 < n⌝ ∗ low_count (ptr x) n ∗
+      (low_count (ptr x) (incremented n) -∗ physical_counts h (roots ⊎ {[+ x +]})).
+  Proof. apply expose_count_in. Qed.
 
   Lemma retain_live h x err :
     live h x -> counted_runtime h err -∗
