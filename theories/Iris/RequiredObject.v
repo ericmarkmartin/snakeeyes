@@ -2,7 +2,7 @@ From iris.algebra Require Import gmultiset.
 From iris.base_logic.lib Require Import ghost_var.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Result Effects ParseArgs ArgumentSlots
-  GraphArguments RequiredObject.
+  GraphArguments RequiredObject FirstSlot.
 From SnakeEyes.Iris Require Import Contract Ownership Methods GraphHandles GraphRoots
   CountedGraph Realization ArgumentSlots GraphArguments.
 
@@ -72,6 +72,39 @@ Section Count.
 
   (* The retained identity may equal the consumed input. Keep the
      acquired occurrence and debit exactly the original occurrence. *)
+  Theorem consume_slot p h rs t d ps old tail fallback :
+    prepared encode p h t old fallback ->
+    let r := report_at p h t in
+    let out := chosen system typ p h t fallback in
+    let written := patch encode (old :: tail) (writes r) in
+    reads_object -∗ success_refs pins_object out -∗ drops_argument t -∗
+    root γ t -∗ words (d :: ps) written -∗ state h (rs ⊎ {[+ t +]}) (pending (status r)) -∗
+    run (consume load pin release r) (d,t) (λ answer,
+      ⌜answer = (encode_result Some None out).1⌝ ∗
+      words (d :: ps) written ∗ success_refs owns out ∗
+      state h (with_return Some rs out) (pending out))%I.
+  Proof.
+    iIntros (Hready r out written) "Hread Hpin Hdrop Ht Hd [Hs Hr]".
+    iDestruct (store_closed with "Hs") as %Hclosed.
+    have Hword := first_word system typ encode p h t old tail fallback Hclosed Hready.
+    fold r out written in Hword. cbn [consume run fst snd].
+    destruct out as [x|e] eqn:Hout.
+    - destruct Hword as (Hs' & Hlive & rest & Hwritten).
+      change (written = encode x :: rest) in Hwritten.
+      rewrite Hs' Hwritten.
+      iDestruct "Hd" as "[Hd Htail]".
+      iApply (run_wand with "(Hread Hd)"). iIntros (v) "[-> Hd]".
+      iPoseProof ("Hpin" $! h (rs ⊎ {[+ t +]}) with "[//] [$Hs $Hr]") as "H".
+      iApply (run_wand with "H"). iIntros (y) "(-> & Hx & Hw)".
+      have Hswap : rs ⊎ {[+ t +]} ⊎ {[+ x +]} = rs ⊎ {[+ x +]} ⊎ {[+ t +]}
+        by multiset_solver.
+      iEval (rewrite Hswap) in "Hw".
+      iApply (run_wand with "(Hdrop Ht Hw)"). iIntros (_) "Hw". by iFrame.
+    - destruct Hword as [Hs' _]. rewrite Hs'.
+      iPoseProof ("Hdrop" $! h rs (Some e) with "Ht [$Hs $Hr]") as "H".
+      iApply (run_wand with "H"). iIntros (_) "Hw". by iFrame.
+  Qed.
+
   Theorem consume_first p h rs t d ps old tail :
     0 < required p ->
     let r := report_at p h t in
@@ -84,26 +117,7 @@ Section Count.
       words (d :: ps) written ∗ success_refs owns out ∗
       state h (with_return Some rs out) (pending out))%I.
   Proof.
-    iIntros (Hfirst r out written) "Hread Hpin Hdrop Ht Hd Hw".
-    have Hgives : gives_first r out by apply receipt_first.
-    cbn [consume run fst snd].
-    destruct out as [x|e] eqn:Hout.
-    - destruct Hgives as [Hs [rest Hwrite]].
-      rewrite Hs.
-      have Hwritten : written = encode x :: patch encode tail rest.
-      { unfold written. by rewrite Hwrite. }
-      rewrite Hwritten.
-      iDestruct "Hd" as "[Hd Htail]".
-      iDestruct "Hw" as "[Hs Hr]". iDestruct (store_closed with "Hs") as %Hclosed.
-      have Hlive := first_live system typ p h t x Hfirst Hclosed Hout.
-      iApply (run_wand with "(Hread Hd)"). iIntros (v) "[-> Hd]".
-      iPoseProof ("Hpin" $! h (rs ⊎ {[+ t +]}) with "[//] [$Hs $Hr]") as "H".
-      iApply (run_wand with "H"). iIntros (y) "(-> & Hx & Hw)".
-      have Hswap : rs ⊎ {[+ t +]} ⊎ {[+ x +]} = rs ⊎ {[+ x +]} ⊎ {[+ t +]}
-        by multiset_solver.
-      iEval (rewrite Hswap) in "Hw".
-      iApply (run_wand with "(Hdrop Ht Hw)"). iIntros (_) "Hw". by iFrame.
-    - destruct Hgives as [Hs _]. rewrite Hs.
-      iApply (run_wand with "(Hdrop Ht Hw)"). iIntros (_) "Hw". by iFrame.
+    intros Hfirst. apply (consume_slot p h rs t d ps old tail t).
+    by apply required_prepared.
   Qed.
 End Count.

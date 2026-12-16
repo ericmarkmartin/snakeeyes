@@ -340,6 +340,7 @@ theories/Runtime/FastInput.v
 theories/Runtime/FileObjects.v
 theories/Runtime/FilteredLookup.v
 theories/Runtime/Finalizers.v
+theories/Runtime/FirstSlot.v
 theories/Runtime/FloatBuffer.v
 theories/Runtime/FloatCases.v
 theories/Runtime/FloatDispatch.v
@@ -1293,6 +1294,7 @@ theories/Iris/OperatorSlots.v
 theories/Iris/Operators.v
 theories/Iris/OptionalObject.v
 theories/Iris/OptionalPublication.v
+theories/Iris/OptionalSample.v
 theories/Iris/OutputCell.v
 theories/Iris/OverflowCell.v
 theories/Iris/Ownership.v
@@ -3193,6 +3195,7 @@ examples/parse_args/Groups.v
 examples/parse_args/KeepFirst.v
 examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
+examples/parse_args/OptionalOutputs.v
 examples/parse_args/Outputs.v
 examples/parse_args/PairFailure.v
 examples/parse_args/Proof.v

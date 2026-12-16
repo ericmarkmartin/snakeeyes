@@ -2,7 +2,7 @@ From iris.algebra Require Import gmultiset.
 From iris.base_logic.lib Require Import ghost_var.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Result Effects Text ParseArgs ObjectFormat
-  ArgumentSlots GraphArguments RequiredObject.
+  ArgumentSlots GraphArguments RequiredObject FirstSlot.
 From SnakeEyes.Iris Require Import Contract Ownership Methods GraphHandles GraphRoots
   CountedGraph Realization CursorState ArgumentSlots GraphArguments RequiredObject.
 
@@ -60,17 +60,18 @@ Section Handle.
 
   (* The parser receives only the original format bytes. Its
      initialized prefix is then available to the logical load. *)
-  Theorem run_first p h rs t bytes d ps old tail :
-    valid TupleInput p bytes (Some t) -> 0 < required p -> length (d :: ps) = arity p ->
+  Theorem run_slot p h rs t bytes d ps old tail fallback :
+    valid TupleInput p bytes (Some t) -> prepared Some p h t old fallback ->
+    length (d :: ps) = arity p ->
     let r := receipt system typ p h t in
-    let out := head_result system typ p h t in
+    let out := chosen system typ p h t fallback in
     owned t -∗ words (d :: ps) (old :: tail) -∗ state h (rs ⊎ {[+ t +]}) None -∗
     run keep_first (t,bytes,d,ps) (λ answer,
       ⌜answer = (encode_result Some None out).1⌝ ∗
       words (d :: ps) (patch Some (old :: tail) (writes r)) ∗
       success_refs owned out ∗ state h (with_return Some rs out) (pending out))%I.
   Proof.
-    iIntros (Hvalid Hfirst Hlen r out) "Ht Hd [Hs Hr]".
+    iIntros (Hvalid Hready Hlen r out) "Ht Hd [Hs Hr]".
     iDestruct (store_closed with "Hs") as %Hclosed.
     iDestruct (root_live with "Hs Ht") as %Hlive.
     have Hfit := decide_fits system typ TupleInput p (Some t) h Hclosed Hlive.
@@ -81,10 +82,25 @@ Section Handle.
     iPoseProof (run_counted γ ρ system typ h (rs ⊎ {[+ t +]}) _ (d :: ps) (old :: tail) r
       Hread Hfit with "Hd [$Hs $Hr]") as "H".
     iApply (run_wand with "H"). iIntros (report) "(-> & Hd & Hw)".
-    iApply (consume_first γ ρ system typ handle Some owned read_word (graph_pin γ)
-      (graph_drop γ) p h rs t d ps old tail Hfirst with "[] [] [] Ht Hd Hw").
+    iApply (consume_slot γ ρ system typ handle Some owned read_word (graph_pin γ)
+      (graph_drop γ) p h rs t d ps old tail fallback Hready with "[] [] [] Ht Hd Hw").
     - iApply read_present.
-    - destruct (head_result system typ p h t); last done. iApply pin_present.
+    - destruct (chosen system typ p h t fallback); last done. iApply pin_present.
     - iApply drop_input.
+  Qed.
+
+  Theorem run_first p h rs t bytes d ps old tail :
+    valid TupleInput p bytes (Some t) -> 0 < required p -> length (d :: ps) = arity p ->
+    let r := receipt system typ p h t in
+    let out := head_result system typ p h t in
+    owned t -∗ words (d :: ps) (old :: tail) -∗ state h (rs ⊎ {[+ t +]}) None -∗
+    run keep_first (t,bytes,d,ps) (λ answer,
+      ⌜answer = (encode_result Some None out).1⌝ ∗
+      words (d :: ps) (patch Some (old :: tail) (writes r)) ∗
+      success_refs owned out ∗ state h (with_return Some rs out) (pending out))%I.
+  Proof.
+    intros Hvalid Hfirst Hlen.
+    apply (run_slot p h rs t bytes d ps old tail t Hvalid); last done.
+    by apply required_prepared.
   Qed.
 End Handle.

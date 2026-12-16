@@ -369,3 +369,49 @@ def check_keep_first():
 
 
 check_keep_first()
+
+
+def check_optional_first():
+    keep = fn("inspect_keep_first", obj, obj, text, out, out)
+    self_default = fn("inspect_keep_self", obj, obj, text, out, out)
+
+    # The tuple is the only incoming reference and also the default.
+    observed = []
+
+    def make_empty():
+        owner = TrapTuple()
+        observed.append(id(owner))
+        return owner
+
+    other = Value()
+    first, second = ptr(), ptr(id(other))
+    saved = self_default(make_empty, b"|OO", first, second)
+    assert observed == [id(saved)] and first.value == id(saved)
+    assert second.value == id(other) and sys.getrefcount(saved) == 2
+    old_raw, weak = bytes(second), weakref.ref(other)
+    del other
+    assert weak() is None and bytes(second) == old_raw
+    del saved
+
+    # A separate live fallback also works and receives its own root.
+    other = Value()
+    first.value = second.value = id(other)
+    before = sys.getrefcount(other)
+    saved = keep(TrapTuple, b"|OO:default", first, second)
+    assert saved is other and sys.getrefcount(other) == before + 1
+    del saved
+    assert sys.getrefcount(other) == before
+
+    # With a nonempty input even an initially null first cell is safe.
+    first.value = None
+    saved = keep(lambda: TrapTuple((Value(),)), b"|OO", first, second)
+    assert first.value == id(saved) and second.value == id(other)
+    del saved
+
+    # A failed parsing operation never consults a fallback.
+    first.value = None
+    raises(TypeError, keep, lambda: (1, 2, 3), b"|OO", first, second)
+    assert first.value is None and second.value == id(other)
+
+
+check_optional_first()

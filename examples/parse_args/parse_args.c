@@ -88,8 +88,9 @@ int client_read_and_drop(PyObject *args, const char *fmt,
     return status;
 }
 
-/* The first O is required. On success acquire exactly one root
-   before consuming args, even if the second output aliases it. */
+/* Require a first O, a known nonempty tuple, or an initialized
+   live fallback in *first. On success acquire one reference before
+   consuming args, even if the second output aliases it. */
 PyObject *client_keep_first(PyObject *args, const char *fmt,
                             PyObject **first, PyObject **second)
 {

@@ -153,11 +153,9 @@ observes that the child has gone away.
 
 ## Keeping only the first output
 
-The companion `client_keep_first` requires `OO` or `O|O`, optionally
-with a diagnostic suffix. Its first slot must be required. A
-successful `|OO` parse of an empty tuple would leave the first
-word untouched, so a caller using that format cannot apply the
-theorem. The client promotes exactly one object, releases the tuple
+The basic `wp_keep_first` rule for `client_keep_first` accepts
+`OO` or `O|O`, optionally with a diagnostic suffix. It assumes an
+arbitrary previous word and requires a mandatory first slot. The client promotes exactly one object, releases the tuple
 and returns the new reference. On failure it releases the tuple
 without reading either word or invoking promotion.
 
@@ -183,6 +181,34 @@ the attribute `peer` and its target. Dropping the last returned root
 then retires both objects. The native test checks these lifetimes
 using weak references and reads the output cells only as bytes
 after release.
+
+### An optional first slot
+
+[FirstSlot](../theories/Runtime/FirstSlot.v) proves the exact condition
+under which a caller may ignore the previous first word. The format
+must require an argument or the input must be known to differ from
+the empty tuple. This includes wrong-type and oversized
+inputs, since the error branch skips the load. For an empty tuple
+and `|OO`, parsing succeeds without performing a write.
+
+The more general `wp_keep_slot` accepts an initialized first cell
+borrowing a live non-null object whenever a successful omission is
+possible. The [optional client rules](../examples/parse_args/OptionalOutputs.v)
+distinguish three consequences.
+
+- When a nonempty tuple supplies the first word, the previous bytes
+  may be arbitrary.
+- A separately owned fallback keeps its old reference and receives
+  a new one.
+- If the tuple itself is the fallback, its single incoming reference
+  suffices. The returned reference replaces it before the input is
+  released.
+
+The [logical example](../theories/Iris/OptionalSample.v) and
+`wp_self_sweep` use the same graph. The tuple survives while an
+object named only by the ignored second word is collected. The
+native test checks that the second word does not keep its previous
+object alive.
 
 ## Scope
 
