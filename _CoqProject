@@ -315,6 +315,7 @@ theories/Runtime/FrozenImports.v
 theories/Runtime/FunctionStorage.v
 theories/Runtime/GC.v
 theories/Runtime/GILState.v
+theories/Runtime/GlobalLookup.v
 theories/Runtime/GraphCollection.v
 theories/Runtime/GraphCollectionAPI.v
 theories/Runtime/GraphCollectionExample.v
@@ -844,6 +845,7 @@ theories/Iris/GC.v
 theories/Iris/GILRegistration.v
 theories/Iris/GILScopes.v
 theories/Iris/GILState.v
+theories/Iris/GlobalLookup.v
 theories/Iris/GraphAdjust.v
 theories/Iris/GraphBootstrap.v
 theories/Iris/GraphCollection.v
