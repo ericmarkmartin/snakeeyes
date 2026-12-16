@@ -2824,6 +2824,52 @@ paired routes, the exact answer, and the safety proof with the old
 exception still active. The [same proof for generated Echo](compiled-callbacks.md#reusing-a-slot-while-an-exception-is-active)
 tracks an actual C call and tests the observable cleanup order.
 
+#### Choosing a slot layout
+
+[StoredSelect.v](../theories/Palladium/StoredSelect.v) makes the
+choice for one invocation. `select_storage` checks the original
+lexical routine first. If it passes, a bad omission hint, an unknown
+return identity or a missing caller root can all lead to
+`KeepLexical`. This path requires no alias or cleanup proof.
+`StoreSlots` carries the checked suite. Its proof needs two facts.
+
+* A [forwarding summary](../theories/Palladium/StoredForward.v)
+  describes successful results by callable identity and arity.
+  `Argument i` identifies one of the evaluated arguments.
+  `NoSuccess` excludes normal return. Both allow mutations and
+  exceptions. The summary must hold in every world in this version.
+  The checker follows the operand stack, including nested calls.
+  It does not identify a callee by a source name.
+* [StoredScan.v](../theories/Palladium/StoredScan.v) checks that
+  existing owners protect the identities needed at each release.
+  The runtime must also justify silent release of covered references.
+  [StoredSelectWP.v](../theories/Palladium/StoredSelectWP.v) uses
+  those owners while executing the selected suite. Progress still
+  comes from the implementation proof.
+
+A caller can ask [`prepare_slots`](../theories/Palladium/StoredPlan.v)
+which references it needs. The [computed list](../theories/Palladium/StoredRequirements.v)
+has no duplicates. For a given summary and layout, the checker accepts
+exactly the pin sets containing that list. This proves minimality for
+this check. It neither creates extra references nor rules out a
+different safety proof.
+
+In the [write example](../theories/Palladium/StoredChoices.v), Echo
+returns its argument and the other callback can only raise. Assume
+`err` is 13 and `current` starts as 6.
+
+| Execution path | Caller roots required for compact slots |
+| --- | --- |
+| `transform` must raise before assignment | 13 |
+| `use` must raise after assignment | 6 and 13 |
+| Both calls are Echo | 6 and 13 |
+| `current` also starts as 13, on any path | 13 |
+
+In the first row the failed assignment leaves the old 6 in place.
+The second row has already released 6 before the call to `use`.
+The [generated C proof](compiled-callbacks.md#reusing-a-slot-while-an-exception-is-active)
+uses the computed requirements in the same handler.
+
 #### Rebinding a caught name
 
 ```python

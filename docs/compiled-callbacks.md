@@ -420,6 +420,15 @@ caller reference to each identity whose release could be observed.
 The concrete history records Echo's increments. It does not execute
 CPython's finalizer machinery.
 
+[SelectedClient.v](../examples/c_functions/SelectedClient.v) checks
+the same program using the [inferred pin set](palladium.md#choosing-a-slot-layout).
+`inferred_slot_binding` uses those caller roots and retains them
+through either exit. `inferred_echo_verified` compares the chosen
+plan's observations with executions of the generated client and
+proves safety from the initial graph with those roots. A call
+that must fail before overwriting the original slot needs no
+independent pin for its old value.
+
 [The native test](../examples/c_functions/check_c_functions.py)
 makes a reference-counting difference visible. A destructor sets
 `replacement.__context__` to the active error. A weak reference

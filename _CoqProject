@@ -2659,12 +2659,19 @@ theories/Palladium/StaticBlock.v
 theories/Palladium/StaticEval.v
 theories/Palladium/StoredBinding.v
 theories/Palladium/StoredBlock.v
+theories/Palladium/StoredChoices.v
 theories/Palladium/StoredCoverage.v
 theories/Palladium/StoredExecution.v
+theories/Palladium/StoredForward.v
 theories/Palladium/StoredLocals.v
 theories/Palladium/StoredPaths.v
+theories/Palladium/StoredPlan.v
 theories/Palladium/StoredRelease.v
+theories/Palladium/StoredRequirements.v
 theories/Palladium/StoredSafety.v
+theories/Palladium/StoredScan.v
+theories/Palladium/StoredSelect.v
+theories/Palladium/StoredSelectWP.v
 theories/Palladium/StoredWrite.v
 theories/Palladium/SuiteOwnership.v
 theories/Palladium/SuiteSafety.v
@@ -3196,6 +3203,7 @@ examples/c_functions/RelayRecovery.v
 examples/c_functions/RescueHistory.v
 examples/c_functions/RetryBounds.v
 examples/c_functions/ScopeHistory.v
+examples/c_functions/SelectedClient.v
 examples/c_functions/SequenceBounds.v
 examples/c_functions/ServiceCallbacks.v
 examples/c_functions/ServiceLink.v
