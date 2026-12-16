@@ -74,7 +74,8 @@ Section Physical.
     run entry (15,[x]) (frame_reply δ (after_count w log)).
   Proof.
     intros Hmatch.
-    exact (wp_closed_retain choose_entry python ptr syms record_retain (reject_call 7)
+    exact (wp_closed_retain choose_entry python ptr syms (method_import ptr syms record_retain)
+      (reject_call 7)
       δ γ (field_heap w) roots outside x n 15 (w,log) σ _ [] tail eq_refl Hsafe
       (λ v τ H, proj2 (unwinds_nil _ v τ) H) Hmatch).
   Qed.

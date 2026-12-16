@@ -48,8 +48,8 @@ Definition nested_end depth :=
                    (seq 0 (2 * S depth)) |}.
 
 Definition run_to_heap depth :=
-  reaches_heap depth handles symbols_here nested_start 1 nested_tail nested_link []
-    48 (echo_slots 20) relay_plan (nested_end depth).
+  reaches_heap depth false None handles symbols_here nested_start 1 nested_tail nested_link []
+    48 (echo_slots 20) relay_plan tt (nested_end depth).
 
 Definition nested_safe_at depth :=
   adequate (Λ:=stack_language (nested_methods depth false handles symbols_here)) NotStuck
@@ -68,8 +68,8 @@ Definition nested_verified_at depth :=
 Lemma verified_at depth : run_to_heap depth -> nested_verified_at depth.
 Proof.
   intros H. split; first apply every_depth_safe.
-  exact (completed_heap depth handles symbols_here nested_start 1 nested_tail nested_link []
-    48 (echo_slots 20) relay_plan (nested_end depth) H).
+  exact (completed_heap depth false None handles symbols_here nested_start 1 nested_tail nested_link []
+    48 (echo_slots 20) relay_plan tt (nested_end depth) H).
 Qed.
 
 Example one_relay : nested_verified_at 0.
@@ -84,13 +84,13 @@ Proof. apply verified_at. vm_compute. reflexivity. Qed.
 
 (* A live outer slot is still allocated when the inner call starts. *)
 Example rejects_shared_slots :
-  completes 1 handles symbols_here nested_start 1 nested_tail nested_link []
-    48 (echo_slots 20) (λ _, relay_plan 0) = false.
+  completes 1 false None handles symbols_here nested_start 1 nested_tail nested_link []
+    48 (echo_slots 20) (λ _, relay_plan 0) tt = false.
 Proof. by vm_compute. Qed.
 
 (* The relay plan is valid by itself, but not when Echo attempts to
    borrow the same address with an otherwise fresh identity. *)
 Example rejects_echo_overlap :
-  completes 0 handles symbols_here nested_start 1 nested_tail nested_link []
-    48 (echo_slots 20) (λ _, (slot 32 4096, slot 33 4112)) = false.
+  completes 0 false None handles symbols_here nested_start 1 nested_tail nested_link []
+    48 (echo_slots 20) (λ _, (slot 32 4096, slot 33 4112)) tt = false.
 Proof. by vm_compute. Qed.

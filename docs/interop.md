@@ -285,11 +285,10 @@ discharges that premise for this registry. Any zero-argument call
 selects either the reader or the error path. Both preserve C memory,
 even though the reader can change the Python graph.
 
-The ABI model covers these two unbound single-argument methods and
-uses the abstract object graph for their imported operations. It
-does not interpret the internals of CPython's vectorcall dispatcher
-or reference counter on this mixed stack. Those implementation WPs
-and their physical premises are described [above](#what-is-linked).
+This first example uses the abstract object graph for both imports.
+The next examples install the reference counter and the public call
+wrapper in the mixed stack. The [implementation proofs](#what-is-linked)
+for the internal vector dispatcher have additional physical premises.
 
 ### Echo with a physical reference count
 
@@ -459,7 +458,8 @@ counts and traceback depth.
 
 What happens to the argument of `echo` while the relays return?
 [CountedNesting.v](../implementations/cpython/CountedNesting.v) runs the
-successful chain with CPython's increment functions installed. Each
+successful chain with CPython's increment functions installed. In the
+first configuration, each
 generated relay suspends two live C parameters when it calls
 `PyObject_CallNoArgs`. That import passes control to the next Python
 frame. The final thunk calls the generated `client_echo` on object 11.
@@ -491,3 +491,39 @@ changes are records of freed stack allocations.
 
 Two negative cases reuse a live relay slot or give Echo a fresh allocation
 identity at a live relay address. The checker rejects both plans.
+
+### Installing `PyObject_CallNoArgs`
+
+[WrappedInstance.v](../implementations/cpython/WrappedInstance.v) adds
+CPython's public call wrapper at address 112. The relay now enters a
+second C function before requesting a Python call. Two services remain
+abstract. `_PyThreadState_GET` returns a fixed thread-state pointer, and
+`_PyObject_VectorcallTstate` requests the nullary call on the shared stack.
+
+[NoArgsSteps.v](../implementations/cpython/NoArgsSteps.v) follows the
+generated body. It writes the thread pointer into a previously uninitialized
+local, reads it and the callable back, and casts the argument count to
+`size_t`. The dispatcher accepts exactly the vector
+`(thread, callable, NULL, 0, NULL)`. The two C frames stay live while
+the callable runs. They resume with the same C pointer and pending
+exception, first returning from the wrapper, then from the relay.
+
+* [NativeLocals.v](../theories/CAPI/NativeLocals.v) tracks allocation
+  of locals before arguments and their release in the opposite group order.
+  [NativeInitialize.v](../theories/CAPI/NativeInitialize.v) proves the
+  write preserves provenance and the neighboring argument.
+* [NoArgsRelay.v](../implementations/cpython/NoArgsRelay.v) builds a
+  finite execution from a call and two valid frame releases.
+  [NoArgsRelayWP.v](../implementations/cpython/NoArgsRelayWP.v) proves
+  safety for all slot choices, including allocation failure.
+* [NestedRelay.v](../implementations/cpython/NestedRelay.v) lifts a
+  proof of the last call through any finite chain in either configuration.
+  The success theorem `every_wrapper_safe` checks the same result and
+  count as the public-import example.
+
+At depth 20, the successful witness releases 21 pairs of C frames and
+seven more slots in Echo and the increment functions. The failing witness
+uses one more relay to call an unsupported object. It returns exception
+7, releases all 88 slots and leaves the complete header unchanged.
+The checker also rejects reuse of the outer relay's slots and overlap
+between the wrapper's local and its callable argument.

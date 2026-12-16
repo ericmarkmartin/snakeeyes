@@ -99,8 +99,10 @@ generated methods with abstract imports on success and failure.
 the generated increment functions for a single call.
 [NestedInstance.v](implementations/cpython/NestedInstance.v) keeps
 them installed through reentry and checks the complete final heap for
-one, four and 21 relays. The no-argument dispatch into Python still
-uses an abstract import.
+one, four and 21 relays.
+[Installing the call wrapper](docs/interop.md#installing-pyobject_callnoargs)
+adds CPython's generated `PyObject_CallNoArgs` to the same machine.
+Thread-state lookup and the internal vector dispatcher are imports.
 
 ## Check the proofs
 

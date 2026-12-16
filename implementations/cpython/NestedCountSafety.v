@@ -9,7 +9,7 @@ From SnakeEyes.Palladium Require Import Language Execution Binding SequentialWP 
 From SnakeEyes.CAPI Require Import NativeMachine NativeStackStorage.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge NestedExecution.
 From SnakeEyes.CPython Require Import Increment ReferenceCounts EchoAdequacy
-  NestedBinding CountedNesting NestedRoots.
+  NestedBinding CountedNesting NestedRoots NoArgsSteps.
 
 Local Open Scope nat_scope.
 
@@ -27,14 +27,14 @@ Definition nested_observation depth ptr n tail log (r : api_result nat nat)
    nested call. Its return frees exactly one frame. At the outermost
    exit no pending frees remain between the observed count and the
    physical heap. *)
-Theorem counted_nested_safe depth ptr syms start n tail log :
-  counted_link ptr syms start n tail -> count_matches 1 n ->
-  adequate (Λ:=stack_language (nested_methods depth false ptr syms)) NotStuck
+Theorem counted_chain_safe site depth ptr syms start n tail log :
+  counted_link_at site ptr syms start n tail -> count_matches 1 n ->
+  adequate (Λ:=stack_language (chain_program depth false ptr syms site)) NotStuck
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
     (nested_observation depth ptr n tail log).
 Proof.
   intros Hlink Hn.
-  pose (p := nested_methods depth false ptr syms).
+  pose (p := chain_program depth false ptr syms site).
   pose (graph := nest_heap depth tt).
   pose (roots := nested_pins depth).
   have Hmatch : count_matches (external_count (λ _ _, 0) graph 11 + multiplicity 11 roots) n.
@@ -45,8 +45,8 @@ Proof.
     as (γ) "([Hs _] & _ & Hroots)".
   iEval (rewrite /roots /nested_pins roots_from_multiset list_roots_cons) in "Hroots".
   iDestruct "Hroots" as "[Hx Hothers]".
-  iPoseProof (invoke_chain depth ptr syms start n tail Hlink δ γ graph roots
-    (λ _ _, 0) log Hmatch _ _ (suspend_empty start) with "Ht Hs Hx") as "Hrun".
+  iPoseProof (invoke_chain depth ptr syms start n tail site Hlink δ γ graph roots
+    (λ _ _, 0) log Hmatch _ _ (suspend_empty start) with "Ht [$Hs $Hx]") as "Hrun".
   iModIntro. iApply "Hrun". iIntros (r) "H".
   iDestruct "H" as (u) "[Ht H]". iDestruct "H" as "(%H & Hs & Hx & Hnew)".
   destruct H as (-> & Hu & Hword & Hcount).
@@ -59,3 +59,10 @@ Proof.
   split; first done. split; first done. split; first exact Hu. split; first exact Hword.
   split; [exact Hcount|exact Htwice].
 Qed.
+
+Corollary counted_nested_safe depth ptr syms start n tail log :
+  counted_link ptr syms start n tail -> count_matches 1 n ->
+  adequate (Λ:=stack_language (nested_methods depth false ptr syms)) NotStuck
+    (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
+    (nested_observation depth ptr n tail log).
+Proof. apply (counted_chain_safe None). Qed.

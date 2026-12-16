@@ -5610,6 +5610,7 @@ implementations/cpython/UnicodeInplaceWorker.v
 implementations/cpython/UnicodeInplaceReserve.v
 implementations/cpython/UnicodeInplaceClient.v
 implementations/cpython/NestedBinding.v
+implementations/cpython/NestedRelay.v
 implementations/cpython/CountedNesting.v
 implementations/cpython/NestedRoots.v
 implementations/cpython/NestedCountSafety.v
@@ -5644,3 +5645,4 @@ implementations/cpython/UnicodeSubtypeRead.v
 implementations/cpython/UnicodeSubtypeWrite.v
 implementations/cpython/UnicodeSubtypeReserve.v
 implementations/cpython/UnicodeSubtypeLinked.v
+implementations/cpython/WrappedInstance.v

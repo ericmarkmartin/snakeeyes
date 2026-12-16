@@ -19,9 +19,9 @@ Section Retain.
   Variable python : participant (W * state) nat nat Frame A B.
   Variable ptr : pointers nat.
   Variable syms : symbols.
-  Variable retain : nat -> W -> W.
+  Variable imports : addr -> list val -> W -> option nat -> service nat -> W -> Prop.
   Variable fallback : positional W nat nat.
-  Local Notation native := (methods ptr syms retain fallback).
+  Local Notation native := (caesium_participant ptr (method_entry ptr syms) imports fallback).
   Local Notation p := (mixed choose python native).
   Context `{!invGS Σ, !objectsG Σ nat, !ghost_varG Σ (machine_state (W * state) nat)}.
   Variable δ : gname.
@@ -58,11 +58,11 @@ Section Retain.
     iApply (wp_dispatch_one p δ _ _ (w,σ) with "Ht"). iIntros "Ht".
     cbn [mixed select begin_body]. rewrite Hsel.
     iApply (wp_closed_native choose python ptr (method_entry ptr syms)
-      (method_import ptr syms retain) fallback δ _ _ _ _ _ _ _ Hsafe with "Ht").
+      imports fallback δ _ _ _ _ _ _ _ Hsafe with "Ht").
     iIntros (v τ Hresult) "Ht".
     destruct (Hret _ _ Hresult) as (hs & Hrelease & -> & _).
     iApply (wp_exit choose python ptr (method_entry ptr syms)
-      (method_import ptr syms retain) fallback δ (Returned x) with "Ht").
+      imports fallback δ (Returned x) with "Ht").
     iIntros "Ht". iApply (sequential_update (stack_sequence p) δ).
     iMod (root_duplicate with "Hs Hx") as "(Hs & Hx & Hnew)".
     iModIntro. iApply "Hk". iExists (w,τ). iFrame "Ht".
