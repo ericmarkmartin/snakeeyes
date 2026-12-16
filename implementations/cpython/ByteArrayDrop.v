@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Unary Stack Branch BufferLayout.
 From SnakeEyes.CPython Require Import Fields ReserveFields ReserveCells UCS4Widen GCHeader
-  ReferenceWrappers ObjectDropType ByteArrayNewCode ByteArrayNewFrame
+  ReferenceWrappers ObjectDropType ObjectFreeSlot ByteArrayNewCode ByteArrayNewFrame
   ByteArrayNewFinish ByteArrayNewAllocate.
 
 Local Open Scope string_scope.
@@ -35,15 +35,7 @@ Section Drop.
     iIntros "Ha (%t & %free & Hget & Hword & Hfree & Hcb)".
     iPoseProof (wp_Py_TYPE_word _ p t with "Hget") as "#Hread".
     array_new_jump.
-    wps_bind. iApply wp_call_bind.
-    iPoseProof (read_drop_type _ a with "Hread") as "#Htype".
-    iPoseProof (read_field _ _ _ ObjectDropCode.struct__typeobject "tp_free" free
-      ltac:(by eexists) with "Htype") as "#Hslot".
-    iApply ("Hslot" with "[$Ha $Hword $Hfree]"). iIntros "[[Ha Hword] Hfree]". simpl.
-    iPoseProof (read_cast with "[]") as "#Hcast"; first iApply (read_cursor a p).
-    iApply ("Hcast" with "Ha"). iIntros "Ha".
-    iApply (wp_wand with "(Hcb Hword Hfree)"). iIntros (r) "HQ".
-    iApply wps_exprs. iApply step_fupd_intro; first done. iNext.
-    iApply wps_return. iFrame "HQ". by iApply forget_word.
+    iApply (wps_type_free with "Hread [] Ha Hword Hfree Hcb"); last by iIntros "$ $".
+    iApply read_cast. iApply read_cursor.
   Qed.
 End Drop.
