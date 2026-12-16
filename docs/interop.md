@@ -527,3 +527,30 @@ uses one more relay to call an unsupported object. It returns exception
 7, releases all 88 slots and leaves the complete header unchanged.
 The checker also rejects reuse of the outer relay's slots and overlap
 between the wrapper's local and its callable argument.
+
+#### Reusing the Python client's proof
+
+[NestedClient.v](../theories/Palladium/NestedClient.v) checks the caller
+and each thunk against the runtime-independent stack. Its postcondition
+fixes the returned object or exception and the indicator. The input
+references and result remain live in a closed graph.
+
+The [transfer theorem](../implementations/cpython/NestedAgreement.v)
+accepts any such postcondition proof for this family of programs.
+It erases the C state and private log, keeps the indicator, and adds
+the physical postcondition. Both configurations support every finite
+depth on both exits. On the [error path](../implementations/cpython/ErrorNesting.v)
+the outer caller holds object 11 and the fallback transfers a reserved
+root for exception 7. [NestedErrorSafety.v](../implementations/cpython/NestedErrorSafety.v)
+proves the original count still matches the graph and all input bytes
+survive the frame releases.
+
+[WrappedRefinement.v](../implementations/cpython/WrappedRefinement.v)
+gives two ways of using the installed wrapper.
+
+* `linked_client` transfers the client's safety and postcondition to all
+  executions, including those that take the stack allocation failure loop.
+* `deep_agreement` uses the two terminating witnesses at depth 20.
+  Each abstract answer has a physical execution reaching the specified
+  heap and each such execution gives an abstract answer. The
+  `projection` lemma also covers executions with other stack addresses.

@@ -2410,6 +2410,7 @@ theories/Palladium/NestedCatchServices.v
 theories/Palladium/NestedCatchStack.v
 theories/Palladium/NestedCatchTrace.v
 theories/Palladium/NestedCatchWP.v
+theories/Palladium/NestedClient.v
 theories/Palladium/NestedCompactSteps.v
 theories/Palladium/NestedCompression.v
 theories/Palladium/NestedExpanded.v
@@ -2716,6 +2717,7 @@ theories/Palladium/StackFailure.v
 theories/Palladium/StackGraph.v
 theories/Palladium/StackLink.v
 theories/Palladium/StackNative.v
+theories/Palladium/StackObservation.v
 theories/Palladium/StackPrefix.v
 theories/Palladium/StackProgram.v
 theories/Palladium/StackRuns.v
@@ -3000,6 +3002,7 @@ theories/CAPI/NativeLocals.v
 theories/CAPI/NativeLocalsWP.v
 theories/CAPI/NativeMachine.v
 theories/CAPI/NativeMemory.v
+theories/CAPI/NativeMissingWP.v
 theories/CAPI/NativeOperators.v
 theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
@@ -3015,6 +3018,7 @@ theories/CAPI/NativeStackStorage.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeSteps.v
 theories/CAPI/NativeThreads.v
+theories/CAPI/NativeUnchanged.v
 theories/CAPI/NativeWP.v
 theories/CAPI/NativeWitness.v
 theories/CAPI/NativeWrite.v
@@ -5670,3 +5674,7 @@ implementations/cpython/UnicodeSubtypeDrop.v
 implementations/cpython/UnicodeSubtypeStatic.v
 implementations/cpython/UnicodeSubtypeDirect.v
 implementations/cpython/UnicodeSubtypeZero.v
+implementations/cpython/ErrorNesting.v
+implementations/cpython/NestedErrorSafety.v
+implementations/cpython/NestedAgreement.v
+implementations/cpython/WrappedRefinement.v
