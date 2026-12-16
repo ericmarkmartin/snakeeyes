@@ -467,3 +467,74 @@ def check_append_indices():
 
 
 check_append_indices()
+
+
+def check_guarded_capacity():
+    class LimitedAppend(list):
+        def __init__(self):
+            super().__init__([5])
+            self.events = []
+
+        def step(self, name):
+            self.events.append(name)
+            if list.__len__(self) == 4:
+                raise MemoryError(name)
+            self.append(self)
+
+        def __bool__(self):
+            self.step("truth")
+            return True
+
+        def __len__(self):
+            self.step("size")
+            return 7
+
+    def expect_full(name, call, *args):
+        try:
+            call(*args)
+        except MemoryError as error:
+            assert error.args == (name,)
+        else:
+            raise AssertionError("expected the callback to reject a fifth entry")
+
+    # The Python callbacks impose the four-entry bound themselves.
+    # The first failure occurs after the truth callback mutated the row.
+    target = LimitedAppend()
+    initial = sys.getrefcount(target)
+    assert lib.client_guarded_length(target) == 7
+    assert target.events == ["truth", "size"]
+    assert list.__len__(target) == 3 and sys.getrefcount(target) == initial + 2
+    expect_full("size", lib.client_guarded_length, target)
+    assert target.events == ["truth", "size"] * 2
+    assert list.__len__(target) == 4 and sys.getrefcount(target) == initial + 3
+    expect_full("truth", lib.client_guarded_length, target)
+    assert target.events == ["truth", "size"] * 2 + ["truth"]
+    assert sys.getrefcount(target) == initial + 3
+    target.clear()
+    assert sys.getrefcount(target) == initial
+
+    # One aliased input, two independent returned references and three
+    # list edges survive the last, failed choice.
+    for choose in (lib.client_object_or, lib.client_object_and):
+        target = LimitedAppend()
+        initial = sys.getrefcount(target)
+        first = choose(target, target)
+        try:
+            assert first == id(target) and sys.getrefcount(target) == initial + 2
+            assert lib.client_length(target) == 7
+            second = choose(target, target)
+            try:
+                assert second == first and sys.getrefcount(target) == initial + 5
+                expect_full("truth", choose, target, target)
+                assert target.events == ["truth", "size", "truth", "truth"]
+                assert sys.getrefcount(target) == initial + 5
+                target.clear()
+                assert sys.getrefcount(target) == initial + 2
+            finally:
+                decref(second)
+        finally:
+            decref(first)
+        assert sys.getrefcount(target) == initial
+
+
+check_guarded_capacity()

@@ -740,6 +740,7 @@ theories/Iris/ComparisonDispatch.v
 theories/Iris/ComparisonResult.v
 theories/Iris/Compilation.v
 theories/Iris/Condition.v
+theories/Iris/ConditionExample.v
 theories/Iris/Constants.v
 theories/Iris/Construction.v
 theories/Iris/ConstructionStorage.v
@@ -1968,6 +1969,7 @@ examples/length/Code.v
 examples/length/Condition.v
 examples/length/DrainingClient.v
 examples/length/GraphSize.v
+examples/length/GraphTruth.v
 examples/length/GuardPair.v
 examples/length/Method.v
 examples/length/MethodGraph.v
