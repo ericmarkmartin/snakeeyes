@@ -75,6 +75,24 @@ for length in [*range(2, 9), 511, 512, 513, 1024]:
     assert value == prefix  # copied before the source changed
 result = sized_array(raw, len(raw))
 assert type(result) is bytearray and result == raw
+assert sized_array(None, 0) == bytearray()
+fails(SystemError, sized_array, None, -1)
+fails(SystemError, sized_array, None, -sys.maxsize - 1)
+fails(MemoryError, sized_array, None, sys.maxsize)
+for length in [0, 1, 2, 3, 7, 8, 9, 255, 256, 257, 511, 512, 513]:
+    source = bytes(i & 255 for i in range(length))
+    first = sized_array(source, length)
+    second = sized_array(source, length)
+    assert first is not second and first == second == source
+    first.append(1)
+    assert first == source + b"\1" and second == source
+    # A NULL input leaves the payload uninitialized. Fill every byte
+    # through a writable view before inspecting the contents.
+    destination = sized_array(None, length)
+    with memoryview(destination) as writable:
+        assert writable.nbytes == length and not writable.readonly
+        writable[:] = source
+    assert destination == source
 assert sized_unicode(raw, len(raw)) == sample
 fails(UnicodeDecodeError, sized_unicode, b"\xff", 1)
 empty = ""
