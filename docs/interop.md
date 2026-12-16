@@ -222,3 +222,37 @@ cannot justify any completed call.
 The binding assumes injective, non-null object pointers. Its import
 relation describes the supported calls and their effects. Ownership
 and physical implementation obligations still need separate proofs.
+
+### Generated callbacks inside a Palladium call
+
+[CallbackInstructions.v](../examples/c_functions/CallbackInstructions.v)
+uses the actual function maps emitted by RefinedC for `client_echo` and
+`client_relay`. The proofs allocate their parameter slots, take both
+phases of each pointer load and free the slots at the return statement.
+`execute_relay` in
+[CallbackExecution.v](../examples/c_functions/CallbackExecution.v)
+characterizes the native entry for an arbitrary Python participant.
+Its nested call may modify either part of the world. The suspended
+frame has to be releasable in the resulting heap.
+
+[FrameProduct.v](../theories/Palladium/FrameProduct.v) reuses lowered
+Python code in a world with extra state. It preserves the exact
+instruction count. The reader can run with a suspended C frame and a
+log of reference increments because its operations preserve those
+components. It needs no agreement on nested calls it never makes.
+
+[MixedRefinement.v](../examples/c_functions/MixedRefinement.v) relates
+completed executions in both directions for the two top-level programs.
+Every concrete execution projects to an abstract execution, including
+the final hook world and result or exception identity. Given room for
+two pointer parameters, every such abstract outcome is realized by a
+concrete execution that restores the C heap bytes and function table.
+The allocation history still records the dead stack slots.
+
+[MixedPrograms.v](../examples/c_functions/MixedPrograms.v) proves
+existence from a specific initial state, with no unproved storage or
+dispatch premises. Echo returns object 11 and records one increment.
+The nested reader returns object 6 or raises exception 7 after the
+class change. Its caller is the generated C relay, whose own caller
+is a Palladium frame. Both imports remain abstract. The transferred
+pointers name opaque Python objects outside the C stack heap.

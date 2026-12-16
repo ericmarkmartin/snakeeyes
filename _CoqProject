@@ -1793,6 +1793,7 @@ theories/CAPI/NativeRead.v
 theories/CAPI/NativeReturn.v
 theories/CAPI/NativeRuns.v
 theories/CAPI/NativeSignals.v
+theories/CAPI/NativeSpace.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/Nullary.v
@@ -1949,6 +1950,9 @@ examples/c_functions/CallbackInstructions.v
 examples/c_functions/CallbackRuns.v
 examples/c_functions/Code.v
 examples/c_functions/Interop.v
+examples/c_functions/MixedCallbacks.v
+examples/c_functions/MixedPrograms.v
+examples/c_functions/MixedRefinement.v
 examples/c_functions/Proof.v
 examples/c_functions/Stack.v
 examples/calls/Code.v
