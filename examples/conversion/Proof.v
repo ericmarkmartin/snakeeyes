@@ -94,3 +94,110 @@ Section Clients.
       with "Hapi Hp Hq Hw").
   Qed.
 End Clients.
+
+From SnakeEyes.CAPI Require Import CheckedPointer Stack WithTemporary RadixRoundTrip.
+Local Open Scope string_scope.
+
+Section RoundTrip.
+  Context `{!refinedcG Σ}.
+
+  (* Preserve the text handle through the UTF-8 pointer test. Even the
+     NULL path from that test has to release the live text object. *)
+  Theorem wp_roundtrip_steps client make fetch parse drop p i b Φ :
+    val_to_Z i i32 = Some b ->
+    fntbl_entry client (impl_client_base_roundtrip parse make fetch drop) -∗
+    WP call_index make p i {{ after_format fetch parse drop Φ }} -∗
+    WP call_index client p i {{ Φ }}.
+  Proof.
+    iIntros (Hi) "Hfn Hstart". have Hv := val_to_Z_length _ _ _ Hi.
+    iApply (wp_call (val_of_loc client) [val_of_loc p; i] with "Hfn").
+    - apply val_to_of_loc.
+    - constructor; first apply val_of_loc_n_length. constructor; [exact Hv|constructor].
+    - iNext. iIntros (params ls Hlayout) "Hargs Hlocals".
+      iDestruct (big_sepL2_cons_inv_r with "Hlocals") as (v rest ->) "[Hv Hrest]".
+      iDestruct (big_sepL2_cons_inv_r with "Hrest") as (a tail ->) "[Ha Htail]".
+      iDestruct (big_sepL2_cons_inv_r with "Htail") as (c last ->) "[Hc Hlast]".
+      iDestruct (big_sepL2_nil_inv_r with "Hlast") as %->.
+      inversion Hlayout as [|s ? t1 ? Hs H1]; subst.
+      inversion H1 as [|j ? t2 ? Hj H2]; subst. inversion H2; subst.
+      simpl. iDestruct "Hargs" as "(Hs & Hj & _)".
+      iExists (λ r, (s ↦|void*| ∗ j ↦|it_layout i32| ∗ v ↦|void*| ∗ a ↦|void*| ∗
+        c ↦|void*| ∗ Φ r)%I).
+      iSplitL "Hs Hj Hv Ha Hc Hstart"; last first.
+      { iIntros (r) "(Hs & Hj & Hv & Ha & Hc & Hr)". by iFrame. }
+      iApply wps_goto. { rewrite lookup_fmap lookup_insert. done. }
+      iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+      iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local with "Hs"); first done. iIntros "Hs".
+      iApply (wp_int_local _ _ _ _ _ Hj Hi with "Hj"). iIntros "Hj".
+      iDestruct (forget_int _ _ _ _ Hj Hi with "Hj") as "Hj".
+      iDestruct (forget_pointer _ _ Hs with "Hs") as "Hs".
+      iApply (wp_wand with "Hstart"). iIntros (z) "H".
+      iApply (wps_pointer_branch with "Hc H"). iSplit.
+      + iIntros "Hc Hnull".
+        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. iApply wps_return. by iFrame.
+      + iIntros (h Hc) "Hc Hget".
+        iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+        iNext. simpl. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+        iApply (wp_ptr_local with "Hc"); first done. iIntros "Hc".
+        iApply @wp_value. simpl.
+        iApply (wp_wand with "Hget"). iIntros (bytes) "H".
+        iApply (wps_pointer_branch with "Ha H"). iSplit.
+        * iIntros "Ha Hdrop".
+          iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+          iNext. iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+          iNext. simpl. wps_bind. iApply (wp_call_pointer with "Hc"); first done. iIntros "Hc".
+          iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
+          iApply (wp_wand with "Hdrop"). iIntros (u) "Hnull".
+          iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+          iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+          iNext. iApply wps_return. by iFrame.
+        * iIntros (k Ha) "Ha Hparse".
+          iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+          iNext. simpl. wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+          iApply (wp_ptr_local with "Ha"); first done. iIntros "Ha".
+          iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+          iApply @wp_value. simpl. iApply @wp_value. simpl.
+          iApply (wp_wand with "Hparse"). iIntros (r) "Hsaved".
+          iApply (wps_save_pointer drop Φ _ _ _ _ _ _ Hc with "Hc Hv Hsaved").
+          iIntros "Hc Hv Hpost". by iFrame.
+  Qed.
+End RoundTrip.
+
+From SnakeEyes.Runtime Require Import Effects RetryOnce IntegralMethods NumberLong.
+From SnakeEyes.Iris Require Import ReuseInput.
+From SnakeEyes.CAPI Require Import Forward Exception Retry NumberLong.
+Local Open Scope string_scope.
+Local Open Scope list_scope.
+
+Definition long_params := [("receiver",PtrOp)].
+
+Lemma retry_body clear api :
+  retries long_params "item" (impl_client_long_retry clear api) clear api.
+Proof. unfold long_params. check_retry. Qed.
+
+Section RetryLong.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable p : integral_methods W O E.
+  Variable other : O -> effect W O E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable loan owned : loc -> O -> iProp Σ.
+  Variable dismiss : E -> W -> W -> Prop.
+
+  Lemma wp_long_retry client clear api h x w :
+    fntbl_entry client (impl_client_long_retry clear api) -∗
+    long_spec p other runtime loan owned api -∗ clear_spec runtime dismiss clear -∗
+    owned_test owned wp_if_precond -∗ loan h x -∗ runtime w None -∗
+    WP call_ptr client h {{ conversion_post runtime loan owned h x
+      (retry_once (number_long p other x) dismiss w) }}.
+  Proof.
+    rewrite long_equiv. iIntros "Hfn #Hapi Hclear Htest Hx Hw".
+    iApply (Retry.wp_retry_at runtime owned (number_long p other x) dismiss api [val_of_loc h]
+      w (loan h x) long_params "item" _ client clear (retry_body clear api)
+      with "Hfn [] Hclear Htest Hx Hw").
+    - check_arguments.
+    - iIntros "!>" (fresh _) "Hx Hw". by iApply ("Hapi" with "Hx Hw").
+  Qed.
+End RetryLong.
