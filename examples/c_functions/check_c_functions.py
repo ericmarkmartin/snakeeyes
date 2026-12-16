@@ -440,9 +440,49 @@ for failing_entry in (None, 1, 2):
     check_nested_binding(failing_entry)
 
 
-# The callback invoked by except sees the caught identity. Both a
-# returned alias and a newly raised error must survive handler pop.
-def check_recovery(installed, abort, reject):
+# All four clients protect the same manager operation. A normal
+# cleanup preserves its exit, an explicit return overrides it, and
+# the last client catches an exception raised by cleanup itself.
+def rescue(manager, x, echo, retry):
+    try:
+        with manager as x:
+            return echo(x)
+        return x
+    except:
+        return retry(x)
+
+
+def discard_answer(manager, x, echo, retry):
+    try:
+        with manager as x:
+            return echo(x)
+        return x
+    finally:
+        retry(x)
+
+
+def return_instead(manager, x, echo, retry):
+    try:
+        with manager as x:
+            return echo(x)
+        return x
+    finally:
+        return retry(echo)
+
+
+def recover_again(manager, x, echo, retry):
+    try:
+        with manager as x:
+            return echo(x)
+        return x
+    finally:
+        try:
+            return retry(x)
+        except:
+            return echo(x)
+
+
+def check_cleanup(client, installed, abort, reject):
     seen = []
     previous, caught, lookup = RuntimeError(), TypeError(), LookupError()
     field = "field"
@@ -465,7 +505,6 @@ def check_recovery(installed, abort, reject):
             (x,) = args
             active = sys.exception()
             seen.append((x, active))
-            assert active is (lookup if installed else caught)
             raise previous if active is caught else caught
 
     replacement = Replacement()
@@ -481,17 +520,11 @@ def check_recovery(installed, abort, reject):
                 raise lookup if installed else caught
             return self if installed else field
 
-    def rescue(manager, x, echo, retry):
-        try:
-            with manager as x:
-                return echo(x)
-            return x
-        except:
-            return retry(x)
-
     def observe(frame, event, fn):
         if event == "c_call" and fn is echo_fn:
-            if frame.f_code is rescue.__code__:
+            if frame.f_code is client.__code__:
+                # A C profile event exposes caller locals and the active
+                # exception. Check the returned identity separately.
                 seen.append((frame.f_locals["x"], sys.exception()))
             else:
                 assert frame.f_code is Saved.__call__.__code__
@@ -504,27 +537,39 @@ def check_recovery(installed, abort, reject):
     except RuntimeError:
         try:
             sys.setprofile(observe)
-            result = rescue(manager, caught, echo_fn, replacement if reject else echo_fn)
-        except (TypeError, RuntimeError) as exc:
-            assert reject and (not installed or abort)
-            assert exc is (caught if installed else previous)
+            outcome = client(manager, caught, echo_fn, replacement if reject else echo_fn)
+        except (TypeError, RuntimeError, LookupError) as exc:
+            raised, outcome = True, exc
         else:
-            if installed and not abort:
-                assert result is manager
-            else:
-                assert not reject and result is (caught if abort else field)
+            raised = False
         finally:
             sys.setprofile(profile)
         assert sys.exception() is previous
         assert Manager.__exit__ is replacement
+
+    x = caught if abort else manager if installed else field
+    pending = lookup if abort and installed else None if installed else caught
+    expected = [] if abort else [(x, previous)]
     if installed and not abort:
-        assert seen == [(manager, previous), (None, previous)]
-    else:
-        prefix = [] if abort else [(field, previous)]
-        assert seen == prefix + [(caught if abort else field, lookup if installed else caught)]
+        expected.append((None, previous))
+    if client is not rescue or pending is not None:
+        argument = echo_fn if client is return_instead else x
+        expected.append((argument if reject else x, pending if pending is not None else previous))
+        if reject:
+            pending = previous if pending is caught else caught
+            if client is recover_again:
+                expected.append((x, pending))
+                pending = None
+        elif client is not discard_answer:
+            pending = None
+            x = argument
+    assert seen == expected
+    assert raised == (pending is not None)
+    assert outcome is (pending if raised else x)
 
 
-for saved in (False, True):
-    for abort_getter in (False, True):
-        for reject_call in (False, True):
-            check_recovery(saved, abort_getter, reject_call)
+for routine in (rescue, discard_answer, return_instead, recover_again):
+    for saved in (False, True):
+        for abort_getter in (False, True):
+            for reject_call in (False, True):
+                check_cleanup(routine, saved, abort_getter, reject_call)

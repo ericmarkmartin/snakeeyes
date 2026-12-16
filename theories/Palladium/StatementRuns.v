@@ -2,9 +2,10 @@ From Stdlib Require Import ssreflect.
 From stdpp Require Import list countable.
 From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack
   Interop CallStack CallExecution Participants.
+From SnakeEyes.Iris Require Import ContextScope.
 From SnakeEyes.Palladium Require Import Expression ExpressionMachine ExpressionFrame FrameControl FrameSteps
   Phases PhaseRuns StageJob ManagerControl ManagerJobs ManagerStack ManagerStackRuns
-  Segment InlineExpression StatementSlots WithTail WithTailRuns StatementRecovery Statements StatementCheck.
+  Segment InlineExpression StatementSlots WithTail WithTailRuns StatementRecovery StatementFinally Statements StatementCheck.
 
 Definition expression_job State Id :=
   list Id -> list instruction -> sequential_job State (api_result Id Id).
@@ -26,6 +27,9 @@ Section Machine.
         scope_job (jobs s) (statement_job s body) (statement_job s next) old (run s xs head) xs
     | Stmt.Handle body handler =>
         attempt_job (statement_job s body) (λ e, statement_job (push_frame (Some e) s) handler)
+    | Stmt.Ensure mode body cleanup =>
+        finally_job mode (statement_job s body)
+          (λ prior, statement_job (exit_stack s prior) cleanup)
     end.
 End Machine.
 
@@ -48,8 +52,9 @@ Section Equivalence.
     job_effect (statement_job jobs run s code xs) w None
       (evaluate_statement api model table s names source xs w) local_pending.
   Proof.
-    induction source as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler]
-      in s,names,code,xs,w |- *.
+    revert s names code xs w. induction source as
+      [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
+       suite IHbody clause IHcleanup] using Stmt.statement_cases; intros s names code xs w.
     - intros Hlen Hcheck [ys out] σ.
       apply fmap_Some in Hcheck as (ops & Hcode & ->).
       cbn [statement_job]. rewrite map_finishes. split.
@@ -69,6 +74,11 @@ Section Equivalence.
       apply attempt_exact; first by apply IHbody.
       intros ys e u Hrun'. apply IHhandler; last done.
       have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hrun'.
+      by rewrite He Hlen.
+    - intros Hlen Hcheck. apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
+      rewrite evaluate_finally. apply finally_exact; first by apply IHbody.
+      intros ys prior u Hwork. apply IHcleanup; last done.
+      have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
       by rewrite He Hlen.
   Qed.
 End Equivalence.

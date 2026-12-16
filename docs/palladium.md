@@ -32,6 +32,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Compare `with x` to `with x.field` | [Checking the manager expression](#checking-the-manager-expression) |
 | See which `x` survives a nested `with` | [Following a rebound local through suppression](#following-a-rebound-local-through-suppression) |
 | Run new calls after catching a failure | [Calling from a bare exception handler](#calling-from-a-bare-exception-handler) |
+| Keep, replace or suppress a pending exit during cleanup | [Returning through finally](#returning-through-finally) |
 | Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
@@ -2328,8 +2329,57 @@ completion and all-run safety on the abstract stack. The
 [native fixture](../examples/c_functions/check_c_functions.py) also
 checks the observed C calls, exception reuse and handler restoration
 on CPython. This fragment handles bare `except` suites that return or
-raise. Exception type matching, `except ... as name` cleanup and
-`finally` require separate rules.
+raise. Exception type matching and `except ... as name` cleanup
+require separate rules.
+
+#### Returning through finally
+
+A cleanup gets the latest locals even when the protected suite
+raised. For example, a failed exit can leave `x` bound to a field
+whose value the body has already returned.
+
+```python
+def discard_answer(manager, x, echo, retry):
+    try:
+        with manager as x:
+            return echo(x)
+        return x
+    finally:
+        retry(x)
+```
+
+[FinallyProgram.v](../theories/Palladium/FinallyProgram.v) checks
+three versions of the cleanup. `Stmt.Run` evaluates one object-valued
+expression for its effects. `Stmt.Exit` accepts a suite which itself
+returns or raises. Both lower to `Stmt.Ensure` with a policy for
+normal completion. An exception escaping either cleanup wins.
+
+| Cleanup | If the protected suite raised 13 and `x` is 6 |
+| --- | --- |
+| `retry(x)` with Echo | Drops the answer 6 and restores pending 13 |
+| `return retry(echo)` with Echo | Suppresses 13 and returns callable 8 |
+| `return retry(echo)` with a rejecting callee | Replaces 13 by pending 17 |
+| Catch that rejection inside cleanup and `return echo(x)` | Restores the outer handler and returns 6 with a clear indicator |
+
+[StatementFinally.v](../theories/Palladium/StatementFinally.v)
+separates saving the exit, running cleanup and committing the chosen
+result. A suspended exception is visible to cleanup as the active
+handler. The pending indicator is clear, so a nested call can set it
+again. A suspended return instead keeps a root to the answer and
+leaves the existing handler in place.
+
+[StatementFinallyWP.v](../theories/Palladium/StatementFinallyWP.v)
+keeps the saved ownership and any permission to pop the handler
+outside cleanup. The `choose_roots` proof covers aliases. For example,
+a cleanup can return the very exception it is handling. Discarding
+that return releases one root, leaving the exception available for
+propagation. The model uses logical releases with no finalizer effects
+at this point.
+
+[FinallyResult.v](../theories/Palladium/FinallyResult.v) calculates
+the exits from the call relation. [FinallyProof.v](../theories/Palladium/FinallyProof.v)
+proves completion and all-run safety. The [generated C version](compiled-callbacks.md#calling-from-finally)
+also records the native calls made on the way to the final answer.
 
 #### Using one proof across bindings
 

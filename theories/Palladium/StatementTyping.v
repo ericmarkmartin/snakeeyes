@@ -2,10 +2,11 @@ From iris.base_logic.lib Require Import ghost_var.
 From iris.program_logic Require Import weakestpre.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack.
-From SnakeEyes.Iris Require Import Contract ContextManager.
+From SnakeEyes.Iris Require Import Contract ContextManager ContextScope.
 From SnakeEyes.Palladium Require Import Expression ExpressionMachine Phases PhaseWP SequentialWP
   StageJob ManagerControl WithTransfer WithWP StatementSlots WithTail WithTailWP
-  Statements StatementCheck StatementRuns StatementRecovery StatementRecoveryWP.
+  Statements StatementCheck StatementRuns StatementRecovery StatementRecoveryWP
+  StatementFinally StatementFinallyWP.
 
 Section Conditions.
   Context `{EqDecision Name} {W Slot : Type} `{Countable Id}.
@@ -35,8 +36,26 @@ Section Conditions.
         statement_needs s names suite body xs w ∧
         ∀ ys e u, sem s names suite xs w (ys,Raised e) u ->
           statement_needs (push_frame (Some e) s) names handler recover ys u
+    | Stmt.Finally suite clause, Stmt.Ensure _ body cleanup =>
+        statement_needs s names suite body xs w ∧
+        ∀ ys prior mid, sem s names suite xs w (ys,prior) mid ->
+          let t := exit_stack s prior in
+          match clause with
+          | Stmt.Run _ => match cleanup with
+                          | Stmt.Finish ops => needs t ys ops mid
+                          | _ => False
+                          end
+          | Stmt.Exit tail => statement_needs t names tail cleanup ys mid
+          end
     | _,_ => False
     end.
+
+  Lemma needs_finally s names suite clause mode body cleanup xs w :
+    statement_needs s names (Stmt.Finally suite clause) (Stmt.Ensure mode body cleanup) xs w <->
+    statement_needs s names suite body xs w ∧
+    ∀ ys prior mid, sem s names suite xs w (ys,prior) mid ->
+      statement_needs (exit_stack s prior) names (Stmt.tail clause) cleanup ys mid.
+  Proof. by destruct clause. Qed.
 End Conditions.
 
 Section Services.
@@ -98,12 +117,13 @@ Section Typing.
   Theorem typed_statement s names (source : Stmt.statement Name) code xs w :
     length xs = length names -> check_statement table names source = Some code ->
     statement_needs api model table needs s names source code xs w ->
-    (□ ∀ t, rules t) -∗ recovery_control runtime δ -∗
+    (□ ∀ t, rules t) -∗ recovery_control runtime δ -∗ finally_control runtime hold δ -∗
     statement_spec (runtime s) hold fixed δ (sem s names source) (run s code) xs w.
   Proof.
-    induction source as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler]
-      in s,names,code,xs,w |- *;
-      intros Hlen Hcheck Hneeds; iIntros "#Hrules #Hcatch Hf Hxs Hw".
+    revert s names code xs w. induction source as
+      [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
+       suite IHbody clause IHcleanup] using Stmt.statement_cases; intros s names code xs w;
+      intros Hlen Hcheck Hneeds; iIntros "#Hrules #Hcatch #Hfinal Hf Hxs Hw".
     - apply fmap_Some in Hcheck as (ops & Hcode & ->).
       change (needs s xs ops w) in Hneeds.
       iPoseProof ("Hrules" $! s) as "[#Hexpr _]".
@@ -121,23 +141,32 @@ Section Typing.
       + iIntros (saved v u Ho). destruct (Henter _ _ _ Ho) as [Hbody Htail].
         iSplitL "".
         * iApply (IHbody s (name::names) body (v::xs) u ltac:(by simpl; rewrite Hlen) Hb Hbody
-            with "Hrules Hcatch").
+            with "Hrules Hcatch Hfinal").
         * iIntros (ys r mid t Hsuite Hl).
           have Hys : length ys = length (name::names).
           { have He : length ys = length (v::xs) :=
               statement_layout _ _ _ _ _ _ _ _ _ _ Hsuite.
             by rewrite He /= Hlen. }
           iApply (IHnext s _ _ _ _ Hys Hn (Htail _ _ _ _ Hsuite Hl)
-            with "Hrules Hcatch").
+            with "Hrules Hcatch Hfinal").
       + iApply ("Hexpr" $! names (Expr.Return operand) header xs w
           with "[//] [//] [//] [$Hf $Hxs] Hw").
     - apply check_attempt in Hcheck as (body & recover & -> & Hb & Hr).
       destruct Hneeds as [Hbody Hhandler].
       iApply (wp_attempt runtime δ hold fixed _ _ _ _ s xs w with "Hcatch [] [] Hf Hxs Hw").
-      + iApply (IHbody s names body xs w Hlen Hb Hbody with "Hrules Hcatch").
+      + iApply (IHbody s names body xs w Hlen Hb Hbody with "Hrules Hcatch Hfinal").
       + iIntros (ys e u Hruns).
         have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hruns.
         iApply (IHhandler (push_frame (Some e) s) names recover ys u ltac:(by rewrite He Hlen) Hr (Hhandler _ _ _ Hruns)
-          with "Hrules Hcatch").
+          with "Hrules Hcatch Hfinal").
+    - apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
+      apply needs_finally in Hneeds as [Hbody Hcleanup].
+      rewrite evaluate_finally.
+      iApply (wp_finally runtime hold δ fixed _ _ _ _ _ s xs w with "Hfinal [] [] Hf Hxs Hw").
+      + iApply (IHbody s names body xs w Hlen Hb Hbody with "Hrules Hcatch Hfinal").
+      + iIntros (ys prior u Hrun).
+        have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hrun.
+        iApply (IHcleanup (exit_stack s prior) names cleanup ys u (eq_trans He Hlen)
+          Hc (Hcleanup _ _ _ Hrun) with "Hrules Hcatch Hfinal").
   Qed.
 End Typing.

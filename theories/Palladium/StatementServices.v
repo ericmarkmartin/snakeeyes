@@ -2,7 +2,7 @@ From iris.base_logic.lib Require Import iprop ghost_var.
 From iris.program_logic Require Import weakestpre.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Result Effects ContextManager ExceptionStack.
-From SnakeEyes.Iris Require Import Ownership.
+From SnakeEyes.Iris Require Import Ownership ContextScope.
 From SnakeEyes.Palladium Require Import Expression ExpressionBoundary ExpressionFrame
   FrameProjection SortServices SortProjection SortLift PublicBinding SequentialWP Phases PhaseWP
   StatementSlots WithTailWP Statements StatementCheck StatementTyping StatementLink StatementProjection.
@@ -46,8 +46,9 @@ Section Requirements.
     statement_needs high model table (λ t, visible t) s names source code xs (view v) ->
     statement_needs low actual table (λ t, concrete t) s names source code xs v.
   Proof.
-    induction source as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler]
-      in s,names,code,xs,v |- *; intros Hlen Hcheck Hv Hneeded.
+    revert s names code xs v. induction source as
+      [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
+       suite IHbody clause IHcleanup] using Stmt.statement_cases; intros s names code xs v; intros Hlen Hcheck Hv Hneeded.
     - apply fmap_Some in Hcheck as (ops & Hcode & ->). by apply project_site_services.
     - apply check_manager_statement in Hcheck as (header & body & follow & -> & Hh & Hb & Hn).
       destruct Hneeded as [Hhead Hsuite]. split; first by apply project_site_services.
@@ -69,6 +70,14 @@ Section Requirements.
       have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
       exact (IHhandler (push_frame (Some e) s) _ _ _ _ (eq_trans He Hlen)
         Hr Hmid (Hhandler _ _ _ Hstep)).
+    - apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
+      apply needs_finally in Hneeded as [Hbody Hcleanup].
+      apply needs_finally. split; first by apply IHbody.
+      intros ys prior mid Hwork.
+      destruct (body_projects s _ _ _ _ Hlen Hb _ _ _ Hv Hwork) as [Hstep Hmid].
+      have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+      exact (IHcleanup (exit_stack s prior) _ _ _ _ (eq_trans He Hlen)
+        Hc Hmid (Hcleanup _ _ _ Hstep)).
   Qed.
 End Requirements.
 

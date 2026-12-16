@@ -13,7 +13,7 @@ From SnakeEyes.Runtime Require Import Attributes.
 From SnakeEyes.Palladium Require Import ManagerCalls ManagerExit ManagerCleanup
   ManagerSimple ManagerSimpleWP WithTyping.
 From SnakeEyes.Palladium Require Import StatementSlots WithTail WithTailRuns WithTailWP
-  Statements StatementCheck StatementRuns StatementRecoveryWP StatementTyping WithLink.
+  Statements StatementCheck StatementRuns StatementRecoveryWP StatementFinallyWP StatementTyping WithLink.
 
 Definition fixed_slots {Id} (identity : Id) (table : pools Id) := identity :: pool_roots table.
 Definition statement_services {W} `{Countable Id, !objectsG Σ Id}
@@ -101,7 +101,8 @@ Section Execution.
     apply parameters_valid in Hcheck as (_ & Hlen & Hemit).
     iIntros "#Hcalls #Hlookup #Htest".
     iApply (typed_statement actual model table needs state hold fixed δ protocol execute
-      s names source code xs w Hlen Hemit Hready with "[] []"); last iApply managed_recovery.
+      s names source code xs w Hlen Hemit Hready with "[] [] []"); last iApply managed_finally.
+    2: iApply managed_recovery.
     iIntros "!>" (t).
     iPoseProof ("Hcalls" $! t) as "#Hbase".
     iPoseProof ("Hlookup" $! t) as "#Hmethod".

@@ -1833,6 +1833,9 @@ theories/Palladium/FallbackGraph.v
 theories/Palladium/FallbackHooks.v
 theories/Palladium/FallbackRuns.v
 theories/Palladium/FallbackWP.v
+theories/Palladium/FinallyProgram.v
+theories/Palladium/FinallyProof.v
+theories/Palladium/FinallyResult.v
 theories/Palladium/FixedFrame.v
 theories/Palladium/Flow.v
 theories/Palladium/FlowBody.v
@@ -2367,6 +2370,8 @@ theories/Palladium/StateExamples.v
 theories/Palladium/StatementCalls.v
 theories/Palladium/StatementCheck.v
 theories/Palladium/StatementConclusion.v
+theories/Palladium/StatementFinally.v
+theories/Palladium/StatementFinallyWP.v
 theories/Palladium/StatementGraph.v
 theories/Palladium/StatementLink.v
 theories/Palladium/StatementProjection.v
@@ -2796,6 +2801,8 @@ examples/c_functions/Code.v
 examples/c_functions/CompiledSuppression.v
 examples/c_functions/DefaultHistory.v
 examples/c_functions/DefaultVerification.v
+examples/c_functions/FinallyHistory.v
+examples/c_functions/FinallyVerification.v
 examples/c_functions/FlowCallbacks.v
 examples/c_functions/FlowTailCallbacks.v
 examples/c_functions/GetterHistory.v

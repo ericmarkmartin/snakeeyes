@@ -2,7 +2,7 @@ From Stdlib Require Import ssreflect.
 From stdpp Require Import countable list.
 From SnakeEyes.Runtime Require Import Result Effects EffectTrace ContextManager.
 From SnakeEyes.Palladium Require Import Expression ExpressionEval ExpressionEffects
-  ExpressionFrame ExpressionExact StatementSlots WithSource WithTail Statements StatementRecovery.
+  ExpressionFrame ExpressionExact StatementSlots WithSource WithTail Statements StatementRecovery StatementFinally.
 
 (* [effect_at] with an arbitrary result type, including updated
    local slots on return and on exception. *)
@@ -99,3 +99,17 @@ Section Attempt.
     - intros Hr. exists ys,(Raised e),u. split; [by apply Hb|by apply Hh].
   Qed.
 End Attempt.
+
+Lemma finally_at {W Id A E} mode (body : local_effect W Id A E)
+    (cleanup : api_result A E -> local_effect W Id A E)
+    xs w ys prior mid current t :
+  transition_at (body xs) w (ys,prior) mid ->
+  transition_at (cleanup prior ys) mid current t ->
+  transition_at (guaranteed mode body cleanup xs) w (final_slots mode prior current) t.
+Proof.
+  intros Hb Hc out u. split.
+  - intros (zs & r & v & a & Hwork & Hend & ->). apply Hb in Hwork as [[= -> ->] ->].
+    by apply Hc in Hend as [-> ->].
+  - intros [-> ->]. exists ys,prior,mid,current.
+    split; first by apply Hb. split; last done. by apply Hc.
+Qed.

@@ -16,7 +16,8 @@ Fixpoint statement_sites (c : Stmt.code) :=
   | Stmt.Finish ops => service_sites SharedCalls ops
   | Stmt.Manage ops _ body next =>
       service_sites SharedCalls ops ++ statement_sites body ++ statement_sites next
-  | Stmt.Handle body recover => statement_sites body ++ statement_sites recover
+  | Stmt.Handle body recover | Stmt.Ensure _ body recover =>
+      statement_sites body ++ statement_sites recover
   end.
 
 Lemma no_statement_services `{EqDecision Name} {W Slot}
@@ -27,8 +28,9 @@ Lemma no_statement_services `{EqDecision Name} {W Slot}
   statement_needs api model table (λ scope, statement_services (api scope) table γ heap extra)
     t names s code xs w.
 Proof.
-  induction s as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler]
-    in t,names,code,xs,w |- *.
+  revert t names code xs w. induction s as
+    [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
+     suite IHbody clause IHcleanup] using Stmt.statement_cases; intros t names code xs w.
   - intros Hcheck Hsites. apply fmap_Some in Hcheck as (ops & _ & ->). by apply no_services.
   - intros Hcheck Hsites. apply check_manager_statement in Hcheck
       as (header & body & follow & -> & Hh & Hb & Hn).
@@ -38,6 +40,9 @@ Proof.
   - intros Hcheck Hsites. apply check_attempt in Hcheck as (body & recover & -> & Hb & Hr).
     apply app_eq_nil in Hsites as [Hbody Hrecover].
     split; first by apply IHbody. intros. by apply IHhandler.
+  - intros Hcheck Hsites. apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
+    apply app_eq_nil in Hsites as [Hbody Hcleanup].
+    apply needs_finally. split; first by apply IHbody. intros. by apply IHcleanup.
 Qed.
 
 Definition local_observation {Id} (r : local_result Id Id Id) :=

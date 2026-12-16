@@ -26,7 +26,7 @@ Definition rescue_code :=
     (Stmt.Manage [ReadLocal 0] (Some 1)
       (Stmt.Finish [ReadLocal 3;ReadLocal 0;InvokeObject 1]) (Stmt.Finish [ReadLocal 0]))
     (Stmt.Finish [ReadLocal 3;ReadLocal 1;InvokeObject 1]).
-Definition rescue_identity := 7.
+Definition rescue_identity := 23.
 Definition rescue_callee (reject : bool) := if reject then 14 else 8.
 Definition rescue_slots reject x := [2;x;8;rescue_callee reject].
 Definition rescue_terms fails s :=

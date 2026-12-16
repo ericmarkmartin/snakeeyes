@@ -52,7 +52,30 @@ Section Check.
     | Stmt.Attempt suite handler =>
         check_statement names suite ≫= λ body,
           Stmt.Handle body <$> check_statement names handler
+    | Stmt.Finally suite cleanup =>
+        check_statement names suite ≫= λ body,
+          Stmt.Ensure (Stmt.mode cleanup) body <$>
+            match cleanup with
+            | Stmt.Run e => Stmt.Finish <$> object_code table names (Expr.Return e)
+            | Stmt.Exit tail => check_statement names tail
+            end
     end.
+
+  Lemma check_finally names suite clause code :
+    check_statement names (Stmt.Finally suite clause) = Some code <->
+    ∃ body cleanup, code = Stmt.Ensure (Stmt.mode clause) body cleanup ∧
+      check_statement names suite = Some body ∧
+      check_statement names (Stmt.tail clause) = Some cleanup.
+  Proof.
+    have He : check_statement names (Stmt.Finally suite clause) =
+        (check_statement names suite ≫= λ body,
+          Stmt.Ensure (Stmt.mode clause) body <$> check_statement names (Stmt.tail clause))
+      by destruct clause.
+    rewrite He bind_Some. split.
+    - intros (body & Hb & Hrest).
+      apply fmap_Some in Hrest as (cleanup & Hc & ->). by exists body,cleanup.
+    - intros (body & cleanup & -> & Hb & Hc). exists body. by rewrite Hc.
+  Qed.
 
   Lemma check_attempt names suite handler code :
     check_statement names (Stmt.Attempt suite handler) = Some code <->

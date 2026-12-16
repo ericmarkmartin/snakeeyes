@@ -199,6 +199,30 @@ observe which exception is active. A failing fallback raises its
 modeled exception without entering C. The dynamic descriptor and
 fallback relations and the native imports remain explicit assumptions.
 
+### Calling from finally
+
+[FinallyVerification.v](../examples/c_functions/FinallyVerification.v)
+links the [three cleanup programs](palladium.md#returning-through-finally)
+to generated C Echo. On a normal path where both body and cleanup
+return the manager, the native increments in execution order are 2,
+12 and 2. The middle call comes from the saved exit with the `None`
+object. The caller receives one result root to 2.
+
+If exit raises after `echo(x)` returns field 6, the first increment
+still happened. A rejecting cleanup can replace the error by 17.
+If cleanup catches 17 and executes `return echo(x)`, the history
+contains two increments on 6 and the caller sees a clear indicator.
+[FinallyHistory.v](../examples/c_functions/FinallyHistory.v) composes
+these histories for an arbitrary earlier log. Each call has already
+released its native stack space when the next one starts. A single
+available frame suffices to exhibit a complete execution.
+
+The [native test](../examples/c_functions/check_c_functions.py)
+also checks the observed local binding, active exception and returned
+or raised object on CPython. The test uses the same C Echo for the
+body and successful retry. The rejecting callee inspects
+`sys.exception()` in Python.
+
 ## More examples
 
 | Python behavior | Consequence checked with generated C |

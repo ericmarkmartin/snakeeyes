@@ -1,10 +1,19 @@
 From Stdlib Require Import ssreflect.
 From stdpp Require Import list countable.
 From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack.
+From SnakeEyes.Iris Require Import ContextScope.
 From SnakeEyes.Palladium Require Import Lowering Expression ExpressionFrame ExpressionMachine
-  WithSource StatementSlots WithTail StatementRecovery.
+  WithSource StatementSlots WithTail StatementRecovery StatementFinally.
 
 Module Stmt.
+  (* Run an expression for its effects, or execute a suite which
+     itself finishes with a return or raises. *)
+  Inductive clause (Name Body : Type) :=
+    | Run (expression : Expr.expression Name)
+    | Exit (suite : Body).
+  Arguments Run {Name Body} _.
+  Arguments Exit {Name Body} _.
+
   (* A terminal statement uses Expr.Return. A manager statement
      also contains the code after its suite. Since every suite tries
      to return, this continuation runs only after suppression. *)
@@ -12,17 +21,43 @@ Module Stmt.
     | End (result : Expr.statement Name)
     | With (operand : Expr.expression Name) (target : Name)
         (suite next : statement Name)
-    | Attempt (suite handler : statement Name).
+    | Attempt (suite handler : statement Name)
+    | Finally (suite : statement Name) (cleanup : clause Name (statement Name)).
   Arguments End {Name} _.
   Arguments With {Name} _ _ _ _.
   Arguments Attempt {Name} _ _.
+  Arguments Finally {Name} _ _.
+
+  Definition tail {Name} (cleanup : clause Name (statement Name)) :=
+    match cleanup with Run e => End (Expr.Return e) | Exit suite => suite end.
+  Definition mode {Name Body} (cleanup : clause Name Body) :=
+    match cleanup with Run _ => ResumeExit | Exit _ => OverrideExit end.
+
+  (* The synthetic expression return is used to get a value for the
+     discard step. Both arms reuse the ordinary statement rules. *)
+  Lemma statement_cases {Name} (P : statement Name -> Prop) :
+    (∀ result, P (End result)) ->
+    (∀ op x body, P body -> ∀ next, P next -> P (With op x body next)) ->
+    (∀ body, P body -> ∀ handler, P handler -> P (Attempt body handler)) ->
+    (∀ body, P body -> ∀ cleanup, P (tail cleanup) -> P (Finally body cleanup)) ->
+    ∀ source, P source.
+  Proof.
+    intros Hreturn Hwith Htry Hfinally. fix IH 1.
+    intros [result|op x body next|body handler|body [e|cleanup]].
+    - apply Hreturn.
+    - apply Hwith; apply IH.
+    - apply Htry; apply IH.
+    - apply Hfinally; [apply IH|apply Hreturn].
+    - apply Hfinally; apply IH.
+  Qed.
 
   (* Code is independent of names and runtime effects. [old] is the
      previous slot to update, when the target already existed. *)
   Inductive code :=
     | Finish (result : list instruction)
     | Manage (acquire : list instruction) (old : option nat) (suite next : code)
-    | Handle (suite handler : code).
+    | Handle (suite handler : code)
+    | Ensure (policy : cleanup_mode) (suite cleanup : code).
 End Stmt.
 
 Section Expression.
@@ -57,14 +92,30 @@ Section Source.
     | Stmt.Attempt suite handler =>
         attempt (evaluate_statement s names suite)
           (λ e, evaluate_statement (push_frame (Some e) s) names handler)
+    | Stmt.Finally suite cleanup =>
+        guaranteed (Stmt.mode cleanup) (evaluate_statement s names suite) (λ prior,
+          let t := exit_stack s prior in
+          match cleanup with
+          | Stmt.Run e => end_action (statement_expression (api t) table names (Expr.Return e))
+          | Stmt.Exit tail => evaluate_statement t names tail
+          end)
     end.
+
+  Lemma evaluate_finally s names suite clause :
+    evaluate_statement s names (Stmt.Finally suite clause) =
+    guaranteed (Stmt.mode clause) (evaluate_statement s names suite)
+      (λ prior, evaluate_statement (exit_stack s prior) names (Stmt.tail clause)).
+  Proof. by destruct clause. Qed.
 
   Lemma statement_layout s names source : keeps_layout (evaluate_statement s names source).
   Proof.
-    induction source as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler] in s,names |- *.
+    revert s names. induction source as
+      [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
+       suite IHbody clause IHcleanup] using Stmt.statement_cases; intros s names.
     - by intros xs w out u [-> _].
     - intros xs w out u Hrun. exact (scope_keeps_layout (model s) _ _ _ _ xs w out u
         (IHbody s (name::names)) (IHnext s (name::names)) Hrun).
     - apply attempt_layout; [apply IHbody|intros; apply IHhandler].
+    - rewrite evaluate_finally. apply guaranteed_layout; [apply IHbody|intros; apply IHcleanup].
   Qed.
 End Source.

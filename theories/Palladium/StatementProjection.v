@@ -1,6 +1,7 @@
 From Stdlib Require Import ssreflect.
 From stdpp Require Import list countable.
 From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack.
+From SnakeEyes.Iris Require Import ContextScope.
 From SnakeEyes.Palladium Require Import Expression FrameProjection WithProjection
   StatementSlots WithTail Statements StatementCheck StatementRecovery.
 
@@ -82,8 +83,9 @@ Section Projection.
     length xs = length names -> check_statement table names source = Some code ->
     projects (public s names source xs) (private s names source xs).
   Proof.
-    induction source as [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler]
-      in s,names,code,xs |- *; intros Hlen Hcheck v out t Hv Hrun.
+    revert s names code xs. induction source as
+      [result|operand name suite IHbody next IHnext|suite IHbody handler IHhandler|
+       suite IHbody clause IHcleanup] using Stmt.statement_cases; intros s names code xs; intros Hlen Hcheck v out t Hv Hrun.
     - apply fmap_Some in Hcheck as (ops & Hcode & ->). destruct Hrun as [Hxs Hanswer].
       destruct (projects_result s _ _ _ xs Hlen Hcode _ _ _ Hv Hanswer) as [Hok Ht].
       by split.
@@ -113,5 +115,13 @@ Section Projection.
         destruct (IHhandler (push_frame (Some e) s) names recover ys
           (eq_trans He Hlen) Hr _ _ _ Hmid Hnext) as [Hhandler Ht].
         split; last done. by exists ys,(Raised e),(view mid).
+    - apply check_finally in Hcheck as (body & cleanup & -> & Hb & Hc).
+      rewrite evaluate_finally in Hrun. rewrite evaluate_finally.
+      destruct Hrun as (ys & prior & mid & current & Hwork & Hlast & ->).
+      destruct (IHbody s _ _ _ Hlen Hb _ _ _ Hv Hwork) as [Hbody Hmid].
+      have He : length ys = length xs := statement_layout _ _ _ _ _ _ _ _ _ _ Hwork.
+      destruct (IHcleanup (exit_stack s prior) names cleanup ys
+        (eq_trans He Hlen) Hc _ _ _ Hmid Hlast) as [Hcleanup Ht].
+      split; last done. by exists ys,prior,(view mid),current.
   Qed.
 End Projection.
