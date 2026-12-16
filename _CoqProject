@@ -1337,6 +1337,7 @@ theories/Palladium/Examples.v
 theories/Palladium/ExceptionalJoin.v
 theories/Palladium/Execution.v
 theories/Palladium/Expression.v
+theories/Palladium/ExpressionCalls.v
 theories/Palladium/ExpressionCompiler.v
 theories/Palladium/ExpressionEffects.v
 theories/Palladium/ExpressionEval.v

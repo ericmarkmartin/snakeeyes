@@ -56,7 +56,11 @@ CPython's dispatcher and append implementation through both spare
 capacity and [growth](examples/length/PairedBlock.v), including rollback
 on failure. It assumes the initial heap and method tables, a reallocator
 and error reporting. The comparison supplies matching executions.
-Calling between the two machines still requires an interoperability proof.
+[The shared call contract](docs/interop.md) also supports guarded
+reentry between Python frames and native entries. The generated
+`echo` and `relay` bodies and the corresponding Palladium callers use
+the same registry of callable identities. Executable linking of the two
+machines and the concrete runtime bridge remain open.
 
 ## Check the proofs
 
