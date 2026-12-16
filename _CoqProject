@@ -214,6 +214,7 @@ theories/Runtime/CachedMembership.v
 theories/Runtime/CachedSet.v
 theories/Runtime/CachedSource.v
 theories/Runtime/CallDispatch.v
+theories/Runtime/CallExecution.v
 theories/Runtime/CallFrame.v
 theories/Runtime/CallStack.v
 theories/Runtime/Calls.v
@@ -1579,6 +1580,7 @@ theories/Palladium/SlotProgram.v
 theories/Palladium/StableMeasure.v
 theories/Palladium/StackLink.v
 theories/Palladium/StackNative.v
+theories/Palladium/StackRuns.v
 theories/Palladium/StackWP.v
 theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v
