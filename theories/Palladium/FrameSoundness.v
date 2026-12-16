@@ -5,7 +5,8 @@ From SnakeEyes.Runtime Require Import Objects Result Effects Interop CallStack P
 From SnakeEyes.Iris Require Import Ownership Size Interop.
 From SnakeEyes.Palladium Require Import Language Execution Binding SequentialWP StackWP
   Expression ExpressionMachine ExpressionEffects ExpressionOwnership ExpressionBoundary
-  ExpressionFrame ExpressionEntry FrameControl FrameOperands FrameSteps FrameOpenTyping FrameStackWP.
+  ExpressionFrame ExpressionEntry FrameControl FrameOperands FrameSteps FrameOpenTyping Segment SegmentSoundness.
+From SnakeEyes.Palladium Require Import FrameStackWP.
 
 Section Soundness.
   Context `{EqDecision Name} {W Frame Native C K : Type} `{Countable Id, !objectsG Σ Id,
@@ -46,16 +47,8 @@ Section Soundness.
     frame_next api bodies native m γ δ heap extra table inputs ks Φ stack op code w -∗
     run_body stack (op :: code).
   Proof.
-    intros [Hsupport|(f & xs & rest & -> & ->)]; last by apply wp_frame_request.
-    destruct (at_invocation (Evaluating stack (op :: code))) eqn:Hcall.
-    - destruct op as [| | | | |argc| | |]; try discriminate.
-      destruct (decode_request argc stack) as [[[f xs] rest]|] eqn:Hd.
-      + apply decoded_operands in Hd as [-> ->]. by apply wp_frame_request.
-      + iIntros "_ _ Hframe _". iApply (sequential_update (stack_sequence p) δ).
-        iMod (Hsupport with "Hframe") as "[%Hen _]".
-        rewrite request_effect Hd in Hen. by destruct Hen as (out & after & Hbad).
-    - iIntros "_ Ht Hframe Hnext".
-      iApply (wp_frame_ordinary with "[] Ht Hframe Hnext"); first done. by iApply Hsupport.
+    exact (wp_segment_instruction api python (single_segment api bodies) native m γ δ
+      heap extra table inputs ks Φ stack op code w).
   Qed.
 
   Variable action : effect W Id Id.
@@ -85,24 +78,10 @@ Section Soundness.
     calls -∗ token (w,None) -∗ frame (active stack) w None -∗ frame_return -∗
     run_body stack code.
   Proof.
-    induction 1 as [v w Hpost|stack op code w Hsupport Hnext IH Hfailed].
-    - iIntros "_ Ht Hframe Hreturn". iApply (wp_frame_result with "Ht"). iIntros "Ht".
-      iEval (rewrite /active_roots /= app_nil_r) in "Hframe".
-      by iApply (wp_frame_done _ _ Hpost with "Ht Hframe Hreturn").
-    - iIntros "#Hcalls Ht Hframe Hreturn".
-      iApply (wp_frame_instruction _ _ _ _ Hsupport with "Hcalls Ht Hframe").
-      iIntros (r after Ha) "Ht Hframe".
-      destruct r as [v|e].
-      + have Hsplit : active stack =
-          stack_roots (take (arity op) stack) ++ active (drop (arity op) stack).
-        { by rewrite /active_roots app_assoc -stack_roots_app take_drop. }
-        iEval (rewrite Hsplit) in "Hframe".
-        iMod (release_temporaries γ heap policy (value_roots v) _ _ after None
-          with "Hframe") as "Hframe".
-        iModIntro. iApply (IH v after Ha with "Hcalls Ht [Hframe] Hreturn").
-        by rewrite /active_roots /= -app_assoc.
-      + iMod (release_temporaries γ heap policy [e] (stack_roots stack) incoming after (Some e)
-          with "Hframe") as "Hframe".
-        iModIntro. by iApply (wp_frame_done _ _ (Hfailed e after Ha) with "Ht Hframe Hreturn").
+    iIntros (Htyped) "Hcalls Ht Hframe Hreturn".
+    iApply (segment_typed_wp api python (single_segment api bodies) native m γ δ
+      heap extra table inputs ks Φ post stack code w Htyped with "Hcalls Ht Hframe").
+    iIntros (r after Hpost) "Ht Hframe".
+    by iApply (wp_frame_done r after Hpost with "Ht Hframe Hreturn").
   Qed.
 End Soundness.

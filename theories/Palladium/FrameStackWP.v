@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Result Effects Objects Interop CallStack P
 From SnakeEyes.Iris Require Import Ownership RootList Size Contract Effects Methods Interop.
 From SnakeEyes.Palladium Require Import Language Execution Binding SequentialWP StackWP ParticipantWP
   Expression ExpressionMachine ExpressionEffects ExpressionOwnership ExpressionBoundary
-  ExpressionInterop ExpressionFrame FrameControl FrameOperands FrameSteps.
+  ExpressionInterop ExpressionFrame FrameControl FrameOperands FrameSteps Segment SegmentWP.
 
 Section Steps.
   Context `{EqDecision Name} {W Frame Native C K : Type} `{Countable Id, !objectsG Σ Id,
@@ -53,11 +53,8 @@ Section Steps.
     token (w,None) -∗
     (token (w,None) -∗ execute (Complete (Returned v))) -∗ run_body [v] [].
   Proof.
-    iIntros "Ht Hk". iApply (wp_python_step _ _ _ _ _ _ (w,None) with "Ht").
-    { do 2 eexists. eapply FrameContinue; [done|apply ReturnStep]. }
-    iIntros (act after Hact) "Ht".
-    apply (ordinary_frame api table inputs [v] [] _ _ _ eq_refl) in Hact as (q & err & Hmove & ->).
-    inversion Hmove; subst. iModIntro. by iApply "Hk".
+    exact (wp_segment_result api python (single_segment api bodies) native m δ
+      table inputs ks Φ v w).
   Qed.
 
   (* The continuation receives the result loan before the operands
@@ -74,19 +71,8 @@ Section Steps.
     token (w,None) -∗ frame (active stack) w None -∗ frame_next stack op code w -∗
     run_body stack (op :: code).
   Proof.
-    iIntros (Hordinary) "Hsupport Ht Hframe Hnext".
-    iApply (sequential_update (stack_sequence p) δ).
-    iMod ("Hsupport" with "Hframe") as "[%Hen Hafter]". iModIntro.
-    iApply (wp_python_step _ _ _ _ _ _ (w,None) with "Ht").
-    { destruct Hen as (out & after & Ha). do 2 eexists.
-      apply (proj1 (frame_independent api (call m) _ _ _ _)).
-      eapply FrameContinue; first exact Hordinary. by apply InvokeStep. }
-    iIntros (act after Hact) "Ht".
-    apply (proj2 (frame_independent api (call m) _ _ _ _)) in Hact.
-    apply (ordinary_frame effective table inputs stack (op :: code) _ _ _ Hordinary) in Hact as (q & err & Hmove & ->).
-    apply invoke_step in Hmove as (r & next & Ha & -> & [= -> ->]).
-    iMod ("Hafter" $! r next with "[//]") as "Hframe".
-    by iApply ("Hnext" $! r next with "[//] Ht Hframe").
+    exact (wp_segment_ordinary api python (single_segment api bodies) native m γ δ
+      heap extra table inputs ks Φ stack op code w).
   Qed.
 
   (* Lend f and xs once, in source order. The remaining stack and
@@ -98,30 +84,7 @@ Section Steps.
     calls -∗ token (w,None) -∗ frame (active stack) w None -∗
     frame_next stack op code w -∗ run_body stack (op :: code).
   Proof.
-    iIntros (stack op) "#Hcall Ht Hframe Hnext".
-    iApply (wp_python_step _ _ _ _ _ _ (w,None) with "Ht").
-    { do 2 eexists. apply FrameRequest. }
-    iIntros (act after Hact) "Ht".
-    apply (request_unique _ _ _ f xs rest code w) in Hact as [-> ->].
-    have Hheld : active stack = rev (f :: xs) ++ active rest.
-    { by rewrite /stack /request_operands /active_roots stack_roots_app ordered_roots -app_assoc. }
-    iEval (rewrite Hheld expose_ledger list_roots_app reverse_loans list_roots_cons) in "Hframe".
-    iDestruct "Hframe" as "[Hcore [[Hf Hxs] Hrest]]".
-    iPoseProof ("Hcall" $! f xs w with "Hf Hxs [$Ht $Hcore]") as "Hrun".
-    iModIntro. iApply ("Hrun" $! (inl (FrameSave table inputs rest code) :: ks) Φ).
-    iIntros (out) "H".
-    iDestruct "H" as (actual Ha) "((Hf & Hargs & Hr) & Ht & Hcore)".
-    iApply (wp_resume p δ (inl (FrameSave table inputs rest code)) ks actual out with "Ht").
-    iIntros "Ht". iApply (sequential_update (stack_sequence p) δ).
-    iPoseProof (finish_loan γ heap extra out (active stack) actual
-      with "Hcore [Hf Hargs Hrest] Hr") as "Hframe".
-    { rewrite Hheld list_roots_app reverse_loans list_roots_cons. by iFrame. }
-    have Hmove : action op stack w (tagged_exit ObjectValue out) actual.
-    { rewrite /op /stack request_effect operands_decoded lift_value_exact. by exists out. }
-    have Hpending : pending (tagged_exit ObjectValue out) = pending out by destruct out.
-    iEval (rewrite -Hpending) in "Ht Hframe".
-    iMod ("Hnext" $! (tagged_exit ObjectValue out) actual with "[//] Ht Hframe") as "Hwp".
-    iModIntro. cbn [resume_body mixed resume_mixed restore frame_participant].
-    rewrite (request_resume f xs). done.
+    exact (wp_segment_request api python (single_segment api bodies) native m γ δ
+      heap extra table inputs ks Φ f xs rest code w).
   Qed.
 End Steps.
