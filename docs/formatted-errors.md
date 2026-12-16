@@ -76,8 +76,10 @@ message after delivery with the indicator left by that operation.
 [MessageLink](../theories/CAPI/MessageLink.v) specializes both protocols
 to Caesium. It requires the Unicode constructor contract, individual
 services for the remaining operations, and a proof that the entry follows
-that sequence of calls with the right return convention. The dispatcher
-theorems leave those implementation obligations open for CPython.
+that sequence of calls with the right return convention. For [CPython's cursor entry](cpython.md#formatting-a-pending-exception),
+the proof checks the translated body, thread lookup, clearing and
+reference-count operations. Rendering, setting the exception and
+last-reference deallocation still have service contracts.
 
 In the [callback proof](../examples/format_alerts/Callback.v), the
 first representation enters the method and aborts the writer with a

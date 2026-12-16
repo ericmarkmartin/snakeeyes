@@ -30,6 +30,17 @@ Section Exception.
     Variable set : binding Σ (H * L) unit.
     Variable drop : binding Σ L unit.
 
+    (* Some implementations keep only an object ID in the ownership
+       token. The post-rendering heap then justifies the handle test. *)
+    Definition test_spec :=
+      (□ ∀ l msg w, owns l msg -∗ runtime w None -∗
+        test l ∗ owns l msg ∗ runtime w None)%I.
+
+    Lemma test_from_owned : owned_test owns test -∗ test_spec.
+    Proof.
+      iIntros "#Htest !>" (l msg w) "Hmsg $". by iApply "Htest".
+    Qed.
+
     (* The class is tested in the state produced by formatting.
        Rendering may have changed its validity. *)
     Definition set_spec :=
@@ -60,7 +71,7 @@ Section Exception.
     Theorem from_services :
       Indicator.clear_spec runtime (clear m) reset -∗
       BuildCall.spec runtime fmt source loan loan message (owned_binding denotes owns make) -∗
-      owned_test owns test -∗ set_spec -∗ release_spec -∗ spec implement.
+      test_spec -∗ set_spec -∗ release_spec -∗ spec implement.
     Proof.
       iIntros "#Hreset #Hmake #Htest #Hset #Hdrop !>" (h f b cls x saved w)
         "Hcls (Hf & Hb & Hin) Hw".
@@ -71,7 +82,7 @@ Section Exception.
       iDestruct "H" as (out) "[Href H]".
       iDestruct "H" as (made Hmade) "[Hin Hw]". destruct out as [msg|e].
       - iRight. iDestruct "Href" as (l Hv) "Hmsg".
-        iDestruct ("Htest" with "Hmsg") as "[Ht Hmsg]". iExists l.
+        iDestruct ("Htest" with "Hmsg Hw") as "(Ht & Hmsg & Hw)". iExists l.
         iSplit; first done. iFrame "Ht".
         iApply (run_wand with "(Hset Hcls Hmsg Hw)"). iIntros (_) "(Hcls & Hmsg & H)".
         iDestruct "H" as (e mid Hset) "Hw".

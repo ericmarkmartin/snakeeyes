@@ -507,7 +507,10 @@ describe the target-specific sign helper and loop transformations.
 The [exception indicator](implementations/cpython/Indicator.v) proof
 links `PyErr_Occurred` to the current thread's pending exception and its
 type. [Thread.v](implementations/cpython/Thread.v) checks the corresponding
-thread-local lookup for a fixed interpreter thread.
+thread-local lookup for a fixed interpreter thread. The [CPython
+`PyErr_FormatV` proof](docs/cpython.md#formatting-a-pending-exception)
+follows a C client through clearing the old exception, testing the
+formatted message pointer and releasing a successful message.
 
 ## Length client example
 

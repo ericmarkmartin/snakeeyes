@@ -445,6 +445,40 @@ exception. Its proof requires no deallocator contract. Clearing an
 existing exception can release its last reference, so the second proof
 accounts for the deallocator's effects on the heap.
 
+### Formatting a pending exception
+
+The [cursor client](../examples/format_alerts/format_alerts.c) calls
+`PyErr_FormatV`. The [entry proof](../implementations/cpython/FormatErrorFrame.v)
+reads the current thread from TLS and forwards that thread, the exception
+class, format and original cursor to `_PyErr_FormatV`. Both bodies come
+from [CPython's error implementation](https://github.com/python/cpython/blob/v3.13.15/Python/errors.c#L1161-L1184).
+The [generator](../scripts/generate-cpython-runtime) checks the adjusted
+System V `va_list` parameter types and the two forwarding uses. It compares
+the generated assembly before and after replacing the adjusted cursor
+type with an opaque pointer for RefinedC. Neither body reads cursor fields.
+
+The [helper proof](../implementations/cpython/FormatError.v) verifies
+the call to clear the indicator and the branch on the message pointer.
+On a null result it skips the setter and decrement. On success it passes
+the very same pointer to both. It returns null on either path.
+[FormatErrorApi](../implementations/cpython/FormatErrorApi.v) uses that
+proof to discharge the body requirement of the [shared error
+protocol](../theories/Iris/MessageError.v).
+
+[The counted client](../implementations/cpython/FormatErrorCounts.v)
+uses one object graph for the incoming exception, the message and the
+new exception. It follows the old reference through the clearing path
+of `_PyErr_Restore` and `_PyErr_SetRaisedException`. It obtains the
+comparison permission for a successful message from the post-rendering
+heap. A last release of the old exception observes a clear indicator.
+A last release of the message observes the new pending exception.
+
+The theorem assumes the [Unicode formatter](format-fields.md) contract
+and the contract of `_PyErr_SetObject`, including its invalid-class path.
+It also requires a deallocator and a proof that its effects fit the
+[error model](formatted-errors.md). The clear and message-release paths
+both use the translated reference-count helpers.
+
 ## Exception matching
 
 [Given.v](../implementations/cpython/Given.v) proves

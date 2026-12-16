@@ -5,6 +5,7 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
+    formaterror|FormatErrorCode.v) module=formaterror; files=(Python/errors.c); target=FormatErrorCode.v ;;
     memoryerror|MemoryErrorCode.v) module=memoryerror; files=(exceptions.c); target=MemoryErrorCode.v ;;
     nomemory|NoMemoryCode.v) module=nomemory; files=(exceptions.c Python/errors.c); target=NoMemoryCode.v ;;
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
@@ -277,7 +278,7 @@ _Static_assert(_Generic(&((PyObject *)0)->ob_refcnt_split, uint32_t (*)[2]: 1, d
                "PyObject.ob_refcnt_split");
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "low half of PyObject.ob_refcnt");
 """
-if module in ("exception", "next", "nomemory"):
+if module in ("exception", "next", "nomemory", "formaterror"):
     layouts.append(("PyThreadState", "_ts", 312, [(112, "PyObject *", "current_exception")]))
 if module == "memoryerror":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [
@@ -422,6 +423,16 @@ _Static_assert(offsetof(PyInterpreterState, static_objects.singletons.last_resor
     _Generic(((PyInterpreterState *)0)->static_objects.singletons.last_resort_memory_error,
         PyBaseExceptionObject: 1, default: 0), "last_resort_memory_error");
 _Static_assert(_Generic(&PyExc_MemoryError, PyObject **: 1, default: 0), "PyExc_MemoryError");
+"""
+
+if module == "formaterror":
+    declarations += """
+#include <stdarg.h>
+extern _Thread_local PyThreadState *_Py_tss_tstate;
+extern void _PyErr_Clear(PyThreadState *);
+extern PyObject *PyUnicode_FromFormatV(const char *, va_list);
+extern void _PyErr_SetObject(PyThreadState *, PyObject *, PyObject *);
+extern void Py_DECREF(PyObject *);
 """
 
 if module == "nomemory":
@@ -1599,7 +1610,7 @@ _Static_assert(PY_ITERSEARCH_COUNT == 1 && PY_ITERSEARCH_INDEX == 2 &&
 if module in ("long", "longhash"):
     native += "#include <internal/pycore_long.h>\n"
     native += '_Static_assert(PyLong_SHIFT == 30, "PyLong_SHIFT");\n'
-if module in ("exception", "next", "nomemory"):
+if module in ("exception", "next", "nomemory", "formaterror"):
     native += "#include <internal/pycore_pyerrors.h>\n#include <internal/pycore_pystate.h>\n"
 if module == "constant":
     native += initializers[0] + "\n"
@@ -1631,6 +1642,9 @@ def extract(texts):
         inline = []
         exports = {"exceptions.c": [r"static struct _Py_exc_state\*\nget_exc_state",
                                      r"static PyObject \*\nget_memory_error"]}
+    elif module == "formaterror":
+        inline = [r"static inline PyThreadState\*\n_PyThreadState_GET"]
+        exports = {"Python/errors.c": [r"static PyObject \*\n_PyErr_FormatV", r"PyObject \*\nPyErr_FormatV"]}
     elif module == "nomemory":
         inline.extend([r"static inline PyThreadState\*\n_PyThreadState_GET", r"static inline int Py_IS_TYPE"])
         exports = {"exceptions.c": [r"PyObject \*\n_PyErr_NoMemory"],
@@ -2324,6 +2338,40 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "formaterror":
+    # A va_list parameter is adjusted to a pointer on this ABI. Check
+    # the declared pointer type and restrict each body to forwarding
+    # the original parameter to the next helper.
+    types = """
+typedef __typeof__(&(*(va_list *)0)[0]) cursor;
+_Static_assert(sizeof(va_list) == 24 && _Alignof(va_list) == 8 &&
+    sizeof((*(va_list *)0)[0]) == sizeof(va_list), "SysV va_list");
+_Static_assert(_Generic(&_Py_tss_tstate, PyThreadState **: 1, default: 0), "current thread");
+#define CHECK_FORMAT(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_FORMAT(_PyThreadState_GET, PyThreadState *, void);
+CHECK_FORMAT(_PyErr_Clear, void, PyThreadState *);
+CHECK_FORMAT(PyUnicode_FromFormatV, PyObject *, const char *, cursor);
+CHECK_FORMAT(_PyErr_SetObject, void, PyThreadState *, PyObject *, PyObject *);
+CHECK_FORMAT(Py_DECREF, void, PyObject *);
+CHECK_FORMAT(_PyErr_FormatV, PyObject *, PyThreadState *, PyObject *, const char *, cursor);
+CHECK_FORMAT(PyErr_FormatV, PyObject *, PyObject *, const char *, cursor);
+"""
+    for source in [sources["Python/errors.c"], unit.read_text()]:
+        if source.count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:
+            raise SystemExit("unexpected current-thread declaration")
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    if (functions.count("va_list vargs)") != 2 or functions.count("vargs") != 4 or
+            functions.count("string = PyUnicode_FromFormatV(format, vargs);") != 1 or
+            functions.count("return _PyErr_FormatV(tstate, exception, format, vargs);") != 1 or
+            unit.read_text().count("va_list") != 3):
+        raise SystemExit("unexpected va_list use in PyErr_FormatV")
+    adapted = unit.read_text().replace("#include <stdarg.h>", "typedef struct cursor *cursor_ptr;")
+    adapted = adapted.replace("va_list", "cursor_ptr")
+    if assembly(unit.read_text()) != assembly(adapted):
+        raise SystemExit("cursor adjustment changed generated code for PyErr_FormatV")
+    unit.write_text(adapted)
 
 if module == "listnew":
     if sources["listobject.c"].count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:

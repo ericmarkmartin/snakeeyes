@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Effects Warnings FormattedErrors UnicodeFormat.
-From SnakeEyes.Iris Require Import Contract Adoption LengthConversion ReuseInput MessageProduction.
+From SnakeEyes.Iris Require Import Contract Adoption LengthConversion MessageProduction.
 Require SnakeEyes.Iris.Indicator.
 Require SnakeEyes.Iris.MessageError SnakeEyes.Iris.MessageWarning SnakeEyes.Iris.BuildCall.
 From SnakeEyes.CAPI Require Import Binding Exception Indicator Reference Status Raise Ssize
@@ -35,7 +35,7 @@ Section Link.
 
   Definition error_services :=
     (Iris.Indicator.clear_spec runtime (clear em) reset ∗
-     owned_test owned wp_if_precond ∗
+     MessageError.test_spec runtime owned wp_if_precond ∗
      MessageError.set_spec em runtime (present receiver) owned set ∗
      MessageError.release_spec em runtime owned release)%I.
 
