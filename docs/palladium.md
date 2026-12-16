@@ -2036,6 +2036,15 @@ result or pending exception. Suppression exports neither a result
 nor an exception. The profile uses logical root release and allows
 deferred collection. It gives no guarantee of immediate finalization.
 
+[ManagerProjection.v](../theories/Palladium/ManagerProjection.v)
+extends the method table and truth service with a binding's private
+state. [ManagerSimulation.v](../theories/Palladium/ManagerSimulation.v)
+transfers completed runs by projecting nested calls in their respective
+handler scopes. [ManagerPublic.v](../theories/Palladium/ManagerPublic.v)
+hides the representation at the Iris contract boundary. This is how
+the [generated C version](compiled-callbacks.md#returning-from-a-manager)
+reuses the public result and exception contract.
+
 #### Replacing the exit in a getter
 
 [`verified_manager`](../theories/Palladium/ManagerWitness.v) runs entry
@@ -2087,6 +2096,41 @@ and [ManagerOutcome.v](../theories/Palladium/ManagerOutcome.v)
 apply the [prefix rules](../theories/Palladium/ManagerTrace.v)
 to recover the table from those calls. For every row and starting
 state the proof gives both a completed run and safety for all runs.
+[`compiled_manager_verified`](../examples/c_functions/ManagerVerification.v)
+establishes the same table with generated C callbacks and adds an
+exact account of the references those callbacks incremented.
+
+[The native check](../examples/c_functions/check_c_functions.py)
+uses callable instances and the generated library's Echo. It forces
+collection after the class edit, checks the saved method's identity
+and `sys.exception()`, and exercises reuse under the changed class.
+
+#### When a suppressed exception resumes execution
+
+The body of each block tries to return. Only suppression can reach
+the second block.
+
+```python
+with manager as value:
+    return body(value)
+with manager as value:
+    return body(value)
+```
+
+[AfterSuppression.v](../theories/Palladium/AfterSuppression.v)
+passes the full world after the first cleanup to the second activation.
+Here the manager expression denotes the same pre-evaluated object in
+both positions. [SuppressionWP.v](../theories/Palladium/SuppressionWP.v)
+takes a root per position. If the second block is skipped, its root
+is returned unused.
+
+In the suppressing case the first call handles 13. Execution resumes
+with the original outer handler slots and the class edit intact. The
+second activation therefore binds replacement 14 and fails with 17.
+[SuppressionResult.v](../theories/Palladium/SuppressionResult.v)
+proves this path and the early exits. [SuppressionSafety.v](../theories/Palladium/SuppressionSafety.v)
+uses one graph and one set of handler resources for both calls and
+proves a completion witness and Iris adequacy for each case.
 
 ### Reusing a proof with a partial runtime
 

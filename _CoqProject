@@ -1568,6 +1568,7 @@ theories/Iris/WriterPut.v
 theories/Iris/WriterString.v
 theories/Palladium/AbstractCalls.v
 theories/Palladium/ActionUpdate.v
+theories/Palladium/AfterSuppression.v
 theories/Palladium/Analysis.v
 theories/Palladium/Append.v
 theories/Palladium/AppendExamples.v
@@ -1999,10 +2000,14 @@ theories/Palladium/ManagerMethodSafety.v
 theories/Palladium/ManagerMethodSteps.v
 theories/Palladium/ManagerMethodTyping.v
 theories/Palladium/ManagerOutcome.v
+theories/Palladium/ManagerProjection.v
+theories/Palladium/ManagerPublic.v
+theories/Palladium/ManagerReductions.v
 theories/Palladium/ManagerRuns.v
 theories/Palladium/ManagerSafety.v
 theories/Palladium/ManagerSimple.v
 theories/Palladium/ManagerSimpleWP.v
+theories/Palladium/ManagerSimulation.v
 theories/Palladium/ManagerStack.v
 theories/Palladium/ManagerStackRuns.v
 theories/Palladium/ManagerTrace.v
@@ -2313,6 +2318,9 @@ theories/Palladium/StackWP.v
 theories/Palladium/StateExamples.v
 theories/Palladium/StaticBlock.v
 theories/Palladium/StaticEval.v
+theories/Palladium/SuppressionResult.v
+theories/Palladium/SuppressionSafety.v
+theories/Palladium/SuppressionWP.v
 theories/Palladium/SuspendedRoots.v
 theories/Palladium/SweepExamples.v
 theories/Palladium/Tactics.v
@@ -2701,6 +2709,13 @@ examples/c_functions/Interop.v
 examples/c_functions/KeywordCallbacks.v
 examples/c_functions/LazyHistory.v
 examples/c_functions/LazyVerification.v
+examples/c_functions/ManagerBounds.v
+examples/c_functions/ManagerCallbacks.v
+examples/c_functions/ManagerClient.v
+examples/c_functions/ManagerHistory.v
+examples/c_functions/ManagerReduction.v
+examples/c_functions/ManagerRetains.v
+examples/c_functions/ManagerVerification.v
 examples/c_functions/MixedCallbacks.v
 examples/c_functions/MixedFrames.v
 examples/c_functions/MixedLink.v

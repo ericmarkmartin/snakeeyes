@@ -86,6 +86,44 @@ still diverge. [Native history preservation](interop.md#repeated-crossings-of-th
 keeps the table, heap bytes and existing allocation records intact
 while allowing new records for freed slots.
 
+## Returning from a manager
+
+The [saved-exit example](palladium.md#replacing-the-exit-in-a-getter)
+also uses Echo. A successful body returns the manager object through
+Echo. The saved Python method can then call Echo on `None` or on the
+body's exception. Both calls execute in the same world. When a call
+is rejected the corresponding fallback raises the error for the
+currently visible handler.
+
+[ManagerCallbacks.v](../examples/c_functions/ManagerCallbacks.v)
+installs the generated C methods and lowers the Python frames to
+temporaries. `compiled_manager_project` relates whole completed
+activations to the same public `with_context` relation as the abstract
+example. [ManagerClient.v](../examples/c_functions/ManagerClient.v)
+gives an Iris proof of that contract for this actual binding.
+`checked_manager_client` hides the concrete memory and recorded
+increments. The handler resources, output ownership and final public
+world remain available for further client reasoning.
+
+[ManagerVerification.v](../examples/c_functions/ManagerVerification.v)
+proves `compiled_manager_verified` for all six cases, with either
+outcome of the first getter and with the replacement already installed.
+One free native frame suffices for a completion. In `BodyReturns`
+the body increments the receiver, then the exit increments `None`.
+Both increments are visible in the final log, newest first, even
+though the two native activations can reuse the same space.
+In `TruthRejects` Echo increments exception 13 before the truth
+test raises 16. The final log still records 13.
+
+[ManagerBounds.v](../examples/c_functions/ManagerBounds.v) combines
+histories by taking the maximum space requirement of consecutive
+calls. [ManagerRetains.v](../examples/c_functions/ManagerRetains.v)
+uses the [Python method reductions](../theories/Palladium/ManagerReductions.v)
+to distinguish Echo from the fallback. [ManagerReduction.v](../examples/c_functions/ManagerReduction.v)
+checks capture, entry and final cleanup, and [ManagerHistory.v](../examples/c_functions/ManagerHistory.v)
+assembles the individual histories. The history result for every
+completion holds without the space premise.
+
 ## More examples
 
 | Python behavior | Consequence checked with generated C |
