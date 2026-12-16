@@ -29,6 +29,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Retry a call after the callback changes a global | [Native reentry](#changing-a-global-during-native-reentry) and [the one-shot handler](#clearing-an-exception-and-retrying-a-call) |
 | Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
+| Compare `with x` to `with x.field` | [Checking the manager expression](#checking-the-manager-expression) |
 | Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) and [changing the exit](#replacing-the-exit-in-a-getter) |
 | Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
 | Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
@@ -2104,6 +2105,77 @@ exact account of the references those callbacks incremented.
 uses callable instances and the generated library's Echo. It forces
 collection after the class edit, checks the saved method's identity
 and `sys.exception()`, and exercises reuse under the changed class.
+
+#### Checking the manager expression
+
+Compare two uses of the [same getter](#replacing-the-exit-in-a-getter).
+
+```python
+def direct(x, body):
+    with x as x:
+        return body(x)
+
+def field(x, body):
+    with x.field as x:
+        return body(x)
+```
+
+In `direct`, the entry method reads the field after the machine
+has saved exit 5. In `field`, the first field read runs **before**
+lookup of either method. If the getter raises, its class mutation
+persists and neither method runs. If it returns, the machine saves
+replacement 14. The subsequent entry reads the field again.
+
+For the successful Echo body the two calls both produce object 2
+before cleanup. Exit 5 allows that return. Calling 14 raises 13,
+so the return is abandoned. [WithSafety.v](../theories/Palladium/WithSafety.v)
+proves the result for each initial world and manager case.
+`return_abandoned` checks the header, saved exit, body answer and
+replacement error separately. The [native test](../examples/c_functions/check_c_functions.py)
+checks both getter timings and the class edit after an exception.
+It also drops the caller's own reference, collects cycles and verifies
+that an abandoned return did not pin the receiver.
+
+[WithSource.v](../theories/Palladium/WithSource.v) combines a named
+operand, a target and the enclosing function's ordinary `Return`.
+[WithCheck.v](../theories/Palladium/WithCheck.v) reuses local-block
+lowering. The manager must be an object. The suite checker retains
+the scalar or object sort, and `object_with` selects the object case
+for this calling convention. A scalar computation inside either
+expression can still be boxed explicitly. In
+[WithExamples.v](../theories/Palladium/WithExamples.v) the body
+call loads the callable from slot 2 and its argument from slot 0,
+the new binding of `x`. The proof works for any entered identity,
+even when it differs from the input.
+
+* [InlineExpression.v](../theories/Palladium/InlineExpression.v)
+  starts each expression on the shared stack. Nested calls still
+  dispatch through its installed participants. The `returns_from`
+  premise requires a completed expression to hand its result to
+  this stack. Both an ordinary expression frame and a local block's
+  final expression satisfy the premise. A block initializer needs
+  to save its answer and continue into the next expression. [ChainJob.v](../theories/Palladium/ChainJob.v)
+  passes the successful manager to the protocol.
+  [WithProgram.v](../theories/Palladium/WithProgram.v) proves that
+  completed runs of this composition agree with named evaluation
+  and `with_context` in both directions.
+* [InlineWP.v](../theories/Palladium/InlineWP.v) lends the pool and
+  surrounding locals to the expression. [WithTyping.v](../theories/Palladium/WithTyping.v)
+  requires suite services only in worlds reached after both the
+  header and entry succeed. [WithLink.v](../theories/Palladium/WithLink.v)
+  combines them with the installed lookup, call and truth protocols.
+* [WithWP.v](../theories/Palladium/WithWP.v) keeps the local and
+  return slots through exit. [WithTransfer.v](../theories/Palladium/WithTransfer.v)
+  proves an Iris equivalence accounting for each occurrence. On
+  the rejected return the two closing slots both denote 2. The
+  caller's independent input root survives. This profile uses
+  logical releases without finalizer callbacks.
+* [WithEffects.v](../theories/Palladium/WithEffects.v) derives the
+  outcomes from evaluation order. [WithClient.v](../theories/Palladium/WithClient.v)
+  supplies the getter's ownership proof and the recursive call link.
+  [ScopedCompletion.v](../theories/Palladium/ScopedCompletion.v)
+  initializes one graph with the caller's enclosing handler slots
+  and checks liveness on every normal and exceptional completion.
 
 #### When a suppressed exception resumes execution
 

@@ -1670,6 +1670,7 @@ theories/Palladium/CellAliases.v
 theories/Palladium/CellEdits.v
 theories/Palladium/CellExamples.v
 theories/Palladium/CellFacts.v
+theories/Palladium/ChainJob.v
 theories/Palladium/CloseArgument.v
 theories/Palladium/CloseArguments.v
 theories/Palladium/CloseCheck.v
@@ -1945,6 +1946,8 @@ theories/Palladium/InferAdequacy.v
 theories/Palladium/InferExamples.v
 theories/Palladium/InferSound.v
 theories/Palladium/Initialization.v
+theories/Palladium/InlineExpression.v
+theories/Palladium/InlineWP.v
 theories/Palladium/Invocation.v
 theories/Palladium/InvocationContracts.v
 theories/Palladium/InvocationCycle.v
@@ -2246,6 +2249,7 @@ theories/Palladium/ScalarTrace.v
 theories/Palladium/Scalars.v
 theories/Palladium/Scope.v
 theories/Palladium/ScopeExamples.v
+theories/Palladium/ScopedCompletion.v
 theories/Palladium/Segment.v
 theories/Palladium/SegmentEffect.v
 theories/Palladium/SegmentMember.v
@@ -2375,6 +2379,17 @@ theories/Palladium/Typing.v
 theories/Palladium/Unreachable.v
 theories/Palladium/UpdateTrace.v
 theories/Palladium/UseResult.v
+theories/Palladium/WithCheck.v
+theories/Palladium/WithClient.v
+theories/Palladium/WithEffects.v
+theories/Palladium/WithExamples.v
+theories/Palladium/WithLink.v
+theories/Palladium/WithProgram.v
+theories/Palladium/WithSafety.v
+theories/Palladium/WithSource.v
+theories/Palladium/WithTransfer.v
+theories/Palladium/WithTyping.v
+theories/Palladium/WithWP.v
 theories/Palladium/WorldEvidence.v
 theories/CAPI/ArgumentChoice.v
 theories/CAPI/ArgumentLink.v

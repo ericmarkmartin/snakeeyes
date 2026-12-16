@@ -7,7 +7,7 @@ From SnakeEyes.Iris Require Import Contract Ownership Reference RootList Collect
   GraphBootstrap ExceptionStack ContextManager.
 From SnakeEyes.Palladium Require Import Language Lockstep SequentialWP TokenAdequacy
   ExpressionGraph HandlerAssets Phases PhaseWP ManagerAssets ManagerSafety
-  AfterSuppression SuppressionWP.
+  AfterSuppression SuppressionWP ScopedCompletion.
 
 Section Graph.
   Context {W Slot : Type} `{Countable Id}.
@@ -48,34 +48,18 @@ Section Graph.
       ∗ context_spec model (rt γ η δ) (root γ) second (root γ) (job_binding δ right)) ->
     adequate (Λ:=machine) NotStuck (job_start job) (w,None) blocks_exit.
   Proof.
-    intros Hclosed Hlive Hinit Hlink. apply (token_adequacy machine Σ).
-    iIntros (Hinv δ) "Ht". iApply (sequential_update _ δ).
-    iMod (bootstrap_graph (heap w) (list_to_set_disj (reserve ++ x :: y :: outer)) Hclosed)
-      as (γ) "([Hs Hfacts] & Hdead & Hroots)".
-    { intros a Ha. rewrite elem_of_list_to_set_disj in Ha.
-      rewrite Forall_forall in Hlive. by apply Hlive. }
-    iEval (rewrite roots_from_multiset list_roots_app !list_roots_cons list_roots_app) in "Hroots".
-    iDestruct "Hroots" as "(Hreserve & Hfirst & Hsecond & Hcaller & Houter)".
-    iMod (Hinit with "Hfacts Hdead Hreserve") as "Hextra".
-    iMod (scope_control s) as (η) "Hc".
+    intros Hclosed Hlive Hinit Hlink.
+    apply (scoped_completion_safe s heap caller (@snd bool _) (λ r, if r.1 then [] else [y])
+      (trace w) job w [x;y] Σ extra reserve Hclosed Hlive Hinit).
+    intros Hinv γ η δ. iIntros "Hin Hw".
+    iEval (rewrite list_roots_cons /list_roots big_sepL_singleton) in "Hin".
+    iDestruct "Hin" as "[Hx Hy]".
     iPoseProof (Hlink _ γ η δ) as "[Hleft Hright]".
     iPoseProof (wp_two_blocks δ model (rt γ η δ) (root γ) (root γ)
-      first second left right x y w
-      with "Hleft Hright Hfirst Hsecond [Ht Hs Hextra Hc Houter]") as "Hrun".
-    { iSplitR "Hc Houter"; first by iFrame.
-      iFrame "Hc". by iApply scope_refs. }
-    iModIntro. iApply (sequential_wand with "Hrun").
-    iIntros ([more r]) "H".
-    iDestruct "H" as (u Hrun) "(Hout & [(Ht & Hg & _) [_ Houter]] & Hreserved)".
-    iDestruct "Hg" as (rs) "[Hs Herr]".
-    iDestruct (store_closed with "Hs") as %Hu.
-    iDestruct (list_roots_live _ _ _ (manager_output r ++ (if more then [] else [y]) ++ outer)
-      with "Hs [Hout Herr Hcaller Hreserved Houter]") as %Hrefs.
-    { iEval (rewrite scope_refs) in "Houter". rewrite !list_roots_app.
-      iFrame "Hcaller Houter". iSplitR "Hreserved".
-      - destruct r as [[a|]|e];
-          rewrite /manager_output /list_roots /= ?big_sepL_singleton ?big_sepL_nil; iFrame; done.
-      - destruct more; rewrite /list_roots /= ?big_sepL_singleton ?big_sepL_nil; iFrame; done. }
-    iExists (u,pending r). iFrame "Ht". done.
+      first second left right x y w with "Hleft Hright Hx Hy Hw") as "Hrun".
+    iApply (sequential_wand with "Hrun"). iIntros ([more out]) "H".
+    iDestruct "H" as (u Hrun) "(Hout & Hw & Hreserved)".
+    iExists u. iSplit; first done. iFrame "Hout Hw".
+    destruct more; rewrite /list_roots /= ?big_sepL_singleton ?big_sepL_nil; iFrame; done.
   Qed.
 End Graph.

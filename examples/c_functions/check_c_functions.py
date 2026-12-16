@@ -307,3 +307,62 @@ def check_saved_exit(case):
 
 for exit_case in ("normal", "reject", "suppress", "propagate", "replace", "truth", "entry"):
     check_saved_exit(exit_case)
+
+
+# The same getter runs on different sides of the saved-exit lookup.
+# Echo returns a new reference even when its result is then abandoned.
+def check_manager_header(early, abort):
+    events = []
+
+    class Enter:
+        def __call__(self):
+            events.append("enter")
+            return manager.field
+
+    class Leave:
+        def __call__(self, cls, value, tb):
+            assert self is saved() and cls is value is tb is None
+            events.append("exit")
+            return echo_fn(None)
+
+    class Manager:
+        __enter__ = Enter()
+        __exit__ = Leave()
+
+        @property
+        def field(self):
+            events.append("get")
+            Manager.__exit__ = replacement
+            if abort:
+                raise LookupError
+            return self
+
+    def direct(x, body):
+        with x as x:
+            return body(x)
+
+    def field(x, body):
+        with x.field as x:
+            return body(x)
+
+    manager, replacement = Manager(), object()
+    receiver, saved = weakref.ref(manager), weakref.ref(Manager.__exit__)
+    try:
+        result = (field if early else direct)(manager, echo_fn)
+    except LookupError:
+        assert abort and events == (["get"] if early else ["enter", "get"])
+    except TypeError:
+        assert early and not abort and events == ["get", "enter", "get"]
+    else:
+        assert not early and not abort
+        assert result is manager and events == ["enter", "get", "exit"]
+        del result
+    assert Manager.__exit__ is replacement
+    del manager
+    gc.collect()
+    assert receiver() is saved() is None
+
+
+for before_entry in (True, False):
+    for abort_getter in (True, False):
+        check_manager_header(before_entry, abort_getter)
