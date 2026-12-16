@@ -24,6 +24,11 @@ for an unknown object. It preserves the input loans and uses the actual
 state after each callback. Each occurrence of the same object needs a
 usable loan. The rules do not duplicate an exclusive permission.
 
+Other consumers handle the same rendering error differently. A
+[formatted exception or warning](formatted-errors.md) leaves it pending.
+[Stream formatting](sys-output.md#typed-unicode-fields) restores the
+original indicator and releases the rendering error.
+
 ## From arguments to fields
 
 [FormatSyntax](../theories/Runtime/FormatSyntax.v) parses an ASCII

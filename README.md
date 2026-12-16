@@ -762,6 +762,9 @@ and warnings. They account for a finalizer replacing the options dictionary
 or repopulating the warning list while the operation is still running.
 [Stream output](docs/sys-output.md) covers bounded and full formatting,
 stream replacement during a write, fallback and saved exceptions.
+[Typed stream clients](docs/sys-output.md#typed-unicode-fields) follow
+redirection during `repr` and distinguish embedded zeros in a Python
+write from the terminator seen by `fputs`.
 [Argument-vector setters](docs/sys-argv.md) cover POSIX path handling,
 isolated mode and explicit assumptions excluding fatal exits.
 [Audit clients](docs/audit.md) handle native and Python listeners, null

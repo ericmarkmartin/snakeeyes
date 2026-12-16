@@ -1,11 +1,13 @@
 # Writing formatted messages to sys streams
 
-The clients pass a dynamic format and one `const char *` to
+The [single-string clients](../examples/sys_output/sys_output.c) pass
+a dynamic format and one `const char *` to
 `PySys_WriteStdout`, `PySys_WriteStderr`, `PySys_FormatStdout` or
 `PySys_FormatStderr`. Both input strings are NUL-terminated, fractionally
 owned and returned to the client. The checked variadic projection fixes
 the argument type. The Iris precondition separately requires the format to
-parse with the intended argument count and conversion.
+parse with the intended argument count and conversion. The two Unicode
+output functions also have [typed field contracts](#typed-unicode-fields).
 
 ## Shared format profile
 
@@ -58,3 +60,50 @@ The `client_mirror` proof composes the two styles with the same string
 loans and exception. It looks up stderr in the world left by the stdout
 operation. Native tests include reentrant redirection, independent marker
 failures, invalid UTF-8, missing streams and the saved exception's identity.
+
+## Typed Unicode fields
+
+The [typed wrappers](../examples/format_stream/format_stream.c) pass
+objects and a signed index to `PySys_FormatStdout` and
+`PySys_FormatStderr`. They use the [Unicode writer](format-fields.md)
+with the same callbacks, dynamic bounds and loan requirements. A method
+can redirect output before the runtime looks up the stream. It can also
+raise and prevent that lookup altogether.
+
+The [saved indicator rule](../theories/Iris/SavedIndicator.v) uses the
+same take and replace contracts as the exception API. It keeps the
+original exception alive outside the indicator while the body executes.
+If rendering fails, the caller's pending error is restored before the
+temporary formatting exception can be finalized. The old one-string
+output relation has the [same save and restore behavior](../theories/Runtime/FormatStream.v).
+
+| Existing state or event | Next operation |
+| --- | --- |
+| Rendering raised | Restore the original indicator and discard the rendering exception |
+| Stream lookup raised | Clear that error, then request UTF-8 for the message |
+| Python `write` succeeded | Release its result and then the stream |
+| Python `write` raised | Clear that error and try UTF-8 while keeping the stream alive |
+| UTF-8 acquisition raised | Skip `fputs` and release the acquired objects with the error pending |
+
+[StreamRoute](../theories/Iris/StreamRoute.v) proves the lookup and
+fallback order. [StreamWrite](../theories/Iris/StreamWrite.v) accounts
+for the owned result of `write` and borrows the UTF-8 buffer through the
+C write. A Python file sees the entire Unicode object, including embedded
+zeros. For `"é\0🐍"`, the C fallback passes only the two bytes of `é` to
+the output relation. An uncached lone surrogate under strict conversion
+cannot reach the C write.
+
+[The binding proof](../theories/CAPI/StreamLink.v) connects the
+protocol to a Unicode constructor and stream services. It assumes those
+services and the correspondence between the entry and that sequence
+of calls. [The client proofs](../examples/format_stream/Proof.v) use
+the resulting contract. In the [callback example](../examples/format_stream/Callback.v)
+the same `__repr__` raises the same lookup exception as in the
+[formatted error example](formatted-errors.md). Here taking the indicator
+returns the original saved exception instead. The postcondition exposes
+the heap after discarding the lookup exception.
+
+The [native tests](../examples/format_stream/check_format_stream.py)
+exercise redirection during rendering, repeated operands, a failing
+stream, a missing stream, zero bytes, surrogates, the lifetime of a
+temporary result and preservation of the handled and pending errors.

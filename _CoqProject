@@ -42,6 +42,7 @@
 -Q examples/floating SnakeEyes.Examples.Floating
 -Q examples/fork_hooks SnakeEyes.Examples.ForkHooks
 -Q examples/format_alerts SnakeEyes.Examples.FormatAlerts
+-Q examples/format_stream SnakeEyes.Examples.FormatStream
 -Q examples/formatted_errors SnakeEyes.Examples.FormattedErrors
 -Q examples/formatted_objects SnakeEyes.Examples.FormattedObjects
 -Q examples/frame_scopes SnakeEyes.Examples.FrameScopes
@@ -300,6 +301,7 @@ theories/Runtime/FormatFields.v
 theories/Runtime/FormatNumber.v
 theories/Runtime/FormatRead.v
 theories/Runtime/FormatScenario.v
+theories/Runtime/FormatStream.v
 theories/Runtime/FormatSyntax.v
 theories/Runtime/FormattedErrors.v
 theories/Runtime/FormattedObjects.v
@@ -502,6 +504,7 @@ theories/Runtime/RequiredItem.v
 theories/Runtime/Result.v
 theories/Runtime/RetryOnce.v
 theories/Runtime/RootDrain.v
+theories/Runtime/SavedIndicator.v
 theories/Runtime/ScalarOrder.v
 theories/Runtime/Search.v
 theories/Runtime/Send.v
@@ -812,6 +815,7 @@ theories/Iris/Finalizers.v
 theories/Iris/Floating.v
 theories/Iris/ForkHooks.v
 theories/Iris/ForkRecovery.v
+theories/Iris/FormatStream.v
 theories/Iris/FormattedErrors.v
 theories/Iris/FormattedObjects.v
 theories/Iris/FrameScopes.v
@@ -1057,6 +1061,7 @@ theories/Iris/ProxyRun.v
 theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
 theories/Iris/QueueSchedule.v
+theories/Iris/Quiet.v
 theories/Iris/Raise.v
 theories/Iris/Realization.v
 theories/Iris/RealizeBind.v
@@ -1094,6 +1099,7 @@ theories/Iris/RootedOperation.v
 theories/Iris/RootedSlot.v
 theories/Iris/RootedTest.v
 theories/Iris/RunLookup.v
+theories/Iris/SavedIndicator.v
 theories/Iris/Scan.v
 theories/Iris/ScopedAllocation.v
 theories/Iris/Search.v
@@ -1165,6 +1171,8 @@ theories/Iris/StaticStorage.v
 theories/Iris/StatusCapture.v
 theories/Iris/StatusOutput.v
 theories/Iris/StorageRead.v
+theories/Iris/StreamRoute.v
+theories/Iris/StreamWrite.v
 theories/Iris/StringBuffers.v
 theories/Iris/StringMutation.v
 theories/Iris/StructSequence.v
@@ -1566,6 +1574,7 @@ theories/CAPI/ForkHooks.v
 theories/CAPI/FormatAlerts.v
 theories/CAPI/FormatArgs.v
 theories/CAPI/FormatReader.v
+theories/CAPI/FormatStream.v
 theories/CAPI/FormatUnpack.v
 theories/CAPI/FormattedErrors.v
 theories/CAPI/FormattedObjects.v
@@ -1675,6 +1684,7 @@ theories/CAPI/StatefulDecode.v
 theories/CAPI/Status.v
 theories/CAPI/StatusCapture.v
 theories/CAPI/StatusOutput.v
+theories/CAPI/StreamLink.v
 theories/CAPI/StringBuffers.v
 theories/CAPI/StringMutation.v
 theories/CAPI/StructSequence.v
@@ -1846,6 +1856,9 @@ examples/fork_hooks/Proof.v
 examples/format_alerts/Callback.v
 examples/format_alerts/Code.v
 examples/format_alerts/Proof.v
+examples/format_stream/Callback.v
+examples/format_stream/Code.v
+examples/format_stream/Proof.v
 examples/formatted_errors/Code.v
 examples/formatted_errors/Proof.v
 examples/formatted_objects/Code.v
