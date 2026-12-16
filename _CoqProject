@@ -233,9 +233,11 @@ theories/Runtime/BuilderSuccess.v
 theories/Runtime/BuiltinTable.v
 theories/Runtime/ByteArrayExports.v
 theories/Runtime/ByteEscape.v
+theories/Runtime/ByteExecution.v
 theories/Runtime/ByteImportRunner.v
 theories/Runtime/ByteImportScene.v
 theories/Runtime/ByteImportSchedule.v
+theories/Runtime/ByteLedger.v
 theories/Runtime/ByteLifetime.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
@@ -382,6 +384,8 @@ theories/Runtime/ExecScene.v
 theories/Runtime/ExecTrace.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExportResize.v
+theories/Runtime/ExtendLaw.v
+theories/Runtime/ExtendLoan.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FactoryCount.v
 theories/Runtime/FactoryMeasure.v
@@ -712,6 +716,7 @@ theories/Runtime/PreserveError.v
 theories/Runtime/ProbeOrder.v
 theories/Runtime/ProbeOverride.v
 theories/Runtime/ProbeStorage.v
+theories/Runtime/ProductDrop.v
 theories/Runtime/ProjectedList.v
 theories/Runtime/Protocol.v
 theories/Runtime/ProxyCallback.v
@@ -989,6 +994,7 @@ theories/Iris/BuilderState.v
 theories/Iris/BuiltinTable.v
 theories/Iris/ByteArrayExports.v
 theories/Iris/ByteEscape.v
+theories/Iris/ByteExecution.v
 theories/Iris/ByteImportExample.v
 theories/Iris/ByteImportRunner.v
 theories/Iris/ByteLifetime.v
@@ -1161,6 +1167,7 @@ theories/Iris/ExecExport.v
 theories/Iris/ExecProgram.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
+theories/Iris/ExtendLoan.v
 theories/Iris/FactoryCount.v
 theories/Iris/FactoryExample.v
 theories/Iris/FactoryFamily.v
@@ -1563,6 +1570,7 @@ theories/Iris/PreparedSlot.v
 theories/Iris/PreserveError.v
 theories/Iris/PrivateReply.v
 theories/Iris/ProbeStorage.v
+theories/Iris/ProductDrop.v
 theories/Iris/ProgramCall.v
 theories/Iris/ProgramRun.v
 theories/Iris/Protocol.v
