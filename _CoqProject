@@ -5536,3 +5536,16 @@ implementations/cpython/UnicodeInplaceCommit.v
 implementations/cpython/UnicodeInplaceFinish.v
 implementations/cpython/UnicodeInplace.v
 implementations/cpython/EchoFrames.v
+implementations/cpython/UnicodeCacheSet.v
+implementations/cpython/UnicodeInplaceFields.v
+implementations/cpython/UnicodeInplaceLive.v
+implementations/cpython/UnicodeInplaceRead.v
+implementations/cpython/UnicodeInplaceProbe.v
+implementations/cpython/UnicodeInplaceTests.v
+implementations/cpython/UnicodeInplaceFlush.v
+implementations/cpython/UnicodeInplaceChecks.v
+implementations/cpython/UnicodeInplaceImage.v
+implementations/cpython/UnicodeInplaceZero.v
+implementations/cpython/UnicodeInplacePublish.v
+implementations/cpython/UnicodeInplaceMemory.v
+implementations/cpython/UnicodeInplacePhysical.v

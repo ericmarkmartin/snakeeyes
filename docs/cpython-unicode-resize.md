@@ -233,3 +233,22 @@ This control-flow theorem is conditional on services in `uin_resize`
 for inspecting the header, cache management, allocation and reporting
 errors. It does not establish that standard public constructors can
 produce a modifiable noncompact string.
+
+`UnicodeInplacePhysical.wp_resize_buffer` supplies the header and
+data-buffer services. The proof recovers full write permissions after
+the data and cache probes. `uin_header` owns a state-byte loan, the
+length, the data and cache fields, the data allocation and any separate
+cache allocation. The view is empty, aliases the data, or has a distinct
+address with its own ticket. Data reallocation uses the object domain
+with a pointer-alignment guarantee. Freeing a separate cache uses the
+memory domain. No independent ticket is needed for the shared view.
+
+The success and late-error paths both establish `uin_image`. This
+relation identifies the exact byte length, the common prefix preserved
+by realloc and the zero unit written at the new end. It leaves newly
+added characters unconstrained. The theorem works at the storage level
+and does not assert that arbitrary inputs or uninitialized suffixes are
+valid Python strings. `uin_outcome` separates first-guard failure, where
+all fields survive, from realloc failure, where the old data is still
+owned but a separate cache is gone. Error reporting and the two
+allocator interfaces are still parameters here.
