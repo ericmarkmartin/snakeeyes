@@ -1998,6 +1998,44 @@ Iris step rule and exact step count.
   the final world and pending exception. This equivalence allows
   divergence.
 
+#### Running entry, body and exit on the shared stack
+
+[ManagerStack.v](../theories/Palladium/ManagerStack.v) dispatches all
+three callables. It takes the block as a unary callable and assumes
+its identity is live whenever needed. A method obtained by binding
+already has its receiver, so the entry call supplies no additional
+arguments. The [exit setup step](../theories/Palladium/PrimitiveJob.v)
+reads the post-body world and clears the indicator before dispatching
+the saved method. [ManagerStackRuns.v](../theories/Palladium/ManagerStackRuns.v)
+specializes the exact correspondence to this setup and the nested
+stack executions.
+
+[ManagerAssets.v](../theories/Palladium/ManagerAssets.v) transfers
+a pending exception to a fresh handled slot. Its private pop ticket
+stays outside the call. Each position in the argument triple has
+its own loan, including three references to the same `None` object.
+[ManagerExit.v](../theories/Palladium/ManagerExit.v) dispatches with
+the new scope. [ManagerCalls.v](../theories/Palladium/ManagerCalls.v)
+recovers the loans on both outcomes. The handled slot remains
+occupied through truth testing. [ManagerCleanup.v](../theories/Palladium/ManagerCleanup.v)
+pops that slot and either transfers its root back to the pending
+indicator or releases it. A replacement has its own pending root
+even if it denotes the original exception.
+
+[ManagerLink.v](../theories/Palladium/ManagerLink.v) links the protocol
+from the stack contracts and separate proofs of lookup and truth
+conversion. For [direct class entries](../theories/Palladium/ManagerSimple.v)
+and truth tests that leave the world unchanged,
+[ManagerSimpleWP.v](../theories/Palladium/ManagerSimpleWP.v) discharges
+both proofs. A getter that binds an ordinary method or a truth test
+that mutates the world needs its own evidence.
+[ManagerSafety.v](../theories/Palladium/ManagerSafety.v) starts the
+machine from a closed heap. On completion the final roots cover
+the caller's retained objects, the prior handled slots, and any
+result or pending exception. Suppression exports neither a result
+nor an exception. The profile uses logical root release and allows
+deferred collection. It gives no guarantee of immediate finalization.
+
 ### Reusing a proof with a partial runtime
 
 A client that only reaches the integer constructor at 7 can use a
