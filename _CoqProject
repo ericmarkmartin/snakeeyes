@@ -211,6 +211,7 @@ theories/Runtime/BuildFormat.v
 theories/Runtime/BuildGroup.v
 theories/Runtime/BuildMap.v
 theories/Runtime/BuildNull.v
+theories/Runtime/BuildParse.v
 theories/Runtime/BuildPayload.v
 theories/Runtime/BuildPlan.v
 theories/Runtime/BuildRead.v
@@ -843,6 +844,7 @@ theories/Iris/BuildLink.v
 theories/Iris/BuildMap.v
 theories/Iris/BuildNull.v
 theories/Iris/BuildNullable.v
+theories/Iris/BuildParse.v
 theories/Iris/BuildPlan.v
 theories/Iris/BuildReader.v
 theories/Iris/BuildScalar.v
@@ -2649,6 +2651,7 @@ theories/CAPI/TemporarySize.v
 theories/CAPI/TerminatedPrefix.v
 theories/CAPI/Termination.v
 theories/CAPI/Ternary.v
+theories/CAPI/TestedBuild.v
 theories/CAPI/Text.v
 theories/CAPI/TextTransform.v
 theories/CAPI/ThreadAPI.v
@@ -3126,6 +3129,7 @@ examples/parse_args/Graph.v
 examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
 examples/parse_args/Proof.v
+examples/parse_args/Roundtrip.v
 examples/parse_binary/Code.v
 examples/parse_binary/Proof.v
 examples/parse_converters/Callbacks.v

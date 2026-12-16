@@ -60,6 +60,32 @@ Section Bridge.
 
   (* Keep both the exact result identity and the original format
      bytes. A transfer never appears in the list of restored loans. *)
+  Theorem wp_returning {V} (extra : val -> iProp Σ) (source : V -> list loc -> iProp Σ)
+      (call : (loc * Qp) * V -> expr) p s v how args loans w :
+    accepts how args.*1 s -> covers loans (inputs Retain args) ->
+    let r := prediction policy empty none how (tagged_map snd args) w in
+    returns_words source call worker extra -∗ cstring_fraction p.1 p.2 s -∗
+    source v args.*2.*1 -∗ borrowed_list recv loans -∗
+    borrowed_list recv (inputs Transfer args) -∗ runtime w None -∗
+    WP call (p,v) {{ z,
+      extra z ∗ ⌜val_to_loc z = Some (outcome_pointer tab r.1)⌝ ∗
+      cstring_fraction p.1 p.2 s ∗ source v args.*2.*1 ∗ borrowed_list recv loans ∗
+      success_refs hold r.1 ∗ runtime r.2 (pending r.1) }}.
+  Proof.
+    iIntros (Hs Hcover r) "Hfn Hf Hv Hl Hm Hw".
+    iPoseProof (run_objects policy γ η ρ empty none system recv recv read give pointer_value owns
+      s how args loans w Hs Hcover with "[] [] [] Hl Hm Hw") as "H".
+    - iApply pointer_transfer.
+    - iApply checked_spec.
+    - iApply publish_spec.
+    - iApply ("Hfn" with "Hf Hv").
+      iApply (run_wand worker with "H"). iIntros (z) "H $ $".
+      iDestruct "H" as (out) "[Href H]". iDestruct "H" as (after [_ [-> ->]]) "[$ $]".
+      unfold r. destruct (prediction policy empty none how (tagged_map snd args) w).1 as [x|e].
+      + iDestruct "Href" as (h [Hh _]) "[-> Hx]". by iFrame.
+      + iDestruct "Href" as %Hnull. done.
+  Qed.
+
   Theorem wp_words {V} (source : V -> list loc -> iProp Σ)
       (call : (loc * Qp) * V -> expr) p s v how args loans w :
     accepts how args.*1 s -> covers loans (inputs Retain args) ->
@@ -73,17 +99,9 @@ Section Bridge.
       success_refs hold r.1 ∗ runtime r.2 (pending r.1) }}.
   Proof.
     iIntros (Hs Hcover r) "Hfn Hf Hv Hl Hm Hw".
-    iPoseProof (run_objects policy γ η ρ empty none system recv recv read give pointer_value owns
-      s how args loans w Hs Hcover with "[] [] [] Hl Hm Hw") as "H".
-    - iApply pointer_transfer.
-    - iApply checked_spec.
-    - iApply publish_spec.
-    - iPoseProof (read_action source call worker runtime owns p s v _ _ _ _
-        with "Hfn Hf Hv H") as "H".
-      iApply (wp_wand with "H"). iIntros (z) "H".
-      iDestruct "H" as (out) "[Href H]". iDestruct "H" as (after [_ [-> ->]]) "[[$ [$ $]] $]".
-      unfold r. destruct (prediction policy empty none how (tagged_map snd args) w).1 as [x|e].
-      + iDestruct "Href" as (h [Hh _]) "[-> Hx]". by iFrame.
-      + iDestruct "Href" as %Hnull. done.
+    iEval (rewrite trivial_return) in "Hfn".
+    iPoseProof (wp_returning _ source call p s v how args loans w Hs Hcover
+      with "Hfn Hf Hv Hl Hm Hw") as "H".
+    iApply (wp_wand with "H"). by iIntros (z) "[_ $]".
   Qed.
 End Bridge.

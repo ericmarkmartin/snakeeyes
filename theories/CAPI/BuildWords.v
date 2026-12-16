@@ -17,6 +17,31 @@ Section Words.
       run raw (s,args) (λ r, cstring_fraction p.1 p.2 s -∗ source v args -∗ Φ r) -∗
       WP call (p,v) {{ Φ }})%I.
 
+  (* Some clients also test the returned pointer in C. Supporting
+     that operation can require evidence about the physical allocation,
+     which is independent of the abstract graph transition. *)
+  Definition returns_words (extra : val -> iProp Σ) : iProp Σ :=
+    (□ ∀ p s v args Φ, cstring_fraction p.1 p.2 s -∗ source v args -∗
+      run raw (s,args) (λ r, cstring_fraction p.1 p.2 s -∗ source v args -∗ Φ r) -∗
+      WP call (p,v) {{ r, extra r ∗ Φ r }})%I.
+
+  Lemma forget_return extra :
+    returns_words extra -∗ reads_words.
+  Proof.
+    iIntros "#Hfn !>" (p s v args Φ) "Hf Hv H".
+    iPoseProof ("Hfn" with "Hf Hv H") as "H".
+    iApply (wp_wand with "H"). by iIntros (r) "[_ $]".
+  Qed.
+
+  Lemma trivial_return :
+    reads_words ⊣⊢ returns_words (λ _, emp%I).
+  Proof.
+    iSplit; last iApply forget_return.
+    iIntros "#Hfn !>" (p s v args Φ) "Hf Hv H".
+    iPoseProof ("Hfn" with "Hf Hv H") as "H".
+    iApply (wp_wand with "H"). by iIntros (r) "$".
+  Qed.
+
   Variable runtime : W -> option E -> iProp Σ.
   Variable owns : loc -> O -> iProp Σ.
   Local Notation entry := (owned_binding (E:=E) pointer_value owns raw).

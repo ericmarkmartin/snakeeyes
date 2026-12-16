@@ -111,3 +111,43 @@ Section Parse.
       try done; rewrite /pair_local_blocks lookup_fmap; reflexivity.
   Qed.
 End Parse.
+
+From SnakeEyes.CAPI Require Import StackThree WithTemporary.
+
+(* Both calls take two pointers. The result of the second call is saved
+   and returned even when null, after dropping the first result. *)
+Lemma wp_build_temporary `{!refinedcG Σ} client make hold drop f p g (Φ : val -> iProp Σ) :
+  fntbl_entry client (impl_client_build_and_hold drop hold make) -∗
+  WP call_pair make f p {{ temporary_steps (λ t, call_pair hold t g) drop Φ }} -∗
+  WP call_three client f (val_of_loc p) g {{ Φ }}.
+Proof.
+  iIntros "Hfn Hstart".
+  iApply (wp_three_pair (void*) (void*) "build_format" "item" "parse_format"
+    "result" "temporary" with "Hfn"); [done|done|done|].
+  iIntros (a b c v t Ha Hb Hc) "Ha Hb Hc Hv Ht".
+  iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
+  iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+  iApply wp_call_bind. iApply @wp_value. simpl.
+  iApply (wp_ptr_local with "Ha"); first done. iIntros "Ha".
+  iApply (wp_ptr_local with "Hb"); first done. iIntros "Hb".
+  iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+  iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb".
+  iApply (wp_wand with "Hstart"). iIntros (z) "H".
+  iApply (wps_choose_pointer (λ h, call_pair hold h g) drop Φ with "Ht H"). iSplit.
+  - iIntros "Ht Hnull".
+    iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
+    iNext. iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
+    iNext. iApply wps_return.
+    iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
+    iFrame "Ha Hb Hc Hv Ht". iApply "Hnull". iPureIntro. apply val_to_of_loc.
+  - iIntros (h Ht) "Ht Hcheck".
+    iApply wps_goto. { rewrite /three_pair_blocks lookup_fmap. reflexivity. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local with "Ht"); first done. iIntros "Ht".
+    iApply (wp_ptr_local with "Hc"); first done. iIntros "Hc".
+    iDestruct (forget_pointer _ _ Hc with "Hc") as "Hc".
+    iApply (wp_wand with "Hcheck"). iIntros (r) "Hsaved".
+    iApply (wps_save_pointer drop Φ _ _ _ _ _ _ Ht with "Ht Hv Hsaved").
+    iIntros "Ht Hv Hpost". by iFrame.
+Qed.

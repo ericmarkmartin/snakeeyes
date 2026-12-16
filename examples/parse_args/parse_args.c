@@ -1,5 +1,6 @@
 #define Py_LIMITED_API 0x030D0000
 #include <Python.h>
+// snakeeyes-variadic Py_BuildValue(PyObject *)
 // snakeeyes-variadic PyArg_Parse(PyObject **)
 // snakeeyes-variadic PyArg_ParseTuple(PyObject **)
 // snakeeyes-variadic PyArg_ParseTuple(PyObject **, PyObject **)
@@ -46,5 +47,18 @@ PyObject *client_optional_or_self(PyObject *args, const char *fmt)
     PyObject *item = args;
     if (PyArg_ParseTuple(args, fmt, &item))
         return (Py_XNewRef)(item);
+    return NULL;
+}
+
+/* Restrict build_format to one object. The caller supplies a new
+   reference for N, including when building the tuple itself fails. */
+PyObject *client_build_and_hold(const char *build_format, PyObject *item, const char *parse_format)
+{
+    PyObject *temporary = Py_BuildValue(build_format, item);
+    if (temporary) {
+        PyObject *result = client_hold(temporary, parse_format);
+        Py_DecRef(temporary);
+        return result;
+    }
     return NULL;
 }

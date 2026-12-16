@@ -212,3 +212,40 @@ def check_retired_borrows():
 
 
 check_retired_borrows()
+
+
+build_hold = fn("client_build_and_hold", obj, text, obj, text)
+move_hold = fn("inspect_build_transfer", obj, c.c_int, obj, text)
+
+
+def check_build_hold():
+    # A bare object format returns its input as the temporary. Grouping
+    # introduces a new singleton whose sole item is that input.
+    for build, bare, grouped in ((build_hold, b"O", b"(O)"),
+                                 (build_hold, b" S ", b"( S )"),
+                                 (move_hold, 0, 1)):
+        item = Value()
+        weak = weakref.ref(item)
+        args = TrapTuple((item,))
+        n_item, n_args = sys.getrefcount(item), sys.getrefcount(args)
+        inner = build(bare, args, b"O:inner")
+        outer = build(grouped, args, b"O;outer")
+        assert inner is item and outer is args
+        assert sys.getrefcount(item) == n_item + 1
+        assert sys.getrefcount(args) == n_args + 1
+        assert build(grouped, None, b"O") is None
+        assert build(bare, (None,), b"O") is None
+        for wrong, error in ((item, SystemError), (TrapTuple(), TypeError),
+                             (TrapTuple((item, item)), TypeError)):
+            before = sys.getrefcount(wrong)
+            raises(error, build, bare, wrong, b"O:arity")
+            assert sys.getrefcount(wrong) == before
+        del wrong, item, args, outer
+        gc.collect()
+        assert weak() is inner
+        del inner
+        gc.collect()
+        assert weak() is None
+
+
+check_build_hold()

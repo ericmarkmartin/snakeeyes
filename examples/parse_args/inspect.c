@@ -39,3 +39,12 @@ int inspect_mixed(PyObject *args, const char *fmt, int *flag, PyTypeObject *cls,
 {
     return forward_mixed(args, fmt, flag, cls, item, flag, cls, item);
 }
+
+extern PyObject *client_build_and_hold(const char *, PyObject *, const char *);
+
+/* Convert a borrowed test argument into the one owned occurrence that
+   N consumes. Keep the choice of grouping separate from ownership. */
+PyObject *inspect_build_transfer(int grouped, PyObject *item, const char *format)
+{
+    return client_build_and_hold(grouped ? "(N)" : "N", Py_NewRef(item), format);
+}
