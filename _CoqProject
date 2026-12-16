@@ -177,6 +177,7 @@ theories/Runtime/AttributeWrite.v
 theories/Runtime/Attributes.v
 theories/Runtime/Audit.v
 theories/Runtime/AuditPlan.v
+theories/Runtime/Boxing.v
 theories/Runtime/BufferAccess.v
 theories/Runtime/BufferCopy.v
 theories/Runtime/BufferExports.v
@@ -667,6 +668,7 @@ theories/Iris/AuditPython.v
 theories/Iris/Bind.v
 theories/Iris/BoundedEffect.v
 theories/Iris/BoundedLoop.v
+theories/Iris/Boxing.v
 theories/Iris/BufferAccess.v
 theories/Iris/BufferCopy.v
 theories/Iris/BufferExports.v
