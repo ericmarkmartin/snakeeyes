@@ -351,6 +351,7 @@ theories/Runtime/DictionaryClearExample.v
 theories/Runtime/DictionaryRefill.v
 theories/Runtime/DirectImport.v
 theories/Runtime/DirectMethod.v
+theories/Runtime/DiscardThen.v
 theories/Runtime/Dispatch.v
 theories/Runtime/DoubleConversion.v
 theories/Runtime/DoubleText.v
@@ -722,6 +723,7 @@ theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/RequiredItem.v
 theories/Runtime/RequiredObject.v
+theories/Runtime/RequiredRead.v
 theories/Runtime/RequiredSample.v
 theories/Runtime/RescueEviction.v
 theories/Runtime/RescueGraph.v
@@ -1115,6 +1117,7 @@ theories/Iris/DictionaryState.v
 theories/Iris/DirectAssembly.v
 theories/Iris/DirectImport.v
 theories/Iris/DirectMethod.v
+theories/Iris/DiscardThen.v
 theories/Iris/DoubleConversion.v
 theories/Iris/EdgeInstall.v
 theories/Iris/EdgeTransfer.v
@@ -1578,6 +1581,7 @@ theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredResult.v
 theories/Iris/RegisteredStart.v
 theories/Iris/RegisteredStorage.v
+theories/Iris/RegisteredTable.v
 theories/Iris/ReleaseAll.v
 theories/Iris/ReleaseRealization.v
 theories/Iris/ReloadExample.v
@@ -1595,6 +1599,7 @@ theories/Iris/Representation.v
 theories/Iris/RequiredHandle.v
 theories/Iris/RequiredItem.v
 theories/Iris/RequiredObject.v
+theories/Iris/RequiredRead.v
 theories/Iris/RequiredSample.v
 theories/Iris/RescueEviction.v
 theories/Iris/RescueReady.v

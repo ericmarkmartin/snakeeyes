@@ -5,6 +5,7 @@ From SnakeEyes.Runtime Require Import Result Effects Objects CacheProgram CacheP
 From SnakeEyes.Iris Require Import Contract Loan ScalarLoan Ownership OperatorPhase
   RegisteredReply RegisteredStorage RegisteredError CacheTable HookBody HookCall
   HookFrame HookFetch Realization CountedTransition.
+Require SnakeEyes.Iris.RegisteredTable.
 
 Section Assembly.
   Context {S : Type} `{Countable Id}.
@@ -33,9 +34,7 @@ Section Assembly.
   Local Notation dec := (drop p γ pool η).
   Local Notation reply f := (answer γ pool η Some f).
   Local Notation error f := (report γ pool η f).
-  Local Notation direct := (lookup p γ pool η).
-  Local Notation table := (read_table (profile p) (opened p γ pool η) (capture p γ pool η)
-    (direct true) (direct false) dec).
+  Local Notation table := (RegisteredTable.entry p pool γ η).
 
   Definition services : entries Σ Id Id := {|
     create_from := reply (λ _ : unit,empty_list c);
@@ -66,12 +65,7 @@ Section Assembly.
         * iApply (diagnose γ pool η hold _ _ Hr).
       + iSplit; first iApply (implement_reply γ pool η _ _ (borrowed hold) Hcall).
         iSplit.
-        * iApply (implement_find_open (profile p) (opened p γ pool η) hold
-            (capture p γ pool η) (direct true) (direct false) dec current).
-          -- iApply (capture_ok p γ pool η Hmap).
-          -- iApply (route_ok p γ pool η true (Hquery true)).
-          -- iApply (route_ok p γ pool η false (Hquery false)).
-          -- iApply (drop_ok p γ pool η).
+        * iApply (RegisteredTable.implement p pool γ η (conj Hmap Hquery)).
         * iSplit; [iApply (reject_ok γ pool η hold hold _ Hmiss)|iApply (drop_ok p γ pool η)].
   Qed.
 
@@ -82,8 +76,7 @@ Section Assembly.
     - apply realize_pair; [apply realize_answer|apply realize_answer|apply realize_counted].
     - apply realize_fetch; [apply realize_answer|apply realize_answer|apply realize_report].
     - apply realize_answer.
-    - apply realize_table; [apply realize_counted|apply realize_answer|
-        apply realize_answer|apply realize_counted].
+    - apply RegisteredTable.realize.
     - apply realize_report.
     - apply realize_counted.
   Qed.
