@@ -333,3 +333,43 @@ runs the size and promotion clients, then the exported `Py_DecRef` on
 the returned reference. The tuple's stored edge prevents final release
 of the selected item. These readback theorems cover the singleton and
 either index of the pair and retain the complete row and tuple root.
+
+## Refused assignments and diagnostics
+
+CPython checks the receiver's count before the signed bounds check.
+[TupleShared.v](../implementations/cpython/TupleShared.v) derives the
+nonunique count from two caller roots. The count can be saturated, and
+neither the tuple length nor an array permission is needed. The
+generated `client_tuple_fill` then satisfies `shared_tuple_spec`.
+For a private tuple with count one and an invalid index,
+[TupleInvalid.v](../implementations/cpython/TupleInvalid.v) returns the
+unchanged builder and the `InvalidSlot` case of `fill_post`.
+
+Both proofs run `Py_XDECREF` on the incoming reference **before**
+reporting the error. [TupleReject.v](../implementations/cpython/TupleReject.v)
+passes the resulting heap to the reporter. A last-reference destructor
+can reenter the runtime under the sequence release contract.
+[TupleRejectSelf.v](../implementations/cpython/TupleRejectSelf.v)
+uses a stronger argument when the value and the published receiver
+are the same object. The incoming root itself suffices to defeat the
+uniqueness test. The receiver's other root excludes finalization on the
+subsequent decrement. The proof recovers the original row and its
+contents even if installing the error changes other objects.
+
+[TupleReport.v](../implementations/cpython/TupleReport.v) links the
+shared case and negative-size `client_tuple_new` to the extracted
+`_PyErr_BadInternalCall`. The remaining formatting contract sees the
+actual file and lines 118 and 38 of the pinned `Objects/tupleobject.c`.
+The negative-size theorem permits a changed heap after reporting.
+
+For tuple index failures, [TupleDiagnosticApi.v](../implementations/cpython/TupleDiagnosticApi.v)
+links the generated getter and invalid assignment clients to the
+extracted [string setter](cpython-diagnostics.md). The two paths use
+different checked messages. The sequence runtime lends its
+`PyExc_IndexError` cell, class handle and C string to the call and
+recovers them with the pending indicator. The reserve supplies thread
+access. [ListDiagnosticCounts.v](../implementations/cpython/ListDiagnosticCounts.v)
+proves that the temporary message can be tested and executes its
+`Py_DECREF`. UTF-8 conversion, installation via `_PyErr_SetObject` and
+possible last-reference destruction still require services. The model
+must admit the concrete class, release and error effects for these sites.

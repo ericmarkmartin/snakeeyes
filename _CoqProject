@@ -3116,3 +3116,8 @@ implementations/cpython/TupleInvalid.v
 implementations/cpython/TupleShared.v
 implementations/cpython/TupleRejectSelf.v
 implementations/cpython/TupleReport.v
+implementations/cpython/DiagnosticLiteral.v
+implementations/cpython/ListDiagnostics.v
+implementations/cpython/ListDiagnosticCounts.v
+implementations/cpython/TupleDiagnostic.v
+implementations/cpython/TupleDiagnosticApi.v
