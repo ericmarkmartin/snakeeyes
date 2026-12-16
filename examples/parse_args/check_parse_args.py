@@ -415,3 +415,45 @@ def check_optional_first():
 
 
 check_optional_first()
+
+
+def check_installed_default():
+    keep = fn("inspect_keep_self", obj, obj, text, out, out)
+    first, second = ptr(), ptr(id(untouched))
+
+    # A pair is exactly where the wider selector stops agreeing with
+    # the one-output wrapper. Both outputs borrow the same value.
+    def repeated():
+        item = Value()
+        return TrapTuple((item, item))
+
+    raises(TypeError, optional, repeated(), b"|O")
+    saved = keep(repeated, b"|OO", first, second)
+    assert first.value == second.value == id(saved)
+    assert sys.getrefcount(saved) == 2
+    ref = weakref.ref(saved)
+    del saved
+    assert ref() is None
+
+    # On rejection only the initial store has run. Obtain expected
+    # byte sequences while the respective objects are still live.
+    for wrong_type in (True, False):
+        snapshots = []
+        marker = Value()
+        first.value = second.value = id(marker)
+        before = bytes(second)
+
+        def rejected():
+            item = Value()
+            owner = item if wrong_type else TrapTuple((item,) * 3)
+            snapshots.append((weakref.ref(item), bytes(ptr(id(owner)))))
+            return owner
+
+        raises(SystemError if wrong_type else TypeError, keep, rejected, b"|OO", first, second)
+        assert len(snapshots) == 1
+        weak, owner_bytes = snapshots[0]
+        assert weak() is None
+        assert (bytes(first), bytes(second)) == (owner_bytes, before)
+
+
+check_installed_default()

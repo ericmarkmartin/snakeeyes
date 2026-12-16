@@ -291,6 +291,7 @@ theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DecimalChars.v
 theories/Runtime/DecimalSurface.v
 theories/Runtime/DecimalSyntax.v
+theories/Runtime/DefaultOutput.v
 theories/Runtime/DescriptorDefs.v
 theories/Runtime/DescriptorStorage.v
 theories/Runtime/Descriptors.v
@@ -950,6 +951,8 @@ theories/Iris/CyclicFinalization.v
 theories/Iris/CyclicNotifications.v
 theories/Iris/CyclicWeakrefs.v
 theories/Iris/DecimalSurface.v
+theories/Iris/DefaultOutput.v
+theories/Iris/DefaultWitness.v
 theories/Iris/DependentEffect.v
 theories/Iris/DescriptorStorage.v
 theories/Iris/DescriptorWrite.v
@@ -2545,6 +2548,7 @@ theories/CAPI/ImportMetadata.v
 theories/CAPI/Indexed.v
 theories/CAPI/IndexedResult.v
 theories/CAPI/Indicator.v
+theories/CAPI/InitializeOutput.v
 theories/CAPI/IntBranch.v
 theories/CAPI/Integer.v
 theories/CAPI/IntegerProfile.v
@@ -2619,6 +2623,7 @@ theories/CAPI/OverflowCell.v
 theories/CAPI/PackChecked.v
 theories/CAPI/PackIndex.v
 theories/CAPI/PackLink.v
+theories/CAPI/Parameters.v
 theories/CAPI/ParseArgs.v
 theories/CAPI/ParseChoice.v
 theories/CAPI/ParseConverters.v
@@ -3208,6 +3213,7 @@ examples/parse_args/RetiredOutputs.v
 examples/parse_args/Roundtrip.v
 examples/parse_args/RoundtripRun.v
 examples/parse_args/SavedOutputs.v
+examples/parse_args/UseDefault.v
 examples/parse_binary/Code.v
 examples/parse_binary/Proof.v
 examples/parse_converters/Callbacks.v

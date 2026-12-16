@@ -210,6 +210,28 @@ object named only by the ignored second word is collected. The
 native test checks that the second word does not keep its previous
 object alive.
 
+### Storing the fallback in the verified client
+
+`client_keep_or_self` first writes `*first = args`. It then hands the
+owned argument to `client_keep_first`. The [store rule](../theories/CAPI/InitializeOutput.v)
+checks the loads, assignment and subsequent call in the generated body.
+The [client proof](../examples/parse_args/UseDefault.v) requires only
+writable storage for the first destination, even if the parser can
+omit that argument.
+
+For `|OO`, [agreement_iff](../theories/Runtime/DefaultOutput.v) compares
+this result with the one-output `|O` selector. On a pair the wider
+selector returns the first item and the narrower one raises. On every
+other input their results agree. Their ownership requirements differ
+because this client consumes the argument.
+
+On rejection, the initial store remains visible and the second cell
+stays untouched. No result is promoted. The [logical witness](../theories/Iris/DefaultWitness.v)
+and `wp_rejection` show a wrong-type input being collected while its
+representation remains in the first cell. The native test records
+the expected bytes while the object is live and compares byte sequences
+after release.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the

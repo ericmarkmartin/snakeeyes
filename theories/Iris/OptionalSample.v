@@ -2,18 +2,15 @@ From iris.algebra Require Import gmultiset.
 From iris.base_logic.lib Require Import ghost_var.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Result Effects Tracing ParseArgs ArgumentSlots
-  GraphArguments ArgumentExample RequiredObject RequiredSample FirstSlot.
+  GraphArguments ArgumentExample RequiredObject RequiredSample FirstSlot DefaultOutput.
 From SnakeEyes.Iris Require Import Contract Ownership Collection CountedGraph CountedSweep
   CursorState ArgumentSlots GraphArguments RequiredHandle RequiredSample.
 
-Definition optional_pair := Pattern 0 2 0.
+Definition optional_pair := two_optional.
 
 Lemma optional_valid {Id : Type} (t : Id) bytes :
   matches optional_pair bytes -> valid TupleInput optional_pair bytes (Some t).
-Proof.
-  intros Hm. split; first done. split; first done.
-  split; first by change (2 <= 8)%nat; lia. intros _. by exists t.
-Qed.
+Proof. apply valid_optional. Qed.
 
 Definition empty_heap := snapshot ArgumentExample.Empty.
 Definition saved_owner := sweep empty_heap initial_roots.

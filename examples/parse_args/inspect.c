@@ -94,12 +94,13 @@ PyObject *inspect_keep_first(PyObject *factory, const char *fmt,
     return client_keep_first(args, fmt, first, second);
 }
 
+extern PyObject *client_keep_or_self(PyObject *, const char *, PyObject **, PyObject **);
+
 PyObject *inspect_keep_self(PyObject *factory, const char *fmt,
                             PyObject **first, PyObject **second)
 {
     PyObject *args = PyObject_CallNoArgs(factory);
     if (!args)
         return NULL;
-    *first = args;
-    return client_keep_first(args, fmt, first, second);
+    return client_keep_or_self(args, fmt, first, second);
 }

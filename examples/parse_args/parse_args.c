@@ -102,3 +102,12 @@ PyObject *client_keep_first(PyObject *args, const char *fmt,
     Py_DecRef(args);
     return NULL;
 }
+
+/* Install a borrowed fallback while args is still owned. A successful
+   omission promotes it before client_keep_first releases the input. */
+PyObject *client_keep_or_self(PyObject *args, const char *fmt,
+                              PyObject **first, PyObject **second)
+{
+    *first = args;
+    return client_keep_first(args, fmt, first, second);
+}

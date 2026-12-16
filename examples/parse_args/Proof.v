@@ -263,3 +263,20 @@ Proof.
     [val_of_loc f; val_of_loc d; val_of_loc e] "first" _ with "Hfn H");
     [check_local|check_arguments|done|done].
 Qed.
+
+From SnakeEyes.CAPI Require Import Parameters InitializeOutput.
+
+Lemma wp_initialize_steps `{!refinedcG Σ} client keep (h f d e : loc) (Φ : val -> iProp Σ) :
+  fntbl_entry client (impl_client_keep_or_self keep) -∗ d ↦|void*| -∗
+  (cell d (val_of_loc h) -∗ WP Call (Val keep) [Val h; Val f; Val d; Val e] {{ Φ }}) -∗
+  WP Call (Val client) [Val h; Val f; Val d; Val e] {{ Φ }}.
+Proof.
+  iIntros "Hfn Hd H".
+  iApply (wp_initialize_output
+    [("args",PtrOp);("fmt",PtrOp);("first",PtrOp);("second",PtrOp)]
+    _ client keep [val_of_loc h;val_of_loc f;val_of_loc d;val_of_loc e]
+    0%nat 2%nat "args" "first" h d _ with "Hfn Hd");
+    [check_parameters|check_arguments|done|done|done|done|].
+  iIntros (Hly) "Hd". iApply "H". iFrame. iPureIntro.
+  split; first done. apply val_of_loc_n_length.
+Qed.
