@@ -378,6 +378,32 @@ the abstract job. The [native check](../examples/c_functions/check_c_functions.p
 also observes `sys.exception()` and the handler's local slots at
 each C call. Both exception targets have disappeared on exit.
 
+### Reading a slot after a callback fails
+
+[WriteVerification.v](../examples/c_functions/WriteVerification.v)
+runs the [assignment example](palladium.md#writing-a-local-inside-a-handler)
+with generated Echo. `write_generated_exit` reconstructs the public
+execution and applies its slot theorem. `current` changes only if
+the right-hand side succeeded. The proof also covers a callback
+returning the very object already in `current`.
+
+[AssignHistory.v](../examples/c_functions/AssignHistory.v)
+composes an expression with the job that sees its effects.
+[WriteHistory.v](../examples/c_functions/WriteHistory.v) checks the
+actual order of calls. [SuiteClient.v](../examples/c_functions/SuiteClient.v)
+shares the execution, erasure and safety arguments with the nested
+handler example. The native checker samples the current value,
+active exception and temporary slots at each C call. A separate
+check uses a weak reference to the previous value, omitting other
+owners and removing traceback references before collection.
+
+[WriteOwnership.v](../examples/c_functions/WriteOwnership.v)
+proves `compiled_write_owned` with the same graph postcondition
+as the abstract job. The `saved_private` lemma recovers the
+private machine token, including the history and C memory, plus
+the restored handler stack. The graph accounts for aliases
+and any extra owners a caller might retain through the failure.
+
 ### Rebinding inside a manager
 
 In [the body with two bindings for `err`](palladium.md#rebinding-a-caught-name),

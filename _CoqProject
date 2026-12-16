@@ -1741,6 +1741,11 @@ theories/Palladium/Analysis.v
 theories/Palladium/Append.v
 theories/Palladium/AppendExamples.v
 theories/Palladium/ArgumentSequence.v
+theories/Palladium/AssignOwnership.v
+theories/Palladium/AssignProgram.v
+theories/Palladium/AssignSafety.v
+theories/Palladium/AssignSweep.v
+theories/Palladium/AssignTrace.v
 theories/Palladium/Binding.v
 theories/Palladium/Block.v
 theories/Palladium/BlockAtomic.v
@@ -2586,6 +2591,9 @@ theories/Palladium/StackRuns.v
 theories/Palladium/StackWP.v
 theories/Palladium/StageJob.v
 theories/Palladium/StateExamples.v
+theories/Palladium/StatementAssign.v
+theories/Palladium/StatementAssignTrace.v
+theories/Palladium/StatementAssignWP.v
 theories/Palladium/StatementCalls.v
 theories/Palladium/StatementCheck.v
 theories/Palladium/StatementConclusion.v
@@ -2607,6 +2615,8 @@ theories/Palladium/StatementTyping.v
 theories/Palladium/Statements.v
 theories/Palladium/StaticBlock.v
 theories/Palladium/StaticEval.v
+theories/Palladium/SuiteOwnership.v
+theories/Palladium/SuiteSafety.v
 theories/Palladium/SuppressionClient.v
 theories/Palladium/SuppressionGraph.v
 theories/Palladium/SuppressionResult.v
@@ -3026,6 +3036,7 @@ examples/builtin_table/Code.v
 examples/builtin_table/Proof.v
 examples/byte_escape/Code.v
 examples/byte_escape/Proof.v
+examples/c_functions/AssignHistory.v
 examples/c_functions/BinaryForward.v
 examples/c_functions/CallbackBounds.v
 examples/c_functions/CallbackBridge.v
@@ -3136,6 +3147,7 @@ examples/c_functions/StatementHistory.v
 examples/c_functions/StatementMethods.v
 examples/c_functions/StatementSafety.v
 examples/c_functions/StatementVerification.v
+examples/c_functions/SuiteClient.v
 examples/c_functions/SuppressionHistory.v
 examples/c_functions/SuppressionVerification.v
 examples/c_functions/TaskCallbacks.v
@@ -3147,6 +3159,9 @@ examples/c_functions/WithBindings.v
 examples/c_functions/WithContract.v
 examples/c_functions/WithHistory.v
 examples/c_functions/WithVerification.v
+examples/c_functions/WriteHistory.v
+examples/c_functions/WriteOwnership.v
+examples/c_functions/WriteVerification.v
 examples/calls/Code.v
 examples/calls/Constructors.v
 examples/calls/Proof.v

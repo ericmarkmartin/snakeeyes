@@ -1,7 +1,7 @@
 From Stdlib Require Import ssreflect.
 From stdpp Require Import list countable.
 From SnakeEyes.Palladium Require Import Lowering Expression ExpressionMachine StatementFinally
-  Statements StatementCheck CatchSlot.
+  Statements StatementCheck StatementAssign CatchSlot.
 
 (* Ordinary statements are leaves. The surrounding constructors
    allow typed handler lists in either side of a try, inside a manager
@@ -13,6 +13,7 @@ Module Suite.
     | Try (body : tree Base Op Place Target) (arms : cases Base Op Place Target)
     | With (operand : Op) (target : Place) (body next : tree Base Op Place Target)
     | Finally (mode : cleanup_mode) (body cleanup : tree Base Op Place Target)
+    | Evaluate (rhs : Op) (dest : LocalStore.destination Place) (next : tree Base Op Place Target)
   with cases (Base Op Place Target : Type) :=
     | Guard (operand : Op) (target : Target) (body : tree Base Op Place Target)
         (rest : cases Base Op Place Target)
@@ -22,6 +23,7 @@ Module Suite.
   Arguments Try {Base Op Place Target} _ _.
   Arguments With {Base Op Place Target} _ _ _ _.
   Arguments Finally {Base Op Place Target} _ _ _.
+  Arguments Evaluate {Base Op Place Target} _ _ _.
   Arguments Guard {Base Op Place Target} _ _ _ _.
   Arguments Always {Base Op Place Target} _.
   Arguments Escape {Base Op Place Target}.
@@ -39,6 +41,10 @@ Module Suite.
 
   Definition Return {Name} e : source Name := Leaf (Stmt.End (Expr.Return e)).
   Definition Raise {Name} : source Name := Leaf Stmt.Raise.
+  Definition Assign {Name} name expression (next : source Name) :=
+    Evaluate expression (LocalStore.Save name) next.
+  Definition Do {Name} expression (next : source Name) :=
+    Evaluate expression LocalStore.Discard next.
   Definition After {Name} (body : source Name) expression :=
     Finally ResumeExit body (Return expression).
   Definition Override {Name} (body cleanup : source Name) :=
@@ -75,6 +81,10 @@ Section Check.
         if cleanup_shape mode cleanup then
           check_suite names body ≫= λ first, Suite.Finally mode first <$> check_suite names cleanup
         else None
+    | Suite.Evaluate rhs dest next =>
+        object_code table names (Expr.Return rhs) ≫= λ ops,
+        Suite.Evaluate ops (LocalStore.locate dest names) <$>
+          check_suite (LocalStore.after_names dest names) next
     end
   with check_handlers names (cases : Suite.handlers Name) : option Suite.arms :=
     match cases with
@@ -126,6 +136,16 @@ Section Check.
     cbn [check_suite]. destruct (cleanup_shape mode cleanup); last discriminate.
     rewrite bind_Some. intros (first & Hfirst & H).
     apply fmap_Some in H as (tail & Hc & ->). by exists first,tail.
+  Qed.
+
+  Lemma checked_eval names rhs dest next code :
+    check_suite names (Suite.Evaluate rhs dest next) = Some code ->
+    ∃ ops tail, code = Suite.Evaluate ops (LocalStore.locate dest names) tail ∧
+      object_code table names (Expr.Return rhs) = Some ops ∧
+      check_suite (LocalStore.after_names dest names) next = Some tail.
+  Proof.
+    cbn [check_suite]. rewrite bind_Some. intros (ops & Hrhs & H).
+    apply fmap_Some in H as (tail & Htail & ->). by exists ops,tail.
   Qed.
 
   Lemma checked_guard names guard target body rest arms :

@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionSta
 From SnakeEyes.Iris Require Import ContextScope.
 From SnakeEyes.Palladium Require Import Lowering Expression ExpressionMachine Phases PhaseRuns
   ManagerControl ManagerJobs StatementSlots WithTail WithTailRuns StatementRaise StatementRecovery
-  StatementFinally Statements StatementCheck StatementRuns CatchDecision CatchJobs CatchSlot NestedCatch.
+  StatementFinally StatementAssign Statements StatementCheck StatementRuns CatchDecision CatchJobs CatchSlot NestedCatch.
 
 Section Source.
   Context `{EqDecision Name} {W Slot : Type} `{Countable Id}.
@@ -30,6 +30,9 @@ Section Source.
     | Suite.Finally mode body cleanup =>
         guaranteed mode (suite_effect s names body)
           (λ prior, suite_effect (exit_stack s prior) names cleanup)
+    | Suite.Evaluate rhs dest next =>
+        assign_effect (LocalStore.locate dest names) (expr s names rhs)
+          (suite_effect s (LocalStore.after_names dest names) next)
     end
   with handler_effect t names e (cases : Suite.handlers Name) : result :=
     match cases with
@@ -54,6 +57,7 @@ Section Source.
         (Hb s (name::names)) (Hn s (name::names)) Hrun).
     - intros mode body Hb cleanup Hc s names.
       apply guaranteed_layout; [apply Hb|intros; apply Hc].
+    - intros rhs dest next Hn s names. apply assign_layout, Hn.
     - intros guard target body Hb rest Hr t names e xs w out u ([[]|error] & mid & _ & Hstep).
       + exact (arm_layout _ _ _ (Hb t (arm_names target names)) _ _ _ _ Hstep).
       + by apply (Hr t names e _ _ _ _ Hstep).
@@ -84,6 +88,8 @@ Section Machine.
         scope_job (jobs s) (suite_job s body) (suite_job s next) old (run s xs ops) xs
     | Suite.Finally mode body cleanup =>
         finally_job mode (suite_job s body) (λ prior, suite_job (exit_stack s prior) cleanup)
+    | Suite.Evaluate ops place next =>
+        assign_job place (λ xs,run s xs ops) (suite_job s next)
     end
   with handler_job t e (cases : Suite.arms) : job :=
     match cases with
@@ -145,6 +151,10 @@ Section Runs.
       apply finally_exact; first by apply Hb.
       intros ys prior u Hwork. apply Hc; last done.
       have He : length ys = length xs := layout s names body _ _ _ _ Hwork. by rewrite He.
+    - intros rhs dest next Hn s names code xs w Hlen Hcheck.
+      apply checked_eval in Hcheck as (ops & tail & -> & Hrhs & Htail).
+      apply assign_exact; first by apply Hrun.
+      intros v u. apply Hn; last done. by apply LocalStore.length_after.
     - intros guard target body Hb rest Hr t names code xs e w Hlen Hcheck.
       apply checked_guard in Hcheck as (ops & inside & tail & -> & _ & Hg & Hi & Htail).
       apply select_exact; first by apply Hrun.

@@ -6,7 +6,7 @@ From SnakeEyes.Iris Require Import Contract ContextManager ContextScope.
 From SnakeEyes.Palladium Require Import Expression ExpressionMachine SequentialWP Phases
   PhaseWP ManagerControl StatementSlots WithTailRuns WithTailWP StatementRecoveryWP
   StatementFinallyWP StatementRaise StatementRaiseWP Statements StatementCheck StatementRuns
-  StatementTyping CatchDecision CatchJobs CatchSlot CatchSlotWP CatchWP
+  StatementTyping StatementAssign StatementAssignWP CatchDecision CatchJobs CatchSlot CatchSlotWP CatchWP
   NestedCatch NestedCatchRuns.
 
 Section Conditions.
@@ -43,6 +43,11 @@ Section Conditions.
         suite_needs s names body first xs w ∧
         ∀ ys prior u, sem s names body xs w (ys,prior) u ->
           suite_needs (exit_stack s prior) names cleanup tail ys u
+    | Suite.Evaluate rhs dest next, Suite.Evaluate ops site tail =>
+        needs s xs ops w ∧
+        ∀ v u, expr s names rhs xs w (Returned v) u ->
+          suite_needs s (LocalStore.after_names dest names) next tail
+            (LocalStore.values site v xs) u
     | _,_ => False
     end
   with handler_needs t names e (cases : Suite.handlers Name) (arms : Suite.arms) xs w : Prop :=
@@ -147,6 +152,17 @@ Section Typing.
         have He : length ys = length xs := layout s names body _ _ _ _ Hrun.
         iApply (Hc (exit_stack s prior) names tail ys u (eq_trans He Hlen)
           Htail (Hcleanup _ _ _ Hrun) with "H").
+    - intros rhs dest next Hn s names code xs w Hlen Hcheck Hneeds.
+      apply checked_eval in Hcheck as (ops & tail & -> & Hrhs & Htail).
+      destruct Hneeds as [Hhead Hmore].
+      iIntros "#H Hf Hxs Hw". iPoseProof "H" as "[#Hrules _]".
+      iPoseProof ("Hrules" $! s) as "(#Hexpr & _ & _ & #Hclose)".
+      iApply (wp_assign _ _ _ _ _ _ _ _ _ xs w with "Hclose [Hf Hxs Hw] []").
+      + iApply ("Hexpr" $! names (Expr.Return rhs) ops xs w
+          with "[//] [//] [//] [$Hf $Hxs] Hw").
+      + iIntros (v u Hrun).
+        iApply (Hn _ _ tail _ u (LocalStore.length_after dest names v xs Hlen)
+          Htail (Hmore _ _ Hrun) with "H").
     - intros guard target body Hb rest Hr s names code xs e w Hlen Hcheck Hneeds.
       apply checked_guard in Hcheck as (ops & inside & tail & -> & _ & Hg & Hi & Htail).
       destruct Hneeds as (Hguard & Hready & Hyes & Hno).

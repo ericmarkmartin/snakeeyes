@@ -914,6 +914,117 @@ for layered_function in (layered, layered_raise):
         check_layered(layered_function, second_target, issubclass(ValueError, second_target))
 
 
+# A fresh Palladium slot lasts for the remaining suite. Delete the
+# corresponding Python local explicitly when that suite exits.
+def write_local(fail, first, kind, transform, use, echo, current):
+    try:
+        return fail(current)
+    except echo(first) as err:
+        try:
+            saved = echo(err)
+            try:
+                current = transform(saved)
+                use(current)
+                return echo(current)
+            finally:
+                del saved
+        except echo(kind):
+            return echo(current)
+
+
+def check_write_local(site, catches, alias):
+    original = LookupError()
+    replacement = ValueError()
+    initial = original if alias else object()
+    committed = initial if site == "transform" else original
+    seen = []
+    final = []
+
+    def failure(arg):
+        if sys.exception() is None:
+            assert arg is initial
+            raise original
+        assert arg is original is sys.exception()
+        raise replacement
+
+    def observe(frame, event, fn):
+        if frame.f_code is not write_local.__code__:
+            return
+        if event == "c_call" and fn is echo_fn:
+            slots = frame.f_locals
+            seen.append((slots.get("err"), slots.get("saved"), slots["current"], sys.exception()))
+        elif event == "return":
+            slots = frame.f_locals
+            final.append(("err" in slots, "saved" in slots, slots["current"]))
+
+    target = ValueError if catches else LookupError
+    transform = failure if site == "transform" else echo_fn
+    use = failure if site == "use" else echo_fn
+    profile = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = write_local(failure, LookupError, target, transform, use, echo_fn, initial)
+    except ValueError as error:
+        assert site != "success" and not catches and error is replacement
+    else:
+        assert (site == "success" or catches) and result is committed
+    finally:
+        sys.setprofile(profile)
+    assert sys.exception() is None and final == [(False, False, committed)]
+    assert replacement.__context__ is (None if site == "success" else original)
+    expected = [(None, None, initial, original), (original, None, initial, original)]
+    if site != "transform":
+        expected.append((original, original, initial, original))
+    if site == "success":
+        expected.extend([(original, original, original, original)] * 2)
+    else:
+        expected.extend([(original, None, committed, replacement)] * (2 if catches else 1))
+    assert seen == expected
+
+
+for failure_site in ("transform", "use", "success"):
+    for catches_second in (False, True):
+        for initially_same in (False, True):
+            check_write_local(failure_site, catches_second, initially_same)
+
+
+# Remove other owners, including traceback frames, before testing
+# reachability. A rejected assignment still returns the old object.
+def check_displaced_slot(site):
+    class Value:
+        pass
+
+    original = LookupError()
+    replacement = ValueError()
+    refs = []
+
+    def fail(arg):
+        if sys.exception() is None:
+            refs.append(weakref.ref(arg))
+            del arg
+            raise original
+        assert arg is original
+        raise replacement
+
+    transform = fail if site == "transform" else echo_fn
+    use = fail if site == "use" else echo_fn
+    result = write_local(fail, LookupError, ValueError, transform, use, echo_fn, Value())
+    original.__traceback__ = None
+    replacement.__traceback__ = None
+    gc.collect()
+    if site == "transform":
+        assert refs[0]() is result
+    else:
+        assert result is original and refs[0]() is None
+    del result
+    gc.collect()
+    assert refs[0]() is None
+
+
+for site in ("transform", "use", "success"):
+    check_displaced_slot(site)
+
+
 # Follow the original exception after removing the final context edge.
 # Discard tracebacks to keep unrelated frame cycles out of this check.
 def retain_context():

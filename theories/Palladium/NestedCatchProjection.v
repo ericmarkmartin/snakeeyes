@@ -3,7 +3,7 @@ From stdpp Require Import list countable.
 From SnakeEyes.Runtime Require Import Result Effects ContextManager ExceptionStack.
 From SnakeEyes.Iris Require Import ContextScope.
 From SnakeEyes.Palladium Require Import Expression ExpressionMachine StatementSlots WithTail
-  Statements StatementCheck StatementRaise StatementTyping StatementProjection
+  Statements StatementCheck StatementRaise StatementAssign StatementTyping StatementProjection
   CatchDecision CatchJobs CatchSlot CatchProjection NestedCatch NestedCatchRuns NestedCatchWP.
 
 (* Structural induction follows a concrete execution prefix twice.
@@ -140,6 +140,20 @@ Section Projection.
         have He : length ys = length xs := layout s _ body _ _ _ _ Hwork.
         exact (proj2 (Hc (exit_stack s prior) _ _ _ (eq_trans He Hlen) Htail)
           _ _ Hl u Hu (Hcleanup _ _ _ Hstep)).
+    - intros rhs dest next Hn s names code xs Hlen Hcheck.
+      apply checked_eval in Hcheck as (ops & tail & -> & Hrhs & Htail).
+      have Hexpr := project_guard s names _ _ xs Hlen Hrhs.
+      have Hstep x := Hn s _ _ _ (LocalStore.length_after dest names x xs Hlen) Htail.
+      split.
+      + intros v out t Hv ([x|e] & u & Hrun & Hnext);
+          destruct (Hexpr _ _ _ Hv Hrun) as [Hok Hu].
+        * destruct Hnext as (current & Hwork & ->).
+          destruct (proj1 (Hstep x) _ _ _ Hu Hwork) as [Hbody Ht].
+          split; last done. exists (Returned x),(view u). split; first done. by exists current.
+        * destruct Hnext as [-> ->]. split; last done. by exists (Raised e),(view u).
+      + intros h l Hl v Hv [Hhead Hnext]. split; first exact (lift_site _ _ Hl _ _ _ v Hv Hhead).
+        intros x u Hrun. destruct (Hexpr _ _ _ Hv Hrun) as [Hok Hu].
+        exact (proj2 (Hstep x) _ _ Hl _ Hu (Hnext _ _ Hok)).
     - intros guard target body Hb rest Hr s names code xs e Hlen Hcheck.
       apply checked_guard in Hcheck as (ops & inside & tail & -> & _ & Hg & Hi & Htail).
       have Htest := project_catch_test _ _ _ _ _ _ _ Hlink table public private_policy

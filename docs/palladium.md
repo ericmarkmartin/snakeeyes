@@ -32,6 +32,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
 | Compare `with x` to `with x.field` | [Checking the manager expression](#checking-the-manager-expression) |
 | See which `x` survives a nested `with` | [Following a rebound local through suppression](#following-a-rebound-local-through-suppression) |
+| See which assignment survives a callback failure | [Writing a local inside a handler](#writing-a-local-inside-a-handler) and [the generated C calls](compiled-callbacks.md#reading-a-slot-after-a-callback-fails) |
 | Run new calls after catching a failure | [Calling from a bare exception handler](#calling-from-a-bare-exception-handler) |
 | Keep, replace or suppress a pending exit during cleanup | [Returning through finally](#returning-through-finally) |
 | Re-raise the active exception or request a runtime error | [Bare raise](#bare-raise) |
@@ -2682,6 +2683,81 @@ root or a pending exception, and 17 still points to 13.
   discharges those obligations from the supplied Iris protocols.
   The [generated Echo test](compiled-callbacks.md#nested-handlers-in-a-single-native-history)
   uses the same public readiness proof for both functions.
+
+#### Writing a local inside a handler
+
+```python
+def write_local(fail, first, kind, transform, use, echo, current):
+    try:
+        return fail(current)
+    except echo(first) as err:
+        try:
+            saved = echo(err)
+            try:
+                current = transform(saved)
+                use(current)
+                return echo(current)
+            finally:
+                del saved
+        except echo(kind):
+            return echo(current)
+```
+
+[AssignProgram.v](../theories/Palladium/AssignProgram.v) uses one
+`Suite.Evaluate` operation for assignment and expression statements.
+`Suite.Assign` stores an object. `Suite.Do` discards an ordinary
+result. Either one propagates a failure with the world left by the
+expression. The next statement runs only on success.
+
+[StatementAssign.v](../theories/Palladium/StatementAssign.v)
+resolves an existing name to a slot. Evaluation uses the previous
+bindings. A successful write takes effect before any subsequent
+callbacks. A new name gets a temporary slot scoped to the remaining
+suite. The Python example spells out that lifetime with `del saved`.
+General Python locals can survive the end of a suite. This checked
+fragment rejects access to such a temporary outside its scope.
+It has no independently lowered `del` or unbound-local sentinel.
+
+The outer error has identity 13. The second failure, if any, is
+17 with context 13. The [trace](../theories/Palladium/AssignTrace.v)
+shows how execution reaches the second handler.
+
+| Failure site | Final `current` | If the second guard matches | If it misses |
+| --- | --- | --- | --- |
+| `transform(saved)` | Original value | Returns the original value | Raises 17 |
+| `use(current)` | 13 | Returns 13 | Raises 17 |
+| Neither | 13 | Returns 13 without testing the guard | Returns 13 without testing the guard |
+
+[AssignSafety.v](../theories/Palladium/AssignSafety.v) checks these
+six paths with the original slot holding either 6 or 13. The
+[ownership rule](../theories/Palladium/StatementAssignWP.v)
+accounts for every occurrence of an identity, including when the
+assigned object is already in that slot. Release is logical here,
+without an immediate finalizer.
+
+[AssignSweep.v](../theories/Palladium/AssignSweep.v) counts the roots
+at suite exit. On normal return the output and the slot independently
+own the same identity. Given exactly the stated roots, an initial 6
+survives a failed right-hand side. Once 13 has replaced 6, even a
+later unhandled exception leaves 6 collectible. The [native check](compiled-callbacks.md#reading-a-slot-after-a-callback-fails)
+uses weak references after removing traceback roots.
+
+The proof also covers callers retaining additional references.
+[SuiteOwnership.v](../theories/Palladium/SuiteOwnership.v) exposes
+the graph in the statement postcondition. Each slot, each handled
+exception and the result or pending error contributes one reference.
+The equivalence works in both directions, so a caller can recover
+the runtime state for its next operation.
+
+[AssignOwnership.v](../theories/Palladium/AssignOwnership.v)
+applies this rule to the actual job. Its postcondition `slot_owned`
+is shared with [the C binding](../examples/c_functions/WriteOwnership.v).
+The logical sweep in `sweep_owned_slot` keeps the previous value
+exactly when the slot still holds it or another root can reach it.
+For example, an unrelated caller holding tuple 36 with elements 31
+and 6 keeps 6 alive even after a successful overwrite. This sweep
+is a separate graph update. The machine token still describes
+the interpreter at statement exit.
 
 #### Rebinding a caught name
 

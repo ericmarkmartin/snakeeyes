@@ -17,14 +17,12 @@ From SnakeEyes.Palladium Require Import Language Binding StackWP StackFailure Ex
 From SnakeEyes.CAPI Require Import NativeMachine NativeHistory NativeFallback.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection CallbackGraph
   MixedWP ServiceCallbacks GetterHistory CatchBindings CatchContract
-  ManagerBounds CompiledHistory NestedHandler LayeredHistory MixedPrograms NestedSafety.
+  ManagerBounds CompiledHistory NestedHandler SuiteClient LayeredHistory MixedPrograms NestedSafety.
 From SnakeEyes.Palladium Require Import Lockstep HandlerAssets ScopedCompletion PhaseRuns
   StatementConclusion StatementFinally NestedCatch NestedCatchWP NestedCatchProgram NestedCatchTrace NestedCatchSafety.
 From SnakeEyes.CAPI Require Import NativeCapacity.
 
 Local Open Scope nat_scope.
-Local Definition resources : gFunctors :=
-  #[invΣ; objectsΣ nat; ghost_varΣ (machine_state catch_memory nat); handlersΣ nat].
 Local Notation fixed mode := (fixed_slots (layered_identity mode) catch_table).
 
 Section Client.
@@ -33,7 +31,6 @@ Section Client.
   Variable mode : cleanup_mode.
   Variable kind : inner_pattern.
   Local Notation program := (generated_suite ptr syms (layered_code mode)).
-  Local Notation action := (generated_effect ptr syms layered_names (layered_source mode)).
 
   Lemma layered_public_wp `{!objectsG Σ nat, !ghost_mapG Σ nat (handler_stack nat),
       !invGS Σ, !ghost_varG Σ (machine_state catch_memory nat)} γ η δ :
@@ -54,25 +51,14 @@ Section Client.
     (layered_log mode kind log) σ catch_scope catch_heap [] (fixed mode)).
   Local Notation machine := (sequential_language (job_machine job)).
   Local Notation trace := (layered_history ptr syms mode kind log).
-  Local Notation runs := (generated_suite_runs ptr syms layered_names (layered_source mode)
-    (layered_code mode) (layered_args kind) (layered_checked mode) start).
 
   Theorem layered_generated_safe :
     linked syms σ -> adequate (Λ:=machine) NotStuck (job_start job) (start,None) obs.
   Proof.
-    intros Hlink.
-    apply (history_safe syms _ job _ _ _ _ _ _ trace σ Hlink).
-    apply (statement_graph_safe catch_scope catch_public [] (fixed mode) (layered_args kind)
-      action job start resources (catch_resources syms) []).
-    - apply catch_closed.
-    - change (Forall (live (catch_heap unlinked)) (((fixed mode) ++ layered_args kind) ++ [])).
-      by destruct mode,kind; apply check_roots_exact; vm_compute.
-    - by iIntros (γ) "H _ _"; iFrame.
-    - intros Hinv γ η δ.
-      pose proof (generated_suite_wp (Σ:=resources) ptr syms layered_names (layered_source mode)
-        (layered_code mode) (layered_args kind) (layered_checked mode) γ η δ (layered_identity mode) start Hlink
-        (layered_ready γ mode kind)) as Hwp.
-      iIntros "Hf Hxs Hw". iApply (Hwp with "Hf Hxs Hw").
+    refine (verify_suite_history ptr syms layered_names (layered_source mode) (layered_code mode)
+      (layered_args kind) (layered_checked mode) unlinked log σ _ _ _ _ trace
+      (layered_identity mode) _ (λ γ,layered_ready γ mode kind)).
+    apply check_roots_exact. by destruct mode,kind; vm_compute.
   Qed.
 
   Theorem layered_generated_witness :
@@ -81,7 +67,8 @@ Section Client.
       (((layered_after,layered_log mode kind log),τ),local_pending (layered_result mode kind))
       ∧ preserved σ τ.
   Proof.
-    intros Hlink. exact (history_finishes syms _ job _ _ _ _ _ _ trace σ Hlink runs).
+    exact (witness_suite ptr syms layered_names (layered_source mode) (layered_code mode)
+      (layered_args kind) (layered_checked mode) unlinked log σ _ _ _ _ trace).
   Qed.
 
   (* Erase the private memory and retention log. Every concrete
@@ -92,11 +79,8 @@ Section Client.
     job_finishes (layered_program mode (layered_args kind))
       (unlinked,None) out (erase v,pending).
   Proof.
-    intros Hlink Hrun. apply runs in Hrun as (t & Hstep & [= <- ->]).
-    destruct (generated_suite_projects ptr syms layered_names (layered_source mode)
-      (layered_code mode) (layered_args kind) (layered_checked mode)
-      start out v Hlink Hstep) as [Hactual _].
-    apply (layered_exact mode kind) in Hactual as [-> ->]. by apply layered_finishes.
+    exact (replay_suite ptr syms layered_names (layered_source mode) (layered_code mode)
+      (layered_args kind) (layered_checked mode) unlinked log σ out v pending).
   Qed.
 End Client.
 
