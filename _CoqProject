@@ -1392,6 +1392,7 @@ theories/Palladium/ExpressionEcho.v
 theories/Palladium/ExpressionEffects.v
 theories/Palladium/ExpressionEntry.v
 theories/Palladium/ExpressionEval.v
+theories/Palladium/ExpressionExact.v
 theories/Palladium/ExpressionFields.v
 theories/Palladium/ExpressionForward.v
 theories/Palladium/ExpressionFrame.v
@@ -1448,6 +1449,7 @@ theories/Palladium/FrameChecked.v
 theories/Palladium/FrameCompression.v
 theories/Palladium/FrameControl.v
 theories/Palladium/FrameEmbedding.v
+theories/Palladium/FrameExact.v
 theories/Palladium/FrameExamples.v
 theories/Palladium/FrameExecution.v
 theories/Palladium/FrameExpression.v
@@ -1493,12 +1495,20 @@ theories/Palladium/InferSound.v
 theories/Palladium/Initialization.v
 theories/Palladium/Invocation.v
 theories/Palladium/InvocationContracts.v
+theories/Palladium/InvocationCycle.v
+theories/Palladium/InvocationCycleSafety.v
 theories/Palladium/InvocationEcho.v
 theories/Palladium/InvocationRuns.v
 theories/Palladium/ItemExamples.v
 theories/Palladium/Items.v
 theories/Palladium/KnownCallbacks.v
 theories/Palladium/Language.v
+theories/Palladium/LateCases.v
+theories/Palladium/LateDispatch.v
+theories/Palladium/LateLookup.v
+theories/Palladium/LateResults.v
+theories/Palladium/LateSafety.v
+theories/Palladium/LateTyping.v
 theories/Palladium/Length.v
 theories/Palladium/LengthFusion.v
 theories/Palladium/LengthFusionTyping.v

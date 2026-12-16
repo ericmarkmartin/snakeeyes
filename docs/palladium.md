@@ -14,6 +14,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
 | Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call) and [global rebinding](#rebinding-a-global-during-argument-evaluation) |
+| Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
 | Check a recursive Python caller and a native callee | [Recursive calls on the shared stack](#recursive-calls-on-the-shared-stack) |
 | Check when a Python call can use a raw size operation | [Specializing a call to len](#specializing-a-call-to-len) and [the scalar and object paths](#the-scalar-and-object-paths) |
 | Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
@@ -409,6 +410,74 @@ callers with the same argument rule.
 `boxed_adequacy` for safety, final state and liveness.
 [BoxedCases.v](../theories/Palladium/BoxedCases.v) recovers the
 original source statement and rules out stale evidence after a call.
+
+## Checking a callable at invocation
+
+An effectful lookup has to run, even when the compiler knows what
+object it will return. A second opportunity to specialize arises
+**after** evaluating the arguments.
+
+```python
+def run(switch, x):
+    return target(switch(x))
+```
+
+The [example namespace](../theories/Palladium/LateLookup.v)
+increments a counter on each attempted read. If the read fails,
+the counter remains incremented and `switch` never runs. Otherwise
+the caller holds the captured callable while `switch` runs.
+
+[Invocation.v](../theories/Palladium/Invocation.v) adds a pure test
+at the shared stack's dispatch point. The test receives the
+captured callable, the evaluated argument list and the latest world.
+A hit proposes a specific Python frame or native entry. A miss
+uses the original dispatcher. The [example guard](../theories/Palladium/LateDispatch.v)
+can replace a unary Python identity frame with the abstract native
+[Echo entry](../theories/Palladium/InvocationEcho.v).
+
+| What happens during evaluation | What the dispatcher does |
+| --- | --- |
+| The mapping refuses the lookup | No call takes place |
+| The getter changes the global, then raises | The saved target is released without calling it |
+| The getter changes the global, and the saved callable still selects the identity frame | The guard selects Echo and returns the owned argument |
+| The same saved identity now selects Relay | The guard misses. Relay calls the argument, which raises through the fallback |
+
+[ExpressionExact.v](../theories/Palladium/ExpressionExact.v) and
+[FrameExact.v](../theories/Palladium/FrameExact.v) support short
+proofs that expose each operand's exact result and successor world.
+[LateResults.v](../theories/Palladium/LateResults.v) uses those
+rules for the original call.
+[LateTyping.v](../theories/Palladium/LateTyping.v) and
+[LateSafety.v](../theories/Palladium/LateSafety.v) verify ownership
+on the checked stack. [LateCases.v](../theories/Palladium/LateCases.v)
+combines these results and disproves a guard that assumes the old
+implementation survives the argument.
+
+### Why recursive calls require two checks
+
+The general proof compares the two entries on hits with an explicit
+relation for [nested requests](../theories/Runtime/OpenExecution.v).
+[LocalFrame.v](../theories/Palladium/LocalFrame.v) reduces that
+premise to the source frame's behavior. Proving agreement under the
+original nested calls gives inclusion of the checked program's
+finite outcomes in the original ones. This direction suffices to
+[reuse the caller's contract](../theories/Palladium/InvocationContracts.v)
+once the new implementation has its own safety and ownership proof.
+
+To recover every original outcome, also establish agreement under
+the new nested calls. [InvocationRuns.v](../theories/Palladium/InvocationRuns.v)
+then proves equality of terminating results, world and pending
+exception from any stack state, including suspended callers.
+
+[InvocationCycle.v](../theories/Palladium/InvocationCycle.v) shows
+why this matters. Suppose the original implementation of `f(f)`
+returns `f`. A proposed replacement runs `def again(x): return x(x)`.
+With the old nested call, the replacement looks correct. Installed
+at that same call site it recurses forever.
+[InvocationCycleSafety.v](../theories/Palladium/InvocationCycleSafety.v)
+proves safety and arbitrary finite prefixes, with one more suspended
+caller every four steps. No finite call returns or raises. The
+example uses the abstract stack, which has no recursion limit.
 
 ## Guarded callbacks
 
