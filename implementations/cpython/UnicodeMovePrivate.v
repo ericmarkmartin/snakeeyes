@@ -63,6 +63,17 @@ Section Private.
     by iFrame "Hb ∗".
   Qed.
 
+  Lemma wp_resize_compact_mutable api e p v n (P : iProp Σ) Φ :
+    val_to_Z v i64 = Some n -> 0 < n ->
+    fntbl_entry api (um_body e) -∗
+    reads_flag P (call_ptr (ur_modifiable (um_resize e)) p) true -∗
+    P -∗ (P -∗ um_mutate e p n Φ) -∗ WP call_index api p v {{ Φ }}.
+  Proof.
+    iIntros (Hv Hn) "Hfn Hread HP Hnext".
+    iApply (wp_resize_compact _ _ _ _ _ _ Hv Hn with "Hfn").
+    iExists P, true. by iFrame.
+  Qed.
+
   Theorem wp_resize_compact_private api e helper links m p new c s n flags v Φ :
     val_to_Z v i64 = Some (Z.of_nat n) -> 0 < Z.of_nat n -> nu_type new = mo_base m ->
     fntbl_entry api (um_body e) -∗ modify_entries m (ur_modifiable (um_resize e)) -∗
@@ -72,10 +83,10 @@ Section Private.
     WP call_index api p v {{ Φ }}.
   Proof.
     iIntros (Hv Hn Htype) "Hfn Hcode Hservices Htrace Hobject Hflags Hnext".
-    iApply (wp_resize_compact _ _ _ _ _ _ Hv Hn with "Hfn").
-    iExists (uj_plain token new p c s ∗ type_flags (nu_type new) flags)%I, true.
-    iFrame "Hobject Hflags".
-    iSplitL "Hcode"; first by iApply (read_um_private m _ _ _ _ _ _ Htype with "Hcode").
+    iApply (wp_resize_compact_mutable _ _ _ _ _
+      (uj_plain token new p c s ∗ type_flags (nu_type new) flags)%I _ Hv Hn with
+      "Hfn [Hcode] [$Hobject $Hflags]").
+    { by iApply (read_um_private m _ _ _ _ _ _ Htype with "Hcode"). }
     iIntros "[Hobject Hflags]".
     by iApply (um_private_move with "Hservices Htrace Hobject (Hnext Hflags)").
   Qed.

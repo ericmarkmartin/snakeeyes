@@ -5581,3 +5581,14 @@ implementations/cpython/NestedBinding.v
 implementations/cpython/CountedNesting.v
 implementations/cpython/NestedRoots.v
 implementations/cpython/NestedCountSafety.v
+implementations/cpython/UnicodeCacheAddress.v
+implementations/cpython/UnicodeInplaceWarm.v
+implementations/cpython/UnicodeWarmFields.v
+implementations/cpython/UnicodeWarmRead.v
+implementations/cpython/UnicodeWarmTest.v
+implementations/cpython/UnicodeWarmFlush.v
+implementations/cpython/UnicodeWarmMove.v
+implementations/cpython/UnicodeWarmLoan.v
+implementations/cpython/UnicodeWarmWorker.v
+implementations/cpython/UnicodeWarmReserve.v
+implementations/cpython/UnicodeWarmClient.v

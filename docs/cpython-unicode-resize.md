@@ -259,6 +259,12 @@ proof to the generated `client_resize` through `PyUnicode_Resize`,
 length, an exact object with one owner, no stored hash or interning
 and the indicated noncompact layout. These are conditional premises.
 The ordinary private-string native cases exercise the compact path.
+In the pinned `Objects/unicodeobject.c`, `unicode_subtype_new` allocates
+a noncompact subtype's data with `PyMem_Malloc`, and `unicode_dealloc`
+frees it with `PyMem_Free`. The exact-type test fails for these objects
+before `unicode_resize` could reach `resize_inplace`. Its object-domain
+reallocation premise cannot be instantiated by substituting that
+memory-domain ticket.
 
 The indirect client result preserves the caller's slot, reference
 count, hash and type fields in all three error cases and on success.
@@ -268,3 +274,33 @@ empty error indicator. The proof uses the extracted `PyErr_NoMemory`,
 `PyObject_Realloc` and, for a separate cache, `PyMem_Free`. The pinned
 allocator tables share the reserve's runtime address. Their callback
 contracts and the initial reserve resources remain inputs.
+
+## Compact strings with a populated UTF-8 cache
+
+`UnicodeWarmClient.wp_client_resize_warm` starts with a uniquely owned
+compact non-ASCII string and a separate UTF-8 cache. A previous UTF-8
+view need not add a reference to the string. The resize proof takes
+back exclusive ownership of the cached bytes, including their trailing
+zero. Other callers must finish their borrowed accesses first.
+
+`uw_text` includes the same `cached_block` as the UTF-8 writer. It
+tracks the cache metadata and bytes independently of the character
+array. Resize needs no correctness assumption about the encoding of
+the old cache. `UnicodeCacheAddress` uses exclusive first bytes to prove
+that the two addresses differ. `UnicodeInplaceWarm` uses the same fact
+for the separate-cache case of an indirect string.
+
+The size guard precedes the cache check. On overflow, `uw_result`
+returns the original cache and the pending memory error. Otherwise
+the extracted `_PyUnicode_HAS_UTF8_MEMORY` reads the actual cache and
+inline data pointers. CPython calls `PyMem_Free` and clears both cache
+cells before `PyObject_Realloc`. The proof then recovers the same
+empty-cache record used by the private move proof. Even a failed
+reallocation no longer returns the old cache. On success the client
+owns the resized prefix and new terminator.
+
+The native tests populate caches using `PyUnicode_AsUTF8AndSize`
+before oversized requests, growth and shrinking, including text with
+an embedded zero. They check the unchanged view after a size-guard
+failure and obtain a fresh view after each successful change. They
+also exercise compact ASCII, where the view is inline.

@@ -1,10 +1,10 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Memory Text.
-From SnakeEyes.CAPI Require Import Indexed.
-From SnakeEyes.CPython Require Import ReserveCells SequenceCheck GCReference
+From SnakeEyes.CAPI Require Import Unary Indexed.
+From SnakeEyes.CPython Require Import Probe Payload ReserveCells SequenceCheck GCReference
   UnicodeRecord UnicodeNewFrame UnicodeJoinText UnicodeJoinFrame UnicodeModifiable
   UnicodeAppendStore UnicodeResizeGuard UnicodeResizePrefix UnicodeResizeMove UnicodeResizeWorker
-  UnicodeMoveFrame UnicodeMoveGuard UnicodeMovePrivate UnicodeMoveLoan.
+  UnicodeJoinProbe UnicodeMove UnicodeMoveFrame UnicodeMoveGuard UnicodeMovePrivate UnicodeMoveLoan.
 Require SnakeEyes.CPython.ContainerCode SnakeEyes.CPython.UnicodeDataCode.
 
 Local Open Scope Z_scope.
@@ -46,6 +46,32 @@ Section Worker.
       modify_entries m (ur_modifiable (um_resize e)) ∗
       fntbl_entry (ur_compact (um_resize e)) (um_body e))%I.
 
+  (* The two modifiability checks read the same input. Preserve
+     any cache state until the branch that first invalidates it. *)
+  Lemma wp_unicode_resize_mutable e pv p v old n (P R : iProp Σ) Φ :
+    val_to_Z v i64 = Some n -> 0 < n -> old ≠ n ->
+    fntbl_entry (ur_worker (um_resize e)) (ur_worker_body (um_resize e)) -∗
+    fntbl_entry (ur_compact (um_resize e)) (um_body e) -∗
+    reads_size P (call_ptr (uj_length (ur_common (um_resize e))) p) old -∗
+    reads_flag (P ∗ R) (call_ptr (ur_modifiable (um_resize e)) p) true -∗
+    uj_value P (call_ptr (ur_is_compact (um_resize e)) p) u32 1 -∗
+    pointer_word pv p -∗ P -∗ R -∗
+    (pointer_word pv p -∗ P -∗ R -∗ um_mutate e p n (ur_reallocated pv Φ)) -∗
+    WP call_index (ur_worker (um_resize e)) pv v {{ Φ }}.
+  Proof.
+    iIntros (Hv Hn Hdiff) "Hworker Hcompact Hlength #Hmodify Hflag Hslot HP HR Hnext".
+    iApply (wp_unicode_resize _ _ _ _ _ _ Hv with "Hworker").
+    iExists p, old, P. iFrame "Hslot HP Hlength".
+    iIntros "Hslot HP". rewrite bool_decide_eq_false_2; last done.
+    rewrite /ur_changed bool_decide_eq_false_2; last lia.
+    iExists (P ∗ R)%I, true. iFrame "Hmodify HP HR".
+    iIntros "[HP HR]". iExists P, true. iFrame "HP Hflag".
+    iIntros "HP" (z Hz).
+    iApply (wp_resize_compact_mutable _ _ _ _ _ (P ∗ R)%I _ Hz Hn with
+      "Hcompact Hmodify [$HP $HR]").
+    iIntros "[HP HR]". by iApply ("Hnext" with "Hslot HP HR").
+  Qed.
+
   (* One mutable block supplies the length, compactness and both
      modifiability tests. No copy or release service is used. *)
   Theorem wp_unicode_resize_private e helper links m pv p new c s n flags v Φ :
@@ -62,19 +88,14 @@ Section Worker.
     iAssert (fntbl_entry (ur_is_compact (um_resize e)) UnicodeDataCode.impl_snakeeyes_unicode_compact)
       as "#Hcompact_flag".
     { iDestruct "Hservices" as "(_ & _ & [(_ & _ & $) _] & _)". }
-    iApply (wp_unicode_resize _ _ _ _ _ _ Hv with "Hworker").
-    iExists p, (character_count s), (uj_plain token new p c s). iFrame "Hslot Hobject".
-    iSplitL "Hlen"; first by iApply um_read_length.
-    iIntros "Hslot Hobject". rewrite bool_decide_eq_false_2; last done.
-    rewrite /ur_changed bool_decide_eq_false_2; last lia.
-    iExists (uj_plain token new p c s ∗ type_flags (nu_type new) flags)%I, true.
-    iFrame "Hobject Hflags".
-    iSplitR; first by iApply (read_um_private _ _ _ _ _ _ _ _ Htype with "Hmodify").
-    iIntros "[Hobject Hflags]". iExists (uj_plain token new p c s), true. iFrame "Hobject".
-    iSplitR; first by iApply um_read_compact.
-    iIntros "Hobject" (z Hz).
-    iApply (wp_resize_compact_private _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hz Hn Htype
-      with "Hcompact Hmodify Hservices Htrace Hobject Hflags").
-    iIntros "Hflags". by iApply (um_assign with "Hslot (Hnext Hflags)").
+    iApply (wp_unicode_resize_mutable _ _ _ _ _ _ (uj_plain token new p c s)
+      (type_flags (nu_type new) flags) _ Hv Hn Hdiff with
+      "Hworker Hcompact [Hlen] [] [] Hslot Hobject Hflags").
+    - by iApply um_read_length.
+    - by iApply (read_um_private _ _ _ _ _ _ _ _ Htype with "Hmodify").
+    - by iApply um_read_compact.
+    - iIntros "Hslot Hobject Hflags".
+      iApply (um_private_move with "Hservices Htrace Hobject").
+      by iApply (um_assign with "Hslot (Hnext Hflags)").
   Qed.
 End Worker.

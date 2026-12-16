@@ -413,6 +413,38 @@ for value in samples:
     assert write_private(p, 0, ord(value[0])) == 0
     assert take(p) == value[:-1]
 
+
+# Populate UTF-8 metadata without adding a Python reference to the
+# private string. Never read an old view after changing the length.
+as_utf8 = c.pythonapi.PyUnicode_AsUTF8AndSize
+as_utf8.argtypes = [ptr, c.POINTER(size)]
+as_utf8.restype = ptr
+
+
+def check_view(p, value):
+    length = size()
+    address = as_utf8(p, c.byref(length))
+    encoded = value.encode()
+    assert address and length.value == len(encoded)
+    assert c.string_at(address, length.value + 1) == encoded + b"\0"
+    return address
+
+
+for value in samples:
+    seed = value + "\0"
+    n = len(seed)
+    p = owned(seed.encode().decode())
+    first = check_view(p, seed)
+    # The first overflow guard leaves even a separate cache intact.
+    fails(MemoryError, resize, c.byref(p), sys.maxsize)
+    assert check_view(p, seed) == first
+    assert resize(c.byref(p), n + 1) == 0
+    assert write_private(p, n, ord(value[0])) == 0
+    check_view(p, seed + value[0])
+    assert resize(c.byref(p), n - 1) == 0
+    check_view(p, value)
+    assert take(p) == value
+
 # Keep a distinct, exact right operand. A successful write confirms
 # the private left passed the count, hash, interning and type guards.
 for fn in (append, append_del, append_copy):
