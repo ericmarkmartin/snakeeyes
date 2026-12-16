@@ -2380,6 +2380,7 @@ theories/CAPI/ArgumentChoice.v
 theories/CAPI/ArgumentLink.v
 theories/CAPI/ArgumentSlots.v
 theories/CAPI/ArgumentStack.v
+theories/CAPI/ArgumentWord.v
 theories/CAPI/Array.v
 theories/CAPI/ArrayBorrow.v
 theories/CAPI/AsciiConversion.v
@@ -2577,6 +2578,7 @@ theories/CAPI/PathLoans.v
 theories/CAPI/PendingCalls.v
 theories/CAPI/PointerArray.v
 theories/CAPI/PointerCasts.v
+theories/CAPI/PositionLink.v
 theories/CAPI/Preconfiguration.v
 theories/CAPI/Protocol.v
 theories/CAPI/RadixRoundTrip.v
@@ -3105,6 +3107,7 @@ examples/os_print/Code.v
 examples/os_print/Proof.v
 examples/parse_args/Code.v
 examples/parse_args/Graph.v
+examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
 examples/parse_args/Proof.v
 examples/parse_binary/Code.v

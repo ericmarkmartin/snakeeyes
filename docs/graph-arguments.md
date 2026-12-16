@@ -67,6 +67,29 @@ use weak references to observe collection without dereferencing either
 word. A tuple subclass raises if iteration, indexing or length dispatch
 is attempted.
 
+## Physical output cells
+
+The [shared graph worker](../theories/Iris/GraphArguments.v)
+`counted_words` admits either logical cursor cells or caller-owned C
+storage. It reads the tuple from the authoritative graph, computes
+the destination updates, walks the cells and installs an exception on
+failure. The root count stays unchanged for borrowed outputs.
+
+[The C store proof](../theories/CAPI/ArgumentWord.v) discharges a
+single write request using a pointer assignment. `wps_prefix` repeats
+the argument for a whole write list, including skipped slots. The
+caller supplies exclusive storage with pointer layout. Old contents
+may be uninitialized or stale. The proof never reads through them.
+
+The [entry links](../theories/CAPI/PositionLink.v) connect the spelling,
+argument handle, output locations and integer result of a Caesium call
+to this worker. One link handles direct argument lists and copied
+cursors. A second accepts the explicit bounds of `PyArg_UnpackTuple`.
+The [linked clients](../examples/parse_args/Linked.v) derive both the
+parser and promotion contracts from those links. `wp_load` determines
+the exact returned pointer and the indicator, including the optional
+case in which the tuple itself is returned with a fresh root.
+
 ## Scope
 
 The graph implementation realizes the public Iris interfaces for the

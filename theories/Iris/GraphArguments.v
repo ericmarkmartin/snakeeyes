@@ -43,16 +43,24 @@ Section Implementation.
     iIntros "[Hs _] [_ Hx]". by iApply (root_live with "Hs Hx").
   Qed.
 
+  Section Destinations.
+  Context {P V : Type}.
+  Variable cell : P -> V -> iProp Σ.
+  Variable encode : Id -> V.
+  Variable put : binding Σ (P * V) unit.
+  Local Notation words := (cells cell).
+  Definition port := program (graph_read γ inspect_args) put (graph_raise γ η) encode.
+
   (* A successful borrow changes no root counts, including duplicated
      arguments. A failure acquires exactly one new indicator root. *)
-  Lemma run_counted h rs req ps old r :
+  Lemma counted_words h rs req ps old r :
     inspect_args h req = Some r -> fits system typ h (length ps) r ->
-    slots ps old -∗ counted h rs None -∗ run worker (req,ps) (λ out,
-      ⌜out = r⌝ ∗ slots ps (patch Some old (writes r)) ∗ counted h rs (pending (status r)))%I.
+    can_store cell put -∗ words ps old -∗ counted h rs None -∗ run port (req,ps) (λ out,
+      ⌜out = r⌝ ∗ words ps (patch encode old (writes r)) ∗ counted h rs (pending (status r)))%I.
   Proof.
-    iIntros (Hread [Hlen Hsafe]) "Hs Hw".
-    iApply (run_program (graph_read γ inspect_args) store_word (graph_raise γ η) Some handle
-      req ps old _ with "[] Hs"); first iApply can_store_word.
+    iIntros (Hread [Hlen Hsafe]) "#Hput Hs Hw".
+    iApply (run_program (graph_read γ inspect_args) put (graph_raise γ η) encode cell
+      req ps old _ with "Hput Hs").
     iApply (counted_read γ η id reserve inspect_args h rs None req r _ Hread with "Hw").
     iIntros "Hw". iSplit; first done. iIntros "Hs".
     rewrite /finish. destruct (status r) as [u|e] eqn:Hstatus; first by iFrame.
@@ -66,18 +74,42 @@ Section Implementation.
     iIntros "Hg He". by iFrame.
   Qed.
 
-  Lemma run_report h req ps old r (action : object_heap Id -> report Id Id -> object_heap Id -> Prop) :
+  Lemma report_words h req ps old r (action : object_heap Id -> report Id Id -> object_heap Id -> Prop) :
     inspect_args h req = Some r -> fits system typ h (length ps) r ->
-    action h r h -> slots ps old -∗ argument_runtime h None -∗
-    run worker (req,ps) (result_post argument_runtime outputs action h ps old).
+    action h r h -> can_store cell put -∗ words ps old -∗ argument_runtime h None -∗
+    run port (req,ps) (result_post argument_runtime (storage cell encode live) action h ps old).
   Proof.
-    iIntros (Hread Hfits Hstep) "Hs Hw". iDestruct (open_count with "Hw") as (rs) "Hw".
-    iPoseProof (run_counted h rs req ps old r Hread Hfits with "Hs Hw") as "H".
+    iIntros (Hread Hfits Hstep) "#Hput Hs Hw". iDestruct (open_count with "Hw") as (rs) "Hw".
+    iPoseProof (counted_words h rs req ps old r Hread Hfits with "Hput Hs Hw") as "H".
     iApply (run_wand with "H"). iIntros (out) "(-> & Hs & Hw)".
     iExists h. iSplit; first done. iSplitL "Hs".
     - iSplit; first by iPureIntro; apply Hfits. iFrame "Hs".
       iPureIntro. destruct Hfits as [_ Hvalid]. destruct (status r); done.
     - by iApply (hide_count with "Hw").
+  Qed.
+
+  End Destinations.
+
+  (* A successful borrow changes no root counts, including duplicated
+     arguments. A failure acquires exactly one new indicator root. *)
+  Lemma run_counted h rs req ps old r :
+    inspect_args h req = Some r -> fits system typ h (length ps) r ->
+    slots ps old -∗ counted h rs None -∗ run worker (req,ps) (λ out,
+      ⌜out = r⌝ ∗ slots ps (patch Some old (writes r)) ∗ counted h rs (pending (status r)))%I.
+  Proof.
+    intros Hread Hfits.
+    iApply (counted_words handle Some store_word h rs req ps old r Hread Hfits).
+    iApply can_store_word.
+  Qed.
+
+  Lemma run_report h req ps old r (action : object_heap Id -> report Id Id -> object_heap Id -> Prop) :
+    inspect_args h req = Some r -> fits system typ h (length ps) r ->
+    action h r h -> slots ps old -∗ argument_runtime h None -∗
+    run worker (req,ps) (result_post argument_runtime outputs action h ps old).
+  Proof.
+    intros Hread Hfits Hstep.
+    iApply (report_words handle Some store_word h req ps old r action Hread Hfits Hstep).
+    iApply can_store_word.
   Qed.
 
   Lemma reference_identity x arg : reference x arg -∗ ⌜x = arg⌝.
