@@ -4659,6 +4659,7 @@ implementations/cpython/UnicodeUnit.v
 implementations/cpython/UnicodeClass.v
 implementations/cpython/IntegerCell.v
 implementations/cpython/UnicodeNewFrame.v
+implementations/cpython/UnicodeAllocationMath.v
 implementations/cpython/UnicodeNewArithmetic.v
 implementations/cpython/UnicodeThreshold.v
 implementations/cpython/UnicodeSelection.v
@@ -5352,3 +5353,15 @@ implementations/cpython/ReserveRetryView.v
 implementations/cpython/TupleRetry.v
 implementations/cpython/TupleRetryCold.v
 implementations/cpython/TupleRetryRefinement.v
+implementations/cpython/UnicodeMoveCode.v
+implementations/cpython/UnicodeMoveFrame.v
+implementations/cpython/UnicodeMoveMeasure.v
+implementations/cpython/UnicodeMoveGuard.v
+implementations/cpython/UnicodeMoveCache.v
+implementations/cpython/UnicodeMoveRequest.v
+implementations/cpython/UnicodeMoveTrace.v
+implementations/cpython/UnicodeWriteZero.v
+implementations/cpython/UnicodeMoveStore.v
+implementations/cpython/UnicodeMoveRestore.v
+implementations/cpython/UnicodeMoveFallback.v
+implementations/cpython/UnicodeMove.v

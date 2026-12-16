@@ -100,3 +100,62 @@ neither allocation success nor a destructor for the shared receiver.
 The native tests in `examples/string_mutation` check shortening
 and oversized requests with held references, identity on equal
 lengths and a subtype destructor observing the replacement slot.
+
+## Moving compact and indirect storage
+
+The `unicodemove` generator extracts `resize_compact`,
+`resize_inplace`, `_PyUnicode_HAS_UTF8_MEMORY` and
+`_PyUnicode_SHARE_UTF8`. It checks the accessed members against
+the native declarations, including the Unicode data union,
+the runtime tracer and the original function signatures.
+The projection names the Unicode records and selects the sole
+accessed union member `data.any` at offset 56. It removes the
+disabled assertion in the comma operands of the two length stores
+and both indirect-data accesses. The four kind reads use the
+checked `snakeeyes_unicode_kind` accessor. The generator compares
+the original and projected workers at `-O2`, retaining references
+to both static functions so the compiler emits both bodies.
+
+The compact worker computes the byte request with the same
+signed arithmetic as `PyUnicode_New`. `UnicodeAllocationMath`
+shares the bounds check, terminator multiplication and header
+addition across the two proofs. `UnicodeMoveMeasure` selects
+the 40-byte header only for compact ASCII. Compact Latin-1 and
+wider representations use a 56-byte header. A request above
+`allocation_limit` calls `PyErr_NoMemory` before any cache or
+reference-tracing operations.
+
+`UnicodeMoveCache` proves the conditional free of a separate
+UTF-8 allocation and the stores clearing the cache length and
+pointer. These happen before reallocation, so a failed resize
+may already have invalidated an old UTF-8 view.
+`UnicodeMoveTrace` verifies the destroy event on the original
+address. Its callback may change the active tracer.
+`UnicodeMoveRequest` handles the cast and NULL test on the
+result of `PyObject_Realloc`. The proofs use explicit contracts
+for the calls made in each of these steps.
+
+`UnicodeMove.wp_resize_compact` composes the complete control
+flow through these steps. Its second modifiability check may
+select a copy. That fallback releases the original reference after
+a successful copy, before the outer worker writes the caller's slot.
+After a reallocation attempt the compact helper always calls
+`_Py_NewReferenceNoTotal`. It passes the original address on
+failure and the returned address on success. The failure path then
+reports a memory error. On success it writes the length, reads the
+kind and data address again, and invokes `PyUnicode_WRITE` to
+terminate the payload.
+
+`UnicodeWriteUnit.wp_PyUnicode_WRITE_value` tracks the exact bytes
+stored by a width-specific write. This matters for a later raw copy.
+A numerical equality with zero by itself would allow bytes carrying
+pointer provenance. `UnicodeWriteZero.wp_PyUnicode_WRITE_zero`
+proves that this literal terminator is the canonical zero unit at
+all three widths.
+
+The generic compact theorem takes separate obligations for the
+second modifiability probe, cache management, trace callback,
+reallocation, reference creation and error reporting. Its success
+postcondition requires access to the new length cell and terminator
+after any creation callback. It allows an allocator to return the
+same or a different address.
