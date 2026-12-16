@@ -137,6 +137,25 @@ before `next`. `IfZero i yes no` tests register `i`, and
 `ReturnScalar i` returns the saved integer. An unbound register is stuck.
 The instructions form a finite syntax tree with explicit branches.
 
+`ReturnLength i` is a verified shortcut for
+`BindLength i (ReturnScalar 0)`. Both invoke the length operation
+exactly once. On success the expanded form takes two steps, since it
+also reads the fresh register. On failure both forms take one step
+and leave the same exception pending. Neither operation allocates a
+Python integer. The bounded length is returned as a scalar.
+
+[LengthFusion.v](../theories/Palladium/LengthFusion.v) proves the
+step counts and equality of the possible outcomes and final states.
+`return_length_safe` also proves equivalent safety for every
+postcondition, including when a method has no successor or the receiver
+index is invalid. It uses the
+[sequential safety rules](../theories/Palladium/SequentialSafety.v)
+to check progress and every possible successor.
+[LengthFusionTyping.v](../theories/Palladium/LengthFusionTyping.v)
+proves that the same Iris typing judgment holds for either form. On a
+successful read, the expanded form carries any linear postcondition
+through the register instruction without copying it.
+
 [Measurements.v](../theories/Palladium/Measurements.v) checks this
 sequence with an arbitrary continuation.
 

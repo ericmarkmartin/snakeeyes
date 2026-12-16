@@ -1360,6 +1360,8 @@ theories/Palladium/Items.v
 theories/Palladium/KnownCallbacks.v
 theories/Palladium/Language.v
 theories/Palladium/Length.v
+theories/Palladium/LengthFusion.v
+theories/Palladium/LengthFusionTyping.v
 theories/Palladium/ListEdits.v
 theories/Palladium/ListPop.v
 theories/Palladium/ListTransfer.v
@@ -1491,6 +1493,7 @@ theories/Palladium/SeparateTyping.v
 theories/Palladium/SequenceImport.v
 theories/Palladium/SequenceSweep.v
 theories/Palladium/Sequences.v
+theories/Palladium/SequentialSafety.v
 theories/Palladium/ShareExamples.v
 theories/Palladium/SharedLength.v
 theories/Palladium/SharedReaders.v
