@@ -331,3 +331,21 @@ the obligations for an implementation targeting the original public
 model. They include the post-cleanup certificate for the code object,
 the per-stage compiler contracts and all byte import service contracts.
 The parser, code generator, codecs and import machinery remain services.
+
+[PublishServices](../theories/Iris/PublishServices.v) also implements
+the three individual service contracts with logical handles. The
+[compiler](../theories/Iris/CompileExport.v) and importer each resolve
+the name independently. A successful compiler result becomes a borrowed
+code argument for import. [LogicalTemporary](../theories/Iris/LogicalTemporary.v)
+tests the optional handle, skips both remaining calls on failure and
+keeps the import result across release on success. Each constituent
+binding has a realization proof. This gives a terminating logical
+implementation without a termination assumption about arbitrary C code.
+
+[PublishExport](../theories/Iris/PublishExport.v) proves the actual
+returned handle and the final multiset, then uses
+[RegisteredHandle](../theories/Iris/RegisteredHandle.v) to hide the
+multiset behind the public state. This path exercises publication,
+resolution and release between the two calls. It implements the same
+contract as the direct graph program. Linking the generated client to
+physical CPython functions still requires proofs of those C services.

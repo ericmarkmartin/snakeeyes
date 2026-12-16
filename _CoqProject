@@ -1073,6 +1073,7 @@ theories/Iris/ComparisonDispatch.v
 theories/Iris/ComparisonResult.v
 theories/Iris/Compilation.v
 theories/Iris/CompileAt.v
+theories/Iris/CompileExport.v
 theories/Iris/CompilerProgram.v
 theories/Iris/CompilerStages.v
 theories/Iris/ComplexCases.v
@@ -1407,6 +1408,7 @@ theories/Iris/LocaleStrings.v
 theories/Iris/LockStorage.v
 theories/Iris/LogicalLookup.v
 theories/Iris/LogicalRun.v
+theories/Iris/LogicalTemporary.v
 theories/Iris/LongBuffer.v
 theories/Iris/LongConversion.v
 theories/Iris/LongInput.v
@@ -1540,6 +1542,7 @@ theories/Iris/PackProjection.v
 theories/Iris/PackState.v
 theories/Iris/PackedCall.v
 theories/Iris/Packing.v
+theories/Iris/PairExport.v
 theories/Iris/ParseArgs.v
 theories/Iris/ParseBinary.v
 theories/Iris/ParseChoice.v
@@ -1606,7 +1609,9 @@ theories/Iris/ProxyRun.v
 theories/Iris/ProxyStorage.v
 theories/Iris/Publication.v
 theories/Iris/PublishBinding.v
+theories/Iris/PublishExport.v
 theories/Iris/PublishProgram.v
+theories/Iris/PublishServices.v
 theories/Iris/PublishedExecution.v
 theories/Iris/QueueSchedule.v
 theories/Iris/Quiet.v
@@ -1640,6 +1645,7 @@ theories/Iris/RegisteredClear.v
 theories/Iris/RegisteredDrop.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
+theories/Iris/RegisteredHandle.v
 theories/Iris/RegisteredHook.v
 theories/Iris/RegisteredInputs.v
 theories/Iris/RegisteredNotice.v
