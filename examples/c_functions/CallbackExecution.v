@@ -52,15 +52,16 @@ Section Execution.
   (* The callee may itself call C, allocate, raise, or change the
      abstract world. The result and indicator are passed through.
      Exactly the suspended frame must be releasable on return. *)
-  Theorem execute_relay f x w σ out u τ :
-    linked syms σ ->
+  Theorem execute_relay_at f x w σ out u τ :
+    σ.(st_fntbl) !! relay_at syms = Some (code Relay) ->
+    σ.(st_fntbl) !! invoke_at syms = None ->
     enter m (NativeEntry Relay) f [x] (w,σ) out (u,τ) <->
       ∃ a b hs mid, pair_storage (code Relay) NULL_loc (address_of ptr x) σ a b hs ∧
         call m x [] (w,entry_state σ hs) out (u,mid) ∧
         released (pair_frame (code Relay) a b) mid τ.
   Proof.
-    intros H. rewrite (run_method choose python ptr syms retain fallback _ _ _ _ _ _ _ H).
-    destruct H as [_ [_ Haddr]]. split.
+    intros H Haddr. rewrite (run_method_at choose python ptr syms retain fallback Relay
+      f x σ w out (u,τ) H). split.
     - intros (a & b & hs & Hslots & Hrun).
       apply (run_relay_body choose python ptr syms retain fallback x σ a b hs w out u τ
         Haddr Hslots) in Hrun as (mid & Hcall & Hfree). by exists a,b,hs,mid.
@@ -69,6 +70,14 @@ Section Execution.
       apply (run_relay_body choose python ptr syms retain fallback x σ a b hs _ _ _ _
         Haddr Hslots). by exists mid.
   Qed.
+
+  Theorem execute_relay f x w σ out u τ :
+    linked syms σ ->
+    enter m (NativeEntry Relay) f [x] (w,σ) out (u,τ) <->
+      ∃ a b hs mid, pair_storage (code Relay) NULL_loc (address_of ptr x) σ a b hs ∧
+        call m x [] (w,entry_state σ hs) out (u,mid) ∧
+        released (pair_frame (code Relay) a b) mid τ.
+  Proof. intros [Hfn [_ Haddr]]. apply execute_relay_at; [apply (Hfn Relay)|done]. Qed.
 
   (* A common special case is a Python frame whose operations do
      not modify the C heap. Its abstract effects can still be arbitrary. *)

@@ -26,16 +26,23 @@ Section Callbacks.
   Local Notation service_run := (run_service choose python ptr launch imports fallback).
   Local Notation ret := (run_closing choose python ptr launch imports fallback).
 
+  Lemma run_method_at key f x σ w out after :
+    σ.(st_fntbl) !! method_address syms key = Some (method_body syms key) ->
+    enter m (NativeEntry key) f [x] (w,σ) out after <->
+    ∃ a b hs, slots (method_body syms key) x σ a b hs ∧
+      run (entry_code (method_body syms key) [a;b]) ((w,entry_state σ hs),None) out after.
+  Proof.
+    intros Hfn. apply (run_pair choose python ptr launch imports fallback
+      (method_address syms key) (method_body syms key) NULL_loc (address_of ptr x)
+      σ w out after Hfn); by destruct key.
+  Qed.
+
   Lemma run_method key f x σ w out after :
     linked syms σ ->
     enter m (NativeEntry key) f [x] (w,σ) out after <->
     ∃ a b hs, slots (method_body syms key) x σ a b hs ∧
       run (entry_code (method_body syms key) [a;b]) ((w,entry_state σ hs),None) out after.
-  Proof.
-    intros [Hfn _]. apply (run_pair choose python ptr launch imports fallback
-      (method_address syms key) (method_body syms key) NULL_loc (address_of ptr x)
-      σ w out after (Hfn key)); by destruct key.
-  Qed.
+  Proof. intros [Hfn _]. by apply run_method_at. Qed.
 
   (* The echo body reads the parameter, retains the argument in the
      runtime, reloads it, returns it, and deallocates both C slots. *)
