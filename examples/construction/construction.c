@@ -76,3 +76,17 @@ int client_observed_fill(PyObject *receiver, PyObject *value, void *cell)
     }
     return -1;
 }
+
+/* The returned tuple owns the value observed through the output cell.
+   A failed capsule allocation leaves the tuple's slot empty. */
+PyObject *client_tuple_witness(PyObject *value, void *cell)
+{
+    PyObject *result = client_tuple_new(1L);
+    if (result) {
+        if (client_observed_fill(result, value, cell) < 0) {
+            Py_DecRef(result);
+            return NULL;
+        }
+    }
+    return result;
+}

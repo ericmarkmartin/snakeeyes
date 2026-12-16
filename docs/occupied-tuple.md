@@ -132,10 +132,17 @@ intermediate status checks return zero. The
 [CPython setter rules](../implementations/cpython/CapsuleInstall.v)
 preserve the capsule fields across the first fill.
 
-The native tests run both the generated setup client and a version in
-[`inspect.c`](../examples/construction/inspect.c) that also checks
-`PyObject_GC_IsTracked`. Both adapters allocate the empty builder and
-keep the tuple alive while reading the result. They check identity
+The generated `client_tuple_witness` supplies the builder by calling
+`client_tuple_new(1)`. Its [control-flow rule](../examples/construction/Proof.v)
+returns a null result directly if tuple creation fails. If the fill fails,
+it calls `Py_DecRef` on the private tuple before returning null. A successful
+fill returns the tuple itself. The rule takes a proof of cleanup in the
+state returned by the failed fill.
+
+The native tests call this C client directly and compare it with a version
+in [`inspect.c`](../examples/construction/inspect.c) that also checks
+`PyObject_GC_IsTracked`. Both keep the tuple alive while the test reads
+the result. The tests check identity
 and the precise reference-count delta for an object, a list and a
 dictionary. For the immortal values `None`, `True` and `42`, they check
 identity without assuming that retaining a reference changes a count.

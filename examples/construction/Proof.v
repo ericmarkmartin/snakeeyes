@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Construction.
-From SnakeEyes.CAPI Require Import Unary Binary Indexed Branch Ternary Reference Status Stack Construction.
+From SnakeEyes.CAPI Require Import Unary Binary Indexed Branch Ternary Reference Status Stack StackPair IntBranch Construction.
 From SnakeEyes.Examples.Construction Require Import Code.
 From SnakeEyes.Examples.Construction Require Export Setup.
 Local Open Scope string_scope.
@@ -247,3 +247,59 @@ Section ObserveSetup.
       iRight. iSplit; first done. by iApply "Hnext".
   Qed.
 End ObserveSetup.
+
+Section Witness.
+  Context `{!refinedcG Σ}.
+  Local Open Scope Z_scope.
+
+  Local Ltac witness_jump :=
+    iApply wps_goto; [by rewrite /pair_local_blocks lookup_fmap /=|iNext];
+    rewrite /subst_stmt /subst_l /subst /=.
+
+  Local Ltac witness_close Ha Hb Hm :=
+    iApply wps_return;
+    iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha";
+    iDestruct (forget_pointer _ _ Hb with "Hb") as "Hb";
+    iDestruct (forget_pointer _ _ Hm with "Hm") as "Hm"; by iFrame.
+
+  (* The fill may reenter. On the error branch cleanup runs in its
+     post-state, including the pending exception and private builder. *)
+  Theorem wp_tuple_witness client make fill drop q cell (Φ : val -> iProp Σ) :
+    fntbl_entry client (impl_client_tuple_witness drop fill make) -∗
+    WP Call (Val make) [Val (i2v 1 i64)] {{ v,
+      (⌜v = val_of_loc NULL_loc⌝ ∗ Φ v) ∨
+      ∃ p, ⌜v = val_of_loc p ∧ p.2 ≠ 0⌝ ∗ loc_in_bounds p 0 ∗
+        WP call_three fill p (val_of_loc q) cell {{ status,
+          (⌜status = i2v 0 i32⌝ ∗ Φ v) ∨
+          (⌜status = i2v (-1) i32⌝ ∗ WP call_ptr drop p {{ _, Φ (val_of_loc NULL_loc) }}) }} }} -∗
+    WP call_pair client q cell {{ Φ }}.
+  Proof.
+    iIntros "Hfn Hmake".
+    iApply (wp_pair_local void* "value" "cell" "result" with "Hfn"); [done|done|done|].
+    iIntros (a b m Ha Hb) "Ha Hb Hm". witness_jump. wps_bind.
+    iApply (wp_wand with "Hmake"). iIntros (v) "[[-> H]|H]".
+    - iApply (wps_store _ _ _ PtrOp with "Hm"); first apply val_of_loc_n_length.
+      iIntros (Hm) "Hm". wps_bind. iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm".
+      iApply (wps_if_ptr with "[]"); [apply val_to_of_loc|iApply wp_if_precond_null|].
+      rewrite bool_decide_false; last by intros H; apply H. witness_jump. witness_jump.
+      wps_bind. iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm". witness_close Ha Hb Hm.
+    - iDestruct "H" as (p [-> Hnz]) "[#Hp Hfill]".
+      iApply (wps_store _ _ _ PtrOp with "Hm"); first apply val_of_loc_n_length.
+      iIntros (Hm) "Hm". wps_bind. iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm".
+      iApply (wps_if_ptr with "[]"); [apply val_to_of_loc|by iApply wp_if_precond_alloc|].
+      rewrite bool_decide_true; last by intros ->. witness_jump. wps_bind.
+      iApply wp_left_operand. iApply wp_call_bind. iApply @wp_value. simpl.
+      iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm".
+      iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+      iApply (wp_ptr_local _ _ _ Hb with "Hb"). iIntros "Hb".
+      iApply (wp_wand with "Hfill"). iIntros (r) "[[-> H]|[-> H]]".
+      + iApply (wp_int_lt _ _ _ 0 0); [done|done|]. iNext.
+        iApply (wps_if _ _ _ _ _ _ _ 0); first done. witness_jump. witness_jump.
+        wps_bind. iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm". witness_close Ha Hb Hm.
+      + iApply (wp_int_lt _ _ _ (-1) 0); [done|done|]. iNext.
+        iApply (wps_if _ _ _ _ _ _ _ 1); first done. witness_jump. wps_bind.
+        iApply (wp_call_pointer _ _ _ _ Hm with "Hm"). iIntros "Hm".
+        iApply (wp_wand with "H"). iIntros (u) "H".
+        iApply wps_exprs. iApply step_fupd_intro; first done. iNext. witness_close Ha Hb Hm.
+  Qed.
+End Witness.

@@ -82,7 +82,7 @@ assert shared == (first,)
 # The destructor runs while the tuple remains private. It observes slot
 # zero by borrowing the exact pointer that the replacement just stored.
 def check_tuple_observer(build, value, *, immortal=False):
-    seen = ctypes.c_void_p()
+    seen = ctypes.c_void_p(1)
     initial = sys.getrefcount(value)
     result = build(value, ctypes.byref(seen))
     assert type(result) is tuple and len(result) == 1 and result[0] is value
@@ -93,8 +93,8 @@ def check_tuple_observer(build, value, *, immortal=False):
     assert sys.getrefcount(value) == initial
 
 
-# Compare the native GC inspection path with the generated setup client.
-for build in (lib.inspect_tuple_replace, lib.inspect_tuple_setup):
+# Compare the native GC inspection path with the generated builder.
+for build in (lib.inspect_tuple_replace, lib.client_tuple_witness):
     build.argtypes = [ctypes.py_object, ctypes.POINTER(ctypes.c_void_p)]
     build.restype = ctypes.py_object
     for value in (object(), [], {"replacement": 5}):
