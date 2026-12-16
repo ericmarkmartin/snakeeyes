@@ -106,7 +106,7 @@ Section Refinements.
   Qed.
 
   Lemma exact_length x header family items k n :
-    (match k with StoredLength => length items | Override answer => answer end) = n ->
+    slot_count k (length items) = Some n ->
     (Z.of_nat n <= limit)%Z ->
     typed model γ δ objects sequence_extra (aliases x header family items (Some k))
       (ReturnLength 1) (observed (λ out, out = Returned (Z.of_nat n))).
@@ -117,8 +117,8 @@ Section Refinements.
     - iIntros (w) "Hw Henv". iEval (rewrite alias_evidence) in "Henv".
       iDestruct "Henv" as "[Hpub %Hslot]".
       iDestruct (observe_sequence with "Hw Hpub") as %[Hvalid Hrow].
-      iPureIntro. rewrite -Hn. exact (published_length limit fault w x header family items k
-        Hvalid Hrow Hslot).
+      iPureIntro. exact (published_number limit fault w x header family items k n
+        Hvalid Hrow Hslot Hn).
     - iIntros (w out after Hpre Hstep) "_". apply size_exact in Hstep as [-> _].
       iPureIntro. rewrite Hpre. by apply checked_value.
   Qed.

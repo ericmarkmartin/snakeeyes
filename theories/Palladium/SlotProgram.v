@@ -51,7 +51,8 @@ End Scalar.
 Definition slot_code k : named string hook :=
   NCopy "alias" "self" (NCall InspectRecord "alias"
     (match k with StoredLength => NReturnLength "alias"
-                | Override n => NReturnConstant (Z.of_nat n) end)).
+                | Override n => NReturnConstant (Z.of_nat n)
+                | RaisingLength => NCall AbortCall "alias" (NReturnConstant 0) end)).
 
 Section Slot.
   Context `{Countable Id}.
@@ -66,6 +67,7 @@ Section Slot.
     match k with
     | StoredLength => length_result (inspect_length limit fault w x)
     | Override n => Returned (Z.of_nat n)
+    | RaisingLength => Raised fault
     end.
 
   Lemma slot_live w x k : effective_slot w x = Some k -> live (objects w) x.
@@ -82,7 +84,8 @@ Section Slot.
     eapply computes_copy with (x := x); first done.
     eapply computes_call with (x := x) (after := w); [done|done| |].
     - by intros r after [_ Hstep].
-    - destruct k as [|n]; last apply computes_constant.
+    - destruct k as [|n|]; [|apply computes_constant|].
+      2: { eapply computes_raising_call with (x := x); done. }
       rewrite /raw_length. set (r := inspect_length limit fault w x).
       have -> : pending_error (length_result r) = pending_error r by destruct r.
       eapply computes_length with (x := x) (r := r); [done|by apply size_exact|].
@@ -100,7 +103,7 @@ Section Slot.
     effective_slot w x = Some k ->
     convert_scalar limit fault (raw_length k x w) = slot_result limit fault k x w.
   Proof.
-    intros Hslot. destruct k as [|n]; last apply pack_natural.
+    intros Hslot. destruct k as [|n|]; [|apply pack_natural|done].
     rewrite /raw_length /inspect_length Hslot /slot_result.
     destruct (SequenceStorage.payloads _ !! x) as [[header [family slots|family items]]|];
       try done. apply pack_checked.

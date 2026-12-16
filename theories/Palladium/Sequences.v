@@ -6,7 +6,18 @@ From SnakeEyes.Palladium Require Import Language.
 (* An instance of the untyped machine. A single table summarizes the
    effective slot of each class. Having tuple storage alone never
    selects a slot. *)
-Inductive length_slot := StoredLength | Override (answer : nat).
+Inductive length_slot := StoredLength | Override (answer : nat) | RaisingLength.
+
+(* A known method can fail without returning a numeric candidate.
+   This is separate from a missing slot, an unknown effective method
+   and a candidate that exceeds the configured result bound. *)
+Definition slot_count (k : length_slot) (stored : nat) : option nat :=
+  match k with
+  | StoredLength => Some stored
+  | Override n => Some n
+  | RaisingLength => None
+  end.
+
 Inductive hook := Keep | Install (slot : length_slot) | Reconfigure | AppendSelf | AbortCall
   | ClearList | InspectRecord | MayFail | TryAppendSelf.
 
@@ -40,8 +51,15 @@ Section Model.
     | right _ => Raised fault
     end.
 
+  Definition checked_slot k stored :=
+    match slot_count k stored with
+    | Some n => checked_length n
+    | None => Raised fault
+    end.
+
   Definition slot_result k x w :=
     match k with
+    | RaisingLength => Raised fault
     | Override n => checked_length n
     | StoredLength =>
         match payloads (storage w) !! x with
@@ -115,11 +133,12 @@ Section Model.
   Lemma inspection_failure w x e : inspect_length w x = Raised e -> e = fault.
   Proof.
     rewrite /inspect_length. destruct (effective_slot w x) as [k|]; last by intros [= <-].
-    rewrite /slot_result. destruct k as [|n].
+    rewrite /slot_result. destruct k as [|n|].
     - destruct (payloads (storage w) !! x) as [[header [family slots|family items]]|];
         try by intros [= <-].
       rewrite /checked_length. destruct (decide _); by intros [= <-].
     - rewrite /checked_length. destruct (decide _); by intros [= <-].
+    - by intros [= <-].
   Qed.
 
   Lemma checked_value n :
@@ -140,12 +159,22 @@ Section Model.
     consistent (storage w) ->
     payloads (storage w) !! x = Some (header,Published family items) ->
     slots w !! sequence_class header = Some k ->
-    inspect_length w x =
-      checked_length (match k with StoredLength => length items | Override n => n end).
+    inspect_length w x = checked_slot k (length items).
   Proof.
     intros Hvalid Hrow Hslot.
     destruct (class_from_payload w x header family items Hvalid Hrow) as (d & Hd & Hclass).
     rewrite /inspect_length /effective_slot Hd Hclass Hslot /slot_result. by rewrite Hrow; destruct k.
+  Qed.
+
+  Lemma published_number w x header family items k n :
+    consistent (storage w) ->
+    payloads (storage w) !! x = Some (header,Published family items) ->
+    slots w !! sequence_class header = Some k ->
+    slot_count k (length items) = Some n ->
+    inspect_length w x = checked_length n.
+  Proof.
+    intros Hvalid Hrow Hslot Hcount.
+    by rewrite (published_length w x header family items k Hvalid Hrow Hslot) /checked_slot Hcount.
   Qed.
 
   Lemma install_effect w x header family items k :

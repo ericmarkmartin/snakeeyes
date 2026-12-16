@@ -97,7 +97,7 @@ Section Access.
      entire environment because this length profile preserves its world. *)
   Lemma bind_share Γ zs i x q header family items k n next Q :
     Γ !! i = Some (x,view q header family items (Some k)) ->
-    (match k with StoredLength => length items | Override answer => answer end) = n ->
+    slot_count k (length items) = Some n ->
     (Z.of_nat n <= limit)%Z ->
     check Γ (Z.of_nat n :: zs) next Q ->
     check Γ zs (BindLength i next) Q.
@@ -109,8 +109,8 @@ Section Access.
       iDestruct (local_refinement _ _ _ _ _ Hi with "Henv") as "[Hpub %Hslot]".
       iEval (rewrite state_store) in "Hw". iDestruct "Hw" as (rs) "[Hs _]".
       iDestruct (payload_lookup with "Hs Hpub") as %Hrow. iDestruct "Hs" as "[%Hvalid _]".
-      iPureIntro. rewrite (published_length limit fault w x header family items k Hvalid Hrow Hslot)
-        Hn (checked_value limit fault n Hbound). done.
+      iPureIntro. rewrite (published_number limit fault w x header family items k n Hvalid Hrow Hslot Hn)
+        (checked_value limit fault n Hbound). done.
     - done.
     - by intros z ->.
   Qed.

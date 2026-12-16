@@ -11,7 +11,7 @@ From SnakeEyes.Examples.ListPop Require Import Code Hit Protected MeasuredMethod
   ReserveModel RetryCall SelfMeasurement BuiltIn Observation FastAlias Method ClearReserve.
 
 From SnakeEyes.Palladium Require Import PopBootstrap PopCallerExamples RetryExamples.
-From SnakeEyes.Examples.ListPop Require Import RetryAlias.
+From SnakeEyes.Examples.ListPop Require Import RetryAlias RetryRejected RejectedLength.
 
 Section Trial.
   Local Open Scope nat_scope.
@@ -64,5 +64,28 @@ Section Trial.
     - by apply outer_start.
     - by apply nested_other.
     - by rewrite Hclass.
+  Qed.
+  (* The subclass in check_retry uses an installed raising slot.
+     Both a final refusal and a successful removal followed by slot
+     failure leave a pending MemoryError. *)
+  Definition rejecting_trial_result fn :=
+    retry_rejection token γ η ptr outside resident o g d t interp cls mt effects base
+      3 3 [] [4] hd (retry_world 3) (-2)%Z (λ _ _, 5) (λ _ e, e = 5) hd [] 5 rejecting_methods fn.
+
+  Theorem wp_retry_error_trial client retry clear pop measure dec env table fn p iv :
+    signed_blocks token -> (∀ z s, on_item_release effects z s s) ->
+    (0 < outside 3)%nat -> val_to_Z iv ssize_t = Some (-2)%Z ->
+    fntbl_entry client (impl_client_retry_length measure dec retry) -∗
+    fntbl_entry retry (impl_client_retry_pop clear pop) -∗
+    reserve_clear_entries o g d t interp cls mt clear -∗
+    program pop dec -∗ reject_entries o g d env measure fn -∗
+    methods SeqMethods (ptr 1) table -∗ method SeqMethods table (Some fn) -∗
+    receiver p 3 -∗ runtime (retry_world 3) None -∗ high -∗
+    WP call_index client p iv {{ rejecting_trial_result fn p }}.
+  Proof.
+    intros Hsigned Hsame Hpos Hi. destruct (trial_closed 3 (or_introl eq_refl)) as (_ & _ & Hlive).
+    by apply (wp_retry_rejected token γ η ptr outside resident o g d t interp cls mt
+      effects base 3 3 [] [4] hd (retry_world 3) (-2)%Z (λ _ _, 5) (λ _ e, e = 5) hd [] 5
+      rejecting_methods fn client retry clear pop measure dec env table p iv Hsigned Hsame Hpos).
   Qed.
 End Trial.

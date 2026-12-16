@@ -2,7 +2,7 @@ From Stdlib Require Import ZArith.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Indexed SequenceStorage Result CheckGraph.
 From SnakeEyes.Palladium Require Import Language Sequences Examples PopBootstrap PopCallerExamples
-  PopPositionCases PopPositionSafety RetryTrace RetryBehavior.
+  PopPositionCases PopPositionSafety PopObserved RetryTrace RetryBehavior.
 
 (* Lists 3 and 7 share one class. In [y,4], the first element can
    name either the receiver or the independent empty list. *)
@@ -14,6 +14,7 @@ Definition retry_heap y : object_heap nat :=
 Definition retry_world y :=
   storage (nested_start (retry_heap y) ∅ 3 y nested_header nested_header [y;4] []).
 Definition retry_methods : gmap nat length_slot := {[1 := StoredLength]}.
+Definition rejecting_methods : gmap nat length_slot := {[1 := RaisingLength]}.
 Definition retry_value (y : nat) := if decide (3 = y) then 1%Z else 0%Z.
 
 Section Trial.
@@ -63,25 +64,42 @@ Section Trial.
     - by right.
   Qed.
 
-  (* Here the selected class has no length slot. The missing method
-     after a successful pop and a pair of failed deletions both cost
-     six steps and raise the reserved fault. The stores differ. *)
-  Theorem same_cost_and_error :
-    run ∅ 6 (Raised 5) (SequenceState changed ∅) ∧
-    run ∅ 6 (Raised 5) (SequenceState initial ∅) ∧ changed ≠ initial.
+  (* Failure of the selected method after a first-attempt commit and
+     two failed deletions both cost six steps and raise the same
+     reserved fault. Only the committed execution removes the cell. *)
+  Lemma failing_trial table :
+    row_length limit 5 table chosen.1 chosen.2 = Raised 5 ->
+    run table 6 (Raised 5) (SequenceState changed table) ∧
+    run table 9 (Raised 5) (SequenceState changed table) ∧
+    run table 6 (Raised 5) (SequenceState initial table) ∧ changed ≠ initial.
   Proof.
-    destruct trial_closed as (Hclosed & Hconsistent & Hlive).
-    have Hcheck : behavior ∅ (Raised 5).
-    { have H := checked_retry 3 y nested_header nested_header [] [4] [] limit 5 ∅ initial (-2)%Z
-        true Hclosed Hconsistent ltac:(apply outer_start) ltac:(apply nested_other) Hlive eq_refl.
-      by destruct Hy as [-> | ->]. }
+    intros Herror. destruct trial_closed as (Hclosed & Hconsistent & Hlive).
+    have Hcheck : behavior table (Raised 5).
+    { rewrite -Herror. apply checked_retry; [done|done|apply outer_start|apply nested_other|done|done]. }
     destruct Hcheck as (_ & _ & Hexact). split.
     - apply Hexact. left. split; first by left. done.
-    - split; first by apply Hexact; right.
+    - split; first by apply Hexact; left; split; first right.
+      split; first by apply Hexact; right.
       have Hshort : payloads changed !! 3 = Some (nested_header, Published ListPayload [4])
         by rewrite /changed_world /put_payload /= lookup_insert_eq.
       have Hlong : payloads initial !! 3 = Some (nested_header, Published ListPayload [y;4])
         by apply outer_start.
       by intros Heq; rewrite Heq Hlong in Hshort.
   Qed.
+
+  Theorem same_cost_and_error :
+    run ∅ 6 (Raised 5) (SequenceState changed ∅) ∧
+    run ∅ 6 (Raised 5) (SequenceState initial ∅) ∧ changed ≠ initial.
+  Proof.
+    have Herror : row_length limit 5 ∅ chosen.1 chosen.2 = Raised 5
+      by rewrite /row_length lookup_empty.
+    destruct (failing_trial ∅ Herror) as (Hone & _ & Htwo & Hneq). done.
+  Qed.
+
+  Theorem rejecting_trial :
+    run rejecting_methods 6 (Raised 5) (SequenceState changed rejecting_methods) ∧
+    run rejecting_methods 9 (Raised 5) (SequenceState changed rejecting_methods) ∧
+    run rejecting_methods 6 (Raised 5) (SequenceState initial rejecting_methods) ∧
+    changed ≠ initial.
+  Proof. apply failing_trial. by destruct Hy as [-> | ->]. Qed.
 End Trial.

@@ -11,8 +11,7 @@ From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typ
 Definition predicts_length {Id} (limit : Z) (fault : Id) (items : list Id)
     (known : option length_slot) (out : outcome Id) :=
   match known with
-  | Some k => out = length_result (checked_length limit fault
-      (match k with StoredLength => length items | Override n => n end))
+  | Some k => out = length_result (checked_slot limit fault k (length items))
   | None => match out with
             | Returned z => (0 <= z <= limit)%Z
             | Raised e => e = fault

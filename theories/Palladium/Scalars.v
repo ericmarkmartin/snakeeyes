@@ -49,7 +49,7 @@ Section Values.
   Qed.
 
   Lemma bind_known x header family items k zs next Q n :
-    (match k with StoredLength => length items | Override answer => answer end) = n ->
+    slot_count k (length items) = Some n ->
     (Z.of_nat n <= limit)%Z ->
     check (aliases γ η x header family items (Some k)) (Z.of_nat n :: zs) next Q ->
     check (aliases γ η x header family items (Some k)) zs (BindLength 1 next) Q.
@@ -59,8 +59,8 @@ Section Values.
     - iIntros (w) "Hw Henv". iEval (rewrite alias_evidence) in "Henv".
       iDestruct "Henv" as "[Hpub %Hslot]".
       iDestruct (observe_sequence with "Hw Hpub") as %[Hvalid Hrow]. iPureIntro.
-      rewrite (published_length limit fault w x header family items k Hvalid Hrow Hslot)
-        Hn (checked_value limit fault n Hbound). done.
+      rewrite (published_number limit fault w x header family items k n Hvalid Hrow Hslot Hn)
+        (checked_value limit fault n Hbound). done.
     - done.
     - by intros z ->.
   Qed.

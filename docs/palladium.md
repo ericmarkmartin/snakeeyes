@@ -557,6 +557,7 @@ own interval. A write through any alias updates the common facts.
 | Preserving call | 2 | 2 |
 | Append the list to itself | 3 | Bounded result or exception |
 | Install an override returning 7 | 7 | Bounded result or exception |
+| Install a method that always raises | Exception only | Bounded result or exception |
 | Arbitrarily change slot dispatch | Bounded result or exception | Bounded result or exception |
 
 The second policy retains facts outside the callback's write footprint.
@@ -893,15 +894,15 @@ table supplies the effects needed to prove the result.
 ### Executing a length method
 
 [SlotProgram.v](../theories/Palladium/SlotProgram.v) gives the selected
-length slot its own named code. It copies the receiver, calls a
-primitive through that alias and returns either the stored length or
-a constant override. The stored case delegates to the primitive
-sequence model. [NamedEvaluation.v](../theories/Palladium/NamedEvaluation.v)
+length slot its own named code. It copies the receiver and calls a
+primitive through that alias. The final instruction reads the stored
+length, returns a constant override or invokes a raising callback.
+The stored case delegates to the primitive sequence model. [NamedEvaluation.v](../theories/Palladium/NamedEvaluation.v)
 proves that these three instructions run safely and that every
 completed execution has the stated result and final world.
 
-The method returns a scalar before the runtime checks its sign and
-upper bound. An override of 7 on a two-element tuple returns 7 even
+On normal return the method supplies a scalar before the runtime
+checks its sign and upper bound. An override of 7 on a two-element tuple returns 7 even
 if the runtime limit is 6. In that case the caller sees an exception.
 The example uses one reserved error object for conversion failures.
 Converting arbitrary objects through `__index__` remains outside this
@@ -910,7 +911,14 @@ profile.
 [SlotBinding.v](../theories/Palladium/SlotBinding.v) installs the body
 and proves equivalence with the shared Iris length contract. The proof
 uses the effective slot in the current world. If the slot is absent
-there is no body invocation.
+there is no body invocation. A class with `RaisingLength` has a
+[method body](../theories/Palladium/SelectedSlot.v) that sets the
+pending fault directly. It produces no numeric candidate for conversion.
+[RaisingExamples.v](../theories/Palladium/RaisingExamples.v) checks
+installation through an alias. Two distinct lists sharing a class
+both acquire the raising method. A list of a different class keeps its
+own length. A scalar saved before installation still holds its value.
+
 [SlotExamples.v](../theories/Palladium/SlotExamples.v) combines this
 implementation with a named callback body, preserving the checked
 result of the retry program.
@@ -1492,10 +1500,11 @@ proves the table and equality of possible results and stores with one
 attempt under the abstract nondeterministic model. The
 [typing proof](../theories/Palladium/RetryBehavior.v) uses the same
 [executable report](../theories/Palladium/PopCases.v) as a single pop.
-[RetryExamples.v](../theories/Palladium/RetryExamples.v) includes a
-class with no length slot. Dispatch after a first-attempt commit and
-two failed deletions both take six steps and raise the same fault. The
-two states of the receiver still differ.
+[RetryExamples.v](../theories/Palladium/RetryExamples.v) includes both
+a missing slot and an installed raising method. In either case,
+dispatch after a first-attempt commit and two failed deletions both
+take six steps and raise the same fault. The states of the receiver
+still differ.
 
 [Replay.v](../theories/Palladium/Replay.v) derives the schedule from
 the read and update relations. It only needs a successful initial read
@@ -1506,13 +1515,26 @@ schedule to the linked Palladium execution. The
 [consuming C client](../examples/list_pop/RetryCall.v) uses the
 same schedule and invokes the slot on the committed state.
 
-For the [paired stored-length proof](../examples/list_pop/RetryAlias.v)
+[RetryChecked.v](../examples/list_pop/RetryChecked.v) proves that
 the two Palladium executions agree on the result, store and step count.
+On a commit it also supplies an execution of the selected named slot.
+That body’s three internal steps are counted separately from dispatch
+in the caller. The theorem covers a method that preserves the graph
+and agrees with its declared result on the selected object after
+deletion.
+
+For [stored length](../examples/list_pop/RetryAlias.v),
 [RetryTrial.v](../examples/list_pop/RetryTrial.v) specializes the proof
 to `x = [y, b]` and index `-2`. Measuring the removed item returns 1
 when `y is x` and 0 when `y` is a separate empty list. Two failed
 deletions leave the original row and the final exception pointer.
 The two models use the same abstract fault for every reserve handle.
+
+For a [raising slot](../examples/list_pop/RetryRejected.v), every path
+returns `-1` with `MemoryError`. The proof distinguishes the rollback
+from a failed measurement using the published row. The committed
+branch includes the execution of `RaisingLength` alongside the
+generated C method's call to `PyErr_NoMemory`.
 
 The [native tests](../examples/list_pop/check_list_pop.py) include a
 Python method that raises `MemoryError` after removal. The

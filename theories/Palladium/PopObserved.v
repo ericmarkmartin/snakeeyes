@@ -29,7 +29,7 @@ Section Measured.
     match methods !! sequence_class hd with
     | Some StoredLength => length_result (checked_length limit fault (length rows))
     | Some (Override answer) => length_result (checked_length limit fault answer)
-    | None => Raised fault
+    | Some RaisingLength | None => Raised fault
     end.
 
   Definition delivered_length methods rows :=
@@ -44,7 +44,7 @@ Section Measured.
     have Hclass : class_id (sequence_record hd (Published ListPayload rows)) = sequence_class hd.
     { done. }
     rewrite /row_length /inspect_length /effective_slot Hrecord Hclass /slot_result.
-    destruct (slots w !! sequence_class hd) as [[|answer]|]; try done. by rewrite Hrow.
+    destruct (slots w !! sequence_class hd) as [[|answer|]|]; try done. by rewrite Hrow.
   Qed.
 
   Lemma inspect_delivered w rows :

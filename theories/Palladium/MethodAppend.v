@@ -12,7 +12,7 @@ From SnakeEyes.Palladium Require Import Language Execution Binding Resources Typ
 Definition replace_override (tag : nat) (f : hook) (answer : Z) (k : length_slot) :=
   match k with
   | Override n => if decide (n = tag) then Some (f,answer) else None
-  | StoredLength => None
+  | StoredLength | RaisingLength => None
   end.
 
 Lemma override_entry tag f answer :

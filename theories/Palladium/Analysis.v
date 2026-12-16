@@ -112,15 +112,16 @@ Definition count_result (limit : Z) n :=
   if Z.leb (Z.of_nat n) limit then single_value (Z.of_nat n) else only_error.
 
 Definition measure (limit : Z) info :=
-  let answer :=
-    match known_slot info with
-    | Some StoredLength => stored_count info
-    | Some (Override n) => Some n
-    | None => None
-    end in
-  match answer with
-  | Some n => count_result limit n
-  | None => Report (Some (Interval 0 limit)) true
+  let unknown := Report (Some (Interval 0 limit)) true in
+  match known_slot info with
+  | Some StoredLength =>
+      match stored_count info with
+      | Some n => count_result limit n
+      | None => unknown
+      end
+  | Some (Override n) => count_result limit n
+  | Some RaisingLength => only_error
+  | None => unknown
   end.
 
 Lemma count_sound {Id} limit (fault : Id) n :
@@ -150,13 +151,14 @@ Lemma measurement_sound {Id} `{Countable Id} limit (fault : Id) w x header famil
   admits fault (measure limit info) (length_result (inspect_length limit fault w x)).
 Proof.
   intros Hok Hrow Hn Hslot. destruct info as [n [k|]]; last apply unknown_sound.
-  destruct k as [|answer].
+  destruct k as [|answer|].
   - destruct n as [actual|]; last apply unknown_sound.
     simpl in Hn. subst actual.
     rewrite (published_length limit fault w x header family items StoredLength Hok Hrow Hslot).
     apply count_sound.
   - rewrite (published_length limit fault w x header family items (Override answer) Hok Hrow Hslot).
     apply count_sound.
+  - by rewrite (published_length limit fault w x header family items RaisingLength Hok Hrow Hslot).
 Qed.
 
 (* A client may ask for one exact normal return. An interval with a

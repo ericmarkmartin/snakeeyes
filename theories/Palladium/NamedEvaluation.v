@@ -1,6 +1,6 @@
 From Stdlib Require Import ZArith.
 From iris.program_logic Require Import adequacy.
-From SnakeEyes.Runtime Require Import Result Length.
+From SnakeEyes.Runtime Require Import Result Length Effects.
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.Palladium Require Import Language Named NamedRuns.
 
@@ -56,11 +56,16 @@ Section Evaluation.
     intros p state Hstep. inversion Hstep; subst. split; congruence.
   Qed.
 
-  Lemma computes_call xs zs f name x next w after n out τ :
+  (* Selecting a callback result determines both the continuation and
+     the indicator. A raised result bypasses the rest of the frame. *)
+  Lemma computes_invocation xs zs f name x next w r after n out τ :
     fetch name xs = Some x ->
-    invoke_callback m f x w (Returned tt) after ->
-    (∀ r final, invoke_callback m f x w r final -> r = Returned tt ∧ final = after) ->
-    computes (NamedFrame xs zs next) (after,None) n out τ ->
+    invoke_callback m f x w r after ->
+    (∀ other final, invoke_callback m f x w other final -> other = r ∧ final = after) ->
+    computes (match r with
+         | Returned _ => NamedFrame xs zs next
+         | Raised e => NamedFinished (Raised e)
+         end) (after,Effects.pending r) n out τ ->
     computes (NamedFrame xs zs (NCall f name next)) (w,None) (S n) out τ.
   Proof.
     intros Hx Hcall Hunique Hrun.
@@ -71,6 +76,24 @@ Section Evaluation.
       assert (Heq : y = x); [congruence|rewrite Heq in Hact];
       by destruct (Hunique _ _ Hact) as [-> ->]
     end.
+  Qed.
+
+  Lemma computes_call xs zs f name x next w after n out τ :
+    fetch name xs = Some x ->
+    invoke_callback m f x w (Returned tt) after ->
+    (∀ r final, invoke_callback m f x w r final -> r = Returned tt ∧ final = after) ->
+    computes (NamedFrame xs zs next) (after,None) n out τ ->
+    computes (NamedFrame xs zs (NCall f name next)) (w,None) (S n) out τ.
+  Proof. apply (computes_invocation xs zs f name x next w (Returned tt) after). Qed.
+
+  Lemma computes_raising_call xs zs f name x next w e after :
+    fetch name xs = Some x ->
+    invoke_callback m f x w (Raised e) after ->
+    (∀ other final, invoke_callback m f x w other final -> other = Raised e ∧ final = after) ->
+    computes (NamedFrame xs zs (NCall f name next)) (w,None) 1 (Raised e) (after,Some e).
+  Proof.
+    intros Hx Hcall Hunique. eapply computes_invocation; [exact Hx|exact Hcall|exact Hunique|].
+    apply computes_final.
   Qed.
 
   Lemma computes_length xs zs name x w r after :

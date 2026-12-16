@@ -1360,6 +1360,7 @@ theories/Palladium/PopSafety.v
 theories/Palladium/PopThen.v
 theories/Palladium/PopTrace.v
 theories/Palladium/PopWorld.v
+theories/Palladium/RaisingExamples.v
 theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
 theories/Palladium/RelativeExamples.v
@@ -1389,6 +1390,7 @@ theories/Palladium/Safety.v
 theories/Palladium/Scalars.v
 theories/Palladium/Scope.v
 theories/Palladium/ScopeExamples.v
+theories/Palladium/SelectedSlot.v
 theories/Palladium/Sequences.v
 theories/Palladium/ShareExamples.v
 theories/Palladium/SharedLength.v
@@ -1857,6 +1859,8 @@ examples/list_pop/ResizeTrace.v
 examples/list_pop/Retry.v
 examples/list_pop/RetryAlias.v
 examples/list_pop/RetryCall.v
+examples/list_pop/RetryChecked.v
+examples/list_pop/RetryRejected.v
 examples/list_pop/RetryService.v
 examples/list_pop/RetryTrial.v
 examples/list_pop/SelfMeasurement.v
