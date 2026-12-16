@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage SequenceProducts
   Result OccupiedTuple TupleObservation TupleWitness.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Binary Memory FallibleBuild Binding.
+From SnakeEyes.CAPI Require Import OutputBytes Binary Memory FallibleBuild Binding.
 From SnakeEyes.CPython Require Import SequenceCheck ListRuntime TupleCollectModel
   TupleCommit TupleObserver GCTrackFrame CapsuleCheck CapsuleDrop CapsuleTuple CapsuleSetup
   LeafRegistration LeafRetirement LeafAddress CapsuleRegister GCControlState GCType
@@ -47,22 +47,22 @@ Section Refinement.
   Variable push : tuple_push.
 
   Local Notation combined := (list_runtime token γ η ptr outside resident heap).
-  Local Notation result := (witness_result token γ η ptr outside resident effects o g
+  Local Notation result := (witness_result_at token γ η ptr outside resident effects o g
     collecting word env c r t interp error_class mt e).
 
   (* The portable view keeps the output cell, the published row and
      the caller's root on success. Failure exposes the same exception
      through the ordinary runtime, after cancellation has finished. *)
-  Definition witness_post w k y cell :=
+  Definition witness_post_at original w k y cell :=
     build_result (storage_construction effects) (withdraw effects) (witness_step effects w k y)
-      combined (counted_owned γ ptr) TuplePayload [y] (cell ↦|void*|)%I
+      combined (counted_owned γ ptr) TuplePayload [y] (output_bytes void* original cell)
       (λ x, observed ptr cell y ∗ tuple_row γ η ptr effects x [y])%I w.
 
-  Lemma witness_refines w x y flags k cell gcflags pool z b count next v :
+  Lemma witness_refines_at original w x y flags k cell gcflags pool z b count next v :
     is_class (sequence_heap w) k -> new_tuple_at effects w x ->
     let mid := one_hole effects w x in
     on_build_error effects AllocationFailed mid (selected_error interp pool) mid ->
-    result w x y flags k cell gcflags pool z b count next v -∗ witness_post w k y cell v.
+    result original w x y flags k cell gcflags pool z b count next v -∗ witness_post_at original w k y cell v.
   Proof.
     iIntros (Hclass [Hfresh Hcls] mid Herr) "(_ & _ & _ & _ & [Herr | Hok])".
     - iDestruct "Herr" as "(-> & Hcell & Hw & Hheap & _)".
@@ -82,7 +82,7 @@ Section Refinement.
       rewrite separate_reserve. iFrame "Hw". by iExists (tracked_pool pool (ptr x)).
   Qed.
 
-  Theorem wp_client_tuple_witness_api client a N table w x y flags k cell gcflags pool z b count next :
+  Theorem wp_client_tuple_witness_api_at original client a N table w x y flags k cell gcflags pool z b count next :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> new_tuple_at effects w x -> outside x = 0%nat ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
@@ -101,21 +101,25 @@ Section Refinement.
     observer_header o g gcflags -∗ type_flags (ptr cls) flags -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
     witness_cache ptr effects interp x count next -∗ runtime w None -∗ heap pool None -∗
-    controls z -∗ cell ↦|void*| -∗
+    controls z -∗ output_bytes void* original cell -∗
     WP call_pair client (ptr y) cell
-      {{ witness_post w k y cell }}.
+      {{ witness_post_at original w k y cell }}.
   Proof.
     iIntros (Haddr Hk Hcls Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb Herr) "Hentries Htable Hmalloc Hfree Hheader Hflags
       Hbudget Hslot Hcache Hw Hpool Hctrl Hcell".
-    iPoseProof (wp_client_tuple_witness token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt e push client a N table
+    iPoseProof (wp_client_tuple_witness_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt e push original client a N table
       w x y flags k cell gcflags pool z b count next
       Haddr Hk Hcls Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb with
       "Hentries Htable Hmalloc Hfree Hheader Hflags Hbudget Hslot Hcache Hw Hpool Hctrl Hcell")
       as "Hrun".
     iApply (wp_wand with "Hrun"). iIntros (v) "Hresult".
-    by iApply (witness_refines _ _ _ _ _ _ _ _ _ _ _ _ _ Hcls Hnew Herr with "Hresult").
+    by iApply (witness_refines_at original _ _ _ _ _ _ _ _ _ _ _ _ _ Hcls Hnew Herr with "Hresult").
   Qed.
+
+  Definition witness_post := witness_post_at None.
+  Definition witness_refines := witness_refines_at None.
+  Definition wp_client_tuple_witness_api := wp_client_tuple_witness_api_at None.
 End Refinement.

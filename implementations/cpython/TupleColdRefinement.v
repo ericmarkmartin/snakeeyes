@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage SequenceProducts
   Result OccupiedTuple TupleObservation TupleWitness.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Binary Memory FallibleBuild Binding.
+From SnakeEyes.CAPI Require Import OutputBytes Binary Memory FallibleBuild Binding.
 From SnakeEyes.CPython Require Import SequenceCheck ListRuntime TupleCollectModel
   TupleCommit TupleObserver GCTrackFrame CapsuleCheck CapsuleDrop CapsuleTuple CapsuleSetup
   LeafRegistration LeafRetirement LeafAddress CapsuleRegister GCControlState GCType
@@ -47,9 +47,9 @@ Section Refinement.
   Variable e : tuple_drop.
   Variable push : tuple_push.
 
-  Local Notation result := (cold_witness_result token γ η ptr outside resident effects o g
+  Local Notation result := (cold_witness_result_at token γ η ptr outside resident effects o g
     collecting word env c r t interp error_class mt e).
-  Local Notation post := (witness_post token γ η ptr outside resident effects env c r
+  Local Notation post := (witness_post_at token γ η ptr outside resident effects env c r
     t interp error_class mt).
 
   (* The same exception object can be raised at two different points.
@@ -61,9 +61,9 @@ Section Refinement.
       let mid := one_hole effects w x in
       on_build_error effects AllocationFailed mid (selected_error interp pool) mid.
 
-  Lemma cold_witness_refines w y flags k cell gcflags pool z b v :
+  Lemma cold_witness_refines_at original w y flags k cell gcflags pool z b v :
     is_class (sequence_heap w) k -> witness_errors w pool ->
-    result w y flags k cell gcflags pool z b v -∗ post w k y cell v.
+    result original w y flags k cell gcflags pool z b v -∗ post original w k y cell v.
   Proof.
     iIntros (Hclass [Hfirst Hsecond]) "[Hfail|Hallocated]".
     - iDestruct "Hfail" as "(-> & Hcell & Hw & Hheap & _)".
@@ -72,12 +72,12 @@ Section Refinement.
       iFrame "Hcell". iSplit; first by iPureIntro; apply val_to_of_loc.
       rewrite separate_reserve. iFrame "Hw". by iExists (consume_reserve pool).
     - iDestruct "Hallocated" as (x (Hnew & Hout & _)) "(_ & _ & Hresult)".
-      by iApply (witness_refines token γ η ptr outside resident effects o g collecting word
-        env c r t interp error_class mt e w x y flags k cell gcflags pool (after_link z)
+      by iApply (witness_refines_at token γ η ptr outside resident effects o g collecting word
+        env c r t interp error_class mt e original w x y flags k cell gcflags pool (after_link z)
         b 1 NULL_loc v Hclass Hnew (Hsecond x Hnew Hout) with "Hresult").
   Qed.
 
-  Theorem wp_client_tuple_witness_cold_api client a N table w y flags k cell gcflags pool z b :
+  Theorem wp_client_tuple_witness_cold_api_at original client a N table w y flags k cell gcflags pool z b :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> is_class (sequence_heap w) cls ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true ->
@@ -95,20 +95,23 @@ Section Refinement.
     free_callback token ObjectDomain table -∗
     observer_header o g gcflags -∗ miss_metadata interp (ptr cls) flags 1 -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
-    runtime w None -∗ heap pool None -∗ controls z -∗ cell ↦|void*| -∗
+    runtime w None -∗ heap pool None -∗ controls z -∗ output_bytes void* original cell -∗
     WP call_pair client (ptr y) cell
-      {{ post w k y cell }}.
+      {{ post original w k y cell }}.
   Proof.
     iIntros (Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hb Herr) "Hentries Htable Hmalloc Hfree Hheader Hmeta
       Hbudget Hslot Hw Hpool Hctrl Hcell".
-    iPoseProof (wp_client_tuple_witness_cold token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt e push client a N table w y flags k
+    iPoseProof (wp_client_tuple_witness_cold_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt e push original client a N table w y flags k
       cell gcflags pool z b Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease
       Hdrop Hrt Htls Hpush Hruntime Hbase Hn Hinc Hb with
       "Hentries Htable Hmalloc Hfree Hheader Hmeta Hbudget Hslot Hw Hpool Hctrl Hcell")
       as "Hrun".
     iApply (wp_wand with "Hrun"). iIntros (v) "Hresult".
-    by iApply (cold_witness_refines _ _ _ _ _ _ _ _ _ _ Hclass Herr with "Hresult").
+    by iApply (cold_witness_refines_at original _ _ _ _ _ _ _ _ _ _ Hclass Herr with "Hresult").
   Qed.
+
+  Definition cold_witness_refines := cold_witness_refines_at None.
+  Definition wp_client_tuple_witness_cold_api := wp_client_tuple_witness_cold_api_at None.
 End Refinement.

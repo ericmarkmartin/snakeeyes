@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage SequenceProducts
   Result OccupiedTuple TupleObservation.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Memory Binding SavedRetry.
+From SnakeEyes.CAPI Require Import OutputBytes Unary Binary Ternary Memory Binding SavedRetry.
 From SnakeEyes.CPython Require Import Increment SequenceCheck ListRuntime
   TupleCollectModel TupleCommit TuplePrivate TupleObserver GCTrackFrame
   CapsuleCheck CapsuleDrop CapsuleTuple CapsuleSetup LeafRegistration LeafRetirement
@@ -55,14 +55,14 @@ Section Miss.
     t interp e push).
   Local Notation reply := (after_retry r interp error_class).
 
-  Definition cold_attempt w y flags k cell gcflags z b pool :=
-    cold_witness_result token γ η ptr outside resident effects o g collecting word env c r
-      t interp error_class mt e w y flags k cell gcflags pool z b.
+  Definition cold_attempt_at original w y flags k cell gcflags z b pool :=
+    cold_witness_result_at token γ η ptr outside resident effects o g collecting word env c r
+      t interp error_class mt e original w y flags k cell gcflags pool z b.
 
   (* A tuple allocation failure leaves an empty bucket, so the retry
      can make another request. After a capsule allocation failure, the
      retry starts with the exact cached address and its original ticket. *)
-  Theorem wp_client_tuple_retry_cold client make get a N table w y flags k cell gcflags pool z b dst :
+  Theorem wp_client_tuple_retry_cold_at original client make get a N table w y flags k cell gcflags pool z b dst :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> is_class (sequence_heap w) cls ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true ->
@@ -80,17 +80,17 @@ Section Miss.
     free_callback token ObjectDomain table -∗
     observer_header o g gcflags -∗ miss_metadata interp (ptr cls) flags 1 -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
-    runtime w None -∗ heap pool None -∗ controls z -∗ cell ↦|void*| -∗
+    runtime w None -∗ heap pool None -∗ controls z -∗ output_bytes void* original cell -∗
     WP call_three client (ptr y) (val_of_loc cell) dst
       {{ v, ∃ written, saved_cell dst written ∗
-        reply (cold_attempt w y flags k cell gcflags z b) pool written v }}.
+        reply (cold_attempt_at original w y flags k cell gcflags z b) pool written v }}.
   Proof.
     iIntros (Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hb) "Hclient Hdst #Hcold Hwarm Hget #Htable #Hmalloc #Hfree
       Hheader Hmeta Hbudget Hslot Hw Hpool Hctrl Hcell".
     iApply (wp_retry_body with "Hclient Hdst").
-    iPoseProof (wp_client_tuple_witness_cold token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt e push make a N table w y flags k
+    iPoseProof (wp_client_tuple_witness_cold_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt e push original make a N table w y flags k
       cell gcflags pool z b Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease
       Hdrop Hrt Htls Hpush Hruntime Hbase Hn Hinc Hb with
       "Hcold Htable Hmalloc Hfree Hheader Hmeta Hbudget Hslot Hw Hpool Hctrl Hcell")
@@ -98,16 +98,16 @@ Section Miss.
     iApply (wp_wand with "Hrun"). iIntros (v) "[Hfail|Hgot]".
     - iDestruct "Hfail" as "(-> & Hcell & Hw & Hpending & Hctrl & Hheader & Hmeta & Hbudget & Hslot)".
       iApply (retry_recovered with "Hget Hpending"). iIntros "Hpool".
-      by iApply (wp_client_tuple_witness_cold token γ η ptr outside resident effects o s g
-        collecting word env c r t interp error_class mt e push make a N table w y flags k
+      by iApply (wp_client_tuple_witness_cold_at token γ η ptr outside resident effects o s g
+        collecting word env c r t interp error_class mt e push original make a N table w y flags k
         cell gcflags (consume_reserve pool) z b Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease
         Hdrop Hrt Htls Hpush Hruntime Hbase Hn Hinc Hb with
         "Hcold Htable Hmalloc Hfree Hheader Hmeta Hbudget Hslot Hw Hpool Hctrl Hcell").
     - iDestruct "Hgot" as (x (Hnew & Hout & Hnz)) "(Hextent & Hticket & Hres)".
       have Hsecond : (allocations_count (after_link z) + 1) ∈ i32.
       { change (allocations_count z + 1 + 1 ∈ i32). by rewrite -Z.add_assoc. }
-      iPoseProof (retry_cached_result token γ η ptr outside resident effects o s g
-        collecting word env c r t interp error_class mt e push make get a N table w x y flags
+      iPoseProof (retry_cached_result_at token γ η ptr outside resident effects o s g
+        collecting word env c r t interp error_class mt e push original make get a N table w x y flags
         k cell gcflags pool (after_link z) b 1 NULL_loc v Haddr Hk Hclass Hnew Hout Hy Hflag
         Hgc (Hrelease x Hnew Hout) Hdrop Hrt Htls Hpush Hruntime Hbase
         ltac:(change (0 ≤ allocations_count z + 1); lia) Hsecond ltac:(lia) Hb with
@@ -115,4 +115,7 @@ Section Miss.
       iApply (retry_frame with "H"). iIntros (state result) "Hresult".
       iRight. iExists x. iSplit; first done. by iFrame.
   Qed.
+
+  Definition cold_attempt := cold_attempt_at None.
+  Definition wp_client_tuple_retry_cold := wp_client_tuple_retry_cold_at None.
 End Miss.

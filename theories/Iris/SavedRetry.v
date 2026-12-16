@@ -34,6 +34,32 @@ Section Retry.
       owned_result runtime denotes owns out after v ∗
       match out with Returned x => success x | Raised _ => input end)%I.
 
+  (* A failed retry returns the input resources. The caller can use
+     both transitions, even when they raise the same exception. *)
+  Lemma saved_post_failed w saved v :
+    (∀ p, denotes v (Some p) -> False) ->
+    saved_post w saved v -∗
+    ∃ first mid last after,
+      ⌜saved = Some first ∧ attempt w (Raised first) mid ∧ attempt mid (Raised last) after⌝ ∗
+      runtime after (Some last) ∗ input.
+  Proof.
+    iIntros (Hnull) "H". iDestruct "H" as ([x|last] after Htrace) "[[Href Hw] Hextra]".
+    - iDestruct "Href" as (p Hp) "_". by destruct (Hnull p Hp).
+    - apply saved_retry_raised in Htrace. destruct Htrace as (first & mid & Htrace).
+      iExists first, mid, last, after. by iFrame.
+  Qed.
+
+  Lemma saved_post_succeeded w saved v :
+    (denotes v None -> False) ->
+    saved_post w saved v -∗
+    ∃ x after, ⌜saved_retry attempt w saved (Returned x) after⌝ ∗
+      optional_owned denotes owns (Some x) v ∗ runtime after None ∗ success x.
+  Proof.
+    iIntros (Hnonnull) "H". iDestruct "H" as ([x|last] after Htrace) "[[Href Hw] Hextra]".
+    - iExists x, after. by iFrame.
+    - iDestruct "Href" as %Hnull. by destruct (Hnonnull Hnull).
+  Qed.
+
   (* The second call starts after the effects of the first failure.
      Its rule is linear and need only apply at those states. The saved
      exception stays with the caller even when the retry also fails. *)

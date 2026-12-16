@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage SequenceProducts
   Result OccupiedTuple TupleObservation TupleWitness.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Memory Binding SavedRetry.
+From SnakeEyes.CAPI Require Import OutputBytes Unary Binary Ternary Memory Binding SavedRetry.
 From SnakeEyes.CPython Require Import Increment SequenceCheck ListRuntime
   TupleCollectModel TupleCommit TuplePrivate TupleObserver GCTrackFrame
   CapsuleCheck CapsuleDrop CapsuleTuple CapsuleSetup LeafRegistration LeafRetirement
@@ -52,9 +52,9 @@ Section Projection.
 
   Local Notation combined := (list_runtime token γ η ptr outside resident heap).
   Local Notation attempt k y := (λ start, tuple_witness effects start k y).
-  Definition retry_result cell y k w dst :=
+  Definition retry_result_at original cell y k w dst :=
     (saved_output combined (counted_owned γ ptr) (error_owner r interp error_class)
-      (cell ↦|void*|)%I (λ x, observed ptr cell y ∗ tuple_row γ η ptr effects x [y])%I
+      (output_bytes void* original cell) (λ x, observed ptr cell y ∗ tuple_row γ η ptr effects x [y])%I
       (attempt k y) w dst).
   Local Notation warm := (witness_entries o s g collecting word env c r t interp e push).
   Local Notation cold := (cold_witness_entries ptr effects o s g collecting word env c r
@@ -65,7 +65,7 @@ Section Projection.
     let mid := one_hole effects w x in
     on_build_error effects AllocationFailed mid (selected pool) mid.
 
-  Theorem wp_client_tuple_retry_cached_api client make get a N table w x y flags k cell gcflags pool z b count next dst :
+  Theorem wp_client_tuple_retry_cached_api_at original client make get a N table w x y flags k cell gcflags pool z b count next dst :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> new_tuple_at effects w x -> outside x = 0%nat ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
@@ -83,15 +83,15 @@ Section Projection.
     observer_header o g gcflags -∗ type_flags (ptr cls) flags -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
     witness_cache ptr effects interp x count next -∗ runtime w None -∗ heap pool None -∗
-    controls z -∗ cell ↦|void*| -∗
-    WP call_three client (ptr y) (val_of_loc cell) dst {{ retry_result cell y k w dst }}.
+    controls z -∗ output_bytes void* original cell -∗
+    WP call_three client (ptr y) (val_of_loc cell) dst {{ retry_result_at original cell y k w dst }}.
   Proof.
     iIntros (Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb Hfirst Hretry)
       "Hclient Hdst Hentries Hget Htable Hmalloc Hfree Hheader Hflags Hbudget Hslot Hcache
        Hw Hpool Hctrl Hcell".
-    iPoseProof (wp_client_tuple_retry_cached token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt e push client make get a N table
+    iPoseProof (wp_client_tuple_retry_cached_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt e push original client make get a N table
       w x y flags k cell gcflags pool z b count next dst
       Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb with
@@ -104,12 +104,12 @@ Section Projection.
     { apply witness_raised. right. exists x. destruct Hnew. by repeat split. }
     iIntros (state Hstate) "Hresult".
     have Herr : cached_errors w x state by destruct Hstate as [-> | ->].
-    by iApply (witness_refines token γ η ptr outside resident effects o g collecting word
-      env c r t interp error_class mt e w x y flags k cell gcflags state z b count next v
+    by iApply (witness_refines_at token γ η ptr outside resident effects o g collecting word
+      env c r t interp error_class mt e original w x y flags k cell gcflags state z b count next v
       Hclass Hnew Herr with "Hresult").
   Qed.
 
-  Theorem wp_client_tuple_retry_cold_api client make get a N table w y flags k cell gcflags pool z b dst :
+  Theorem wp_client_tuple_retry_cold_api_at original client make get a N table w y flags k cell gcflags pool z b dst :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> is_class (sequence_heap w) cls ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true ->
@@ -129,14 +129,14 @@ Section Projection.
     free_callback token ObjectDomain table -∗
     observer_header o g gcflags -∗ miss_metadata interp (ptr cls) flags 1 -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
-    runtime w None -∗ heap pool None -∗ controls z -∗ cell ↦|void*| -∗
-    WP call_three client (ptr y) (val_of_loc cell) dst {{ retry_result cell y k w dst }}.
+    runtime w None -∗ heap pool None -∗ controls z -∗ output_bytes void* original cell -∗
+    WP call_three client (ptr y) (val_of_loc cell) dst {{ retry_result_at original cell y k w dst }}.
   Proof.
     iIntros (Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hb Hfirst Hretry) "Hclient Hdst Hcold Hwarm Hget Htable Hmalloc
       Hfree Hheader Hmeta Hbudget Hslot Hw Hpool Hctrl Hcell".
-    iPoseProof (wp_client_tuple_retry_cold token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt e push client make get a N table
+    iPoseProof (wp_client_tuple_retry_cold_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt e push original client make get a N table
       w y flags k cell gcflags pool z b dst Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease
       Hdrop Hrt Htls Hpush Hruntime Hbase Hn Hinc Hb with
       "Hclient Hdst Hcold Hwarm Hget Htable Hmalloc Hfree Hheader Hmeta Hbudget Hslot
@@ -148,8 +148,12 @@ Section Projection.
     { apply witness_raised. left. exact (proj1 Hfirst). }
     iIntros (state Hstate) "Hresult".
     have Herr : witness_errors outside effects interp w state by destruct Hstate as [-> | ->].
-    by iApply (cold_witness_refines token γ η ptr outside resident effects o g collecting word
-      env c r t interp error_class mt e w y flags k cell gcflags state z b v
+    by iApply (cold_witness_refines_at token γ η ptr outside resident effects o g collecting word
+      env c r t interp error_class mt e original w y flags k cell gcflags state z b v
       Hclass Herr with "Hresult").
   Qed.
+
+  Definition retry_result := retry_result_at None.
+  Definition wp_client_tuple_retry_cached_api := wp_client_tuple_retry_cached_api_at None.
+  Definition wp_client_tuple_retry_cold_api := wp_client_tuple_retry_cold_api_at None.
 End Projection.

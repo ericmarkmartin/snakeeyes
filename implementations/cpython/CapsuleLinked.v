@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage
   Result OccupiedTuple TupleObservation.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Indexed Array Reference Memory.
+From SnakeEyes.CAPI Require Import OutputBytes Unary Binary Ternary Indexed Array Reference Memory.
 From SnakeEyes.CPython Require Import Increment Immortal SequenceCheck ReservePool ListRows ListRuntime
   TupleCollectModel TupleCommit TuplePrivate TupleSetFrame TupleSet TupleFill TuplePublish
   DropContinuation TupleReentry TupleDisplace IndexError IndexReadApi TupleObserver
@@ -70,7 +70,7 @@ Section Linked.
      Its two configured callbacks are the remaining storage interface.
      The generated destructor executes synchronously inside the second
      SetItem, while the caller still owns the output cell. *)
-  Theorem wp_client_observed_fill_with (F : iProp Σ) client a N table w x y flags k cell gcflags pool z :
+  Theorem wp_client_observed_fill_at original (F : iProp Σ) client a N table w x y flags k cell gcflags pool z :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> new_tuple_at effects w x -> live (sequence_heap w) y ->
     feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
@@ -84,10 +84,10 @@ Section Linked.
     malloc_callback (aligned_ticket token) ObjectDomain table -∗
     free_callback token ObjectDomain table -∗
     observer_header o g gcflags -∗ type_flags (ptr cls) flags -∗
-    building x [None] -∗ runtime w None -∗ controls z -∗ cell ↦|void*| -∗
+    building x [None] -∗ runtime w None -∗ controls z -∗ output_bytes void* original cell -∗
     WP call_three client (ptr x) (val_of_loc (ptr y)) cell
-      {{ setup_result_with token γ η ptr outside resident effects o g collecting word
-        env c r t interp error_class mt F w x y flags k cell gcflags pool z }}.
+      {{ setup_result_at token γ η ptr outside resident effects o g collecting word
+        env c r t interp error_class mt original F w x y flags k cell gcflags pool z }}.
   Proof.
     iIntros (Haddr Hk Hcls Hnew Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hn Hinc)
       "(Hsetup & Hcreate & Hreport & Hschedule & Hmalloc & Hfree)
@@ -97,8 +97,8 @@ Section Linked.
     iAssert (loc_in_bounds (ptr x) 0) as "#Hx".
     { iDestruct "Hb" as "(_ & #Hbound & _)". iApply (loc_in_bounds_shorten with "Hbound"). lia. }
     iPoseProof (wp_free_api with "Hfree Htable Hrelease") as "Hreturn".
-    iApply (wp_setup_from_new_with token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt F client make drop w x y flags k cell gcflags pool z
+    iApply (wp_setup_from_new_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt original F client make drop w x y flags k cell gcflags pool z
       Haddr Hk Hcls Hnew Hy Hflag Hgc Hrelease (eq_trans Hdrop Hrt) Htls Hn with
       "Hfn [$Hsetup $Hreturn] Hflags Hb Hw Hcell Hslot Halive").
     by iApply (wp_capsule_prepared token collecting word env c r t interp error_class mt
@@ -106,6 +106,8 @@ Section Linked.
       a g F sched b get_type pool z N table Hgc Hinc with
       "Hmake Hx Hnew Hdata Hreport Hschedule Hmalloc Htable Halloc Hctrl").
   Qed.
+
+  Definition wp_client_observed_fill_with := wp_client_observed_fill_at None.
 
   Theorem wp_client_observed_fill client a N table w x y flags k cell gcflags pool z :
     address_supply ptr outside w -> ty = ptr k ->

@@ -2866,6 +2866,7 @@ theories/CAPI/OptionalCheck.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/OptionalStatus.v
 theories/CAPI/Output.v
+theories/CAPI/OutputBytes.v
 theories/CAPI/OutputCall.v
 theories/CAPI/OutputCell.v
 theories/CAPI/OutputRelease.v
@@ -5360,6 +5361,9 @@ implementations/cpython/UnicodeMoveGuard.v
 implementations/cpython/UnicodeMoveCache.v
 implementations/cpython/UnicodeMoveRequest.v
 implementations/cpython/UnicodeMoveTrace.v
+implementations/cpython/ReserveIndicator.v
+implementations/cpython/ReserveOutput.v
+implementations/cpython/TupleRetryFailure.v
 implementations/cpython/UnicodeWriteZero.v
 implementations/cpython/UnicodeMoveStore.v
 implementations/cpython/UnicodeMoveRestore.v

@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage SequenceProducts
   Result OccupiedTuple TupleObservation.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Memory Binding SavedRetry.
+From SnakeEyes.CAPI Require Import OutputBytes Unary Binary Ternary Memory Binding SavedRetry.
 From SnakeEyes.CPython Require Import Increment SequenceCheck ListRuntime
   TupleCollectModel TupleCommit TuplePrivate TupleObserver GCTrackFrame
   CapsuleCheck CapsuleDrop CapsuleTuple CapsuleSetup LeafRegistration LeafRetirement
@@ -52,14 +52,14 @@ Section Retry.
   Local Notation entries := (witness_entries o s g collecting word env c r t interp e push).
   Local Notation reply := (after_retry r interp error_class).
 
-  Definition cached_attempt w x y flags k cell gcflags z b count next pool :=
-    witness_result token γ η ptr outside resident effects o g collecting word env c r
-      t interp error_class mt e w x y flags k cell gcflags pool z b count next.
+  Definition cached_attempt_at original w x y flags k cell gcflags z b count next pool :=
+    witness_result_at token γ η ptr outside resident effects o g collecting word env c r
+      t interp error_class mt e original w x y flags k cell gcflags pool z b count next.
 
   (* A capsule failure returns exactly the bucket needed for the next
      attempt. The getter transfers its exception before any new call.
      In particular the second tuple comes from the same address. *)
-  Lemma retry_cached_result make get a N table w x y flags k cell gcflags pool z b count next v :
+  Lemma retry_cached_result_at original make get a N table w x y flags k cell gcflags pool z b count next v :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> new_tuple_at effects w x -> outside x = 0%nat ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
@@ -72,17 +72,17 @@ Section Retry.
     entries make a -∗ take_entries c get -∗ fixed_allocator N rt ObjectDomain table -∗
     malloc_callback (aligned_ticket token) ObjectDomain table -∗
     free_callback token ObjectDomain table -∗
-    cached_attempt w x y flags k cell gcflags z b count next pool v -∗
+    cached_attempt_at original w x y flags k cell gcflags z b count next pool v -∗
     retry_calls (call_pair make (ptr y) cell) get
-      (reply (cached_attempt w x y flags k cell gcflags z b count next) pool) v.
+      (reply (cached_attempt_at original w x y flags k cell gcflags z b count next) pool) v.
   Proof.
     iIntros (Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb) "Hentries Hget Htable Hmalloc Hfree
       (Hheader & Hflags & Hbudget & Hslot & [Hfail|Hok])".
     - iDestruct "Hfail" as "(-> & Hcell & Hw & Hpending & Hctrl & Hcache)".
       iApply (retry_recovered with "Hget Hpending"). iIntros "Hpool".
-      by iApply (wp_client_tuple_witness token γ η ptr outside resident effects o s g
-        collecting word env c r t interp error_class mt e push make a N table
+      by iApply (wp_client_tuple_witness_at token γ η ptr outside resident effects o s g
+        collecting word env c r t interp error_class mt e push original make a N table
         w x y flags k cell gcflags (consume_reserve pool) z b count next
         Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
         Hruntime Hbase Hn Hinc Hcount Hb with
@@ -96,7 +96,7 @@ Section Retry.
       iFrame "Hheader Hflags Hbudget Hslot". by iRight.
   Qed.
 
-  Theorem wp_client_tuple_retry_cached client make get a N table w x y flags k cell gcflags pool z b count next dst :
+  Theorem wp_client_tuple_retry_cached_at original client make get a N table w x y flags k cell gcflags pool z b count next dst :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> new_tuple_at effects w x -> outside x = 0%nat ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
@@ -113,25 +113,29 @@ Section Retry.
     observer_header o g gcflags -∗ type_flags (ptr cls) flags -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
     witness_cache ptr effects interp x count next -∗ runtime w None -∗ heap pool None -∗
-    controls z -∗ cell ↦|void*| -∗
+    controls z -∗ output_bytes void* original cell -∗
     WP call_three client (ptr y) (val_of_loc cell) dst
       {{ v, ∃ written, saved_cell dst written ∗
-        reply (cached_attempt w x y flags k cell gcflags z b count next) pool written v }}.
+        reply (cached_attempt_at original w x y flags k cell gcflags z b count next) pool written v }}.
   Proof.
     iIntros (Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb) "Hclient Hdst #Hentries Hget #Htable #Hmalloc #Hfree
       Hheader Hflags Hbudget Hslot Hcache Hw Hpool Hctrl Hcell".
     iApply (wp_retry_body with "Hclient Hdst").
-    iPoseProof (wp_client_tuple_witness token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt e push make a N table
+    iPoseProof (wp_client_tuple_witness_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt e push original make a N table
       w x y flags k cell gcflags pool z b count next
       Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb with
       "Hentries Htable Hmalloc Hfree Hheader Hflags Hbudget Hslot Hcache Hw Hpool Hctrl Hcell")
       as "Hrun".
     iApply (wp_wand with "Hrun"). iIntros (v) "H".
-    by iApply (retry_cached_result make get a N table w x y flags k cell gcflags pool z b count next v
+    by iApply (retry_cached_result_at original make get a N table w x y flags k cell gcflags pool z b count next v
       Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb with "Hentries Hget Htable Hmalloc Hfree H").
   Qed.
+
+  Definition cached_attempt := cached_attempt_at None.
+  Definition retry_cached_result := retry_cached_result_at None.
+  Definition wp_client_tuple_retry_cached := wp_client_tuple_retry_cached_at None.
 End Retry.

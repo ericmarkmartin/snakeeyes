@@ -47,6 +47,50 @@ Section Save.
   Definition saved_output w dst v :=
     (∃ written, saved_cell dst written ∗ retry_reply w written v)%I.
 
+  (* The caller keeps the initial null word if the first call succeeds,
+     or a new reference when a retry was needed. *)
+  Definition stored_exception dst (saved : option E) : iProp Σ :=
+    match saved with
+    | None => saved_cell dst None
+    | Some first => (∃ u, saved_cell dst (Some u) ∗ exception_reference error (Some first) u)%I
+    end.
+
+  Lemma saved_output_split w dst v :
+    saved_output w dst v -∗ ∃ saved, stored_exception dst saved ∗ final w saved v.
+  Proof.
+    iDestruct 1 as ([u|]) "[Hdst H]".
+    - iDestruct "H" as (first) "[Href H]". iExists (Some first). iFrame "H".
+      iExists u. by iFrame.
+    - iExists None. by iFrame.
+  Qed.
+
+  Lemma saved_output_failed w dst v :
+    val_to_loc v = Some NULL_loc ->
+    saved_output w dst v -∗
+    ∃ first mid last after,
+      ⌜attempt w (Raised first) mid ∧ attempt mid (Raised last) after⌝ ∗
+      stored_exception dst (Some first) ∗ runtime after (Some last) ∗ input.
+  Proof.
+    iIntros (Hv) "H".
+    iDestruct (saved_output_split with "H") as (saved) "[Herr H]".
+    iDestruct (saved_post_failed with "H") as (first mid last after [-> Htrace]) "[Hw Hin]".
+    { intros p [Hp Hnz]. rewrite Hv in Hp. by injection Hp as <-. }
+    iExists first, mid, last, after. by iFrame.
+  Qed.
+
+  Lemma saved_output_succeeded w dst v :
+    val_to_loc v ≠ Some NULL_loc ->
+    saved_output w dst v -∗
+    ∃ saved x after, ⌜saved_retry attempt w saved (Returned x) after⌝ ∗
+      stored_exception dst saved ∗ optional_ref owns (Some x) v ∗ runtime after None ∗ success x.
+  Proof.
+    iIntros (Hv) "H".
+    iDestruct (saved_output_split with "H") as (saved) "[Herr H]".
+    iDestruct (saved_post_succeeded with "H") as (x after Htrace) "(Hown & Hw & Hex)";
+      first exact Hv.
+    iExists saved, x, after. iFrame "Herr Hw Hex". by iSplit.
+  Qed.
+
   (* The first result is loaded from a stack local on success. Only
      nonzero results take this path, so the load preserves its value. *)
   Lemma wp_retry_calls call get w :

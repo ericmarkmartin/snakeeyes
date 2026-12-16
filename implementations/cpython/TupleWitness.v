@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage SequenceProducts
   Result OccupiedTuple TupleObservation.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Memory.
+From SnakeEyes.CAPI Require Import OutputBytes Unary Binary Ternary Memory.
 From SnakeEyes.CPython Require Import Increment SequenceCheck ListRuntime
   TupleCollectModel TupleCommit TuplePrivate TupleObserver GCTrackFrame
   CapsuleCheck CapsuleDrop CapsuleTuple CapsuleSetup LeafRegistration LeafRetirement
@@ -66,10 +66,10 @@ Section Witness.
     (low_count (ptr cls) (max_int u32) ∗ tuple_bucket_cells interp 1 count (ptr x) ∗
       cached_tuple_block (ptr x) (ptr cls) 1 next)%I.
 
-  Definition witness_result w x y flags k cell gcflags pool z b count next v : iProp Σ :=
+  Definition witness_result_at original w x y flags k cell gcflags pool z b count next v : iProp Σ :=
     (observer_header o g gcflags ∗ type_flags (ptr cls) flags ∗ drop_budget t b ∗
       destructor_slot (ptr cls) (td_self e) ∗
-      ((⌜v = val_of_loc NULL_loc⌝ ∗ cell ↦|void*| ∗ runtime w None ∗ recovery pool ∗
+      ((⌜v = val_of_loc NULL_loc⌝ ∗ output_bytes void* original cell ∗ runtime w None ∗ recovery pool ∗
         controls z ∗ witness_cache x count next) ∨
        (∃ old, let allocated := add_leaf old k w in
          let after := remove_leaf old (stage allocated x [y]) in
@@ -94,7 +94,7 @@ Section Witness.
 
   (* From this point on a popped tuple and a newly allocated tuple
      have the same initialized slots, generation links and cleanup code. *)
-  Lemma wp_finish_witness fill drop a N table w x y flags k cell gcflags pool z b count next (Φ : val -> iProp Σ) :
+  Lemma wp_finish_witness_at original fill drop a N table w x y flags k cell gcflags pool z b count next (Φ : val -> iProp Σ) :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> new_tuple_at effects w x -> outside x = 0%nat ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
@@ -114,8 +114,8 @@ Section Witness.
     low_count (ptr cls) (max_int u32) -∗
     tuple_bucket_cells interp 1 (count-1) next -∗ cleared_tuple_block (ptr x) (ptr cls) 1 -∗
     runtime w None -∗ recently_tracked env c r t interp error_class mt pool (ptr x) -∗
-    controls z -∗ cell ↦|void*| -∗
-    (∀ v, witness_result w x y flags k cell gcflags pool z b count next v -∗ Φ v) -∗
+    controls z -∗ output_bytes void* original cell -∗
+    (∀ v, witness_result_at original w x y flags k cell gcflags pool z b count next v -∗ Φ v) -∗
     WP call_three fill (ptr x) (val_of_loc (ptr y)) cell {{ status,
       (⌜status = i2v 0 i32⌝ ∗ Φ (val_of_loc (ptr x))) ∨
       (⌜status = i2v (-1) i32⌝ ∗ WP call_ptr drop (ptr x) {{ _, Φ (val_of_loc NULL_loc) }}) }}.
@@ -127,8 +127,8 @@ Section Witness.
     { rewrite witness_builder. by iFrame. }
     iDestruct "Hfill" as "(Hsetup & Hfn & Hreport & Hschedule & Halloc & Hreturn)".
     iPoseProof (prepare_removal with "Hreport Hrecent") as "Hready".
-    iPoseProof (wp_client_observed_fill_with token γ η ptr outside resident effects o s g
-      collecting word env c r t interp error_class mt (pending pool (ptr x)) fill a N table
+    iPoseProof (wp_client_observed_fill_at token γ η ptr outside resident effects o s g
+      collecting word env c r t interp error_class mt original (pending pool (ptr x)) fill a N table
       w x y flags k cell gcflags (tracked_pool pool (ptr x)) z
       Haddr Hk Hclass Hnew Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hn Hinc with
       "[$Hsetup $Hfn $Hready $Hschedule $Halloc $Hreturn]
@@ -161,7 +161,7 @@ Section Witness.
   (* The generated wrapper obtains the tuple itself. A failed capsule
      allocation leaves the same cached tuple available to a future
      caller, even if the error had to be inserted after the tuple. *)
-  Theorem wp_client_tuple_witness client a N table w x y flags k cell gcflags pool z b count next :
+  Theorem wp_client_tuple_witness_at original client a N table w x y flags k cell gcflags pool z b count next :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> new_tuple_at effects w x -> outside x = 0%nat ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true -> plain_gc_flags gcflags ->
@@ -177,9 +177,9 @@ Section Witness.
     observer_header o g gcflags -∗ type_flags (ptr cls) flags -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
     witness_cache x count next -∗ runtime w None -∗ heap pool None -∗
-    controls z -∗ cell ↦|void*| -∗
+    controls z -∗ output_bytes void* original cell -∗
     WP call_pair client (ptr y) cell
-      {{ witness_result w x y flags k cell gcflags pool z b count next }}.
+      {{ witness_result_at original w x y flags k cell gcflags pool z b count next }}.
   Proof.
     iIntros (Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb) "Hentries Htable Hmalloc Hfree Hheader Hflags
@@ -196,11 +196,15 @@ Section Witness.
     iAssert (loc_in_bounds (ptr x) 0) as "#Harg".
     { iDestruct "Hblock" as "[#Hx _]". iApply (loc_in_bounds_shorten with "Hx"). lia. }
     iFrame "Harg".
-    iApply (wp_finish_witness fill drop a N table w x y flags k cell gcflags pool z b count next _
+    iApply (wp_finish_witness_at original fill drop a N table w x y flags k cell gcflags pool z b count next _
       Haddr Hk Hclass Hnew Hout Hy Hflag Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hcount Hb Hnz with
       "Hfill Hdrop Htable Hmalloc Hfree Hheader Hflags Hbudget Hslot Hcls Hbucket Hblock
        Hw Hrecent Hctrl Hcell").
     by iIntros (v) "$".
   Qed.
+
+  Definition witness_result := witness_result_at None.
+  Definition wp_finish_witness := wp_finish_witness_at None.
+  Definition wp_client_tuple_witness := wp_client_tuple_witness_at None.
 End Witness.

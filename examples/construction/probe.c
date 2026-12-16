@@ -4,6 +4,7 @@
 #include <Python.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 PyObject *client_tuple_witness(PyObject *, void *);
 PyObject *client_tuple_retry(PyObject *, void *, PyObject **);
@@ -47,14 +48,19 @@ static PyObject *run(PyObject *value, PyObject **seen, size_t fail,
 }
 
 /* Hold every available instance to reach the last-resort singleton.
-   Optionally return one instance to the reserve immediately before
-   the failing operation, so its identity is known in either case. */
-static int check(int warm, int reuse, size_t fail, int combined, size_t again)
+   Return up to two in reverse order. The next two addresses are now
+   known even when both errors will be the same singleton. */
+static int check(int warm, int available, size_t fail, int combined, size_t again)
 {
     PyObject *held[RESERVE] = {0};
     PyObject *fallback = NULL, *error = NULL, *second = NULL, *result = NULL;
     PyObject *value = PyList_New(0);
     PyObject *seen = Py_None;
+    unsigned char original[sizeof seen];
+    /* No interpretation of the initial bytes is required. */
+    if (available == 2)
+        memset(&seen, 0xa5, sizeof seen);
+    memcpy(original, &seen, sizeof seen);
     int status = 1;
     if (!value)
         goto done;
@@ -83,9 +89,10 @@ static int check(int warm, int reuse, size_t fail, int combined, size_t again)
         head = (uintptr_t)tuple;
         Py_DECREF(tuple);
     }
-    uintptr_t expected = (uintptr_t)(reuse ? held[0] : fallback);
-    if (reuse)
-        Py_CLEAR(held[0]);
+    uintptr_t expected = (uintptr_t)(available ? held[0] : fallback);
+    uintptr_t expected_second = (uintptr_t)(available > 1 ? held[1] : fallback);
+    for (int i = available; i > 0; --i)
+        Py_CLEAR(held[i - 1]);
 
     Py_ssize_t refs = Py_REFCNT(value);
     result = run(value, &seen, fail, combined ? &error : NULL, again);
@@ -95,28 +102,32 @@ static int check(int warm, int reuse, size_t fail, int combined, size_t again)
         goto done;
     if (!warm)
         head = allocated_tuple;
-    if (!combined) {
-        if (result)
+    if (!combined || again) {
+        /* Same readback as the client_restore_and_check wrapper.
+           Reinstalling cannot discard an old exception here. */
+        if (result || PyErr_Occurred() != PyExc_MemoryError)
             goto done;
-        error = PyErr_GetRaisedException();
-    } else if (again) {
-        /* The one available instance (if any) is now held in error.
-           A second failure must select the last-resort singleton. */
-        if (result)
+        PyErr_SetRaisedException(PyErr_GetRaisedException());
+        if (PyErr_Occurred() != PyExc_MemoryError)
             goto done;
-        second = PyErr_GetRaisedException();
-        if (!second || second != fallback)
-            goto done;
+        if (again) {
+            second = PyErr_GetRaisedException();
+            if (!second || (uintptr_t)second != expected_second ||
+                (available > 1 && !PyObject_GC_IsTracked(second)))
+                goto done;
+        } else {
+            error = PyErr_GetRaisedException();
+        }
     }
     status = 3;
     if (!error || (uintptr_t)error != expected || PyErr_Occurred() ||
-        (reuse && !PyObject_GC_IsTracked(error)))
+        (available && !PyObject_GC_IsTracked(error)))
         goto done;
 
     /* Keep every exception alive. If the last attempt failed, any
        tuple it allocated must already be available for reuse. */
     if (!combined || again) {
-        if (seen != Py_None || Py_REFCNT(value) != refs)
+        if (memcmp(&seen, original, sizeof seen) || Py_REFCNT(value) != refs)
             goto done;
         result = run(value, &seen, 0, NULL, 0);
         if (refused || capsules != 1 || tuples != (head == 0))
@@ -144,8 +155,8 @@ done:
         Py_XDECREF(held[i]);
     Py_XDECREF(value);
     if (status)
-        fprintf(stderr, "tuple witness failed at %d (warm=%d reuse=%d sizes=%zu,%zu combined=%d)\n",
-                status, warm, reuse, fail, again, combined);
+        fprintf(stderr, "tuple witness failed at %d (warm=%d available=%d sizes=%zu,%zu combined=%d)\n",
+                status, warm, available, fail, again, combined);
     return status;
 }
 
@@ -153,20 +164,20 @@ int main(void)
 {
     Py_Initialize();
     int status = 0;
-    for (int reuse = 0; !status && reuse <= 1; ++reuse) {
+    for (int available = 0; !status && available <= 2; ++available) {
         for (int warm = 0; !status && warm <= 1; ++warm) {
             for (int combined = 0; !status && combined <= 1; ++combined) {
                 if (!warm)
-                    status = check(0, reuse, ONE_TUPLE, combined, 0);
+                    status = check(0, available, ONE_TUPLE, combined, 0);
                 if (!status)
-                    status = check(warm, reuse, CAPSULE, combined, 0);
+                    status = check(warm, available, CAPSULE, combined, 0);
             }
             if (!status && !warm)
-                status = check(0, reuse, ONE_TUPLE, 1, ONE_TUPLE);
+                status = check(0, available, ONE_TUPLE, 1, ONE_TUPLE);
             if (!status && !warm)
-                status = check(0, reuse, ONE_TUPLE, 1, CAPSULE);
+                status = check(0, available, ONE_TUPLE, 1, CAPSULE);
             if (!status)
-                status = check(warm, reuse, CAPSULE, 1, CAPSULE);
+                status = check(warm, available, CAPSULE, 1, CAPSULE);
         }
     }
     if (PyErr_Occurred())

@@ -3,7 +3,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects GC Memory Indexed Construction SequenceStorage SequenceProducts
   Result OccupiedTuple TupleObservation.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CAPI Require Import Unary Binary Ternary Memory.
+From SnakeEyes.CAPI Require Import OutputBytes Unary Binary Ternary Memory.
 From SnakeEyes.CPython Require Import Increment SequenceCheck ListRuntime
   TupleCollectModel TupleCommit TuplePrivate TupleObserver GCTrackFrame
   CapsuleCheck CapsuleDrop CapsuleTuple CapsuleSetup LeafRegistration LeafRetirement
@@ -51,7 +51,7 @@ Section Miss.
   Variable e : tuple_drop.
   Variable push : tuple_push.
 
-  Local Notation result := (witness_result token γ η ptr outside resident effects o g
+  Local Notation result := (witness_result_at token γ η ptr outside resident effects o g
     collecting word env c r t interp error_class mt e).
 
   (* The two constructors use one allocation service, initializer and
@@ -70,15 +70,15 @@ Section Miss.
   (* Either tuple creation fails outright, or the new address takes
      the place of the head of a one-element cache. Then success and
      cancellation both retain its 48-byte allocation ticket. *)
-  Definition cold_witness_result w y flags k cell gcflags pool z b v : iProp Σ :=
-    ((⌜v = val_of_loc NULL_loc⌝ ∗ cell ↦|void*| ∗ runtime w None ∗ recovery pool ∗ controls z ∗
+  Definition cold_witness_result_at original w y flags k cell gcflags pool z b v : iProp Σ :=
+    ((⌜v = val_of_loc NULL_loc⌝ ∗ output_bytes void* original cell ∗ runtime w None ∗ recovery pool ∗ controls z ∗
        observer_header o g gcflags ∗ miss_metadata interp (ptr cls) flags 1 ∗
        drop_budget t b ∗ destructor_slot (ptr cls) (td_self e)) ∨
      (∃ x, ⌜new_tuple_at effects w x ∧ outside x = 0%nat ∧ (ptr x).2 ≠ 0⌝ ∗
        instance_extent (ptr cls) tuple_layout ∗ tuple_ticket token 1 (ptr x) ∗
-       result w x y flags k cell gcflags pool (after_link z) b 1 NULL_loc v))%I.
+       result original w x y flags k cell gcflags pool (after_link z) b 1 NULL_loc v))%I.
 
-  Theorem wp_client_tuple_witness_cold client a N table w y flags k cell gcflags pool z b :
+  Theorem wp_client_tuple_witness_cold_at original client a N table w y flags k cell gcflags pool z b :
     address_supply ptr outside w -> ty = ptr k ->
     is_class (sequence_heap w) k -> is_class (sequence_heap w) cls ->
     live (sequence_heap w) y -> feature flags (1 ≪ 26) = true ->
@@ -94,9 +94,9 @@ Section Miss.
     free_callback token ObjectDomain table -∗
     observer_header o g gcflags -∗ miss_metadata interp (ptr cls) flags 1 -∗
     drop_budget t b -∗ destructor_slot (ptr cls) (td_self e) -∗
-    runtime w None -∗ heap pool None -∗ controls z -∗ cell ↦|void*| -∗
+    runtime w None -∗ heap pool None -∗ controls z -∗ output_bytes void* original cell -∗
     WP call_pair client (ptr y) cell
-      {{ cold_witness_result w y flags k cell gcflags pool z b }}.
+      {{ cold_witness_result_at original w y flags k cell gcflags pool z b }}.
   Proof.
     iIntros (Haddr Hk Hclass Htuple Hy Hflag Hplain Hgc Hrelease Hdrop Hrt Htls Hpush
       Hruntime Hbase Hn Hinc Hb) "Hentries #Htable #Hmalloc Hfree Hheader Hmeta
@@ -131,8 +131,8 @@ Section Miss.
       { iDestruct "Hblock" as "[#Hp _]". iApply (loc_in_bounds_shorten with "Hp"). lia. }
       iFrame "Harg".
       iDestruct "Hmeta" as "(Hflags & Hextent & Hcls & Hbucket)".
-      iApply (wp_finish_witness token γ η ptr outside resident effects o s g collecting word
-        env c r t interp error_class mt e push fill drop a N table w x y flags k cell gcflags
+      iApply (wp_finish_witness_at token γ η ptr outside resident effects o s g collecting word
+        env c r t interp error_class mt e push original fill drop a N table w x y flags k cell gcflags
         pool (after_link z) b 1 NULL_loc _ Haddr Hk Hclass Hnew Hout Hy Hflag Hgc
         (Hrelease x Hnew Hout) Hdrop Hrt Htls Hpush Hruntime Hbase
         ltac:(change (0 ≤ allocations_count z + 1); lia) Hsecond ltac:(lia) Hb Hnz with
@@ -140,4 +140,7 @@ Section Miss.
          Hheader Hflags Hbudget Hslot Hcls Hbucket Hblock Hw Hrecent Hctrl Hcell").
       iIntros (v) "Hres". iRight. iExists x. iSplit; first done. by iFrame.
   Qed.
+
+  Definition cold_witness_result := cold_witness_result_at None.
+  Definition wp_client_tuple_witness_cold := wp_client_tuple_witness_cold_at None.
 End Miss.

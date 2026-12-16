@@ -318,6 +318,44 @@ the singleton if the reserve is now empty. The
 return the same portable postcondition. They require the error policy
 to allow both selections. They permit a second failure.
 
+[`wp_retry_from_apis_at`](../examples/construction/ObservedApi.v)
+opens both witness calls using the individual API contracts. The
+constructor, getter, setters and cleanup code are shared. The first
+observer permission is linear. A second permission is needed only
+for a world the first failure can reach. The input loan is returned
+after either outcome.
+
+## Reading the outputs
+
+The [output cell](../theories/CAPI/OutputBytes.v) can carry an optional
+snapshot. Supply `Some old` to the `_at` rules to keep every byte of
+`old` on failure. No pointer decoding is needed. Supplying `None`
+recovers the original writable-storage rules. Success in either case
+returns the pointer observed during the destructor call.
+
+[`saved_output_failed`](../theories/CAPI/SavedRetry.v) uses a null return
+to recover both failing transitions, the first exception in its output
+slot, the current exception in the runtime, and the input resources.
+`saved_output_succeeded` recovers the owned tuple, a clear error
+indicator and the observed input. The exception slot is still null if
+the first call succeeded.
+
+The [concrete failure rules](../implementations/cpython/TupleRetryFailure.v)
+keep the original bytes, the exact [saved reference](../implementations/cpython/ReserveOutput.v)
+and the second pending reference together with the allocation state.
+A cache hit restores the same slot. After starting from an empty
+bucket, the bucket either stays empty or contains the tuple acquired
+during one of the two attempts, with its allocation ticket.
+
+The [inspection proof](../implementations/cpython/ReserveIndicator.v)
+borrows the second instance's type field, reads `MemoryError` and
+restores that field. [`client_restore_and_check`](../examples/integer/integer.c)
+can take and reinstall the pending reference before the read.
+`wp_check_retry_failure` keeps the first instance in the output slot
+throughout. `wp_take_retry_failure` then transfers the second reference
+to the caller and clears the indicator. With an empty reserve, the two
+references have the same address.
+
 ## Testing both allocation failures
 
 The CPython-only [probe](../examples/construction/probe.c) runs in
@@ -327,19 +365,17 @@ result. A full collection clears the tuple cache. The probe either
 leaves it empty or puts a known one-slot tuple at its head.
 
 It refuses the 48-byte tuple request on a miss, or the 80-byte capsule
-request on a miss or hit. Each case runs both with one reserved error
-and with all 16 held, forcing the last-resort singleton. The probe
-checks the pending exception's address, the unchanged cell and the
-input reference count. It keeps the exception alive while retrying.
-After a capsule failure, the retry must use the same tuple address
-without a tuple allocation. It must return the right element and
-borrowed pointer, and dropping the tuple must restore the count.
+request on a miss or hit. The test holds all 16 reserved errors and
+then returns zero, one or two in a known order. This gives the
+expected addresses of both exceptions, including the singleton when
+the reserve runs out. The probe checks the error type before and
+after taking and reinstalling the pending exception. It also checks
+the observer cell byte for byte, using both Python `None` and an
+arbitrary byte pattern as the initial contents.
 
-The probe runs 20 schedules. Six retry in the test harness and six
+The probe runs 30 schedules. Nine retry in the test harness and nine
 exercise a successful retry inside the Limited API wrapper. The other
-eight reject both attempts, checking the saved and pending exceptions
-separately before trying again. They include the case where both
-are the same last-resort singleton. The tests check the original
-contents of the observer cell after failure. The current logical
-postcondition for that cell returns writable storage on failure.
-The separate saved-exception slot has a precise value on every path.
+twelve reject both attempts. After a capsule failure, a later success
+must use the same tuple address without a tuple allocation. It must
+return the right element and borrowed pointer. Dropping the tuple
+must restore the input reference count.
