@@ -19,17 +19,19 @@ Definition echo_table : gmap addr function :=
 
 Definition header_tail := (i2v 0 u32 ++ val_of_loc (handle 1))%list.
 
-Definition echo_start_state n : state :=
-  let bytes := ref_data n header_tail in
+Definition header_state n tail : state :=
+  let bytes := ref_data n tail in
   {| st_heap := {|
        hs_heap := heap_alloc 1200 bytes 14 ∅;
        hs_allocs := <[14 := Allocation 1200 (length bytes) true HeapAlloc]> ∅
      |};
      st_fntbl := echo_table |}.
 
+Definition echo_start_state n := header_state n header_tail.
+
 Lemma echo_installed n : echo_link symbols_here 128 144 (echo_start_state n).
 Proof.
-  unfold echo_link. cbn [symbols_here echo_start_state st_fntbl echo_at increment_at].
+  unfold echo_link. cbn [symbols_here echo_start_state header_state st_fntbl echo_at increment_at].
   unfold echo_table. by simplify_map_eq.
 Qed.
 

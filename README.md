@@ -13,10 +13,9 @@ into Python. It tracks the suspended C frame, object ownership, a class
 mutation and the original exception identity.
 [Repeated reentry](docs/interop.md#repeated-crossings-of-the-language-boundary)
 is verified at arbitrary nesting depth for two generated extensions.
-The repeated calls use abstract imports. In a separate
-[Echo example](docs/interop.md#echo-with-a-physical-reference-count),
-the mixed stack steps through CPython's reference increment and tracks
-the resulting bytes in the object header.
+[The reference count proof](docs/interop.md#nested-calls-with-a-physical-reference-count)
+follows CPython's increment through any number of suspended relays
+and reads the result in the object header after they return.
 
 [Compiled callbacks](docs/compiled-callbacks.md) gives a worked example
 of two lookups in the same machine. A descriptor can remove its class
@@ -95,9 +94,13 @@ connect completed `echo` and `relay` calls to matching stack executions.
 The [CPython specialization](implementations/cpython/StackClients.v)
 uses the extracted reference increment and no-argument call bodies.
 The [nested example](examples/c_functions/NestedSafety.v) executes the
-generated methods with abstract imports. [EchoInstance.v](implementations/cpython/EchoInstance.v)
-installs the generated increment functions for a single call. The
-no-argument dispatch into Python still uses an abstract import.
+generated methods with abstract imports on success and failure.
+[EchoInstance.v](implementations/cpython/EchoInstance.v) installs
+the generated increment functions for a single call.
+[NestedInstance.v](implementations/cpython/NestedInstance.v) keeps
+them installed through reentry and checks the complete final heap for
+one, four and 21 relays. The no-argument dispatch into Python still
+uses an abstract import.
 
 ## Check the proofs
 

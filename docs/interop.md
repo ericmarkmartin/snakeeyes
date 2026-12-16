@@ -454,3 +454,40 @@ empty heap, including the allocation bound and method table.
 [Native tests](../examples/c_functions/check_c_functions.py) exercise
 depths 0, 2 and 20 against CPython and check result identity, reference
 counts and traceback depth.
+
+### Nested calls with a physical reference count
+
+What happens to the argument of `echo` while the relays return?
+[CountedNesting.v](../implementations/cpython/CountedNesting.v) runs the
+successful chain with CPython's increment functions installed. Each
+generated relay suspends two live C parameters when it calls
+`PyObject_CallNoArgs`. That import passes control to the next Python
+frame. The final thunk calls the generated `client_echo` on object 11.
+
+[CountedCall.v](../implementations/cpython/CountedCall.v) relates the
+root returned by Echo to the increment in the header.
+[NestedRoots.v](../implementations/cpython/NestedRoots.v) accounts for
+the original root in the thunk's constant table. The new root passes
+through every caller. [RelayWP.v](../examples/c_functions/RelayWP.v)
+lets each relay release its own two slots on return.
+[`counted_nested_safe`](../implementations/cpython/NestedCountSafety.v)
+then gives a fact about the heap visible to the outermost Python caller.
+At every finite depth, all executions are safe and each return delivers
+the original identity with the updated count, no pending exception and
+no change to the abstract retain log. Stack allocation can still loop.
+
+[NestedWitness.v](../implementations/cpython/NestedWitness.v) constructs
+finite executions by checking proposed stack locations at each call and
+each return. [NestedInstance.v](../implementations/cpython/NestedInstance.v)
+starts with a count of one and checks the entire final heap. The count
+is two, the remaining header bytes are unchanged, and the only other
+changes are records of freed stack allocations.
+
+| Relays | Freed relay slots | Freed Echo and increment slots |
+| ---: | ---: | ---: |
+| 1 | 2 | 7 |
+| 4 | 8 | 7 |
+| 21 | 42 | 7 |
+
+Two negative cases reuse a live relay slot or give Echo a fresh allocation
+identity at a live relay address. The checker rejects both plans.
