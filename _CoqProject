@@ -5530,6 +5530,7 @@ implementations/cpython/UnicodeMoveLoan.v
 implementations/cpython/UnicodeMoveWorker.v
 implementations/cpython/UnicodeMoveReserve.v
 implementations/cpython/UnicodeMoveClient.v
+implementations/cpython/CountedCall.v
 implementations/cpython/MixedEcho.v
 implementations/cpython/MixedEchoSafety.v
 implementations/cpython/EchoInstance.v
@@ -5576,3 +5577,7 @@ implementations/cpython/UnicodeInplaceBindings.v
 implementations/cpython/UnicodeInplaceWorker.v
 implementations/cpython/UnicodeInplaceReserve.v
 implementations/cpython/UnicodeInplaceClient.v
+implementations/cpython/NestedBinding.v
+implementations/cpython/CountedNesting.v
+implementations/cpython/NestedRoots.v
+implementations/cpython/NestedCountSafety.v

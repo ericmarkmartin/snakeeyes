@@ -8,9 +8,9 @@ From SnakeEyes.Iris Require Import Contract Ownership.
 From SnakeEyes.Palladium Require Import Language Execution Binding SequentialWP StackWP
   StackRuns StackProgram StackCallbacks ExpressionHook ExpressionHookOwnership FrameControl CallerWP.
 From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeAdequacy
-  NativeClosed NativeClosedWP NativeWP.
+  NativeClosed NativeStackStorage.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge MixedCallbacks.
-From SnakeEyes.CPython Require Import Increment ReferenceCounts EchoAdequacy.
+From SnakeEyes.CPython Require Import Increment ReferenceCounts EchoAdequacy CountedCall.
 
 Local Open Scope nat_scope.
 
@@ -64,32 +64,19 @@ Section Physical.
   Local Notation refs w rs := (external_count outside (field_heap w) x + multiplicity x rs).
   Local Notation retained := (roots ⊎ {[+ x +]}).
 
-  Definition after_count w log (out : api_result nat nat) (after : observed * state) :=
-    (⌜out = Returned x ∧ after.1 = (w,log) ∧
-       counted_result (address x) n tail (returned x) after.2 ∧
-       count_matches (refs w retained) (incremented n)⌝ ∗
-      object_store γ (field_heap w) retained ∗ root γ x ∗ root γ x)%I.
+  Definition after_count w (log : list nat) :=
+    after_retain ptr γ (field_heap w) roots outside x n (w,log)
+      (counted_result (address x) n tail).
 
   Lemma wp_counted_native w log :
     count_matches (refs w roots) n ->
     token (((w,log),σ),None) -∗ object_store γ (field_heap w) roots -∗ root γ x -∗
     run entry (15,[x]) (frame_reply δ (after_count w log)).
   Proof.
-    iIntros (Hmatch) "Ht Hs Hx". iIntros (ks Φ) "Hk".
-    iApply (wp_dispatch_one p δ _ _ ((w,log),σ) with "Ht"). iIntros "Ht".
-    iApply (wp_closed_native choose_entry python ptr (method_entry ptr syms)
-      (method_import ptr syms record_retain) (reject_call 7) δ _ _ _ _ _ _ _ Hsafe with "Ht").
-    iIntros (v τ Hresult) "Ht". rewrite (proj1 Hresult).
-    iApply (wp_exit choose_entry python ptr (method_entry ptr syms)
-      (method_import ptr syms record_retain) (reject_call 7) δ (Returned x) with "Ht").
-    iIntros "Ht". iApply (sequential_update (stack_sequence p) δ).
-    iMod (root_duplicate with "Hs Hx") as "(Hs & Hx & Hnew)".
-    iModIntro. iApply "Hk". iExists ((w,log),τ). iFrame "Ht".
-    rewrite /after_count. iFrame "Hs Hx Hnew". iPureIntro.
-    split; first done. split; first done. split.
-    - by rewrite -(proj1 Hresult).
-    - rewrite multiplicity_disj_union multiplicity_singleton_eq Nat.add_1_r Nat.add_succ_r.
-      by apply count_increment.
+    intros Hmatch.
+    exact (wp_closed_retain choose_entry python ptr syms record_retain (reject_call 7)
+      δ γ (field_heap w) roots outside x n 15 (w,log) σ _ [] tail eq_refl Hsafe
+      (λ v τ H, proj2 (unwinds_nil _ v τ) H) Hmatch).
   Qed.
 
   (* The caller is the same lowered Python expression used with the
