@@ -177,3 +177,46 @@ of the allocation counter. Exclusive ownership of the new low count
 word rules out aliases with live objects and the private tuple. The
 [GC accounting rule](../implementations/cpython/TransientGC.v) restores
 the count while retaining any collection request made on allocation.
+
+## From allocation to a published tuple
+
+The [fallible construction rule](../theories/Iris/FallibleBuild.v)
+separates three calls. The first creates a private builder. The second
+either finishes it or returns the vacant builder, the caller's inputs
+and an exception. The third consumes that builder in the world left by
+the failed call. It must preserve the pending exception. An error from
+creation itself skips both later calls. The
+[success and failure characterizations](../theories/Runtime/FallibleBuild.v)
+identify which operation produced the result and which state is
+visible to the caller.
+
+[`wp_tuple_witness_api`](../examples/construction/Proof.v) applies the
+rule to the generated C wrapper. Its premises include a contract for
+one use of the observed fill. An ordinary tuple setter alone cannot
+guarantee synchronous invocation of a destructor. In particular a
+runtime that defers finalization would need a separate lifetime
+argument before the observer could borrow this output cell.
+The [C binding](../theories/CAPI/FallibleBuild.v) tests the decoded
+integer status. If the constructor returned a null pointer, the
+wrapper returns its original representation. If cleanup ran, the
+wrapper returns an explicit `NULL`.
+
+[`wp_client_tuple_witness`](../implementations/cpython/TupleWitness.v)
+proves the whole wrapper for CPython when the one-slot tuple cache
+starts with 1–2000 entries. It needs the layout, allocator and release
+conditions above, a fresh identity for the head block, the same
+interpreter and runtime on both paths, and enough recursion budget
+for [immediate tuple destruction](cpython-tuple.md).
+
+| Capsule allocation | Caller receives | Cache and GC state |
+| --- | --- | --- |
+| Succeeds | A new owned reference to the published one-item tuple. The cell contains the exact borrowed item pointer. | One fewer cached tuple. The tuple remains tracked. The temporary capsule has been retired and freed. |
+| Fails | A null pointer, the writable cell and the selected pending `MemoryError`. | The original count, head, next pointer and reusable block. Only [exception recovery](cpython-recovery.md#removing-a-private-tuple-after-reporting-an-error) changes the generation. |
+
+The [refinement proof](../implementations/cpython/TupleWitnessRefinement.v)
+packages these resources as the portable result. It uses the
+[sequence model](../theories/Runtime/TupleWitness.v) with a borrowed
+observer, and requires its error policy to admit the selected
+exception while the tuple still has one hole. The stronger physical
+theorem keeps the exact cache, allocation controls and retirement
+record available. A cache miss remains outside this specialization.

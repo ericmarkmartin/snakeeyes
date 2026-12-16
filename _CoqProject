@@ -749,6 +749,7 @@ theories/Runtime/TupleSet.v
 theories/Runtime/TupleSetCount.v
 theories/Runtime/TupleSnapshot.v
 theories/Runtime/TupleView.v
+theories/Runtime/TupleWitness.v
 theories/Runtime/TypeCall.v
 theories/Runtime/TypeChecks.v
 theories/Runtime/TypeInfo.v
@@ -4878,3 +4879,5 @@ implementations/cpython/BytesConcatRegular.v
 implementations/cpython/BytesConcatSelf.v
 implementations/cpython/BytesConcatFresh.v
 implementations/cpython/BytesConcatReserve.v
+implementations/cpython/TupleWitness.v
+implementations/cpython/TupleWitnessRefinement.v

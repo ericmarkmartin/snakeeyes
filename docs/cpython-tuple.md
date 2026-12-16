@@ -431,6 +431,9 @@ bucket count, GC links, recursion budget and reusable block. This
 lets the caller run it again with the same resources. The native test
 exercises sizes 0–21 twice, a negative size and `sys.maxsize`.
 Only the implementation proof assumes a specific cache state.
+The [tuple witness client](occupied-tuple.md#from-allocation-to-a-published-tuple)
+uses this rollback path after a second, fallible allocation. Reporting
+its error can change the neighbors of the tuple before destruction.
 
 [TupleFill.v](../implementations/cpython/TupleFill.v) checks the real
 count before each store. A hole receives an owned root and its old
