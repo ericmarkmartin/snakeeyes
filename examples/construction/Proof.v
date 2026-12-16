@@ -2,6 +2,10 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Construction.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Branch Ternary Reference Status Stack StackPair IntBranch Construction.
 From SnakeEyes.CAPI Require Import CancelBuild FallibleBuild Binding CheckedPointer.
+From SnakeEyes.Runtime Require Import FallibleBuild.
+From SnakeEyes.Iris Require Import SavedRetry.
+From SnakeEyes.CAPI Require Import SavedRetry Exception.
+From SnakeEyes.Examples.Construction Require Import Retry.
 From SnakeEyes.Examples.Construction Require Import Code Cancel Witness.
 From SnakeEyes.Examples.Construction Require Export Setup.
 Local Open Scope string_scope.
@@ -319,3 +323,37 @@ Section Witness.
       "Hmake Hfill Hdrop Hin Hw").
   Qed.
 End Witness.
+
+Section Retry.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable model : construction_model W O E.
+  Variable reclaim : array_kind -> O -> Z -> W -> W -> Prop.
+  Variable finish : W -> O -> W -> api_result unit E -> W -> Prop.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable owns : loc -> O -> iProp Σ.
+  Variable error : loc -> E -> iProp Σ.
+  Variable input : iProp Σ.
+  Variable success : O -> iProp Σ.
+  Variable y : O.
+  Local Notation build := (λ w, fallible_build model reclaim (finish w) TuplePayload [y] w).
+  Local Notation result w := (build_result model reclaim (finish w) runtime owns
+    TuplePayload [y] input success w).
+
+  (* Each premise can use wp_tuple_witness_api. A retry may begin in a
+     different world, so the finishing rule is indexed by that world. *)
+  Theorem wp_tuple_retry client get make q cell dst w :
+    fntbl_entry client (impl_client_tuple_retry get make) -∗ saved_cell dst None -∗
+    WP call_pair make q cell {{ result w }} -∗
+    (∀ first mid, ⌜build w (Raised first) mid⌝ -∗ input -∗ runtime mid None -∗
+      WP call_pair make q cell {{ result mid }}) -∗
+    get_raised_spec runtime error get -∗ success_test wp_if_precond owns success -∗
+    WP call_three client q (val_of_loc cell) dst
+      {{ saved_output runtime owns error input success build w dst }}.
+  Proof.
+    iIntros "Hfn Hdst Hfirst Hsecond Hget Htest".
+    iApply (wp_retry_body client get make q cell dst
+      (retry_reply runtime owns error input success build w) with "Hfn Hdst").
+    by iApply (wp_retry_calls runtime owns error input success build
+      (call_pair make q cell) get w with "Hfirst Hsecond Hget Htest").
+  Qed.
+End Retry.

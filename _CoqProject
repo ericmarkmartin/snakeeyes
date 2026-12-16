@@ -704,6 +704,7 @@ theories/Runtime/RetryOnce.v
 theories/Runtime/ReturnOrDrop.v
 theories/Runtime/RootDrain.v
 theories/Runtime/SavedIndicator.v
+theories/Runtime/SavedRetry.v
 theories/Runtime/ScalarOrder.v
 theories/Runtime/SchedulePrefix.v
 theories/Runtime/Search.v
@@ -1555,6 +1556,7 @@ theories/Iris/RootedSlot.v
 theories/Iris/RootedTest.v
 theories/Iris/RunLookup.v
 theories/Iris/SavedIndicator.v
+theories/Iris/SavedRetry.v
 theories/Iris/ScalarLoan.v
 theories/Iris/ScalarRetry.v
 theories/Iris/ScalarStatus.v
@@ -2906,6 +2908,7 @@ theories/CAPI/RequiredObject.v
 theories/CAPI/RetainedCache.v
 theories/CAPI/Retry.v
 theories/CAPI/RootPointer.v
+theories/CAPI/SavedRetry.v
 theories/CAPI/Scalar.v
 theories/CAPI/ScalarKey.v
 theories/CAPI/ScalarRetry.v
@@ -3194,6 +3197,7 @@ examples/construction/Code.v
 examples/construction/ObservedApi.v
 examples/construction/Observer.v
 examples/construction/Proof.v
+examples/construction/Retry.v
 examples/construction/Setup.v
 examples/construction/Witness.v
 examples/conversion/BufferCases.v
@@ -5327,3 +5331,9 @@ implementations/cpython/UnicodeResizePrefix.v
 implementations/cpython/UnicodeResizeWrite.v
 implementations/cpython/UnicodeResizeReserve.v
 implementations/cpython/UnicodeResizeClient.v
+implementations/cpython/ReserveTake.v
+implementations/cpython/ReserveRetry.v
+implementations/cpython/ReserveRetryView.v
+implementations/cpython/TupleRetry.v
+implementations/cpython/TupleRetryCold.v
+implementations/cpython/TupleRetryRefinement.v

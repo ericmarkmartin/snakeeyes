@@ -277,6 +277,47 @@ value, followed by invocation and retirement. This is a conditional
 client proof. The CPython implementation proof above independently
 steps through the destructor and its getters.
 
+## Saving the first exception and trying again
+
+The Limited API client [`client_tuple_retry`](../examples/construction/construction.c)
+starts with a separate null output slot for an exception. It calls
+`client_tuple_witness` and returns immediately on success. On failure
+it transfers the pending exception into that slot with
+`PyErr_GetRaisedException` and tries once more.
+
+| First call | Retry | Exception slot | Pending exception |
+| --- | --- | --- | --- |
+| Returns a tuple | Skipped | Null | None |
+| Raises `e` | Returns a tuple | Owned reference to `e` | None |
+| Raises `e` | Raises `f` | Owned reference to `e` | `f` |
+
+The two errors can be the same object. In that case there are still
+two ownership obligations. A caller must eventually consume the
+reference it takes from the output slot.
+
+The [runtime relation](../theories/Runtime/SavedRetry.v) retains the
+first error's identity and starts the second call in the state left
+by the failure. Taking the error requires no release callback.
+Forgetting the identity gives the existing retry-once relation with
+an identity transition between attempts. The [Iris rule](../theories/Iris/SavedRetry.v)
+requires just one proof of the second invocation for the states
+reachable by failure. The [client proof](../examples/construction/Proof.v)
+uses the [C binding](../theories/CAPI/SavedRetry.v) to check the branch
+and store in the [generated wrapper](../examples/construction/Retry.v).
+
+The CPython proofs follow both attempts and the
+[exception getter](../implementations/cpython/ReserveTake.v). If the
+first call [popped a tuple](../implementations/cpython/TupleRetry.v),
+the retry uses that exact address. If the call
+[started with an empty cache](../implementations/cpython/TupleRetryCold.v),
+only failure of tuple allocation can require another tuple allocation.
+An error inserted into the GC list remains tracked while the retry
+runs. A second failure selects the next free error, falling back to
+the singleton if the reserve is now empty. The
+[two refinement theorems](../implementations/cpython/TupleRetryRefinement.v)
+return the same portable postcondition. They require the error policy
+to allow both selections. They permit a second failure.
+
 ## Testing both allocation failures
 
 The CPython-only [probe](../examples/construction/probe.c) runs in
@@ -293,3 +334,12 @@ input reference count. It keeps the exception alive while retrying.
 After a capsule failure, the retry must use the same tuple address
 without a tuple allocation. It must return the right element and
 borrowed pointer, and dropping the tuple must restore the count.
+
+The probe runs 20 schedules. Six retry in the test harness and six
+exercise a successful retry inside the Limited API wrapper. The other
+eight reject both attempts, checking the saved and pending exceptions
+separately before trying again. They include the case where both
+are the same last-resort singleton. The tests check the original
+contents of the observer cell after failure. The current logical
+postcondition for that cell returns writable storage on failure.
+The separate saved-exception slot has a precise value on every path.

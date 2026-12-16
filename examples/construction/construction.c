@@ -101,3 +101,16 @@ int client_tuple_cancel(Py_ssize_t value)
     }
     return -1;
 }
+
+/* saved starts empty. On a failure, take the pending exception into
+   that slot and retry with the same input. The caller owns the saved
+   exception even if the second call also fails. */
+PyObject *client_tuple_retry(PyObject *value, void *cell, PyObject **saved)
+{
+    PyObject *result = client_tuple_witness(value, cell);
+    if (result) {
+        return result;
+    }
+    *saved = PyErr_GetRaisedException();
+    return client_tuple_witness(value, cell);
+}

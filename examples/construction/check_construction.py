@@ -112,3 +112,19 @@ for build in (lib.inspect_tuple_replace, lib.client_tuple_witness):
     # Immortal counts need not change when a new reference is acquired.
     for value in (None, True, 42):
         check_tuple_observer(build, value, immortal=True)
+
+# An immediate success never transfers an exception to the output slot.
+retry = lib.client_tuple_retry
+retry.argtypes = [ctypes.py_object, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p)]
+retry.restype = ctypes.py_object
+
+
+def retry_once(value, seen):
+    saved = ctypes.c_void_p()
+    result = retry(value, seen, ctypes.byref(saved))
+    assert saved.value is None
+    return result
+
+
+for value in (object(), [], {}, None, True, 42):
+    check_tuple_observer(retry_once, value, immortal=value is None or type(value) in (bool, int))
