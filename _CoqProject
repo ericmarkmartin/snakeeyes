@@ -845,6 +845,7 @@ theories/Iris/BuildMap.v
 theories/Iris/BuildNull.v
 theories/Iris/BuildNullable.v
 theories/Iris/BuildParse.v
+theories/Iris/BuildParseRun.v
 theories/Iris/BuildPlan.v
 theories/Iris/BuildReader.v
 theories/Iris/BuildScalar.v
@@ -3135,6 +3136,7 @@ examples/parse_args/Linked.v
 examples/parse_args/Mixed.v
 examples/parse_args/Proof.v
 examples/parse_args/Roundtrip.v
+examples/parse_args/RoundtripRun.v
 examples/parse_binary/Code.v
 examples/parse_binary/Proof.v
 examples/parse_converters/Callbacks.v

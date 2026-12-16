@@ -60,3 +60,27 @@ outside this result.
 subclass whose Python methods raise, check reference counts and observe
 the retained item with a weak reference. A [test adapter](../examples/parse_args/inspect.c)
 supplies an independent reference for every `N` call.
+
+## Executing the graph model
+
+[BuildParseRun](../theories/Iris/BuildParseRun.v) proves a
+language-independent execution rule for any supported list of object
+arguments and either parser shape. The builder consumes each transfer
+and restores the loan list. The parser has an exclusive local slot,
+and on success its output obtains a separate root. This rule realizes
+both operations as Iris updates, so no external function table or C
+pointer assumptions are needed.
+
+[RoundtripRun](../examples/parse_args/RoundtripRun.v) starts from a
+fresh interpreter graph with a two-item allocation limit. Three runs
+exercise the branches.
+
+* Building `()` then parsing `|O` returns an independently rooted copy
+  of the cached tuple's handle. The cache still holds its own root.
+* Building `OON` with a repeated loan fails the size check. It
+  consumes the transfer, returns the one loan and leaves the optional
+  parser's old slot untouched.
+* Building `(S)` then parsing `O` yields two references to one
+  identity. A second build with `NN` consumes both and stores two
+  edges to it. The next required parse rejects the pair. Its old
+  output word survives without conferring permission to use the item.
