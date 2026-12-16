@@ -304,3 +304,23 @@ before oversized requests, growth and shrinking, including text with
 an embedded zero. They check the unchanged view after a size-guard
 failure and obtain a fresh view after each successful change. They
 also exercise compact ASCII, where the view is inline.
+
+### Replacing the final owner with the empty singleton
+
+`UnicodeWarmZero.wp_client_resize_warm_zero` covers zero-length
+replacement of a nonempty compact string with a separate cache.
+The generated caller reaches the empty singleton shortcut and
+publishes it through `Py_SETREF`. The decrement then takes the old
+object from one reference to zero. The proof follows `_Py_Dealloc`
+into `unicode_dealloc` with tracing disabled.
+
+Destruction differs from resizing here. The cache allocation is freed
+through `PyMem_Free`, but its metadata is never reset. The compactness
+check skips the indirect data field. `UnicodeWarmBlank.uw_reclaim`
+takes back the stale pointer's storage, the padding, the count and
+type words, character bytes and zero terminator as one raw allocation.
+The type's `tp_free` slot passes this block to `PyObject_Free`. Both
+callbacks still have to honor their own allocator contracts. No
+reference to the old string or access to its bytes survives in the
+postcondition. The native test also checks the zero-length result
+after warming the cache.

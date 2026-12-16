@@ -445,6 +445,12 @@ for value in samples:
     check_view(p, value)
     assert take(p) == value
 
+    # Zero-length replacement drops the old string and its cache.
+    p = owned(seed.encode().decode())
+    check_view(p, seed)
+    assert resize(c.byref(p), 0) == 0
+    assert take(p) == ""
+
 # Keep a distinct, exact right operand. A successful write confirms
 # the private left passed the count, hash, interning and type guards.
 for fn in (append, append_del, append_copy):

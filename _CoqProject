@@ -5562,6 +5562,7 @@ implementations/cpython/UnicodeDropCode.v
 implementations/cpython/UnicodeMoveRelease.v
 implementations/cpython/UnicodeDropFrame.v
 implementations/cpython/UnicodeDropState.v
+implementations/cpython/UnicodeDropData.v
 implementations/cpython/UnicodeDropCache.v
 implementations/cpython/UnicodeDrop.v
 implementations/cpython/UnicodeMoveGate.v
@@ -5618,3 +5619,10 @@ implementations/cpython/UnicodeWarmLoan.v
 implementations/cpython/UnicodeWarmWorker.v
 implementations/cpython/UnicodeWarmReserve.v
 implementations/cpython/UnicodeWarmClient.v
+implementations/cpython/UnicodeDropCached.v
+implementations/cpython/UnicodeDropGeneric.v
+implementations/cpython/UnicodeResizeOwned.v
+implementations/cpython/UnicodeWarmBlank.v
+implementations/cpython/UnicodeWarmDrop.v
+implementations/cpython/UnicodeWarmRelease.v
+implementations/cpython/UnicodeWarmZero.v
