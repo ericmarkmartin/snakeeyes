@@ -253,6 +253,13 @@ The `tupleslice` extraction checks the pinned `PyTuple_GetSlice` and
 [TupleSliceDispatch](../implementations/cpython/TupleSliceDispatch.v)
 checks for NULL and the tuple feature bit, with an explicit diagnostic
 call at `Objects/tupleobject.c:435` on rejection.
+[TupleSliceDiagnostic](../implementations/cpython/TupleSliceDiagnostic.v)
+links this branch through the generated client and the same
+[tuple source-site services](../implementations/cpython/TupleSite.v)
+as construction failures. The postcondition exposes the NULL result,
+restored receiver fields and installed error, including the precise
+message on successful rendering. The formatting service can itself
+raise, which can change the world.
 [TupleSliceEntry](../implementations/cpython/TupleSliceEntry.v) links the
 accepted route through the two extracted bodies. A tuple subclass has
 the feature bit and can still fail the subsequent exact-type comparison.

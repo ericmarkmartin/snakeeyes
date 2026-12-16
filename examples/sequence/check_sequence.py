@@ -113,6 +113,13 @@ del part
 assert sys.getrefcount(member) == before
 assert tuples(source, 3, -1) is empty
 assert sys.getrefcount(member) == before
+
+try:
+    tuples([], 0, 0)
+except SystemError as error:
+    assert str(error).endswith("Objects/tupleobject.c:435: bad argument to internal function")
+else:
+    raise AssertionError("non-tuple receiver was accepted")
 assert concrete(xs, -2, -1) == [] and abstract(xs, -2, -1) == [1]
 assert delete(xs, -2, -1) == 0 and xs == [1, 3, 3]
 ys = [8, 9]
