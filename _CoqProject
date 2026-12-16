@@ -2017,6 +2017,7 @@ theories/Palladium/ExpressionLinkSafety.v
 theories/Palladium/ExpressionLower.v
 theories/Palladium/ExpressionMachine.v
 theories/Palladium/ExpressionNest.v
+theories/Palladium/ExpressionObservations.v
 theories/Palladium/ExpressionOwnership.v
 theories/Palladium/ExpressionProduct.v
 theories/Palladium/ExpressionProgress.v
@@ -2644,6 +2645,15 @@ theories/Palladium/StatementTyping.v
 theories/Palladium/Statements.v
 theories/Palladium/StaticBlock.v
 theories/Palladium/StaticEval.v
+theories/Palladium/StoredBinding.v
+theories/Palladium/StoredBlock.v
+theories/Palladium/StoredCoverage.v
+theories/Palladium/StoredExecution.v
+theories/Palladium/StoredLocals.v
+theories/Palladium/StoredPaths.v
+theories/Palladium/StoredRelease.v
+theories/Palladium/StoredSafety.v
+theories/Palladium/StoredWrite.v
 theories/Palladium/SuiteOwnership.v
 theories/Palladium/SuiteSafety.v
 theories/Palladium/SuppressionClient.v
@@ -3179,6 +3189,7 @@ examples/c_functions/StatementHistory.v
 examples/c_functions/StatementMethods.v
 examples/c_functions/StatementSafety.v
 examples/c_functions/StatementVerification.v
+examples/c_functions/StoredClient.v
 examples/c_functions/SuiteClient.v
 examples/c_functions/SuppressionHistory.v
 examples/c_functions/SuppressionVerification.v

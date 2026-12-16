@@ -1025,6 +1025,59 @@ for site in ("transform", "use", "success"):
     check_displaced_slot(site)
 
 
+# A lexical block retains both the previous value and an unused
+# temporary. Check what the next callback can observe when the slots
+# are compacted. The caller's independent pin should make them agree.
+def check_store_release(lexical, pinned):
+    outer = LookupError()
+    replacement = ValueError()
+    events = []
+
+    class Initial:
+        def __del__(self):
+            replacement.__context__ = sys.exception()
+            events.append("release")
+
+    inputs = [Initial()]
+    ref = weakref.ref(inputs[0])
+    pins = [inputs[0]] if pinned else []
+
+    def use(current):
+        assert current is outer is sys.exception()
+        events.append((ref() is not None, replacement.__context__ is outer))
+        return echo_fn(current)
+
+    def run(current, err):
+        saved = echo_fn(err)
+        if lexical:
+            previous = current
+        current = echo_fn(saved)
+        if lexical:
+            ignored = use(current)
+        else:
+            use(current)
+        return echo_fn(current)
+
+    try:
+        raise outer
+    except LookupError as err:
+        assert run(inputs.pop(), err) is outer
+        assert (ref() is not None) == pinned
+        pins.clear()
+        assert ref() is None
+        assert replacement.__context__ is outer
+
+    if lexical or pinned:
+        assert events == [(True, False), "release"]
+    else:
+        assert events == ["release", (False, True)]
+
+
+for keep_shadowed in (False, True):
+    for keep_owner in (False, True):
+        check_store_release(keep_shadowed, keep_owner)
+
+
 # Follow the original exception after removing the final context edge.
 # Discard tracebacks to keep unrelated frame cycles out of this check.
 def retain_context():

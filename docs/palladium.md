@@ -14,6 +14,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Select a field or global by spelling | [Choosing a name slot](#choosing-a-name-slot) |
 | Put `and`, `or` or a conditional inside a call | [Short-circuit expressions](#short-circuit-expressions) and [rebinding during a test](#rebinding-during-a-truth-test) |
 | Skip a callback on a known Boolean branch | [Branching on a saved value](#branching-on-a-saved-value) |
+| Reuse or discard local slots safely | [When a temporary can be dropped](#when-a-temporary-can-be-dropped) and [the generated C proof](compiled-callbacks.md#reusing-a-slot-while-an-exception-is-active) |
 | Lower a nested expression into named temporaries | [Generating a block from an expression](#generating-a-block-from-an-expression) |
 | Check a scalar or object argument before a call | [Checking scalar and object operands](#checking-scalar-and-object-operands) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
@@ -2758,6 +2759,70 @@ For example, an unrelated caller holding tuple 36 with elements 31
 and 6 keeps 6 alive even after a successful overwrite. This sweep
 is a separate graph update. The machine token still describes
 the interpreter at statement exit.
+
+#### When a temporary can be dropped
+
+In the inner `try` above, imagine a frontend using three lexical
+bindings before the return.
+
+```python
+saved = echo(err)
+current = transform(saved)
+ignored = use(current)
+return echo(current)
+```
+
+The [lexical block](../theories/Palladium/StoredWrite.v) keeps
+each binding until the block ends, including the earlier `current`.
+The compact version adds one slot for `saved`, overwrites the original
+`current` and calls `use` without storing its return. These choices
+affect both local reads and the lifetime of references.
+
+1. **Check the reads.** [StoredLocals.v](../theories/Palladium/StoredLocals.v)
+   resolves the nearest slot. The frontend can suggest names to omit.
+   An existing local still receives the write. A fresh omitted name
+   stays out of the environment, so a later read fails the usual suite
+   check. For example, omitting `saved` would invalidate the argument
+   to `transform`. The checker requires each stored or discarded result
+   to be an object. Inside the expression scalar operations remain
+   available.
+2. **Check the releases.** [StoredRelease.v](../theories/Palladium/StoredRelease.v)
+   models a possible world change after evaluating a right-hand side,
+   before the next call, and when removing a temporary on either exit.
+   The binding keeps the pending status across release. A separate proof
+   must cover every displaced or discarded identity with an independent
+   caller root, and show that releasing such aliases leaves the public
+   world unchanged. A proof of the reads alone gives no such guarantee.
+3. **Compare the observations.** [StoredBlock.v](../theories/Palladium/StoredBlock.v)
+   relates the two local environments for the semantics with silent
+   releases. [StoredExecution.v](../theories/Palladium/StoredExecution.v)
+   adds release effects under the lifetime conditions.
+   [ExpressionObservations.v](../theories/Palladium/ExpressionObservations.v)
+   keeps progress on every path separate from assertions about completed
+   paths. A callback that can get stuck cannot establish a universal
+   claim just because it has one successful run.
+
+[StoredCoverage.v](../theories/Palladium/StoredCoverage.v) proves
+that releasing a covered list of duplicates preserves which identities
+are reachable, the result of a sweep, finalizer readiness and the weak
+callbacks selected at collection. Multiplicities can change. A program
+that observes reference counts would need a different argument.
+[StoredBinding.v](../theories/Palladium/StoredBinding.v) keeps the
+caller's separate roots throughout the job.
+
+For the example, protecting 13 and the original `current` suffices.
+One pin covers both if they alias. In the negative case only 13 is
+protected and the original slot contains 6. A modeled last-owner
+cleanup for 6 sets the context of exception 17 to 13. The unprotected
+rewrite can now leave a different world even when every call returns
+successfully. The structural checker still accepts the syntax.
+`insufficient_pins` proves the lifetime condition fails.
+
+[StoredPaths.v](../theories/Palladium/StoredPaths.v) and
+[StoredSafety.v](../theories/Palladium/StoredSafety.v) give the
+paired routes, the exact answer, and the safety proof with the old
+exception still active. The [same proof for generated Echo](compiled-callbacks.md#reusing-a-slot-while-an-exception-is-active)
+tracks an actual C call and tests the observable cleanup order.
 
 #### Rebinding a caught name
 

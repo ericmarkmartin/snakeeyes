@@ -404,6 +404,37 @@ private machine token, including the history and C memory, plus
 the restored handler stack. The graph accounts for aliases
 and any extra owners a caller might retain through the failure.
 
+### Reusing a slot while an exception is active
+
+[StoredClient.v](../examples/c_functions/StoredClient.v) runs the
+inner block from [the temporary lifetime example](palladium.md#when-a-temporary-can-be-dropped)
+while the handler for 13 is active. The next failure sees that
+handler and raises 17 with context 13. On the success path, Echo
+runs four times. `stored_echo_verified` compares the lexical Flow
+program with the mixed machine on both possible and required outcomes.
+The given initial C state supplies one scratch slot for the completion
+witness. `compiled_slot_safe` proves safety separately.
+
+The public proof `compiled_slot_binding` also retains an independent
+caller reference to each identity whose release could be observed.
+The concrete history records Echo's increments. It does not execute
+CPython's finalizer machinery.
+
+[The native test](../examples/c_functions/check_c_functions.py)
+makes a reference-counting difference visible. A destructor sets
+`replacement.__context__` to the active error. A weak reference
+tracks the old object when the next callback runs.
+
+| Representation | Caller keeps the old object | What the next callback sees |
+| --- | --- | --- |
+| Lexical, with an explicit extra local | Either | Old object live, context unset |
+| Compact slots | Yes | Old object live, context unset |
+| Compact slots | No | Old object gone, context set |
+
+The last row is the counterexample excluded by the proof. This
+observation concerns the tested CPython build. Other runtimes may
+schedule cleanup differently.
+
 ### Rebinding inside a manager
 
 In [the body with two bindings for `err`](palladium.md#rebinding-a-caught-name),

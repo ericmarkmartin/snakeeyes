@@ -53,6 +53,54 @@ Section Link.
     !invGS Σ, !ghost_varG Σ (machine_state link_world nat)}.
   Variable γ : object_names.
   Variable η δ : gname.
+  Section StartingStack.
+    Variable active : handler_stack nat.
+    Local Notation rt := (managed_runtime γ η δ catch_heap (catch_extra γ) active).
+
+    Lemma checked_suite_wp_at identity (names : list string) source code xs w :
+      lower_suite catch_table names (length xs) source = Some code ->
+      suite_needs effective checked_context catch_table
+        (λ s, statement_services (effective s) catch_table γ catch_heap (catch_extra γ))
+        inactive_unavailable catch_model active names source code xs w ->
+      let code_refs := list_roots γ (fixed_slots identity catch_table) in
+      code_refs -∗ list_roots γ xs -∗ rt w None -∗
+      job_wp δ (suite_stack checked_stack active unused_managers id catch_table
+        inactive_unavailable catch_model code xs)
+        (statement_post rt (root γ) code_refs
+          (suite_effect effective checked_context catch_table inactive_unavailable
+            catch_model active names source) xs w).
+    Proof.
+      intros Hchecked Hneeded code_refs. iIntros "Hf Hxs Hw".
+      iApply (link_direct_suite checked_stack active unused_managers route_guard catch_api
+        (frame_participant catch_api no_frames) (single_segment catch_api no_frames)
+        (λ s, callbacks (rejected_call (call_failure s))) catch_table identity γ η δ
+        catch_heap (catch_extra γ) names source code xs w
+        inactive_unavailable catch_model with "[] [] [] Hf Hxs Hw").
+      - apply frame_returns.
+      - done.
+      - exact Hchecked.
+      - exact Hneeded.
+      - apply unused_exit_inputs.
+      - done.
+      - by intros.
+      - intros which x u. by exists (linked_record 33 u.1).
+      - apply unused_verdict.
+      - iApply no_inactive_control.
+      - iIntros "!>" (s e x). iApply report_control.
+      - iIntros "!>" (s).
+        iApply (link_error_stack route_guard catch_api no_frames (call_failure s)
+          γ catch_heap (catch_extra γ) δ with "[]").
+        + intros f ys u k. unfold route_guard. case_bool_decide as Hsel; last discriminate.
+          destruct Hsel as [_ Hlen]. destruct ys as [|x [|y l]]; try discriminate.
+          by exists x.
+        + intros u. unfold call_failure. destruct (visible_handler s) as [e|].
+          * by exists 17,(if Nat.eqb e 13 then mark_context FailedGuard u else u).
+          * by exists 13,u.
+        + by intros [].
+        + iApply fallback_control.
+    Qed.
+  End StartingStack.
+
   Local Notation rt := (managed_runtime γ η δ catch_heap (catch_extra γ) catch_scope).
 
   Lemma checked_suite_wp identity (names : list string) source code xs w :
@@ -67,36 +115,7 @@ Section Link.
       (statement_post rt (root γ) code_refs
         (suite_effect effective checked_context catch_table inactive_unavailable
           catch_model catch_scope names source) xs w).
-  Proof.
-    intros Hchecked Hneeded code_refs. iIntros "Hf Hxs Hw".
-    iApply (link_direct_suite checked_stack catch_scope unused_managers route_guard catch_api
-      (frame_participant catch_api no_frames) (single_segment catch_api no_frames)
-      (λ s, callbacks (rejected_call (call_failure s))) catch_table identity γ η δ
-      catch_heap (catch_extra γ) names source code xs w
-      inactive_unavailable catch_model with "[] [] [] Hf Hxs Hw").
-    - apply frame_returns.
-    - done.
-    - exact Hchecked.
-    - exact Hneeded.
-    - apply unused_exit_inputs.
-    - done.
-    - by intros.
-    - intros which x u. by exists (linked_record 33 u.1).
-    - apply unused_verdict.
-    - iApply no_inactive_control.
-    - iIntros "!>" (s e x). iApply report_control.
-    - iIntros "!>" (s).
-      iApply (link_error_stack route_guard catch_api no_frames (call_failure s)
-        γ catch_heap (catch_extra γ) δ with "[]").
-      + intros f ys u k. unfold route_guard. case_bool_decide as Hsel; last discriminate.
-        destruct Hsel as [_ Hlen]. destruct ys as [|x [|y l]]; try discriminate.
-        by exists x.
-      + intros u. unfold call_failure. destruct (visible_handler s) as [e|].
-        * by exists 17,(if Nat.eqb e 13 then mark_context FailedGuard u else u).
-        * by exists 13,u.
-      + by intros [].
-      + iApply fallback_control.
-  Qed.
+  Proof. exact (checked_suite_wp_at catch_scope identity names source code xs w). Qed.
 
 End Link.
 

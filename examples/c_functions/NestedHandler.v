@@ -28,6 +28,7 @@ Local Open Scope nat_scope.
 Section Binding.
   Variable ptr : pointers nat.
   Variable syms : symbols.
+  Variable active : handler_stack nat.
   Local Notation stack := (catch_stack_c ptr syms).
   Local Notation high := checked_stack.
   Local Notation low := (catch_effective ptr syms).
@@ -38,10 +39,10 @@ Section Binding.
   Local Notation native := (λ t, methods ptr syms log_hold
     (extended_fallback (Aux:=list nat) (rejected_call (call_failure t)))).
 
-  Definition generated_suite :=
-    suite_stack stack catch_scope catch_managers id catch_table inactive_unavailable catch_policy_at.
-  Definition generated_effect :=
-    suite_effect (Name:=string) low actual catch_table inactive_unavailable catch_policy_at catch_scope.
+  Definition generated_suite_at :=
+    suite_stack stack active catch_managers id catch_table inactive_unavailable catch_policy_at.
+  Definition generated_effect_at :=
+    suite_effect (Name:=string) low actual catch_table inactive_unavailable catch_policy_at active.
 
   Variable names : list string.
   Variable source : Suite.source string.
@@ -49,24 +50,24 @@ Section Binding.
   Variable xs : list nat.
   Hypothesis checked : lower_suite catch_table names (length xs) source = Some code.
   Local Notation public := (suite_effect effective checked_context catch_table inactive_unavailable
-    catch_model catch_scope names source).
-  Local Notation action := (generated_effect names source).
-  Local Notation job := (generated_suite code).
+    catch_model active names source).
+  Local Notation action := (generated_effect_at names source).
+  Local Notation job := (generated_suite_at code).
 
-  Theorem generated_suite_runs v :
+  Theorem generated_suite_runs_at v :
     job_effect (job xs) v None (action xs v) local_pending.
   Proof.
-    exact (stack_suite_exact_at stack catch_scope catch_managers catch_interpreter
+    exact (stack_suite_exact_at stack active catch_managers catch_interpreter
       python seg native catch_table (λ _,choose) inactive_unavailable catch_policy_at
       names source code xs v (frame_returns _ _) (λ _,eq_refl) checked).
   Qed.
 
-  Theorem generated_suite_projects :
+  Theorem generated_suite_projects_at :
     projects_answer erase (installed syms) (public xs) (action xs).
   Proof.
     exact (project_suite _ _ _ _ _ _ _ (catch_projection ptr syms) catch_table
       inactive_unavailable inactive_unavailable ltac:(by intros a e v _ [])
-      catch_model catch_policy_at (catch_decision_projects syms) catch_scope names source code xs checked).
+      catch_model catch_policy_at (catch_decision_projects syms) active names source code xs checked).
   Qed.
 
   Context `{!objectsG Σ nat, !ghost_mapG Σ nat (handler_stack nat),
@@ -75,41 +76,41 @@ Section Binding.
   Variable η δ : gname.
   Variable identity : nat.
   Local Notation resources := (catch_resources syms γ).
-  Local Notation rt := (managed_runtime γ η δ catch_public resources catch_scope).
+  Local Notation rt := (managed_runtime γ η δ catch_public resources active).
   Local Notation visible := (public_state erase (installed syms) rt).
   Local Notation fixed := (list_roots γ (fixed_slots identity catch_table)).
   Local Notation ready := (suite_needs effective checked_context catch_table
     (λ t, statement_services (effective t) catch_table γ catch_heap (catch_extra γ))
-    inactive_unavailable catch_model catch_scope names source code xs).
+    inactive_unavailable catch_model active names source code xs).
 
-  Lemma generated_suite_ready v :
+  Lemma generated_suite_ready_at v :
     installed syms v -> ready (erase v) ->
     suite_needs low actual catch_table
       (λ t, statement_services (low t) catch_table γ catch_public resources)
-      inactive_unavailable catch_policy_at catch_scope names source code xs v.
+      inactive_unavailable catch_policy_at active names source code xs v.
   Proof.
     intros Hv Hready.
     refine (project_suite_services _ _ _ _ _ _ _ (catch_projection ptr syms) catch_table
       inactive_unavailable inactive_unavailable ltac:(by intros a e u _ [])
-      catch_model catch_policy_at (catch_decision_projects syms) catch_scope names γ catch_heap
+      catch_model catch_policy_at (catch_decision_projects syms) active names γ catch_heap
       (catch_extra γ) (λ z,⌜installed syms z⌝%I) _ _ _ source code xs v checked Hv Hready).
     - by intros a b _ Hb _; iIntros "_"; iModIntro.
     - by intros z _ (e & t & []).
     - intros t e x z _. apply overlay_match_ready. intros u. by exists (service_update z u).
   Qed.
 
-  Theorem generated_suite_wp v :
+  Theorem generated_suite_wp_at v :
     installed syms v -> ready (erase v) ->
     ⊢ statement_spec rt (root γ) fixed δ action job xs v.
   Proof.
     intros Hv Hready. iIntros "Hf Hxs Hw".
-    iApply (link_direct_suite stack catch_scope catch_managers choose catch_interpreter
+    iApply (link_direct_suite stack active catch_managers choose catch_interpreter
       python seg native catch_table identity γ η δ catch_public resources names source code xs v
       inactive_unavailable catch_policy_at with "[] [] [] Hf Hxs Hw").
     - apply frame_returns.
     - done.
     - exact checked.
-    - by apply generated_suite_ready.
+    - by apply generated_suite_ready_at.
     - intros t u r Hr. rewrite (overlay_arguments erase service_fixed unused_managers high stack).
       exact (unused_exit_inputs t (erase u) r Hr).
     - done.
@@ -136,11 +137,67 @@ Section Binding.
       + iApply fallback_control.
   Qed.
 
-  Theorem generated_public_suite w :
+  Theorem generated_public_suite_at w :
     ready w -> ⊢ statement_spec visible (root γ) fixed δ public job xs w.
   Proof.
     intros Hready. apply (project_statement_wp erase (installed syms) _ action rt).
-    - apply generated_suite_projects.
-    - intros v Hv Hw. apply generated_suite_wp; first done. by rewrite Hw.
+    - apply generated_suite_projects_at.
+    - intros v Hv Hw. apply generated_suite_wp_at; first done. by rewrite Hw.
   Qed.
 End Binding.
+
+(* Previous clients enter with no active exception. *)
+Section TopLevel.
+  Variable ptr : pointers nat.
+  Variable syms : symbols.
+  Local Notation low := (catch_effective ptr syms).
+  Local Notation actual := (catch_context ptr syms).
+  Definition generated_suite := generated_suite_at ptr syms catch_scope.
+  Definition generated_effect := generated_effect_at ptr syms catch_scope.
+  Variable names : list string.
+  Variable source : Suite.source string.
+  Variable code : Suite.code.
+  Variable xs : list nat.
+  Hypothesis checked : lower_suite catch_table names (length xs) source = Some code.
+  Local Notation public := (suite_effect effective checked_context catch_table inactive_unavailable
+    catch_model catch_scope names source).
+  Local Notation action := (generated_effect names source).
+  Local Notation job := (generated_suite code).
+
+  Theorem generated_suite_runs v :
+    job_effect (job xs) v None (action xs v) local_pending.
+  Proof. exact (generated_suite_runs_at ptr syms catch_scope names source code xs checked v). Qed.
+
+  Theorem generated_suite_projects :
+    projects_answer erase (installed syms) (public xs) (action xs).
+  Proof. exact (generated_suite_projects_at ptr syms catch_scope names source code xs checked). Qed.
+
+  Context `{!objectsG Σ nat, !ghost_mapG Σ nat (handler_stack nat),
+    !invGS Σ, !ghost_varG Σ (machine_state catch_memory nat)}.
+  Variable γ : object_names.
+  Variable η δ : gname.
+  Variable identity : nat.
+  Local Notation resources := (catch_resources syms γ).
+  Local Notation rt := (managed_runtime γ η δ catch_public resources catch_scope).
+  Local Notation visible := (public_state erase (installed syms) rt).
+  Local Notation fixed := (list_roots γ (fixed_slots identity catch_table)).
+  Local Notation ready := (suite_needs effective checked_context catch_table
+    (λ t, statement_services (effective t) catch_table γ catch_heap (catch_extra γ))
+    inactive_unavailable catch_model catch_scope names source code xs).
+
+  Lemma generated_suite_ready v :
+    installed syms v -> ready (erase v) ->
+    suite_needs low actual catch_table
+      (λ t, statement_services (low t) catch_table γ catch_public resources)
+      inactive_unavailable catch_policy_at catch_scope names source code xs v.
+  Proof. exact (generated_suite_ready_at ptr syms catch_scope names source code xs checked γ v). Qed.
+
+  Theorem generated_suite_wp v :
+    installed syms v -> ready (erase v) ->
+    ⊢ statement_spec rt (root γ) fixed δ action job xs v.
+  Proof. exact (generated_suite_wp_at ptr syms catch_scope names source code xs checked γ η δ identity v). Qed.
+
+  Theorem generated_public_suite w :
+    ready w -> ⊢ statement_spec visible (root γ) fixed δ public job xs w.
+  Proof. exact (generated_public_suite_at ptr syms catch_scope names source code xs checked γ η δ identity w). Qed.
+End TopLevel.
