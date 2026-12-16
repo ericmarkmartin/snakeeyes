@@ -2953,6 +2953,8 @@ theories/CAPI/NativeRuns.v
 theories/CAPI/NativeSegment.v
 theories/CAPI/NativeSignals.v
 theories/CAPI/NativeSpace.v
+theories/CAPI/NativeStackAdequacy.v
+theories/CAPI/NativeStackStorage.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/NativeWP.v
@@ -5533,3 +5535,4 @@ implementations/cpython/UnicodeInplaceRequest.v
 implementations/cpython/UnicodeInplaceCommit.v
 implementations/cpython/UnicodeInplaceFinish.v
 implementations/cpython/UnicodeInplace.v
+implementations/cpython/EchoFrames.v

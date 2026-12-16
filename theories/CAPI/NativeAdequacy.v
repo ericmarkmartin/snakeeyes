@@ -41,41 +41,60 @@ End Resources.
 Section Initial.
   Context {Σ : gFunctors} `{!nativePreG Σ}.
 
-  Lemma initialize_native σ kind ls vs :
-    alloc_new_blocks vacant_heap kind ls vs (st_heap σ) ->
+
+  (* Existing blocks and retired allocation identities remain in the
+     authority. Only the additional blocks are handed to the proof. *)
+  Lemma initialize_from base σ kind ls vs :
+    heap_state_invariant base ->
+    alloc_new_blocks base kind ls vs (st_heap σ) ->
     ⊢ |==> ∃ H : heapG Σ, @state_ctx Σ H σ ∗ @native_blocks Σ H kind ls vs ∗
       @native_functions_at Σ H (st_fntbl σ).
   Proof.
-    iIntros (Ha).
-    set h := to_heapUR ∅.
-    iMod (own_alloc (● h ⋅ ◯ h)) as (γh) "[Hh _]".
-    { apply auth_both_valid_discrete. split; done. }
-    iMod (ghost_map_alloc_empty (V:=(Z * nat * alloc_kind))) as (γm) "Hm".
-    iMod (ghost_map_alloc_empty (V:=bool)) as (γa) "Ha".
+    iIntros (Hinv Ha).
+    iMod (own_alloc (● to_heapUR base.(hs_heap))) as (γh) "Hh".
+    { apply auth_auth_valid. apply to_heapUR_valid. }
+    iMod (ghost_map_alloc (to_alloc_meta_map base.(hs_allocs))) as (γm) "[Hm _]".
+    iMod (ghost_map_alloc (to_alloc_alive_map base.(hs_allocs))) as (γa) "[Ha _]".
     iMod (ghost_map_alloc (st_fntbl σ)) as (γf) "[Hf Hentries]".
     set H := HeapG Σ _ γh _ γm _ γa _ γf.
     iMod (heap_alloc_new_blocks_upd _ _ _ _ _ Ha with "[Hh Hm Ha]") as "[Hheap Hblocks]".
-    { rewrite /heap_state_ctx /alloc_meta_ctx /to_alloc_meta_map /alloc_alive_ctx
-        /to_alloc_alive_map /= !fmap_empty. by iFrame. }
+    { rewrite /heap_state_ctx /alloc_meta_ctx /alloc_alive_ctx. by iFrame. }
     iExists H. iFrame "Hheap Hf Hblocks".
     iApply big_sepM_bupd. iApply (big_sepM_impl with "Hentries").
     iIntros "!>" (a f Hlookup) "H". rewrite fntbl_entry_eq.
     iExists a. iSplitR; first done. by iApply ghost_map_elem_persist.
   Qed.
+
+  Lemma vacant_valid : heap_state_invariant vacant_heap.
+  Proof.
+    unfold heap_state_invariant, heap_state_heap_cell_in_range_alloc,
+      heap_state_heap_cell_alloc_alive, heap_state_alloc_in_range,
+      heap_state_alloc_disjoint, heap_state_alloc_alive_in_heap.
+    split_and!; intros; simpl in *; simplify_map_eq.
+  Qed.
+
+  Lemma initialize_native σ kind ls vs :
+    alloc_new_blocks vacant_heap kind ls vs (st_heap σ) ->
+    ⊢ |==> ∃ H : heapG Σ, @state_ctx Σ H σ ∗ @native_blocks Σ H kind ls vs ∗
+      @native_functions_at Σ H (st_fntbl σ).
+  Proof. apply initialize_from, vacant_valid. Qed.
 End Initial.
 
-Theorem native_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state) kind ls vs φ :
-  alloc_new_blocks vacant_heap kind ls vs (st_heap σ) ->
-  (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
-    WP e {{ observe_state φ }}) ->
+(* A binding can assemble resources for the callee and its callers in
+   one state interpretation. The final observation still concerns the
+   actual state of each terminating Caesium execution. *)
+Theorem native_adequacy_with Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+    (resources : heapG Σ -> iProp Σ) φ :
+  (⊢ |==> ∃ H : heapG Σ, @state_ctx Σ H σ ∗ resources H) ->
+  (∀ `{!refinedcG Σ}, resources refinedcG_gen_heapG -∗ WP e {{ observe_state φ }}) ->
   adequate (Λ:=c_lang) NotStuck e σ φ.
 Proof.
-  intros Ha Hwp. apply adequate_alt. intros threads τ [n [κ Hrun]]%erased_steps_nsteps.
+  intros Hinit Hwp. apply adequate_alt. intros threads τ [n [κ Hrun]]%erased_steps_nsteps.
   eapply (wp_strong_adequacy Σ c_lang NotStuck _ _ _ _ _ _ _ (λ _, 0%nat)); last exact Hrun.
   intros inv.
-  iMod (initialize_native _ _ _ _ Ha) as (Hheap) "(Hσ & Hblocks & Hfns)".
+  iMod Hinit as (Hheap) "[Hσ Hres]".
   set G := RefinedCG Σ inv Hheap.
-  iPoseProof (Hwp G with "Hblocks Hfns") as "Hwp".
+  iPoseProof (Hwp G with "Hres") as "Hwp".
   iModIntro. iExists (λ σ _ _ _, state_ctx σ), [observe_state φ], (λ _, True%I),
     (λ _ _ _ _, fupd_intro _ _).
   simpl. iFrame "Hσ Hwp".
@@ -86,6 +105,19 @@ Proof.
   iDestruct (big_sepL2_nil_inv_r with "Hrest") as %->.
   iIntros (v' threads [= -> <-]). rewrite to_of_val.
   by iApply ("Hpost" with "Hτ").
+Qed.
+
+Theorem native_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state) kind ls vs φ :
+  alloc_new_blocks vacant_heap kind ls vs (st_heap σ) ->
+  (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
+    WP e {{ observe_state φ }}) ->
+  adequate (Λ:=c_lang) NotStuck e σ φ.
+Proof.
+  intros Ha Hwp.
+  eapply (native_adequacy_with Σ e σ (λ H, (@native_blocks Σ H kind ls vs ∗
+    @native_functions_at Σ H (st_fntbl σ))%I)).
+  - by apply initialize_native.
+  - intros G. iIntros "[Hblocks Hfns]". by iApply (Hwp with "Hblocks Hfns").
 Qed.
 
 Definition bytes_at (p : loc) (data : val) (σ : state) :=
