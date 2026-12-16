@@ -689,11 +689,14 @@ theories/Runtime/Participants.v
 theories/Runtime/PathCases.v
 theories/Runtime/PathCodec.v
 theories/Runtime/PathConversion.v
+theories/Runtime/PathDecode.v
 theories/Runtime/PathDispatch.v
 theories/Runtime/PathEncoding.v
 theories/Runtime/PathGraph.v
 theories/Runtime/PathHooks.v
+theories/Runtime/PathLedger.v
 theories/Runtime/PathLookup.v
+theories/Runtime/PathProgram.v
 theories/Runtime/PathRun.v
 theories/Runtime/PathSchedule.v
 theories/Runtime/PathTuple.v
@@ -716,6 +719,7 @@ theories/Runtime/ProxyExample.v
 theories/Runtime/ProxyIndex.v
 theories/Runtime/ProxyLookup.v
 theories/Runtime/QueueSchedule.v
+theories/Runtime/QuietEffect.v
 theories/Runtime/RadixRoundTrip.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
@@ -1533,6 +1537,7 @@ theories/Iris/ParseViews.v
 theories/Iris/PathCases.v
 theories/Iris/PathCell.v
 theories/Iris/PathConversion.v
+theories/Iris/PathDecode.v
 theories/Iris/PathDispatch.v
 theories/Iris/PathEncoding.v
 theories/Iris/PathGraph.v
@@ -1540,6 +1545,7 @@ theories/Iris/PathHooks.v
 theories/Iris/PathLoans.v
 theories/Iris/PathLookup.v
 theories/Iris/PathObserved.v
+theories/Iris/PathProgram.v
 theories/Iris/PathScenario.v
 theories/Iris/PathSchedule.v
 theories/Iris/PathSlot.v
@@ -1573,6 +1579,7 @@ theories/Iris/Publication.v
 theories/Iris/PublishedExecution.v
 theories/Iris/QueueSchedule.v
 theories/Iris/Quiet.v
+theories/Iris/QuietEffect.v
 theories/Iris/RadixRoundTrip.v
 theories/Iris/Raise.v
 theories/Iris/Realization.v
@@ -1598,6 +1605,7 @@ theories/Iris/ReflectedComparison.v
 theories/Iris/RegisteredBuilder.v
 theories/Iris/RegisteredCache.v
 theories/Iris/RegisteredCall.v
+theories/Iris/RegisteredClear.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
 theories/Iris/RegisteredHook.v
