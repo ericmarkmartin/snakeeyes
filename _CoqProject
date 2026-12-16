@@ -1344,13 +1344,17 @@ theories/Palladium/Examples.v
 theories/Palladium/ExceptionalJoin.v
 theories/Palladium/Execution.v
 theories/Palladium/Expression.v
+theories/Palladium/ExpressionBody.v
 theories/Palladium/ExpressionBoundary.v
 theories/Palladium/ExpressionCalls.v
 theories/Palladium/ExpressionCompiler.v
 theories/Palladium/ExpressionEcho.v
 theories/Palladium/ExpressionEffects.v
+theories/Palladium/ExpressionEntry.v
 theories/Palladium/ExpressionEval.v
 theories/Palladium/ExpressionFields.v
+theories/Palladium/ExpressionFrame.v
+theories/Palladium/ExpressionFrameRoots.v
 theories/Palladium/ExpressionGraph.v
 theories/Palladium/ExpressionHook.v
 theories/Palladium/ExpressionHookCall.v
