@@ -1,14 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import FormatStream.
 From SnakeEyes.CAPI Require Import CString StringBuffers.
-
-Lemma byte_list_eq (bs cs : list byte) :
-  byte_val <$> bs = byte_val <$> cs -> bs = cs.
-Proof.
-  revert cs. induction bs as [|b bs IH]; intros [|c cs] H; try done.
-  rewrite !fmap_cons in H. injection H as He Hrest.
-  f_equal; [by apply byte_eq|by apply IH].
-Qed.
+From SnakeEyes.CAPI Require Export CStringShares.
 
 (* A sized loan can have any number of embedded NULs. Preserve every
    byte beyond the first terminator when lending its C-string prefix. *)

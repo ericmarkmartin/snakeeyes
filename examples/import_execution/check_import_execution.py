@@ -334,3 +334,160 @@ try:
     assert events == [installed] and name not in sys.modules
 finally:
     sys.modules.pop(name, None)
+
+
+# Failed inference propagates its side effects. The bootstrap module
+# owner is retired before the ignored exception, and fixup then
+# receives the code filename. An explicit source bypasses inference.
+class InferenceFailure(Exception):
+    def __del__(self):
+        events.append("cleared")
+
+
+class InferenceOnly:
+    @staticmethod
+    def _get_sourcefile(file):
+        events.append(("inference", file))
+        bootstrap._bootstrap_external = previous
+        raise InferenceFailure
+
+    def __del__(self):
+        events.append("external dropped")
+
+
+def observe_fixup(namespace, module_name, pathname, *compiled):
+    assert namespace is vars(sys.modules[module_name])
+    events.append(("fixup", pathname, compiled))
+
+
+previous = bootstrap._bootstrap_external
+try:
+    events.clear()
+    external._fix_up_module = observe_fixup
+    mod = types.ModuleType(name)
+    sys.modules[name] = mod
+    mod.events = events
+    witness_code = compile("events.append('ran')", "fallback.py", "exec")
+    bootstrap._bootstrap_external = InferenceOnly()
+    assert paths(key, witness_code, None, b"from.pyc") is mod
+    assert events == [
+        ("inference", "from.pyc"),
+        "external dropped",
+        "cleared",
+        ("fixup", "fallback.py", ("from.pyc",)),
+        "ran",
+    ], events
+
+    # A failing lookup can restore its own attribute. Inference clears
+    # the error and the independent metadata lookup sees the replacement.
+    def lookup_once(attr):
+        assert attr == "_bootstrap_external"
+        bootstrap._bootstrap_external = previous
+        events.append("lookup failed")
+        raise InferenceFailure
+
+    events.clear()
+    absent = object()
+    old_fallback = vars(bootstrap).get("__getattr__", absent)
+    try:
+        bootstrap.__getattr__ = lookup_once
+        del bootstrap._bootstrap_external
+        assert paths(key, witness_code, None, b"from.pyc") is mod
+    finally:
+        bootstrap._bootstrap_external = previous
+        if old_fallback is absent:
+            del bootstrap.__getattr__
+        else:
+            bootstrap.__getattr__ = old_fallback
+    assert events == [
+        "lookup failed",
+        "cleared",
+        ("fixup", "fallback.py", ("from.pyc",)),
+        "ran",
+    ]
+
+    events.clear()
+    external._get_sourcefile = lambda _: None
+    assert paths(key, witness_code, None, b"from.pyc") is mod
+    assert events == [("fixup", None, ("from.pyc",)), "ran"], events
+    events.clear()
+    external._get_sourcefile = lambda _: events.append("unexpected")
+    assert paths(key, witness_code, b"explicit.py", b"from.pyc") is mod
+    assert events == [("fixup", "explicit.py", ("from.pyc",)), "ran"]
+finally:
+    bootstrap._bootstrap_external = previous
+    external._get_sourcefile = original_sourcefile
+    external._fix_up_module = original_fixup
+    sys.modules.pop(name, None)
+
+
+# A temporary source is owned until the object call returns. Its
+# destructor can remove the module after the final strong lookup.
+class InferredPath(str):
+    def __del__(self):
+        events.append(("retired", name in sys.modules))
+        sys.modules.pop(name, None)
+
+
+def use_temporary(namespace, module_name, pathname, compiled):
+    assert module_name == name and compiled == "from.pyc"
+    assert isinstance(pathname, InferredPath)
+    events.append("fixup")
+
+
+try:
+    events.clear()
+    external._get_sourcefile = lambda _: InferredPath("inferred.py")
+    external._fix_up_module = use_temporary
+    sys.modules[name] = types.ModuleType(name)
+    sys.modules[name].events = events
+    witness = weakref.ref(sys.modules[name])
+    result = paths(key, witness_code, None, b"from.pyc")
+    assert events == ["fixup", "ran", ("retired", True)]
+    assert name not in sys.modules and witness() is result
+    del result
+    gc.collect()
+    assert witness() is None
+
+    events.clear()
+    sys.modules[name] = types.ModuleType(name)
+    try:
+        failing = compile("raise LookupError('during code')", "bad.py", "exec")
+        paths(key, failing, None, b"from.pyc")
+    except LookupError as exc:
+        assert exc.args == ("during code",)
+        assert events == ["fixup", ("retired", False)]
+        assert name not in sys.modules
+    else:
+        raise AssertionError("inferred source cleanup lost the error")
+finally:
+    external._get_sourcefile = original_sourcefile
+    external._fix_up_module = original_fixup
+    sys.modules.pop(name, None)
+
+
+# All three C strings have the very same address. On this CPython
+# profile a single Latin-1 code point uses the cached character object.
+def shared_fixup(namespace, module_name, pathname, compiled):
+    assert module_name == spelling
+    assert module_name is pathname is compiled
+    namespace["sys"] = sys
+    events.append("shared")
+
+
+spelling = "\u00f8" if sys.getfilesystemencoding() == "utf-8" else "x"
+octets = spelling.encode()
+assert spelling not in sys.modules and os.fsdecode(octets) == spelling
+buffer = c.create_string_buffer(octets)
+try:
+    events.clear()
+    external._fix_up_module = shared_fixup
+    alias = compile(
+        "sys.modules.__setitem__(__name__, __name__) or __name__", "shared.py", "eval"
+    )
+    result = paths(buffer, alias, buffer, buffer)
+    assert result is sys.modules.pop(spelling) and result == spelling
+    assert events == ["shared"] and buffer.raw == octets + b"\0"
+finally:
+    external._fix_up_module = original_fixup
+    sys.modules.pop(spelling, None)

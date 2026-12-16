@@ -268,3 +268,34 @@ requirement. The [generated client proofs](../examples/import_execution/Bytes.v)
 cover all three arities. Given a matching C service, the graph execution
 has the same outcome and callback state. Each side keeps its own root
 multiset and all initial input loans.
+
+### Byte-call schedules
+
+[ByteScene](../theories/Runtime/ByteScene.v) supplies sixteen callback
+schedules for the three byte forms. [ByteTrace](../theories/Runtime/ByteTrace.v)
+checks their results, worlds, and ordered histories independently. The
+filesystem failure schedules simulate errors such as allocation
+failure. The byte sequences chosen for those failures need not be
+invalid on a particular host.
+
+The [Iris fixture](../theories/Iris/ByteExample.v) starts with just
+two ordinary roots, for the table and the code. The name and paths
+are ordinary bytes until decoded. In the shared-string case all three
+decoders return the same object. The cleanup consumes three occurrences
+and leaves the strong result in the caller’s hands. The
+[client theorem](../examples/import_execution/ByteCases.v) `wp_shared`
+also accepts a single fractional C string as the source of all three
+pointers. It rejoins the entire share, including the terminator, after
+the call. The [split and join rules](../theories/CAPI/CStringShares.v)
+also support the two-name built-in registration client.
+
+The native test uses a single C buffer for all three strings. On the
+pinned interpreter a one-character Latin-1 result can share its cached
+identity across the two codecs. Other tests replace the bootstrap
+object during inference, observe its release before error clearing,
+and verify that failed lookup can repair the attribute used by the
+next lookup. An inferred string’s finalizer removes a module from the
+table after the object entry has obtained its strong result. A weak
+reference checks that the result outlives this removal. When code
+instead raises, the finalizer observes that removal has already run
+and the caller receives the original error.

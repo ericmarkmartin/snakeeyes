@@ -1,6 +1,6 @@
 From Stdlib Require Import List Bool Arith.PeanoNat ssreflect.
 From stdpp Require Import list.
-From SnakeEyes.Runtime Require Import Result CacheProgram CacheBuilder BuilderSuccess
+From SnakeEyes.Runtime Require Import Result Text CacheProgram CacheBuilder BuilderSuccess
   RemovalProgram NamespaceProgram ModuleMetadata ExecProgram.
 Require SnakeEyes.Runtime.CacheScene.
 Import ListNotations.
@@ -29,6 +29,10 @@ Inductive mode :=
   | Deleted | DroppedResult | AfterLookup | Aliased.
 
 Inductive event :=
+  | NameBytes (raw : text)
+  | FileBytes (raw : text)
+  | InferSource (cached bootstrap : nat)
+  | ClearInference (error : nat)
   | Probe (d n : nat)
   | Allocate (n : nat)
   | Insert (d n x : nat)
@@ -78,7 +82,7 @@ Definition release x err s :=
     end in
   update (emit s (Drop x err)) next.
 
-Definition cache : CacheProgram.program stage nat := {|
+Definition with_release close : CacheProgram.program stage nat := {|
   mapping := λ _,table;
   exact := λ _ _,true;
   null_object := fixed;
@@ -88,9 +92,11 @@ Definition cache : CacheProgram.program stage nat := {|
   attribute := λ _ _ s,(Returned None,s);
   CacheProgram.evaluate := λ _ s,(Returned false,s);
   CacheProgram.invoke := λ _ s,(Raised initial_error,s);
-  dispose := release;
+  dispose := close;
   prune := λ _ s,s
 |}.
+
+Definition cache := with_release release.
 
 Definition dictionary s obj :=
   if created s && Nat.eqb obj module_id then Some dict else None.
@@ -103,16 +109,18 @@ Definition allocate n s :=
 Definition assign (a : nat * nat * nat) s : api_result unit nat * stage :=
   (Returned tt,update (emit s (Insert a.1.1 a.1.2 a.2)) CacheScene.Old).
 
-Definition builder : CacheBuilder.builder stage nat := {|
-  CacheBuilder.callbacks := cache;
+Definition with_decoder close decode contents : CacheBuilder.builder stage nat := {|
+  CacheBuilder.callbacks := with_release close;
   module_dict := dictionary;
   named_dict := λ s d, if created s && Nat.eqb d dict then Some key else None;
   CacheBuilder.allocate := allocate;
   CacheBuilder.assign := assign;
-  translate := λ _ s,(Raised initial_error,s);
-  chars := λ _ _,None;
+  translate := decode;
+  chars := contents;
   strict := λ _,true
 |}.
+
+Definition builder := with_decoder release (λ _ s,(Raised initial_error,s)) (λ _ _,None).
 
 Lemma initializes : CacheBuilder.initializes builder.
 Proof.
@@ -154,12 +162,14 @@ Definition install d s :=
   | _ => (Returned tt,Stage (plan t) (slot t) (created t) true (resolved t) (history t))
   end.
 
-Definition initialize : NamespaceProgram.callbacks stage nat := {|
-  NamespaceProgram.cache := builder;
+Definition with_builder b : NamespaceProgram.callbacks stage nat := {|
+  NamespaceProgram.cache := b;
   NamespaceProgram.cleanup := cleanup;
   test := contains;
   write := install
 |}.
+
+Definition initialize := with_builder builder.
 
 Definition bootstrap s :=
   let t := emit s Resolve in
@@ -186,11 +196,13 @@ Definition evaluate (a : nat * nat) s :=
   | _ => (Returned temporary,t)
   end.
 
-Definition operations : ExecProgram.callbacks stage nat := {|
-  setup := initialize;
+Definition with_resolver init get : ExecProgram.callbacks stage nat := {|
+  setup := init;
   file := λ s _,if resolved s then new_path else old_path;
-  ExecProgram.bootstrap := bootstrap;
+  ExecProgram.bootstrap := get;
   ExecProgram.fixup := fixup;
   eval := evaluate;
   absent := λ n s,(not_found,emit s (Diagnose n))
 |}.
+
+Definition operations := with_resolver initialize bootstrap.

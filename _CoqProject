@@ -241,6 +241,8 @@ theories/Runtime/ByteImportSchedule.v
 theories/Runtime/ByteLedger.v
 theories/Runtime/ByteLifetime.v
 theories/Runtime/ByteProgram.v
+theories/Runtime/ByteScene.v
+theories/Runtime/ByteTrace.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
 theories/Runtime/CFunctions.v
@@ -997,6 +999,7 @@ theories/Iris/BuiltinTable.v
 theories/Iris/ByteArrayExports.v
 theories/Iris/ByteBinding.v
 theories/Iris/ByteEscape.v
+theories/Iris/ByteExample.v
 theories/Iris/ByteExecution.v
 theories/Iris/ByteExport.v
 theories/Iris/ByteImportExample.v
@@ -2901,6 +2904,7 @@ theories/CAPI/ByteBinding.v
 theories/CAPI/ByteEscape.v
 theories/CAPI/CFunctions.v
 theories/CAPI/CString.v
+theories/CAPI/CStringShares.v
 theories/CAPI/Calls.v
 theories/CAPI/CancelBuild.v
 theories/CAPI/Capsules.v
@@ -3527,6 +3531,7 @@ examples/import_cache/Proof.v
 examples/import_cache/Rechecked.v
 examples/import_cache/Scenarios.v
 examples/import_cache/Traceback.v
+examples/import_execution/ByteCases.v
 examples/import_execution/Bytes.v
 examples/import_execution/Cases.v
 examples/import_execution/Code.v

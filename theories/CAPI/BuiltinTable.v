@@ -2,6 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import BuiltinTable.
 From SnakeEyes.Iris Require Import Contract BuiltinTable.
 From SnakeEyes.CAPI Require Import Binary CString Binding AsciiConversion.
+From SnakeEyes.CAPI Require Export CStringShares.
 
 (* LP64 struct _inittab has one object pointer and one function pointer. *)
 Definition capacity := max_int size_t / 16.
@@ -31,13 +32,6 @@ Section Table.
       ⌜select data (paired t (Entry data f) (Entry data g) state) =
         match state with Neither => select data t | FirstOnly => Some f | Both => Some g end⌝ ∗
       pair_post capacity startup name p q data f g t state)%I.
-
-  Lemma name_shares p q data :
-    name (p,q) data -∗ name (p,(q/2)%Qp) data ∗ name (p,(q/2)%Qp) data.
-  Proof.
-    iIntros "H". iDestruct "H" as (bytes Hbytes) "[H1 H2]".
-    iSplitL "H1"; iExists bytes; by iFrame.
-  Qed.
 
   Lemma wp_two api p q h k data f g t :
     valid_name data ->
