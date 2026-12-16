@@ -382,6 +382,7 @@ theories/Runtime/FallibleAppend.v
 theories/Runtime/FallibleBuild.v
 theories/Runtime/FastInput.v
 theories/Runtime/FileObjects.v
+theories/Runtime/FilterLedger.v
 theories/Runtime/FilteredLookup.v
 theories/Runtime/Finalizers.v
 theories/Runtime/FirstSlot.v
@@ -596,6 +597,7 @@ theories/Runtime/ModuleCreation.v
 theories/Runtime/ModuleDef.v
 theories/Runtime/ModuleExecution.v
 theories/Runtime/ModuleFunctions.v
+theories/Runtime/ModuleRemoval.v
 theories/Runtime/Modules.v
 theories/Runtime/Mutation.v
 theories/Runtime/Names.v
@@ -711,6 +713,8 @@ theories/Runtime/ReloadRunner.v
 theories/Runtime/ReloadScene.v
 theories/Runtime/ReloadSchedule.v
 theories/Runtime/Remainder.v
+theories/Runtime/RemovalProgram.v
+theories/Runtime/RemovalScene.v
 theories/Runtime/RenderASCII.v
 theories/Runtime/RenderOverride.v
 theories/Runtime/RepeatCall.v
@@ -790,6 +794,7 @@ theories/Runtime/State.v
 theories/Runtime/StateLifecycle.v
 theories/Runtime/StateModules.v
 theories/Runtime/StatefulDecode.v
+theories/Runtime/StatusFilter.v
 theories/Runtime/StatusPrefix.v
 theories/Runtime/StringBuffers.v
 theories/Runtime/StringFormat.v
@@ -1418,6 +1423,7 @@ theories/Iris/ModuleCreation.v
 theories/Iris/ModuleDef.v
 theories/Iris/ModuleExecution.v
 theories/Iris/ModuleFunctions.v
+theories/Iris/ModuleRemoval.v
 theories/Iris/Modules.v
 theories/Iris/Mutation.v
 theories/Iris/Names.v
@@ -1555,6 +1561,7 @@ theories/Iris/RealizePublication.v
 theories/Iris/RealizeResult.v
 theories/Iris/RealizeSet.v
 theories/Iris/RealizeTemporary.v
+theories/Iris/RecoverySteps.v
 theories/Iris/Recursion.v
 theories/Iris/ReenterLoan.v
 theories/Iris/Reference.v
@@ -1566,6 +1573,7 @@ theories/Iris/RegisteredError.v
 theories/Iris/RegisteredHook.v
 theories/Iris/RegisteredNotice.v
 theories/Iris/RegisteredReload.v
+theories/Iris/RegisteredRemoval.v
 theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredResult.v
 theories/Iris/RegisteredStart.v
@@ -1575,6 +1583,7 @@ theories/Iris/ReleaseRealization.v
 theories/Iris/ReloadExample.v
 theories/Iris/ReloadRunner.v
 theories/Iris/Remainder.v
+theories/Iris/RemovalExample.v
 theories/Iris/RenderASCII.v
 theories/Iris/RenderBytes.v
 theories/Iris/RenderFormat.v
@@ -1692,6 +1701,7 @@ theories/Iris/StateStep.v
 theories/Iris/StatefulDecode.v
 theories/Iris/StaticStorage.v
 theories/Iris/StatusCapture.v
+theories/Iris/StatusFilter.v
 theories/Iris/StatusOutput.v
 theories/Iris/StatusPrefix.v
 theories/Iris/StatusSample.v

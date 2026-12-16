@@ -53,3 +53,54 @@ to the continuation, then releases the temporary code with any evaluation
 exception pending. A compilation error bypasses module execution.
 The native test covers both branches and checks that publication reuses
 an existing module's dictionary.
+
+
+## Removal with an exception already pending
+
+[OnFailure](../theories/Runtime/OnFailure.v) exposes the successful
+result and its world unchanged. On an error it runs the handler in the
+world left by the failed action. The [Iris rule](../theories/Iris/OnFailure.v)
+loans the handler only the input field it needs and recovers the complete
+input on either exit. The original definitions in
+[ImportExecution](../theories/Runtime/ImportExecution.v) are compatible
+with this shared rule.
+
+CPython's `remove_module` takes the current exception out of the
+indicator before it selects the interpreter's current modules table.
+[ModuleRemoval](../theories/Runtime/ModuleRemoval.v) proves equivalence
+to the public deletion and recovery relations. On an exact dictionary,
+an absent key is harmless, while a `KeyError` raised by hashing the key
+is a failure. On the mapping path, `KeyError` and its subclasses mean
+absence. The [status filter](../theories/Iris/StatusFilter.v) reuses
+ordinary optional lookup's error test and clearing protocol, including
+changes to the world during clearing.
+
+When deletion succeeds, `_PyErr_ChainExceptions1` in `Python/errors.c`
+restores the original exception. If deletion raises, it sets the
+original as the context of the newer error. The
+[counted recovery rule](../theories/Iris/CountedRecovery.v) moves one
+occurrence from the pending slot to an independently held root. Both
+this occurrence and a second pending exception can be live at once.
+[The staged rules](../theories/Iris/RecoverySteps.v) expose that point
+to client proofs. On either exit, finishing consumes the saved occurrence
+and keeps each caller occurrence intact.
+
+[RemovalScene](../theories/Runtime/RemovalScene.v) and
+[RemovalExample](../theories/Iris/RemovalExample.v) check six schedules
+against the registered implementation. The caller already owns both
+error objects separately. The interpreter initially holds a second
+reference to the evaluation error. The model records context updates in
+the callback state and checks exact external root counts against a fixed
+pool of live objects. Correct mutation of exception storage, cycle
+avoidance and effects inside each deletion callback are separate
+implementation obligations.
+
+The [native regression](../examples/import_execution/check_import_execution.py)
+arms a string subclass's failing hash during execution. It observes the
+new `KeyError`, the original exception through `__context__`, and the
+unremoved module. Another case replaces the entry before raising. The
+replacement's finalizer observes a missing key and installs a fresh
+entry. Successful removal consequently permits a subsequent cache hit
+even while the original exception propagates. The non-dictionary path
+is tested in the model because rebinding the Python `sys.modules`
+attribute alone does not replace the interpreter's stored table.

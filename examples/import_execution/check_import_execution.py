@@ -109,3 +109,58 @@ finally:
     external._get_sourcefile = original_sourcefile
     external._fix_up_module = original_fixup
     sys.modules.pop(name, None)
+
+
+# The exact dictionary path propagates a KeyError from the key's hash.
+# Removal runs after the exception from evaluation has been saved.
+class FailingRemoval(str):
+    fail = False
+
+    def __hash__(self):
+        if self.fail:
+            self.fail = False
+            raise KeyError("during removal")
+        return super().__hash__()
+
+
+class Reinstate:
+    def __del__(self):
+        assert name not in sys.modules
+        events.append("removed")
+        sys.modules[name] = installed
+
+
+events = []
+installed = object()
+original = ZeroDivisionError("during evaluation")
+tracked = FailingRemoval(name)
+try:
+    mod = types.ModuleType(name)
+    mod.tracked = tracked
+    mod.original = original
+    sys.modules[name] = mod
+    fail_remove = compile("tracked.fail = True\nraise original", "failed.py", "exec")
+    try:
+        objects(tracked, fail_remove, None, None)
+    except KeyError as collision:
+        assert collision.args == ("during removal",)
+        assert collision.__context__ is original
+        assert not tracked.fail and sys.modules[name] is mod
+    else:
+        raise AssertionError("error from removal was lost")
+
+    mod.Reinstate = Reinstate
+    mod.sys = sys
+    replace_raise = compile(
+        "sys.modules[__name__] = Reinstate()\nraise original", "replace.py", "exec"
+    )
+    try:
+        execute(key, replace_raise)
+    except ZeroDivisionError as error:
+        assert error is original
+        assert events == ["removed"] and sys.modules[name] is installed
+    else:
+        raise AssertionError("evaluation error was lost after successful removal")
+finally:
+    sys.modules.pop(name, None)
+    original.__traceback__ = None
