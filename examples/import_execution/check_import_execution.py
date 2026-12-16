@@ -2,11 +2,13 @@
 
 import builtins
 import ctypes as c
+import gc
 import importlib._bootstrap as bootstrap
 import importlib._bootstrap_external as external
 import os
 import sys
 import types
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 
@@ -275,4 +277,60 @@ try:
     assert events == [(name, "metadata.py"), "released", ("evaluated", "released")]
 finally:
     external._fix_up_module = original_fixup
+    sys.modules.pop(name, None)
+
+
+# The module name and both paths are the same held Python object.
+# The new result reference survives removal from the modules table.
+class AliasName(str):
+    pass
+
+
+try:
+    shared = AliasName(name)
+    witness = weakref.ref(shared)
+    mod = types.ModuleType(shared)
+    mod.sys = sys
+    sys.modules[shared] = mod
+    log.clear()
+    external._fix_up_module = fixup
+    alias = compile(
+        "sys.modules.__setitem__(__name__, __name__) or __name__", "alias.py", "eval"
+    )
+    result = objects(shared, alias, id(shared), id(shared))
+    assert len(log) == 1 and len(log[0]) == 3 and all(x is shared for x in log[0])
+    assert sys.modules.pop(name) is result and result is shared
+    log.clear()
+    del mod, shared
+    gc.collect()
+    assert witness() is result
+    del result
+    gc.collect()
+    assert witness() is None
+finally:
+    external._fix_up_module = original_fixup
+    sys.modules.pop(name, None)
+
+
+# Once execution replaces this module's only owner, the dictionary
+# retained by the API keeps the local sentinel alive through lookup.
+class RemoveOnRetirement:
+    def __del__(self):
+        events.append(sys.modules.pop(name, None))
+
+
+try:
+    events.clear()
+    sys.modules[name] = types.ModuleType(name)
+    vars(sys.modules[name]).update(
+        sys=sys, replacement=installed, RemoveOnRetirement=RemoveOnRetirement
+    )
+    detaching = compile(
+        "owner = RemoveOnRetirement()\nsys.modules[__name__] = replacement",
+        "detached.py",
+        "exec",
+    )
+    assert objects(name, detaching, None, None) is installed
+    assert events == [installed] and name not in sys.modules
+finally:
     sys.modules.pop(name, None)

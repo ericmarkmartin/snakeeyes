@@ -187,3 +187,32 @@ Each caller keeps its own references. Closing the graph outcome can
 trigger more callback effects while the C caller retains its result.
 This theorem leaves verification of the CPython function body and
 a physical implementation of the handle adapters open.
+
+### Checked callback schedules
+
+[ExecScene](../theories/Runtime/ExecScene.v) and
+[ExecTrace](../theories/Runtime/ExecTrace.v) compare the runner with
+thirteen independently specified results, states and ordered event
+lists. These cover fresh allocation, existing builtins, both builtins
+failures, deletion replacing the pending exception, external resolution
+and fixup failures, evaluation failures with and without reinstatement,
+a missing final entry, two finalizer schedules and aliased arguments.
+The resolver changes the code object's reported filename. Fixup still
+sees the earlier choice.
+
+The [graph example](../theories/Iris/ExecExample.v) starts from the
+closed cache fixture and acquires precisely the table, name, code and
+present paths. When both paths alias the name, those three caller
+occurrences stay live while the reply adds a fourth. The
+[client cases](../examples/import_execution/Cases.v) retain the C
+outcome while closing the graph result and recovering the initial
+ordinary roots. They assume the counted C service only for the fixture's
+initial states and code identity.
+
+The native tests distinguish two finalizer timings. An evaluation
+result can change the answer before the lookup. Once the lookup owns
+its answer, dropping the retained dictionary can run a local object's
+finalizer and remove the cache entry without invalidating that answer.
+A weak reference also checks that a shared name and pathname survives
+removal from the cache and release of the inputs, then becomes
+unreachable after the caller releases the returned reference.

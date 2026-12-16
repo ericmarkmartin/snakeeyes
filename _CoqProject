@@ -378,6 +378,8 @@ theories/Runtime/ExceptionSetup.v
 theories/Runtime/ExceptionStack.v
 theories/Runtime/ExecAgreement.v
 theories/Runtime/ExecProgram.v
+theories/Runtime/ExecScene.v
+theories/Runtime/ExecTrace.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExportResize.v
 theories/Runtime/ExtensionDef.v
@@ -1150,6 +1152,7 @@ theories/Iris/ExceptionSetup.v
 theories/Iris/ExceptionStack.v
 theories/Iris/ExchangeOperation.v
 theories/Iris/ExecBinding.v
+theories/Iris/ExecExample.v
 theories/Iris/ExecExport.v
 theories/Iris/ExecProgram.v
 theories/Iris/ExitCallbacks.v
@@ -1598,6 +1601,7 @@ theories/Iris/RegisteredCall.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
 theories/Iris/RegisteredHook.v
+theories/Iris/RegisteredInputs.v
 theories/Iris/RegisteredNotice.v
 theories/Iris/RegisteredReload.v
 theories/Iris/RegisteredRemoval.v
@@ -3472,6 +3476,7 @@ examples/import_cache/Proof.v
 examples/import_cache/Rechecked.v
 examples/import_cache/Scenarios.v
 examples/import_cache/Traceback.v
+examples/import_execution/Cases.v
 examples/import_execution/Code.v
 examples/import_execution/Execution.v
 examples/import_execution/Proof.v
