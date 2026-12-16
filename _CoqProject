@@ -359,6 +359,7 @@ theories/Runtime/IndexedInteger.v
 theories/Runtime/Integer.v
 theories/Runtime/IntegerWidths.v
 theories/Runtime/Integral.v
+theories/Runtime/Interop.v
 theories/Runtime/InterpreterShutdown.v
 theories/Runtime/Introspection.v
 theories/Runtime/ItemInstall.v
@@ -911,6 +912,7 @@ theories/Iris/Indicator.v
 theories/Iris/Integer.v
 theories/Iris/IntegerLength.v
 theories/Iris/Integral.v
+theories/Iris/Interop.v
 theories/Iris/InterpreterExit.v
 theories/Iris/InterpreterRun.v
 theories/Iris/Introspection.v
@@ -1016,6 +1018,7 @@ theories/Iris/ModuleFunctions.v
 theories/Iris/Modules.v
 theories/Iris/Mutation.v
 theories/Iris/Names.v
+theories/Iris/NativeCall.v
 theories/Iris/NativeSignals.v
 theories/Iris/NativeThreads.v
 theories/Iris/Number.v
