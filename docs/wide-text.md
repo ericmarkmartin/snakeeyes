@@ -49,3 +49,16 @@ first word, rejoins the full buffer, passes it to `PyMem_Free` and returns
 the saved character. `wp_first_value` yields zero for an empty string and
 `UINT32_MAX` on allocation failure. The native checks cover truncation,
 untouched suffixes, invalid values, embedded zeros and surrogate data.
+
+[CPython UCS4 transfer](cpython-ucs4.md) derives both UCS4 contracts
+from the translated exports and their shared worker. Its client proof
+also links the allocation and release calls to CPython's PyMem dispatch.
+
+[CPython wide character exports](cpython-widechar.md) proves the caller
+buffer and allocated copy contracts. Its linked proofs cover a query
+followed by a copy and the allocation cleanup on embedded zero.
+
+[CPython wide character input](cpython-fromwide.md) links the constructor
+and proves a round trip through query and copy using the actual
+allocated object. It distinguishes the signed-load translation from the
+checked unsigned-load specialization for negative input units.

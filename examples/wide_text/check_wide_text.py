@@ -43,14 +43,23 @@ def check_copy(p, values):
         release(p)
 
 
-for value in ["", "\0", "a\0b", "abc", "é", "⚙", "🐍", "\ud800\udc00", "\udfff"]:
+# Exercise one and two complete four-unit groups, then each possible
+# scalar remainder. Include embedded zeroes in every representation.
+values = ["", "\0", "a\0b", "abc", "é", "⚙", "🐍", "\ud800\udc00", "\udfff",
+          "é⚙🐍\ud800" * 11, "é⚙🐍\ud800" * 11 + "\0", "\U0010ffff"]
+for lead in ("A", "é", "⚙", "\ud800", "🐍"):
+    for n in range(4, 12):
+        values.append((lead + "\0xy") * (n // 4) + (lead + "ab")[: n % 4])
+
+for value in values:
     n = len(value)
     data = [ord(c) for c in value]
     chars = data + [0]
     arr = (wide * (n + 1))(*chars)
     assert from_wide(arr, n) == value
     assert from_wide(arr, -1) == value.split("\0", 1)[0]
-    assert as_wide(id(value), None, -7) == n + 1
+    for capacity in (-sys.maxsize - 1, -7, n, sys.maxsize):
+        assert as_wide(id(value), None, capacity) == n + 1
     assert first(value) == chars[0]
     check_copy(copy_ucs(value), chars)
     count = size(-1)
@@ -80,8 +89,45 @@ for value in ["", "\0", "a\0b", "abc", "é", "⚙", "🐍", "\ud800\udc00", "\ud
 assert from_wide(None, 0) == ""
 for n in (1, -1):
     fails(SystemError, from_wide, None, n)
-for code in (-1, 0x110000):
-    fails(ValueError, from_wide, (wide * 1)(code), 1)
+# Every single Latin-1 unit goes through the cache. A zero is data for
+# an explicit one-unit input and ends a sentinel-terminated input.
+for code in range(256):
+    src = (wide * 2)(code, 0)
+    assert from_wide(src, 1) is chr(code)
+    assert from_wide(src, -1) == (chr(code) if code else "")
+    assert list(src) == [code, 0]
+
+# Counted inputs have no terminator to borrow. Exercise every storage
+# boundary and copy back from the newly allocated object itself.
+for peak in (0, 1, 0x7f, 0x80, 0xff, 0x100, 0xd7ff, 0xd800, 0xdfff,
+             0xe000, 0xffff, 0x10000, 0x10ffff):
+    for n in range(1, 13):
+        raw = [0] * (n - 1) + [peak]
+        src = (wide * n)(*raw)
+        value = from_wide(src, n)
+        assert [ord(c) for c in value] == raw
+        cap = as_wide(id(value), None, -1)
+        assert cap == n + 1
+        out = (wide * cap)(*([sentinel] * cap))
+        assert as_wide(id(value), out, cap) == n
+        assert list(out) == raw + [0] and list(src) == raw
+
+for code in (-2**31, -65535, -1, 0x110000, 2**31 - 1):
+    message = f"character U+{code & 0xffffffff:x} is not in range [U+0000; U+10ffff]"
+    for prefix in ([], [0x10ffff], [65, 0xd800, 0x10000, 0xdfff]):
+        raw = prefix + [code, 0x110001, 0]
+        src = (wide * len(raw))(*raw)
+        for count in (len(prefix) + 1, len(raw), -1):
+            try:
+                from_wide(src, count)
+            except ValueError as exc:
+                assert str(exc) == message, (str(exc), message)
+            else:
+                raise AssertionError((raw, count))
+            assert list(src) == raw
+    stopped = (wide * 3)(65, 0, code)
+    assert from_wide(stopped, -1) == "A"
+    fails(ValueError, from_wide, stopped, 3)
 fails(SystemError, as_ucs, "ab", None, 2, 0)
 out = (word * 2)(1, 2)
 fails(SystemError, as_ucs, "ab", out, -1, 1)
@@ -90,4 +136,7 @@ for p, cls in [(None, SystemError), (id(None), TypeError)]:
     out = (wide * 2)(1, 2)
     fails(cls, as_wide, p, out, 2)
     assert list(out) == [1, 2]
-    fails(cls, copy_wide, p, size())
+    count = size(sentinel)
+    fails(cls, copy_wide, p, count)
+    assert count.value == sentinel
+    fails(cls, copy_wide, p, None)
