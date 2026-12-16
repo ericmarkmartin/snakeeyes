@@ -1990,7 +1990,9 @@ examples/legacy_tls/Proof.v
 examples/length/AppendLength.v
 examples/length/Code.v
 examples/length/Condition.v
+examples/length/ConditionTrace.v
 examples/length/DrainingClient.v
+examples/length/GraphDispatch.v
 examples/length/GraphSize.v
 examples/length/GraphTruth.v
 examples/length/GuardPair.v
