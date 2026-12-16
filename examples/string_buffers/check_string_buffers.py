@@ -24,6 +24,7 @@ def fails(cls, fn, *args):
 
 as_bytes = bind("bytes", obj)
 as_array = bind("array", obj)
+copy_first = bind("copy_first", c.c_char_p, size, result=c.c_int)
 bytes_size = bind("bytes_size", obj, c.POINTER(ptr), c.POINTER(size), result=c.c_int)
 utf8 = bind("utf8", obj, c.POINTER(size))
 utf8_size = bind("utf8_size", obj, result=size)
@@ -32,14 +33,25 @@ zero_first = bind("zero_first", obj, result=None)
 
 
 class BytesSubclass(bytes):
-    pass
+    def __bytes__(self):
+        raise AssertionError("a bytes view must use its stored data")
+
+    def __len__(self):
+        raise AssertionError("a bytes view must use its stored size")
 
 
-for data in [b"", b"a", b"\0", b"a\0b", b"\xff\x80", BytesSubclass(b"sub")]:
+for raw in [b"", b"a", b"\0", b"\0\0", b"a\0b", b"\xff\x80", b"123456", b"1234567",
+            b"12345678", bytes(range(256)), *(bytes([c]) + b"\0suffix" for c in range(256))]:
+    assert copy_first(raw, len(raw)) == (raw[0] if raw else 0)
+fails(SystemError, copy_first, b"", -1)
+
+for data in [b"", b"a", b"\0", b"a\0b", b"\xff\x80", BytesSubclass(b"sub"),
+             BytesSubclass(b"\0nul"), BytesSubclass(b"trailing\0")]:
+    length = bytes.__len__(data)
     p = as_bytes(data)
-    assert p and c.string_at(p, len(data) + 1) == data + b"\0"
+    assert p and c.string_at(p, length + 1) == data + b"\0"
     buf, n = ptr(1), size(-1)
-    assert bytes_size(data, buf, n) == 0 and buf.value == p and n.value == len(data)
+    assert bytes_size(data, buf, n) == 0 and buf.value == p and n.value == length
     buf.value = 1
     if 0 in data:
         fails(ValueError, bytes_size, data, buf, None)
@@ -50,6 +62,7 @@ for data in [b"", b"a", b"\0", b"a\0b", b"\xff\x80", BytesSubclass(b"sub")]:
     fails(SystemError, bytes_size, data, None, n)
     assert n.value == 42
 
+    data = data[:]
     value = bytearray(data)
     p = as_array(value)
     assert p and c.string_at(p, len(data) + 1) == data + b"\0"
@@ -62,17 +75,44 @@ for data in [b"", b"a", b"\0", b"a\0b", b"\xff\x80", BytesSubclass(b"sub")]:
 
 for value in [bytearray(), "abc", None]:
     buf, n = ptr(1), size(23)
+    fails(SystemError, bytes_size, value, None, n)
+    assert n.value == 23  # missing output is diagnosed before type
     fails(TypeError, as_bytes, value)
     fails(TypeError, bytes_size, value, buf, n)
     assert buf.value == 1 and n.value == 23
 
-for value in ["", "ascii", "à\0☃", "🐍", "\0\0"]:
-    data = value.encode("utf8")
+class TextSubclass(str):
+    def __len__(self):
+        raise AssertionError("UTF-8 export must use stored lengths")
+
+    def encode(self, *args, **kwargs):
+        raise AssertionError("UTF-8 export must use the backing storage")
+
+
+# Subclasses can carry an out-of-line cache even for pure ASCII.
+# Cross the byte-writer's small-buffer boundary with two-byte UTF-8.
+for value in ["", "ascii", "à\0☃", "🐍", "\0\0", TextSubclass(""),
+              TextSubclass("ascii\0tail"), TextSubclass("λ\0🐍"),
+              *("é" * 255 + end for end in ("a", "é", "☃"))]:
+    data = str.encode(value, "utf8")
     n = size(-9)
     p = utf8(value, n)
     assert p and n.value == len(data)
     assert c.string_at(p, n.value + 1) == data + b"\0"
     assert utf8(value, None) == p and utf8_size(value) == len(data)
+
+# Cover all one-byte code points and both sides of the 512-byte
+# reservation boundary. Encode a different object for the oracle.
+for raw in (bytes(range(256)), bytes(range(255, -1, -1)), b"\xff" * 256, b"\xff" * 257):
+    for cls in (str, TextSubclass):
+        value = cls(raw.decode("latin1"))
+        n = size(-9)
+        p = utf8(value, n)
+        expected = raw.decode("latin1").encode("utf8")
+        assert p and n.value == len(expected)
+        assert c.string_at(p, n.value + 1) == expected + b"\0"
+        assert utf8(value, None) == p and utf8_size(value) == n.value
+
 
 for value, cls in [("a\ud800", UnicodeEncodeError), ("\udfff", UnicodeEncodeError),
                    (b"abc", TypeError), (None, TypeError)]:

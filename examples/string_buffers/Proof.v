@@ -149,3 +149,74 @@ Section Clients.
     iFrame "Hp". iExists after. iFrame. iPureIntro. exact (proj1 (proj2 (proj2 Hafter))).
   Qed.
 End Clients.
+
+From SnakeEyes.CAPI Require Import Indexed CString Ssize Reference ObjectCall Codecs.
+From SnakeEyes.Examples.StringBuffers Require Import Copy.
+
+Local Open Scope Z_scope.
+
+Section CopyFirst.
+  Context `{!refinedcG Σ} {W O E : Type}.
+  Variable model : buffer_model W O loc E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Variable release : O -> option E -> W -> W -> Prop.
+
+  Definition copy_access :=
+    (□ ∀ p x, owned p x -∗ wp_if_precond p ∗ receiver p x ∗ (receiver p x -∗ owned p x))%I.
+
+  Local Notation copied := (input_call (codecs model) (CopyBytes Bytes)).
+
+  Definition copy_error src data w :=
+    (byte_buffer src data ∗ ∃ err after,
+      ⌜copied data w (Raised err) after⌝ ∗ runtime after (Some err))%I.
+
+  Definition copy_done src data w :=
+    (byte_buffer src data ∗ ∃ x mid after, ⌜copied data w (Returned x) mid ∧
+      release x None mid after⌝ ∗ runtime after None)%I.
+
+  Lemma wp_copied_view view dec p x src data w mid :
+    p.2 ≠ 0 -> copied data w (Returned x) mid ->
+    bytes_size_api model runtime receiver view -∗ decref_spec runtime owned release dec -∗
+    byte_buffer src data -∗ receiver p x -∗ (receiver p x -∗ owned p x) -∗ runtime mid None -∗
+    copy_view view dec p data (copy_done src data w).
+  Proof.
+    iIntros (Hnz Hstep) "#Hview #Hdrop Hsrc Hp Hclose Hw".
+    iIntros (s n old saved) "Hs Hn".
+    iPoseProof ("Hview" $! p s n (Some old) (Some saved) x mid with "Hp Hs Hn Hw") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "(%out & %Hv & Hp & %written & %amount & %after & %Hsize & Hn & Hs)".
+    destruct (counted_bytes _ _ _ _ _ _ _ _ (proj2 Hstep) Hsize) as (k & -> & -> & -> & ->).
+    iFrame "Hn". iSplit; first done. iDestruct "Hs" as (ptr) "[Hs Hloan]".
+    iExists k, ptr. iFrame "Hs".
+    iApply (read_loan_wand with "Hloan"). iIntros "Hw".
+    iPoseProof ("Hdrop" $! (val_of_loc p) (Some x) mid None with "[Hp Hclose] Hw") as "Hcall".
+    { iExists p. iSplit; first by iPureIntro; split; [apply val_to_of_loc|done]. by iApply "Hclose". }
+    iApply (wp_wand with "Hcall"). iIntros (r) "(%last & %Hrelease & Hw)".
+    iFrame "Hsrc". iExists x, mid, last. by iFrame.
+  Qed.
+
+  (* After a successful construction this counted view cannot fail.
+     A zero-length copy reads its terminator. *)
+  Theorem wp_client_copy_first client view new dec src iv data w :
+    val_to_Z iv ssize_t = Some (character_count data) ->
+    fntbl_entry client (impl_client_copy_first view new dec) -∗
+    sized_input_spec (codecs model) runtime owned (CopyBytes Bytes) new -∗
+    bytes_size_api model runtime receiver view -∗ decref_spec runtime owned release dec -∗
+    copy_access -∗ byte_buffer src data -∗ runtime w None -∗
+    WP call_index client src iv {{ copy_result data (copy_error src data w) (copy_done src data w) }}.
+  Proof.
+    iIntros (Hi) "Hfn #Hnew #Hview #Hdrop #Haccess Hsrc Hw".
+    iApply (wp_copy_first _ _ _ _ _ _ _ _ _ _ Hi with "Hfn").
+    iPoseProof ("Hnew" $! src iv data w with "[//] Hsrc Hw") as "Hcall".
+    iEval (rewrite -object_resources_equiv /=) in "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (v) "[Hsrc Hresult]".
+    iDestruct "Hresult" as (out mid Hstep) "Hresult".
+    destruct out as [x|err]; iDestruct "Hresult" as "[Href Hw]".
+    - iDestruct "Href" as (p [Hv Hnz]) "Hp".
+      destruct (val_of_to_loc _ _ Hv) as [->|[_ ->]]; last done.
+      iDestruct ("Haccess" with "Hp") as "(Htest & Hp & Hclose)".
+      iRight. iExists p. iFrame "Htest". iSplit; first by iPureIntro; split; last intros ->.
+      by iApply (wp_copied_view _ _ _ _ _ _ _ _ Hnz Hstep with "Hview Hdrop Hsrc Hp Hclose Hw").
+    - iLeft. iFrame "Href Hsrc". iExists err, mid. by iFrame.
+  Qed.
+End CopyFirst.

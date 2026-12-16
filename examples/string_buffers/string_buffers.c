@@ -38,3 +38,21 @@ void client_zero_first(PyObject *receiver)
 {
     *PyByteArray_AsString(receiver) = 0;
 }
+
+/* A sized bytes object has one extra readable zero byte, even at size zero. */
+int client_copy_first(const char *input, Py_ssize_t length)
+{
+    PyObject *copy = PyBytes_FromStringAndSize(input, length);
+    if (copy) {
+        char *data;
+        Py_ssize_t size;
+        if (PyBytes_AsStringAndSize(copy, &data, &size)) {
+            Py_DecRef(copy);
+            return -1;
+        }
+        int result = *(unsigned char *)data;
+        Py_DecRef(copy);
+        return result;
+    }
+    return -1;
+}
