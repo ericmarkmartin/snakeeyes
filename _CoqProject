@@ -3290,6 +3290,7 @@ examples/byte_escape/Code.v
 examples/byte_escape/Proof.v
 examples/c_functions/AssignHistory.v
 examples/c_functions/BinaryForward.v
+examples/c_functions/CallSpace.v
 examples/c_functions/CallbackBounds.v
 examples/c_functions/CallbackBridge.v
 examples/c_functions/CallbackExecution.v
@@ -3385,6 +3386,7 @@ examples/c_functions/PolicyBounds.v
 examples/c_functions/PolicyCases.v
 examples/c_functions/PolicyClient.v
 examples/c_functions/PolicyCost.v
+examples/c_functions/PolicyOpen.v
 examples/c_functions/PolicySafety.v
 examples/c_functions/PolicyTrace.v
 examples/c_functions/Proof.v
@@ -3409,6 +3411,9 @@ examples/c_functions/RelayRecovery.v
 examples/c_functions/RelayWP.v
 examples/c_functions/RescueHistory.v
 examples/c_functions/RetryBounds.v
+examples/c_functions/RoutedCases.v
+examples/c_functions/RoutedClient.v
+examples/c_functions/RoutedHistory.v
 examples/c_functions/ScopeHistory.v
 examples/c_functions/SelectedClient.v
 examples/c_functions/SequenceBounds.v

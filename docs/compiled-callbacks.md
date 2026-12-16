@@ -273,6 +273,42 @@ checks profiler entry and unwind order, traceback origin and ownership
 at depths 0, 1, 2 and 20. The allocation records belong to Caesium.
 The native test observes CPython function boundaries.
 
+## A getter changes dispatch
+
+For [`return use(use(x).trigger)`](palladium.md#changing-implementations-during-argument-evaluation),
+the outer call captures `use` before the inner one runs. The getter
+then updates a namespace. Both calls can have identical arguments and
+still use different implementations. The [compiled client](../examples/c_functions/RoutedClient.v)
+records the namespace at each generated Echo increment. The two
+success cases with a single increment are distinguishable.
+
+| Python before the getter | Python after the getter | Native entries on success | Native entries if the getter raises |
+| --- | --- | --- | --- |
+| Yes | Yes | None | None |
+| Yes | No | After | None |
+| No | Yes | Before | Before |
+| No | No | Before and after | Before |
+
+[RoutedCases.v](../examples/c_functions/RoutedCases.v) rules out
+choosing the outer implementation too early. The stale choice in
+the second row predicts no native entry on success. Every completed
+execution has one. [CallSpace.v](../examples/c_functions/CallSpace.v)
+proves that the two entries in the last row can reuse space for
+one pair of C arguments. They still leave four distinct allocation
+records.
+
+The source proof is independent of the handle layout and dispatch
+policy. [PolicyOpen.v](../examples/c_functions/PolicyOpen.v) connects
+it to checked, normalized Python frames executing on the same stack
+as the generated C bodies. [RoutedHistory.v](../examples/c_functions/RoutedHistory.v)
+tracks the private history. A getter failure leaves the namespace
+updated, skips the outer call and propagates the pending exception.
+The [native companion](../examples/c_functions/check_c_functions.py)
+uses a stable Python callable to select an Echo body at each invocation.
+It profiles C entries and checks result or exception identity. It
+releases the traceback before checking the final reference count,
+since the traceback itself can retain the receiver.
+
 ## Returning from a manager
 
 The [saved-exit example](palladium.md#replacing-the-exit-in-a-getter)

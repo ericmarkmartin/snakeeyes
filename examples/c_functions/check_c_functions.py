@@ -227,6 +227,76 @@ for depth in (0, 1, 2, 20):
             check_policy(depth, fails, mode)
 
 
+# The same callable and argument can choose a different Echo body
+# after the getter mutates the namespace. Observe each actual C entry.
+def routed(use, x):
+    return use(use(x).trigger)
+
+
+def check_routed(before, after, fails):
+    namespace = {"target": python_echo}
+    error = LookupError("trigger")
+    events = []
+
+    class Subject:
+        @property
+        def trigger(self):
+            events.append("get")
+            namespace["target"] = echo_fn
+            if fails:
+                raise error
+            return self
+
+    x = Subject()
+
+    def use(arg):
+        assert arg is x
+        changed = namespace["target"] is echo_fn
+        events.append(("use", changed))
+        in_python = after if changed else before
+        return (python_echo if in_python else echo_fn)(arg)
+
+    def profile(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            assert frame.f_code is use.__code__
+            events.append(("native", namespace["target"] is echo_fn))
+
+    previous = sys.getprofile()
+    baseline = sys.getrefcount(x)
+    sys.setprofile(profile)
+    try:
+        try:
+            answer = routed(use, x)
+        except LookupError as caught:
+            assert fails and caught is error
+            # The traceback itself holds the frame containing x.
+            error.__traceback__ = None
+        else:
+            assert not fails and answer is x
+            assert sys.getrefcount(x) == baseline + 1
+            del answer
+    finally:
+        sys.setprofile(previous)
+
+    assert sys.getrefcount(x) == baseline
+    assert namespace["target"] is echo_fn
+    expected = [("use", False)]
+    if not before:
+        expected.append(("native", False))
+    expected.append("get")
+    if not fails:
+        expected.append(("use", True))
+        if not after:
+            expected.append(("native", True))
+    assert events == expected
+
+
+for first_python in (False, True):
+    for second_python in (False, True):
+        for getter_fails in (False, True):
+            check_routed(first_python, second_python, getter_fails)
+
+
 # Retaining the first argument matters before the outer call starts.
 # The getter unlinks itself and changes the implementation of the
 # already evaluated picker. The other field read sees the instance.
