@@ -1485,6 +1485,10 @@ theories/Palladium/InferAdequacy.v
 theories/Palladium/InferExamples.v
 theories/Palladium/InferSound.v
 theories/Palladium/Initialization.v
+theories/Palladium/Invocation.v
+theories/Palladium/InvocationContracts.v
+theories/Palladium/InvocationEcho.v
+theories/Palladium/InvocationRuns.v
 theories/Palladium/ItemExamples.v
 theories/Palladium/Items.v
 theories/Palladium/KnownCallbacks.v
@@ -1498,6 +1502,7 @@ theories/Palladium/LengthSpecialize.v
 theories/Palladium/ListEdits.v
 theories/Palladium/ListPop.v
 theories/Palladium/ListTransfer.v
+theories/Palladium/LocalFrame.v
 theories/Palladium/Lockstep.v
 theories/Palladium/Lowering.v
 theories/Palladium/MeasureCaller.v
