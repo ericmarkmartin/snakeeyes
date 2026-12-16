@@ -11,13 +11,31 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | --- | --- |
 | Run a complete Rocq example | [A first proof](#a-first-proof) |
 | Lower a compositional expression such as `return obj.field` | [Returning an expression](#returning-an-expression) |
+| Select a field or global by spelling | [Choosing a name slot](#choosing-a-name-slot) |
+| Put `and`, `or` or a conditional inside a call | [Short-circuit expressions](#short-circuit-expressions) and [rebinding during a test](#rebinding-during-a-truth-test) |
+| Skip a callback on a known Boolean branch | [Branching on a saved value](#branching-on-a-saved-value) |
+| Lower a nested expression into named temporaries | [Generating a block from an expression](#generating-a-block-from-an-expression) |
+| Check a scalar or object argument before a call | [Checking scalar and object operands](#checking-scalar-and-object-operands) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
+| Run a descriptor getter on the shared call stack | [Calling a descriptor](#calling-a-descriptor) |
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
-| Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call) and [global rebinding](#rebinding-a-global-during-argument-evaluation) |
+| Connect a frame to the runtime evaluation contracts | [Entering a frame or code object](#entering-a-frame-or-code-object) and [passing keywords](#evaluating-code-with-keyword-arguments) |
+| Bind positional defaults and keyword arguments | [Preparing a Python frame](#preparing-a-python-frame) and [changing defaults during a call](#changing-defaults-during-a-call) |
+| Inspect two lookups using the generated C Echo | [Palladium calls into generated C](compiled-callbacks.md) |
+| Replace a Python identity function with a native entry | [Sharing the stack with a native extension](#sharing-the-stack-with-a-native-extension) |
+| Supply the first arguments from a constant table | [Supplying captured arguments](#supplying-captured-arguments) |
+| Follow a bound method through argument evaluation | [Holding a bound method through a class edit](#holding-a-bound-method-through-a-class-edit) |
+| Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call), [global rebinding](#rebinding-a-global-during-argument-evaluation) and [saving a call result](#saving-a-call-result-in-a-local) |
+| Retry a call after the callback changes a global | [Native reentry](#changing-a-global-during-native-reentry) and [the one-shot handler](#clearing-an-exception-and-retrying-a-call) |
 | Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
+| Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
+| Track a saved exit method, suppression and replacement | [Calling a context manager](#calling-a-context-manager) |
+| Reuse a Python proof when a native binding adds state | [Keeping native state private](#keeping-native-state-private) and [partial runtime support](#reusing-a-proof-with-a-partial-runtime) |
+| Determine a caller's runtime dependencies | [Choosing which lookups to implement](#choosing-which-lookups-to-implement) and [resolving a name from a callback](#resolving-a-field-name-returned-by-a-callback) |
 | Check a recursive Python caller and a native callee | [Recursive calls on the shared stack](#recursive-calls-on-the-shared-stack) |
 | Check when a Python call can use a raw size operation | [Specializing a call to len](#specializing-a-call-to-len) and [the scalar and object paths](#the-scalar-and-object-paths) |
-| Compare the scalar length instructions | [Saving and using a length](#saving-and-using-a-length) |
+| Connect a checked scalar program to the shared size contract | [Implementing a length slot with a block](#implementing-a-length-slot-with-a-block), [generating a scalar method](#generating-a-scalar-length-method) and [replacing a nested body](#replacing-a-nested-body-with-a-length-service) |
+| Compare the scalar length instructions | [Saving a scalar across a call](#saving-a-scalar-across-a-call) and [saving and using a length](#saving-and-using-a-length) |
 | Read the operational semantics or write an Iris proof | [Machine and proofs](#machine-and-proofs) |
 | Follow ownership across a call | [Returning an object](#returning-an-object) and [passing it to a second frame](#passing-the-return-value-to-a-second-frame) |
 | Share a tuple between clients | [Two readers of one tuple](#two-readers-of-one-tuple) and [letting an item outlive its tuple](#letting-an-item-outlive-its-tuple) |
@@ -104,6 +122,115 @@ separate case the exception does not match `AttributeError`, so
 it escapes as object 7 with the class change still visible.
 Each example proves safety and supplies an execution witness.
 
+### Choosing a name slot
+
+[SourceExpression.v](../theories/Palladium/SourceExpression.v)
+supplies checked constructors for the same expression syntax. The
+following example uses the code object's actual name pool and emits
+the field program above. It requires no numeric index.
+
+```coq
+From Stdlib Require Import String.
+From stdpp Require Import list.
+From SnakeEyes.Runtime Require Import Metadata.
+From SnakeEyes.Palladium Require Import Expression ExpressionHook SourceExpression.
+Local Open Scope string_scope.
+
+Example by_spelling :
+  Expr.Return <$> Source.Field field_names (Expr.Local "obj")
+    (Metadata.ascii "field") None = Some field_program.
+Proof. reflexivity. Qed.
+```
+
+The final operand `None` asks for a string identity by spelling.
+[SourceSlots.v](../theories/Palladium/SourceSlots.v) proves that
+the search succeeds exactly when the spelling is present and all
+matching slots denote one object. Repeated slots for the same object
+are fine. With two distinct objects bearing the same text, the
+caller can pass `Some x` to request the slot for identity `x`.
+This matters when an attribute hook returns the name object itself.
+The search uses Unicode code points. `Metadata.ascii` just supplies
+the sample spelling.
+
+`Source.Global` resolves the **key**. The emitted code still looks
+up the callable at runtime. `Source.Constant` selects an existing
+object by identity. [SourceExamples.v](../theories/Palladium/SourceExamples.v)
+assembles the two [Relay bodies](#changing-a-global-during-native-reentry),
+checks missing and ambiguous spellings, and verifies that assembling
+`len(switch())` emits a global lookup and calls both objects. See
+[the specialization proof](#specializing-a-call-to-len) for the
+separate conditions on the captured callable.
+
+### Checking scalar and object operands
+
+A bounded length is a scalar. An object call expects an identity,
+even for a Python integer. This frame saves the callable, measures
+its argument, boxes the result and invokes the saved callable.
+
+```coq
+From Stdlib Require Import String List.
+From SnakeEyes.Palladium Require Import Expression ExpressionMachine
+  ExpressionFrame SortCheck SortServices.
+Import ListNotations.
+Local Open Scope string_scope.
+
+Definition checked_example :=
+  Body 9 ["f";"x"] (Pools [] [])
+    (Expr.Return (Expr.Call (Expr.Local "f")
+      [Expr.BoxInteger (Expr.RawLength (Expr.Local "x"))])).
+
+Example checked_call :
+  analyze_frame checked_example 2 =
+    Some [ReadLocal 0; ReadLocal 1; MeasureLength; MakeInteger; InvokeObject 1].
+Proof. reflexivity. Qed.
+```
+
+[SortCheck.v](../theories/Palladium/SortCheck.v) checks local and pool
+indices and distinguishes these two kinds of operand.
+`analyze_return` accepts either kind of result. `analyze_frame`
+additionally checks the arity, unique formal names and an object
+result. Removing `BoxInteger` here would give a scalar to an object
+call. [SortExamples.v](../theories/Palladium/SortExamples.v) checks
+that the frame is rejected and that the same `RawLength` on its own
+is accepted as a standalone return. Using this operation in place
+of a Python call to `len` needs
+[separate evidence about the callable](#specializing-a-call-to-len).
+
+[ExpressionSort.v](../theories/Palladium/ExpressionSort.v) proves
+that the source check agrees with the
+[instruction check](../theories/Palladium/OperandSort.v) on every
+successfully lowered expression. The
+[operand](../theories/Palladium/SortOperands.v) and
+[prefix](../theories/Palladium/SortProgress.v) proofs give valid
+indices and the required stack shape at each reachable operation.
+A runtime can still lack a service. In `checked_but_blocked`, a global
+name loads correctly and the subsequent lookup has no allowed outcome.
+
+[SortServices.v](../theories/Palladium/SortServices.v) identifies
+which operations need a runtime proof. On the shared stack the two
+sites above are `MeasureLength` and `MakeInteger`. The linker handles
+`InvokeObject`. Standalone execution needs a contract for the call too.
+Each obligation uses the actual operands and the world after all
+earlier successful operations. Exceptions skip the rest.
+[SortOperations.v](../theories/Palladium/SortOperations.v) uses
+the length and integer contracts to discharge the first two sites.
+[SortTyping.v](../theories/Palladium/SortTyping.v) turns the checks
+and service proofs into Iris typing. With no extra service sites,
+`analyze_frame` accepts exactly the same bodies as the
+[call-only check](#checking-a-named-call), by
+[`check_frame_analysis`](../theories/Palladium/SortLegacy.v).
+
+[SortProgram.v](../theories/Palladium/SortProgram.v) links this frame
+to the abstract native Echo. [SortOutcomes.v](../theories/Palladium/SortOutcomes.v)
+proves safety and exhibits a terminating execution. A cache hit
+returns integer object 17 with payload 7. A failed measurement raises
+object 18. A successful measurement of 300 followed by allocation
+failure raises object 19. In `use_every_alias` both locals refer to
+object 18, and a failed measurement makes the same identity pending.
+The [standalone theorem](../theories/Palladium/SortSafety.v) also
+supports returning [the scalar 300](../theories/Palladium/SortScalar.v)
+when no constructor is available.
+
 ## Owning expression results
 
 Consider a call with two identical argument expressions.
@@ -166,6 +293,210 @@ that establishes progress and covers all permitted transitions.
 A proof about a native function still needs an implementation-specific
 connection to the binding before it establishes mixed execution.
 
+### Calling a descriptor
+
+A getter can execute Python code, invoke a native function or raise.
+To run those calls on the [shared stack](interop.md#the-shared-stack),
+reserve an immutable constant for a lookup service. For slot 0,
+[DescriptorLower.v](../theories/Palladium/DescriptorLower.v) turns
+the field read above into the following sequence.
+
+```text
+LoadConstant 0    ReadLocal 0    LoadNameLiteral 0    InvokeObject 2
+```
+
+This service is independent of the global named `getattr`. The receiver
+and name are expressions that can both run callbacks. The service
+consults the resulting world, even if evaluating the name changed the
+receiver's class. [DescriptorCheck.v](../theories/Palladium/DescriptorCheck.v)
+proves that reserving an in-range slot preserves the index checks and
+the scalar and object sorts. [DescriptorFlow.v](../theories/Palladium/DescriptorFlow.v)
+proves preservation of possible results and the stronger progress and
+all-results interpretation for a routine with locals and branches.
+
+[DescriptorPlan.v](../theories/Palladium/DescriptorPlan.v) specializes
+[generic_get](../theories/Runtime/Attributes.v) to plain names, reserved
+errors for invalid inputs and missing fields, and callable getters.
+The runtime chooses a directly readable value, an error, or a request
+for `getter(descriptor, receiver, owner)`. The getter receives the
+receiver's dynamic class. [DescriptorRuns.v](../theories/Palladium/DescriptorRuns.v)
+relates completed calls of the lowered frame to the source read with
+that same stack for nested calls. The theorem requires evidence that
+the service is selected for every relevant pair of arguments.
+
+[DescriptorGraph.v](../theories/Palladium/DescriptorGraph.v) and
+[TailGraph.v](../theories/Palladium/TailGraph.v) derive an open Iris
+body rule. The callable and each argument receive their own root, even
+if two positions alias. A getter can remove the descriptor from its
+class while it is active. On resumption the service releases its loans
+in the updated world. [DescriptorContract.v](../theories/Palladium/DescriptorContract.v)
+packages the result as `item_call_spec`, preserving both inputs and
+an independent success root or the pending exception. `read_view`
+derives the weaker shared identity observation `read_spec` when
+the client only needs to observe which object was returned.
+
+#### A getter that removes its own class entry
+
+[GetterProgram.v](../theories/Palladium/GetterProgram.v) runs these
+Palladium frame bodies on the shared stack.
+
+```python
+def reader(obj):
+    return obj.field
+
+def twice(obj):
+    saved = obj.field
+    return obj.field
+
+def getter(descriptor, obj, owner):
+    return target(descriptor)
+```
+
+[GetterHeap.v](../theories/Palladium/GetterHeap.v) starts with an
+instance value 13 shadowed by data descriptor 14. Both `__get__`
+and `__set__` come from the descriptor's type. The getter looks up
+`target` first in globals and then in a custom builtins mapping.
+[GetterModel.v](../theories/Palladium/GetterModel.v) specifies the
+mapping read as one abstract effect. It replaces the class attribute
+with plain value 11 before returning the native Echo callable or
+raising exception 7. The first read succeeds with descriptor 14
+because Echo receives the original object. A later read returns
+the now-visible instance value 13.
+
+[GetterOutcome.v](../theories/Palladium/GetterOutcome.v) proves the
+exact results, the class change on either exit and agreement with
+a wrapper that accepts the name as a second argument. Passing the
+receiver itself for the name raises the invalid-name error, while
+a valid absent name raises a different error. [GetterLink.v](../theories/Palladium/GetterLink.v)
+gives the same owned read contract to the service and wrapper.
+
+[GetterSafety.v](../theories/Palladium/GetterSafety.v) proves safety
+and a terminating execution from the checked heap. Consider a sweep
+after returning, with just the callable, receiver and result or
+pending exception as roots. The old descriptor survives exactly
+on a single successful read of the installed descriptor. The second
+read releases the saved local on return. An error skips it entirely.
+The sweep is a property of the final graph. This proof uses the
+abstract native Echo participant.
+
+#### Capturing a fallback
+
+[FallbackControl.v](../theories/Palladium/FallbackControl.v)
+saves a primary callable and an optional second callable. On a
+matching error it clears the pending exception and passes the same
+argument identities to the saved function in the resulting world.
+A successful primary call, a nonmatching error or an absent fallback
+skips the clear. The second call's outcome is final, even if it raises
+the same exception. [FallbackRuns.v](../theories/Palladium/FallbackRuns.v)
+proves this operational correspondence. `filter_fallback` relates it
+to the shared runtime exception filter.
+
+[FallbackWP.v](../theories/Palladium/FallbackWP.v) and
+[FallbackGraph.v](../theories/Palladium/FallbackGraph.v) preserve
+the selected functions and argument roots across both calls. The
+clear step uses `supports_release`, allowing any permitted cleanup
+effect that restores the runtime with an empty pending indicator.
+[FallbackHooks.v](../theories/Palladium/FallbackHooks.v) proves the
+specialization to [AttributeHook.v](../theories/Runtime/AttributeHook.v)
+for ordinary function descriptors. This profile assumes unobservable
+temporary drops and requires a live receiver when binding the saved
+fallback. [FallbackContract.v](../theories/Palladium/FallbackContract.v)
+installs the shared strong lookup contract for a selected family of
+receivers while retaining another implementation for other types.
+
+#### Replacing the saved `__getattr__`
+
+[HookStackProgram.v](../theories/Palladium/HookStackProgram.v) reuses
+the reader and getter above. The class of object 2 also supplies an
+ordinary `__getattribute__` that performs generic lookup and an
+initial `__getattr__` that calls Echo on the name. Both the getter’s
+class edit and the cleanup of a matching exception install a new
+fallback. The new function performs a base lookup of the absent
+name `target`. It bypasses custom hooks, so the example never needs
+a bound on recursive fallback calls.
+
+| Starting with the original fallback | Outcome | Exceptions cleared |
+| --- | --- | --- |
+| The getter raises an exception classified as `AttributeError` | The saved fallback returns the string object `field` (6) | 1 |
+| The same read followed by a second read | The second read returns the instance value (13) | 1 |
+| The getter raises an unrelated exception | Exception 7 escapes after the class edit | 0 |
+| Read missing `target` twice through the dynamic wrapper | First the name (12), then exception 15 from the replacement | 1 per read |
+| Pass the receiver as the name too | Invalid-name exception 31 | 0 |
+
+[HookStackLookup.v](../theories/Palladium/HookStackLookup.v) proves
+agreement of the literal and dynamic reads for every receiver, including
+those without the hook. [HookStackOutcome.v](../theories/Palladium/HookStackOutcome.v)
+derives the table from actual stack requests using an abstract native
+Echo. Class writes during name resolution and cleanup are atomic
+effects here. [HookStackTyping.v](../theories/Palladium/HookStackTyping.v)
+justifies both with graph updates. Clearing consumes exactly the
+pending root. The suspended frame still owns the original fallback.
+
+[HookStackLink.v](../theories/Palladium/HookStackLink.v) derives the
+shared strong lookup spec. [HookClient.v](../theories/Palladium/HookClient.v)
+then uses only the owned public contract. It passes the first result
+back as the next name. The [client binding](../theories/Palladium/UseResult.v)
+returns the saved result even on a second-call error. For the missing
+name, it finishes with two independent references to object 12 and
+pending exception 15. An error on the first read skips the second.
+This is a composition of binding contracts, separate from the
+`twice` frame that releases its saved local on return.
+
+[HookStackSafety.v](../theories/Palladium/HookStackSafety.v)
+proves safety and gives a terminating execution for each read. A
+sweep of the final graph can retain the removed callable or descriptor
+only if it is still rooted. [RootOnly.v](../theories/Palladium/RootOnly.v)
+checks this criterion for any object with no incoming edges from
+other objects, including one that directly references itself.
+
+#### Passing a result into the next call
+
+An owned result can be live and still be an invalid key. Consider
+this client with a two-argument lookup service `read`.
+
+```text
+saved = read(obj, name)
+next = read(obj, saved)
+```
+
+The client keeps `saved` across the second call and hands it back
+on either exit. A first-call error leaves no saved value. In the
+getter example, the input name `field` leads to three cases.
+
+| First lookup | Saved identity | Second lookup |
+| --- | --- | --- |
+| Getter returns the descriptor | 14 | Invalid name, pending error 31 |
+| Getter raises a matched error and the fallback echoes the name | 6 | Instance value 13 |
+| Getter raises an unmatched error | None | Skipped, pending error 7 |
+
+[SequentialFollow.v](../theories/Palladium/SequentialFollow.v)
+joins two machines that share a state. The first result either
+finishes the client or supplies input to the next machine.
+[FollowBinding.v](../theories/Palladium/FollowBinding.v) proves
+the WP rule and exact trace costs. [DispatchFollow.v](../theories/Palladium/DispatchFollow.v)
+applies them to two successive calls on the mixed stack.
+`use_exact` characterizes every completed execution in both directions.
+The second invocation starts in the first one's final world, including
+its private resources. There is no new graph or implicit cleanup.
+[FollowGraph.v](../theories/Palladium/FollowGraph.v) proves safety
+from an initialized heap and preserves the saved root independently
+of the result or pending error.
+
+[HookFollowClient.v](../theories/Palladium/HookFollowClient.v)
+proves the client WP using only the public lookup contract, with a
+rule for instantiating it under a private implementation.
+[HookFollow.v](../theories/Palladium/HookFollow.v) supplies the
+exact results and terminating witnesses.
+[HookFollowSafety.v](../theories/Palladium/HookFollowSafety.v)
+shows why the extra root matters. After the invalid-name exception,
+a sweep retains descriptor 14 through the saved identity alone.
+Removing that root makes the descriptor collectible while the
+same error remains pending.
+
+[HookSequence.v](../examples/c_functions/HookSequence.v) runs both
+lookups with the generated C Echo. The [outcome table](compiled-callbacks.md#two-lookups-one-native-history)
+tracks the saved value and exception alongside the exact C increment log.
+
 ## Calling an expression frame
 
 ```python
@@ -215,6 +546,380 @@ same returned identity and world on unary calls. The theorem
 `run_identity_frame` exposes the three references separately.
 A [generated C implementation](../examples/c_functions/Proof.v)
 can be verified against the shared protocol on its own.
+
+### Preparing a Python frame
+
+The [entry adapter](../theories/Palladium/ParameterCall.v) accepts
+evaluated operands in [vector argument order](../theories/Runtime/VectorArguments.v)
+and [parameter records](../theories/Runtime/Evaluation.v). It checks
+a fixed positional signature before handing control to the same
+positional frame. The caller supplies evidence about the actual
+callee's signature and default identities at entry. This matters if
+the evaluation of an argument changed the callee's defaults.
+
+For example, consider `f(first, /, second=b, third=c)`. The
+[checked examples](../theories/Palladium/ParameterFrames.v) show
+the following assignments. The letters denote object identities.
+
+| Already evaluated call | Local slots in declaration order | Unused default references |
+| --- | --- | --- |
+| `f(a, third=z, second=y)` | `a, y, z` | `b, c` |
+| `f(a, third=b)` | `a, b, b` | `c` |
+| `f(first=a)` | Rejected because `first` is positional-only | Both remain with the caller |
+
+[ParameterSlots.v](../theories/Palladium/ParameterSlots.v) proves
+the executable assignment equivalent to rules for positional,
+keyword and default values. The [plan](../theories/Palladium/ParameterPlan.v)
+rejects extra or missing arguments and repeated keyword spellings.
+Equal string payloads count as a duplicate even if their identities
+differ. This profile requires exact strings with known payloads,
+no keyword-only or variadic parameters and no closure cells.
+
+[ParameterOwnership.v](../theories/Palladium/ParameterOwnership.v)
+uses a permutation of references to lend exactly the ordered values
+to the call. The names and unused defaults stay rooted throughout.
+The proof returns every loan and any independently owned result,
+including when a key, a value and the result all alias.
+[ParameterStack.v](../theories/Palladium/ParameterStack.v) proves
+safety and describes the exact terminating executions. Rejection
+bypasses the function body. The [example reporting service](../theories/Palladium/ParameterReport.v)
+sets a reserved exception, while the general rule permits a world
+change during reporting.
+
+[RelayParameters.v](../theories/Palladium/RelayParameters.v) runs
+`def outer(trigger=thunk): return target(trigger)`. It checks that
+the exposed spelling `trigger` lowers to the same positional code
+as the internal name `thunk`. The [safety proof](../theories/Palladium/RelayParameterSafety.v)
+covers omission, positional passing, named passing, a key passed as
+its own value, and three rejected inputs. In `error_order` a repeated
+key leaves `target` unchanged. A valid named call reaches the
+descriptor and installs Echo before raising the very same exception.
+The adapter starts after expression evaluation. The duplicate-key
+test constructs a runtime argument vector directly.
+
+### Changing defaults during a call
+
+When should `choose` read its defaults in this expression?
+
+```python
+old_value = "trigger"
+
+def caller(choose):
+    return choose(target=receiver.trigger)
+
+def choose(target, trigger=old_value):
+    return target.trigger(trigger)
+
+def echo(x):
+    return x
+```
+
+The first property access changes `choose.__defaults__` from
+`("trigger",)` to `("target",)` and returns the receiver. Argument
+binding then assigns `"target"` to the local named `trigger`.
+The second access, inside `choose`, changes the defaults back and
+returns `echo`. That assignment to the function leaves the existing
+local intact. The result is the **same string object** that was in
+the intermediate tuple.
+
+The following property and assertions check all three outcomes on
+CPython 3.13.15. Run the function definitions above first.
+
+```python
+old = choose.__defaults__
+new = ("target",)
+error = ValueError("getter")
+
+class Receiver:
+    @property
+    def trigger(self):
+        changed = choose.__defaults__ is new
+        choose.__defaults__ = old if changed else new
+        if failure is changed:
+            raise error
+        return echo if changed else self
+
+receiver = Receiver()
+for failure in (None, False, True):
+    choose.__defaults__ = old
+    try:
+        value = caller(choose)
+    except ValueError as caught:
+        assert failure is not None and caught is error
+    else:
+        assert failure is None and value is new[0]
+    assert choose.__defaults__ is (new if failure is False else old)
+```
+
+The property body is a specification of a descriptor effect in
+[DefaultModel.v](../theories/Palladium/DefaultModel.v). The
+proof checks the descriptor route and the actual graph edge to
+the defaults tuple. The three function bodies are untyped Palladium
+expressions in [DefaultProgram.v](../theories/Palladium/DefaultProgram.v).
+The snippet gives a behavior check. The formal theorems start from
+those expressions and the specified getter.
+
+| Failure point | Returned or pending identity | Function's final defaults tuple |
+| --- | --- | --- |
+| Neither access | Returns object 12, also the keyword name | Original tuple 15 |
+| First access | Exception 7, before assignment | New tuple 16 |
+| Second access | Exception 7, after assignment | Original tuple 15 |
+
+[KeywordExpression.v](../theories/Palladium/KeywordExpression.v)
+lowers a call with positional values and explicit keyword pairs to
+an ordinary `Expr.Call`. It checks the adapter constant and name
+slots and rejects duplicate spellings. The [evaluation proof](../theories/Palladium/ArgumentSequence.v)
+keeps the callable first, then positional expressions, then keyword
+expressions, stopping at the first exception. The hidden adapter
+comes from the rooted constant pool. Its behavior requires a
+registration proof. [KeywordPack.v](../theories/Palladium/KeywordPack.v)
+proves that unpacking its object operands recovers the exact
+callable, positional values and keyword pairs.
+
+[KeywordDynamic.v](../theories/Palladium/KeywordDynamic.v) reads
+the signature and default identities in the invocation world. The
+specialized path requires exact string keys and a known signature
+in the [supported fragment](#preparing-a-python-frame). It delegates
+other cases to the supplied fallback. [KeywordLoans.v](../theories/Palladium/KeywordLoans.v)
+keeps the old defaults alive through arbitrary calls and allows
+reentrant release. [KeywordEntry.v](../theories/Palladium/KeywordEntry.v)
+gives a common contract for a direct service and a registered
+participant holding an additional adapter reference.
+
+The [adapter participant](../theories/Palladium/KeywordNative.v)
+implements a specific profile. Unsupported calls raise a reserved
+exception and release defers collection. It requests execution on
+the same mixed stack and forwards the actual reply. The
+[execution proof](../theories/Palladium/KeywordNativeRuns.v)
+connects those steps to the service. The [loan proof](../theories/Palladium/KeywordGraph.v)
+restores the original vector without rereading the declaration.
+[KeywordStackWP.v](../theories/Palladium/KeywordStackWP.v) links
+the adapter to open bodies. [KeywordLowered.v](../theories/Palladium/KeywordLowered.v)
+retains the contract when the Python bodies are normalized into
+named temporaries.
+
+[DefaultResults.v](../theories/Palladium/DefaultResults.v) proves
+the results in the table using the lowering equivalence.
+[DefaultTyping.v](../theories/Palladium/DefaultTyping.v) supplies the
+ownership argument for each frame. [DefaultSafety.v](../theories/Palladium/DefaultSafety.v)
+proves safe normalized executions, witnesses all three outcomes and
+excludes returning the stale object 13. The adapter here is abstract.
+It has no C calling convention or dependency on a particular
+interpreter's memory layout.
+
+### Sharing the stack with a native extension
+
+Keep `caller`, `choose` and the adapter above, and let function 5
+run the native Echo entry. Its argument may still be a default that
+was removed from the function while evaluating the call. Echo must
+return an independent root for that same identity.
+
+[DefaultMembers.v](../theories/Palladium/DefaultMembers.v) installs
+the replacement. The successful path now has these calls.
+
+```text
+caller(choose)
+  → keyword adapter(choose, receiver, target name)
+    → choose(receiver, new_value)
+      → Echo(new_value)
+```
+
+The first descriptor access precedes the adapter. The second runs
+inside `choose`, before Echo. An exception in either access bypasses
+Echo, leaving a different tuple in the function's defaults field.
+The [safety proof](../theories/Palladium/DefaultMemberSafety.v)
+reuses the original keyword contract, including those effects.
+`extension_defaults_safe` proves safety from the same initial roots.
+`extension_defaults_exact` also witnesses every expected outcome.
+Echo here runs in the abstract [shared stack](interop.md#the-shared-stack).
+The proof stays independent of the representation of a native frame.
+
+[DefaultVerification.v](../examples/c_functions/DefaultVerification.v)
+installs the generated C Echo body for this same program and
+tracks the retained identity in a private increment log. The
+[compiled callback guide](compiled-callbacks.md) explains the
+imports, memory guarantees and examples with nested reentry.
+
+The general argument separates three obligations.
+
+1. [ParticipantSum.v](../theories/Palladium/ParticipantSum.v) groups
+   participants. A code or saved continuation carries its member's
+   tag through every suspension. [MemberRuns.v](../theories/Palladium/MemberRuns.v)
+   and [MemberWP.v](../theories/Palladium/MemberWP.v) relate member
+   steps to the host stack. The grouping works on either side.
+2. [ServiceRegistration.v](../theories/Palladium/ServiceRegistration.v)
+   chooses a replacement from the resolved frame. A global or
+   attribute with the same spelling may resolve elsewhere.
+   Prove local equivalence for each replacement and for fallback
+   under an arbitrary interpretation of subcalls.
+   `registered_calls` then proves equality of completed calls at all
+   nesting depths. Divergence and stuckness would both have no
+   completed call, so this argument alone cannot establish safety.
+3. [MemberReadiness.v](../theories/Palladium/MemberReadiness.v)
+   reuses frame proofs in the new registry. It also supports bindings
+   with a private state. [MemberLink.v](../theories/Palladium/MemberLink.v)
+   combines the [frame](../theories/Palladium/FrameMemberWP.v)
+   and [adapter](../theories/Palladium/KeywordMemberWP.v) ownership
+   proofs under the common call contract. The native backend still
+   has to prove the steps of its own entries, including fallback.
+
+#### Keeping implementation state private
+
+A binding can give Echo additional private state, such as an
+increment history or space for native frames. The expression proof
+still observes the same callable, arguments and public graph.
+[MemberInvocation.v](../theories/Palladium/MemberInvocation.v)
+summarizes a tail call up to dispatch. [DefaultPath.v](../theories/Palladium/DefaultPath.v)
+uses the rule to show exactly when the changing-defaults example
+reaches `Echo(12)`. It leaves every result and state change inside
+Echo to its binding. On an exception during the first read, the
+rule needs no facts about the second read or the keyword adapter.
+
+To extend such a host, prove three facts.
+
+* Show that ordinary host instructions leave private state alone.
+  [ParticipantExtension.v](../theories/Palladium/ParticipantExtension.v)
+  composes this property across members and layers of state.
+  [KeywordExtension.v](../theories/Palladium/KeywordExtension.v)
+  lifts the string model and proves that argument assignment reads
+  the same keys and defaults. Requests may change the private state
+  before their saved continuations resume.
+* Relate each native entry and its fallback to the public call
+  semantics, assuming the relation for their own nested calls.
+  [ParticipantProjection.v](../theories/Palladium/ParticipantProjection.v)
+  lifts this proof through every completed execution.
+  [MemberProjection.v](../theories/Palladium/MemberProjection.v)
+  reuses the original Iris readiness proofs. At entry, the binding's
+  private resource must establish validity of the current state.
+  The backend still owes the operational proofs for its methods.
+* When concrete witnesses matter, prove the converse for a native
+  invocation with enough private space.
+  [ParticipantRealization.v](../theories/Palladium/ParticipantRealization.v)
+  lifts that proof by induction on a completed public execution.
+  Sequential calls can reuse space when the binding proves that
+  capacity is restored. The native rule must account for any frame
+  still suspended across a subcall. The resulting bound can depend
+  on the execution. It does not imply termination or a uniform bound
+  for every call of a recursive program.
+
+Once the binding has proved its own call contract, it can hide
+its private resources from the client. [PublicBinding.v](../theories/Palladium/PublicBinding.v)
+packages the actual world and its validity proof inside the runtime
+predicate. `project_call_spec` uses the projection of completed calls
+to give that same entry the public contract. Inputs, result ownership
+and the pending exception are unchanged. The existential package
+carries the binding's resources from one operation to the next.
+`public_layers` lets a binding hide several layers in either one
+step or successive steps.
+
+For instance, [HookStackContract.v](../theories/Palladium/HookStackContract.v)
+derives the owned lookup contract for both the service and the
+[dynamic wrapper](#replacing-the-saved-__getattr__). A client can
+use `projected_query` with any binding that proves this projection,
+even one with other kinds of native entries. This result still
+requires the implementation's Iris call proof. Relating completed
+executions alone cannot rule out stuck states.
+
+### Entering a frame or code object
+
+Two runtime operations can reach the same Python body.
+`PyEval_EvalFrame` needs permission to enter an existing activation.
+`PyEval_EvalCode` first resolves builtins, constructs a temporary
+function and prepares a new activation. The
+[shared semantics](../theories/Runtime/Evaluation.v) and
+[Iris contracts](../theories/Iris/Evaluation.v) describe both.
+[EvaluationEntry.v](../theories/Palladium/EvaluationEntry.v) relates
+ordinary dispatch to execution of an expression frame with calls
+on the same mixed stack. The entry proof identifies the body,
+callable and assigned positional values in the current world.
+
+* [EvaluationFrame.v](../theories/Palladium/EvaluationFrame.v)
+  implements `frame_spec` from a frame reader, the linked call
+  contract and a way to publish an owned result. The reader opens
+  only an authorized frame. It gets all its loans back on either exit.
+* [EvaluationSetup.v](../theories/Palladium/EvaluationSetup.v)
+  shows where the temporary function has to be released. A failed
+  preparation releases it immediately with the error pending.
+  After successful preparation, release waits until the frame has
+  returned or raised.
+* [EvaluationCode.v](../theories/Palladium/EvaluationCode.v)
+  proves `eval_spec` by composing those steps. A release can reenter
+  and change the world. [EvaluationWP.v](../theories/Palladium/EvaluationWP.v)
+  additionally connects the contract to execution when successful
+  setup and cleanup can be performed by logical updates alone.
+
+The [example evaluator](../theories/Palladium/ThunkEvaluation.v)
+uses the [descriptor thunk](#changing-a-global-during-native-reentry).
+It resolves builtins in namespace 11, lends registered function 3
+for code 4, and enters with no positional arguments. The descriptor
+installs Echo before returning receiver 2 or raising 7.
+[ThunkBindings.v](../theories/Palladium/ThunkBindings.v) implements
+the loans by acquiring and releasing actual roots in the Iris model.
+
+The [operational proofs](../theories/Palladium/ThunkSafety.v) protect
+frame handle 6 and its callable on the frame path, or code 4 and
+namespace 11 on the code path. This example ties frame permission
+to the initial namespace state. After the edit the handle is still
+live, but no longer authorizes entry. The code execution theorem
+assumes release of the temporary preserves the world. These are
+assumptions of the example runtime. The verified [C clients](../examples/evaluation/Proof.v)
+use the same evaluation contracts with their own ABI bindings.
+Linking those clients to this interpreter would also require
+a concrete representation and execution bridge.
+
+### Evaluating code with keyword arguments
+
+The extended evaluation entry adds three lifetimes to the temporary
+function. It always makes a tuple of defaults. With keywords it also
+needs a tuple of names and storage for a vector of values. For
+`PyEval_EvalCodeEx` the [runtime relation](../theories/Runtime/Evaluation.v)
+allows **a null result with no pending exception** when reservation
+of that vector fails. A raised exception and this failure can have
+the same result handle. Callers must retain the indicator in the
+postcondition. Without keywords the reservation is skipped.
+
+[EvaluationLease.v](../theories/Palladium/EvaluationLease.v) defers
+release only when setup produces a usable value. The
+[vector proof](../theories/Palladium/EvaluationVector.v) accounts
+for storage only after a successful reservation.
+[EvaluationExtended.v](../theories/Palladium/EvaluationExtended.v)
+proves the resulting split into setup, frame execution and teardown
+equivalent to the runtime operation. On return or exception the
+temporary function is released first, then the names tuple, then
+the vector is freed, then the defaults are released. On failed
+reservation only the two tuples need cleanup.
+[EvaluationOperands.v](../theories/Palladium/EvaluationOperands.v)
+implements the shared `extended_spec` with independent function
+and storage permissions. [EvaluationOperandWP.v](../theories/Palladium/EvaluationOperandWP.v)
+adds an operational proof when the preparation and teardown
+services can be realized by logical updates.
+
+The [example](../theories/Palladium/OuterEvaluation.v) evaluates
+code for `def outer(trigger=target_name): return target(trigger)`.
+The default is the string object `"target"` (12). The keyword
+`trigger` (13) can supply the descriptor thunk (3) instead.
+The example can lend the existing immutable tuples 16 and 15
+with exactly the required contents. It models vector capacity
+explicitly and defers finalization on release of both tuples and
+the temporary function. These choices describe a logical runtime.
+
+| Argument and target at entry | Result | Target at exit |
+| --- | --- | --- |
+| Thunk, Relay, successful descriptor | Receiver 2 | Echo |
+| Thunk, Relay, raising descriptor | Exception 7 | Echo |
+| Default string, Relay | Exception 7, string cannot be called | Relay |
+| Either argument, Echo | A fresh reference to the input identity | Echo |
+| Thunk, no vector space | No object and no pending exception | Unchanged |
+
+[EvaluationTrace.v](../theories/Palladium/EvaluationTrace.v)
+and [OuterEvaluationTrace.v](../theories/Palladium/OuterEvaluationTrace.v)
+derive the results in the table. [OuterBindings.v](../theories/Palladium/OuterBindings.v)
+protects the temporary loans separately from the caller's roots.
+[OuterSafety.v](../theories/Palladium/OuterSafety.v) proves exact
+terminating runs and safety of the mixed stack after setup, including
+liveness of the input references after the namespace changes.
+If reservation fails, the caller recovers its loans without entering
+the stack. The native participants in this example are abstract.
 
 ## Checking a named call
 
@@ -304,6 +1009,579 @@ proves that its captured root suffices to survive a collection.
 Without it, a sweep retires the picker if no other root holds it.
 This is a separate collection proof. The step counts above omit
 collection and describe the abstract shared stack.
+
+### Saving a call result in a local
+
+```python
+def outer(switch, x, y):
+    saved = target
+    value = switch(x)
+    return saved(value, value, target(y), value)
+```
+
+The [block](../theories/Palladium/BlockCapture.v) evaluates
+`switch(x)` once and uses its result three times. In the model
+above, every successful switch returns `x`. That fact justifies
+using `value` in all three positions. The two programs have the
+[same return, exception and final world](../theories/Palladium/BlockCaptureRuns.v)
+in every modeled starting state. Their instruction counts can differ.
+
+The choice of callee matters. With `pick` initially installed and a
+successful callback, using `saved` returns object 12. Reading `target`
+again in its place selects Echo, which rejects four arguments and
+raises exception 7. If the callback raises, the final expression never
+runs. The [ownership proof](../theories/Palladium/BlockCaptureOwnership.v)
+and [safety theorem](../theories/Palladium/BlockCaptureSafety.v) start
+with no extra root for `pick`. Its local slot keeps it live through
+the callback.
+
+The [forced steps](../theories/Palladium/BlockCaptureSteps.v)
+use the [block rules](../theories/Palladium/BlockForced.v) to
+expose the saved locals before each resumption. After 14 steps
+on the successful switch path, or 13 if the getter raises,
+the old picker has lost its last incoming edge. The
+[collection proof](../theories/Palladium/BlockCaptureSweep.v)
+shows that a sweep then preserves the picker through the local slot.
+Omitting the slot permits retirement if nothing else roots it.
+With `pick` initially installed and the getter returning, the
+[complete execution](../theories/Palladium/BlockCaptureTrace.v)
+takes 37 abstract stack steps for the saved version and 35 for
+the version that reads again and raises. These counts exclude
+the separate sweep.
+
+A [`Block`](../theories/Palladium/Block.v) pairs an ordered list
+of named initializers with a body ending in the same `Expr.Return`.
+Slots have lexical scope through block exit. A name may shadow an
+older one, whose root remains held. The model makes no claim about
+the timing of finalizers for arbitrary Python assignments.
+
+* The [compiler](../theories/Palladium/BlockCompiler.v) emits ordinary
+  expression instructions for each initializer and the return.
+  Saving a value places it at local index 0 and shifts the earlier
+  indices by one. The [checker](../theories/Palladium/BlockCheck.v)
+  tracks object and scalar slots. Its [result theorem](../theories/Palladium/BlockProgress.v)
+  covers both sorts. A Python call boundary requires an object
+  result or a raised exception.
+* The [participant](../theories/Palladium/BlockControl.v) suspends
+  a frame on nested calls, retaining the rest of the block. Its
+  [execution proof](../theories/Palladium/BlockRuns.v) connects actual
+  mixed calls to the named source, using the
+  [expression steps](../theories/Palladium/SegmentRuns.v) and
+  [their effects](../theories/Palladium/SegmentEffect.v).
+  [BlockExact.v](../theories/Palladium/BlockExact.v) gives rules for
+  exact initializer results.
+* The [typing proof](../theories/Palladium/BlockTyping.v) checks
+  runtime services at every reached world. A successful initializer
+  [transfers its result root](../theories/Palladium/BlockRoots.v)
+  to the slot. On exit, the [weakest precondition](../theories/Palladium/BlockWP.v)
+  releases the slots while retaining the result or pending root.
+  [BlockBody.v](../theories/Palladium/BlockBody.v) supplies the
+  open body contract used by the [linker](../theories/Palladium/BlockProgram.v).
+
+The [segment interface](../theories/Palladium/Segment.v) requires
+the enclosing participant to preserve every ordinary instruction,
+nested request and resumption. The [individual rules](../theories/Palladium/SegmentWP.v)
+and [soundness proof](../theories/Palladium/SegmentSoundness.v)
+serve both ordinary expression frames and blocks. Only the enclosing
+code decides how to consume a completed expression.
+
+A binding may extend the world with a private representation.
+[BlockExtension.v](../theories/Palladium/BlockExtension.v) projects
+the participant's own transitions. The [typing proof](../theories/Palladium/BlockLift.v)
+and [entry rule](../theories/Palladium/BlockReadiness.v) then reuse
+the public specification. Each nested call must preserve the binding's
+invariant and project to a permitted public outcome. Private data may
+change during the call.
+
+### Branching on a saved value
+
+[FlowCases.v](../theories/Palladium/FlowCases.v) lowers a conditional
+call to a finite tree of instruction lists.
+
+```python
+def choose(x, flag, fn):
+    saved = x
+    return fn(saved) if flag else saved
+```
+
+Here the dispatcher checks that `flag` is one of two known Boolean
+objects. The [branch instruction](../theories/Palladium/Flow.v)
+accepts a runtime classifier for object identities and tests internal
+scalars against zero. An unclassified object cannot take a step at
+this instruction. A general Python operand needs a truth operation
+with its own effects and possible exceptions before the decision.
+
+[FlowSafety.v](../theories/Palladium/FlowSafety.v) proves `choice_safe`
+for arbitrary live operands and the two flags in this graph. The
+machine stays safe at every reachable state. There is a terminating
+execution, and every completed run has the specified result, pending
+indicator and live argument and result identities. These examples use
+1 for false, 2 for true, 8 for the native Echo entry and 7 for the
+fallback error.
+
+| Arguments `x, flag, fn` | Result | What happened |
+| --- | --- | --- |
+| `1, 1, 1` | Return 1 | Skip the call even though `fn` cannot be called |
+| `2, 2, 2` | Raise 7 | Attempt the call on that same object |
+| `7, 2, 7` | Raise 7 | The pending exception also occurs twice in the arguments |
+| `2, 2, 8` | Return 2 | Echo returns an independent root for the saved object |
+
+The [checker](../theories/Palladium/FlowCheck.v) verifies operand
+indices and sorts in both arms, including agreement on the return
+sort. [FlowCompiler.v](../theories/Palladium/FlowCompiler.v) proves
+that lowering preserves possible and required outcomes. The
+[ownership rules](../theories/Palladium/FlowTyping.v) need evidence
+for operations on each path the program can actually take.
+[FlowServices.v](../theories/Palladium/FlowServices.v) uses a summary
+of the test to select those obligations in its post-state.
+[FlowWP.v](../theories/Palladium/FlowWP.v) releases the test temporary
+while retaining each saved root, even when both name the same object.
+
+The [machine](../theories/Palladium/FlowControl.v) suspends a segment
+at a call and resumes with the saved branch and operands.
+[FlowRuns.v](../theories/Palladium/FlowRuns.v) relates completed
+executions to the source semantics. The [body proof](../theories/Palladium/FlowBody.v)
+and [linker](../theories/Palladium/FlowProgram.v) use the shared stack
+with abstract native entries. [FlowStraight.v](../theories/Palladium/FlowStraight.v)
+proves that embedding a straight-line program preserves its completed
+calls including nested callbacks. To add private runtime data, use
+[FlowExtension.v](../theories/Palladium/FlowExtension.v) for the
+participant's own steps and [FlowPrivate.v](../theories/Palladium/FlowPrivate.v)
+to reuse the public proof when the binding's nested outcomes
+[project to public ones](../theories/Palladium/FlowProjection.v).
+
+### Short-circuit expressions
+
+[Conditional.v](../theories/Palladium/Conditional.v) puts a decision
+inside a larger expression. For example, `return f(x or y())` can use
+the following input to `generate_routine`.
+
+```coq
+Conditional.Call (Conditional.Strict (Expr.Local "f"))
+  [Conditional.Or (Conditional.Strict (Expr.Local "x"))
+    (Conditional.Strict (Expr.Call (Expr.Local "y") []))]
+```
+
+The compiler saves `f` first and evaluates `x` once. It invokes an
+installed truth service and uses its answer to select an arm.
+If true, it passes the original `x` to the saved callable. If false,
+it evaluates `y()` in the state left by the test and passes that
+result instead. A failed test skips both calls and preserves the
+test's final state and exception. `Conditional.And` reverses which
+answer keeps the first operand. `Conditional.IfElse` gives two
+independently chosen expressions.
+
+* [ConditionalPlan.v](../theories/Palladium/ConditionalPlan.v) emits
+  a tree of ordinary saves, decisions and `Expr.Return` statements.
+  Its continuation exists only during compilation. It can duplicate
+  residual code into both arms, so the tree can grow exponentially
+  with successive decisions. Execution takes only one arm.
+* [ExpressionRename.v](../theories/Palladium/ExpressionRename.v)
+  separates user variables from compiler slots.
+  [ConditionalSlots.v](../theories/Palladium/ConditionalSlots.v)
+  preserves earlier temporaries, even when arms end with different
+  numbers of allocated slots.
+* The [truth service](../theories/Palladium/ConditionalTruth.v)
+  occupies a rooted constant slot. The proof requires that its calls
+  agree with the chosen truth relation on state and failures and
+  return the runtime's identified Boolean objects on success.
+  No global named `bool` is assumed to have that contract.
+* [ConditionalCompiler.v](../theories/Palladium/ConditionalCompiler.v)
+  preserves possible and required source evaluations through both
+  compilation stages. `checked_term` connects object returns and
+  exceptions to the shared stack's frame relation.
+  [ConditionalExact.v](../theories/Palladium/ConditionalExact.v)
+  gives local proof rules for a known test and the selected arm.
+
+For two known locals, [ConditionalOperands.v](../theories/Palladium/ConditionalOperands.v)
+recovers the shared [operand and guarded-length relations](../theories/Runtime/Condition.v).
+A guarded raw length has a scalar result. Boxing it explicitly
+makes it eligible for an object-returning frame.
+[ConditionalChecks.v](../theories/Palladium/ConditionalChecks.v)
+checks that boundary and exhibits a subtle progress requirement.
+If a test can give either answer and the true arm has no size service,
+a completed false branch still exists. Proving the whole program safe
+requires progress at every state reached by a successful true test.
+
+#### Rebinding during a truth test
+
+[LazyModel.v](../theories/Palladium/LazyModel.v) and
+[LazySafety.v](../theories/Palladium/LazySafety.v) check what happens
+when the same name appears on both sides of a short-circuit operation.
+
+```python
+def outer(x, y):
+    return target(x, x or target(y))
+```
+
+At entry, `target` is a two-argument Python function returning its
+second argument. The receiver's Boolean method reads a descriptor
+that changes `target` to unary Echo. It then returns its configured
+Boolean unless the descriptor raised. This profile has a length slot
+too. [Truth dispatch](../theories/Runtime/Truth.v) selects the Boolean
+method first. [LazyService.v](../theories/Palladium/LazyService.v)
+proves that the compiled truth call implements that relation by
+running a frame on the same stack.
+
+| Case | Inner call | Result |
+| --- | --- | --- |
+| Truth succeeds with true | Skipped | The original function returns `x` |
+| Truth succeeds with false | Echo receives `y` | The original function returns `y` |
+| Descriptor raises | Skipped | The exception escapes before the outer invocation |
+| Entry after rebinding | Depends on the answer | The outer callable is unary and rejects two arguments |
+
+Every case leaves Echo installed. [LazyOutcome.v](../theories/Palladium/LazyOutcome.v)
+also proves the result with `and` in place of `or`. Its proof
+uses the same code generator and [exact frame rules](../theories/Palladium/FlowExact.v).
+The registration profile fixes `x` to the modeled receiver and allows
+any live `y`, including `x` and the exception object.
+
+After the update, [LazyGraph.v](../theories/Palladium/LazyGraph.v)
+proves the original function survives tracing exactly when rooted.
+[LazySupport.v](../theories/Palladium/LazySupport.v) updates the
+namespace while retaining the outer caller's temporaries.
+[LazyTyping.v](../theories/Palladium/LazyTyping.v) uses
+[FlowOperands.v](../theories/Palladium/FlowOperands.v) to check the
+second lookup in the changed state. The Iris theorem starts without
+an extra reserve root for the original function. It proves safety,
+existence of a terminating run and exact completed results, including
+the live result or exception, the pending indicator and the changed
+namespace. Echo here is the shared abstract native participant.
+
+To substitute another implementation of Echo,
+[ConditionalPath.v](../theories/Palladium/ConditionalPath.v) lets
+the final argument have an arbitrary effect. Its actual result and
+post-state flow into the captured function. On failure no outer
+invocation occurs. For required observations the rule also asks for
+progress of that invocation after every successful argument outcome.
+[LazyBinding.v](../theories/Palladium/LazyBinding.v) proves the
+truth and picker frame rules in an arbitrary extended world.
+[LazyPath.v](../theories/Palladium/LazyPath.v) then reduces the
+compiled example to the surviving calls, keeping their effects
+relational. This allows a binding to choose fresh allocation
+identities and update its own private state on the taken path.
+
+### Generating a block from an expression
+
+[Normalize.v](../theories/Palladium/Normalize.v) defines a second
+lowering path for the same `Expr.Return` syntax. Apply
+`normalize_body` to an expression body and feed the result to
+`analyze_block` or `object_block`. The pass produces A-normal form,
+with an explicit assignment for each evaluated subexpression. For
+example, consider the following [method call](#holding-a-bound-method-through-a-class-edit).
+
+```python
+return x.target(switch(x))
+```
+
+Here is the generated block, with the code table lookup written
+as `name_literal(0)`. The attribute lookup uses the runtime operation
+`GetAttr` directly. A global named `getattr` plays no role.
+
+```text
+t0 = x
+t1 = name_literal(0)
+t2 = GetAttr(t0, t1)
+t3 = switch
+t4 = x
+t5 = Call(t3, [t4])
+t6 = Call(t2, [t5])
+return t6
+```
+
+The two assignments from `x` can hold the same identity. The callee
+in `t2` survives a class edit in `t5`. If that call raises, execution
+skips `t6`. [NormalizeMethod.v](../theories/Palladium/NormalizeMethod.v)
+checks the actual generated bindings, proves termination of this
+program for every modeled class state and checks scalar results and
+boxed arguments.
+
+| Guarantee | Proof |
+| --- | --- |
+| Every generated slot has a fresh index disjoint from user names. Each operation reads earlier slots. | [NormalizeShape.v](../theories/Palladium/NormalizeShape.v) |
+| Both possible and required evaluations agree, including mutations, early errors and argument order. | [NormalizeEval.v](../theories/Palladium/NormalizeEval.v) uses a [slot invariant](../theories/Palladium/NormalizeState.v) and [composition rules](../theories/Palladium/NormalizePlan.v) |
+| Original and generated code return the same checked sort or both fail to check. The extra object check for Python entry also agrees. | [NormalizeCheck.v](../theories/Palladium/NormalizeCheck.v) uses the [expression query](../theories/Palladium/StaticEval.v), [block query](../theories/Palladium/StaticBlock.v) and [symbolic slot rules](../theories/Palladium/NormalizeStaticPlan.v) |
+| Replacing every selected, checked Python body preserves completed calls in both directions, including the final world. The native participant can call back recursively. | [NormalizeRuns.v](../theories/Palladium/NormalizeRuns.v) |
+
+Completed runs alone do not ensure progress.
+[NormalizeReady.v](../theories/Palladium/NormalizeReady.v) transfers
+the original frame's Iris proof to the generated program. For a
+runtime with the standard Echo, Relay and error entries,
+[NormalizeLink.v](../theories/Palladium/NormalizeLink.v) links the
+generated stack to the **original** call contract.
+[NormalizeSafety.v](../theories/Palladium/NormalizeSafety.v) reuses
+the bound method proofs to establish safety, the final world,
+the pending exception and liveness of the caller and result for
+every modeled method history. For a different native participant,
+[NormalizeOpen.v](../theories/Palladium/NormalizeOpen.v) gives the
+Python side of the recursive linking proof. The [projection rule](#changing-a-global-during-native-reentry)
+lets the binding keep a private state.
+
+The transfer uses the `private_roots` protocol. A
+[coverage lemma](../theories/Palladium/RootCoverage.v) temporarily
+acquires each occurrence expected by the original operation and
+returns those loans on either exit. The [ledger](../theories/Palladium/NormalizeLedger.v)
+tracks identities even if several slots reference the same object.
+[SegmentOperands.v](../theories/Palladium/SegmentOperands.v) and
+[NormalizeOperands.v](../theories/Palladium/NormalizeOperands.v)
+prove that reloading the operands restores the exact argument order.
+[NormalizeServices.v](../theories/Palladium/NormalizeServices.v),
+[NormalizeTransfer.v](../theories/Palladium/NormalizeTransfer.v) and
+[NormalizeBody.v](../theories/Palladium/NormalizeBody.v) transport
+the service obligations for every reached operation.
+
+Generated locals last until block exit. This can extend lifetimes
+beyond the last operand use. Runtimes that expose exact reference
+counts or finalizer timing need additional reasoning about those
+observations.
+
+### Supplying captured arguments
+
+[CloseArguments.v](../theories/Palladium/CloseArguments.v) binds
+leading parameters of any block to existing constant slots. In the
+[example](../theories/Palladium/CloseExamples.v), the body originally
+takes `f, x, y, z`. Slots `[0, 1, 1]` supply `f, x, y`, so the caller
+only passes `z`. Each load prepends a local. Loading `y` first, then
+`x`, then `f` reconstructs the original local order. The two reads of
+slot 1 get separate roots for the same object.
+
+The [single-parameter rule](../theories/Palladium/CloseArgument.v)
+rejects absent slots and prevents a duplicate formal from slipping
+past lowering. [CloseCheck.v](../theories/Palladium/CloseCheck.v)
+preserves the checked representation and rejection cases.
+The [service proof](../theories/Palladium/CloseServices.v)
+covers both internal operations and shared calls. The
+[call rule](../theories/Palladium/CloseRuns.v) lets a client use the
+original body proof with the captured identities prepended to the
+arguments. These slots hold known object identities. A mutable
+Python closure cell would need a separate read when it is used.
+
+### Saving a scalar across a call
+
+Consider this [internal block](../theories/Palladium/BlockScalar.v).
+`RawLength` and `BoxInteger` are runtime operations. Compiling a Python
+call to the builtin `len` this way still requires [callee evidence](#specializing-a-call-to-len).
+
+```text
+saved = RawLength(x)
+item = switch(x)
+return saved
+```
+
+The first initializer produces the bounded length 300. In the
+[example runtime](../theories/Palladium/BoxedModel.v), the callback
+changes a global binding that affects later measurements. The new
+length is 7 in the cache-hit profile. Object 17 holds that integer.
+Constructing an uncached integer raises exception 19 in this profile.
+
+| Program | Result | Callback's edit |
+| --- | --- | --- |
+| Return the scalar directly to an internal caller | 300 | Kept |
+| Return `BoxInteger(saved)` to Python | Raises 19 | Kept |
+| Return `BoxInteger(RawLength(x))` to Python | Object 17 | Kept |
+| Save `BoxInteger(RawLength(x))` before calling `switch` | Raises 19 | Never happens |
+
+The [object executions](../theories/Palladium/BlockScalarRuns.v)
+use nested Python frames. The [safety proof](../theories/Palladium/BlockScalarSafety.v)
+also tests a callback that raises 7 after editing the binding and a
+fresh measurement that raises 18. Moving a constructor earlier can
+change which exception escapes. The [ownership derivation](../theories/Palladium/BlockScalarOwnership.v)
+carries the [original bounded witness](../theories/Palladium/BlockWitness.v)
+to the constructor without assuming the length stayed constant.
+
+The [direct scalar proof](../theories/Palladium/BlockScalarRaw.v)
+uses the exact effect of the same nested call as one abstract
+transition. For this interface every reached operation must have
+an outcome. [BlockObservation.v](../theories/Palladium/BlockObservation.v)
+extracts a complete trace. [BlockAtomic.v](../theories/Palladium/BlockAtomic.v)
+transfers roots along any complete trace, including an exceptional
+exit that skips the remaining initializers. The
+[graph theorem](../theories/Palladium/BlockSafety.v) covers every
+possible outcome from the starting heap, and
+[BlockRefinement.v](../theories/Palladium/BlockRefinement.v) exposes
+the checked block as a reusable operation. The Python object entry
+checker rejects the scalar return.
+
+### Implementing a length slot with a block
+
+A checked scalar block can implement a runtime slot directly.
+[ScalarClosure.v](../theories/Palladium/ScalarClosure.v) binds
+captured objects first and the receiver last. It obtains candidate
+results from completed machine runs. [ScalarService.v](../theories/Palladium/ScalarService.v)
+proves readiness at entry. In addition to checking the block, it
+requires all reached operations to be enabled and each successful
+result to lie within the length bounds. The
+[entry and exit proof](../theories/Palladium/ScalarActivation.v)
+keeps the receiver loan, releases the code, pool and captures,
+and transfers the exception root on failure. Each occurrence gets
+its own root even if several have the same identity.
+
+[TransitionDispatch.v](../theories/Palladium/TransitionDispatch.v)
+characterizes a selected handler by progress and a resource update
+for every successor. [ScalarDispatch.v](../theories/Palladium/ScalarDispatch.v)
+uses this rule to build the shared `generic_size_spec`. The
+[example](../theories/Palladium/BlockLengthSlot.v) installs the
+block above on object 2 with function 3 captured. Once the callback
+edits the global namespace, the next lookup selects a primitive
+handler. This dispatch policy belongs to the example. The block's
+own measurement always uses a lower-level primitive.
+
+* The [service proof](../theories/Palladium/BlockLengthService.v)
+  exposes both the size and boxed-size contracts. The
+  [projection rules](../theories/Palladium/ScalarObservation.v)
+  yield a numeric result with a pending error indicator, or an object
+  through the integer constructor. The latter has exactly the same
+  completed outcomes and worlds as the `BoxSaved` shared-stack program.
+  These are logical contracts. A concrete C implementation still
+  needs its ABI and memory proofs.
+* The [register caller](../theories/Palladium/BlockLengthClient.v)
+  makes an alias and issues two measurements. They give 300 then 7
+  in the successful case. A failure on either read aborts the program,
+  even if it intended to return the first result. The
+  [typing rules](../theories/Palladium/ScalarClient.v) use
+  [world refinements](../theories/Palladium/WorldEvidence.v)
+  for each measurement, and the
+  [trace rules](../theories/Palladium/ScalarTrace.v)
+  give two, three or four outer steps. These count each runtime
+  operation as one step.
+
+### Generating a scalar length method
+
+A runtime can also compile a single expression into a scalar
+entry. [NormalizeScalar.v](../theories/Palladium/NormalizeScalar.v)
+transfers the input loans, captures, service proofs and numeric
+range. [NormalizeSize.v](../theories/Palladium/NormalizeSize.v)
+uses those facts to prove `generic_size_spec` for a caller's choice
+of length relation. Only a selected slot needs a ready body. The
+missing-slot case has its own obligation.
+
+The [worked method](../theories/Palladium/NormalizeLength.v)
+computes `RawLength(GetAttr(x, NameLiteral(0)))`. The descriptor for
+`trigger` installs Echo before returning `x` or raising. The second
+operation measures the result using the lower-level `graph_length`
+service, so it can observe the change without invoking itself.
+The scalar runtime has no integer constructor. The
+[boxed service](../theories/Palladium/NormalizeLengthService.v) supplies
+one separately, using the same generated code for measurement.
+
+| Path on receiver 2 | Numeric result | Boxed result |
+| --- | --- | --- |
+| Descriptor raises | −1 and pending 7 | Exception 7 |
+| Measurement raises | −1 and pending 18 | Exception 18 |
+| Construction fails | 300 with clear indicator | Exception 19 |
+| Cached object | 7 with clear indicator | Owned integer 17 with payload 7 |
+
+All four paths end with Echo installed. The
+[client proofs](../theories/Palladium/NormalizeLengthClient.v) use
+arbitrary receiver handles. The numeric contract only compares
+numbers and exception identities, so two equal sizes can carry
+different proofs of their bounds.
+
+### Replacing a nested body with a length service
+
+```python
+def read(x):
+    return target(x)
+```
+
+This [caller](../theories/Palladium/NestedMeasure.v) reads a
+rebindable global. Callable 5 implements boxed length and captures
+`switch` from its constant pool. Callable 8 is the native Echo
+participant. Three implementation choices expose different steps.
+
+| Choice | Implementation of callable 5 | Caller when the global is 5 |
+| --- | --- | --- |
+| Expanded | Save the raw length, call the captured function on the shared stack, box the saved value | Dynamic call |
+| Compressed | Run the length service and construct an integer | Dynamic call |
+| Inlined | Same as Compressed | Measure and box directly |
+
+The [expanded proof](../theories/Palladium/NestedExpanded.v)
+uses an actual nested Python invocation. The
+[compression proof](../theories/Palladium/NestedCompression.v)
+relates all unary calls to the boxed runtime action. It uses
+[BlockSingle.v](../theories/Palladium/BlockSingle.v) to reuse the
+one-expression proofs. The [caller proof](../theories/Palladium/NestedCaller.v)
+justifies specialization and proves equal final worlds and outcomes.
+
+An initial call on object 2 can raise 19 on integer construction or
+7 in the getter. Both leave Echo installed. A subsequent call after
+the error is handled reads the new binding and returns 2 itself.
+The proof rules out treating Echo as the length builtin. Each
+implementation has its own [service](../theories/Palladium/NestedServices.v)
+and [ownership](../theories/Palladium/NestedOwnership.v) obligations.
+[Safety](../theories/Palladium/NestedMeasureSafety.v) covers both the
+caller and a direct unary invocation on any live object. This is
+agreement on the declared runtime observations. The implementations
+can expose different frame stacks during callbacks.
+
+The [exact trace proof](../theories/Palladium/NestedMeasureTrace.v)
+also exposes the committed change. After the [expanded
+call](../theories/Palladium/NestedExpandedSteps.v) to `switch`, the
+namespace already selects 8. Both suspended frames are present and
+the innermost one still holds the saved 300. An exception at this
+point skips construction. On success, construction sees 300 and
+raises 19 even though a fresh measurement would return 7.
+
+| Initial binding and outcome | Expanded steps | Compressed steps | Inlined steps |
+| --- | ---: | ---: | ---: |
+| Length, construction raises 19 | 31 | 13 | 6 |
+| Length, getter raises 7 | 26 | 12 | 5 |
+| Echo, returns object 2 | 11 | 11 | 11 |
+
+These counts describe the stack semantics. The [compact
+implementation](../theories/Palladium/NestedCompactSteps.v) takes
+one step for the entire measurement service, including its nested
+effects. They give no timing guarantee. The proof factors out
+[closure entry](../theories/Palladium/CloseTrace.v),
+[resumption and unwinding](../theories/Palladium/BlockResume.v) and
+[the dynamic caller](../theories/Palladium/NestedCallerSteps.v).
+
+### Holding a bound method through a class edit
+
+```python
+def outer(switch, x):
+    return x.target(switch(x))
+
+def switch(x):
+    return x.trigger
+```
+
+Suppose the descriptor for `trigger` replaces the class's `target`
+method and returns `x`. The original function returns `self`. The
+replacement tries to call its explicit argument, which is a
+non-callable object in this example.
+
+On the first call Python evaluates `x.target` before `switch(x)`.
+The function descriptor allocates a fresh wrapper containing the
+original function and receiver. After the class edit the wrapper
+calls that function with **two occurrences of the same object**.
+The first call returns `x` with its own root. The next lookup
+creates a different wrapper, calls the replacement and raises
+exception 7. If `trigger` itself raises after the edit, the class
+change remains visible and the caller skips the invocation.
+
+[CapturedArguments.v](../theories/Palladium/CapturedArguments.v)
+and [CapturedFrame.v](../theories/Palladium/CapturedFrame.v)
+compile a forwarding frame for any fixed positional arity. The
+frame reads its callable and a prefix from its own pool. The
+remaining arguments come from locals. This adapter is one possible
+implementation of a wrapper. Its [method specialization](../theories/Palladium/CapturedMethod.v)
+proves agreement with [the shared method protocol](../theories/Runtime/Methods.v)
+on a known target. A custom getter can instead return any callable,
+which receives exactly the explicit arguments. A same-named
+instance attribute can also shadow a function descriptor.
+
+| Proof | What to check |
+| --- | --- |
+| [Graph](../theories/Palladium/BoundGraph.v) and [descriptors](../theories/Palladium/BoundDescriptor.v) | Fresh identities and lookup of `target` and `trigger` through rooted code names |
+| [Program](../theories/Palladium/BoundProgram.v) and [ownership](../theories/Palladium/BoundOwnership.v) | Only a registered wrapper uses the adapter. [Materialization](../theories/Iris/Methods.v) exchanges temporary roots for two strong edges and a root for the wrapper |
+| [Typing](../theories/Palladium/BoundTyping.v) and [safety](../theories/Palladium/BoundSafety.v) | The caller keeps the saved method across the nested call. All argument loans are returned on both exits |
+| [Exact calls](../theories/Palladium/BoundResults.v) and [tests](../theories/Palladium/BoundCases.v) | The first and second calls have different outcomes. Delaying lookup changes the first result |
+| [Stack trace](../theories/Palladium/BoundTrace.v), [reachability](../theories/Palladium/BoundReach.v) and [sweep](../theories/Palladium/BoundSweep.v) | The saved root can be the only path to the original function. A collector running against this ledger preserves the wrapper, both captured edges and the complete forwarding pool |
+
+The example keeps an allocation history and defers collection.
+The sweep proof is a separate test of the actual suspended frame's
+root ledger. The machine does not insert a sweep between instructions.
 
 ## Specializing a call to len
 
@@ -478,6 +1756,398 @@ at that same call site it recurses forever.
 proves safety and arbitrary finite prefixes, with one more suspended
 caller every four steps. No finite call returns or raises. The
 example uses the abstract stack, which has no recursion limit.
+
+## Keeping native state private
+
+A Python proof can describe only the public world `W`. A binding may
+work with a larger world `V` that also records allocations or other
+effects. To reuse the proof, give a view `V → W` and establish the
+[projection conditions](../theories/Palladium/FrameProjection.v).
+
+* **Ordinary instructions** must make progress whenever the public
+  operation can. Every implementation step must project to an allowed
+  public step with the same result. The binding must update its
+  private resources on both exits.
+* **Nested calls** run on the shared stack. Every completed call must
+  project to a public call with the same result or pending exception
+  and the projected final world. The linked implementation supplies
+  the call's safety proof and restores its own resources. A nested
+  call can change both parts of the world.
+
+[FrameLift.v](../theories/Palladium/FrameLift.v) separates the
+binding's Iris resource from the Python frame's root ledger. Aliased
+arguments keep their original multiplicities. [FrameReadiness.v](../theories/Palladium/FrameReadiness.v)
+then transfers the typing proof to the actual dispatcher. Clients
+usually apply `stack_frame_product` from
+[FrameProducts.v](../theories/Palladium/FrameProducts.v) when the
+only change is an extra component of the world. This direction
+allows the binding to implement a subset of the permitted public
+results. It makes no termination claim.
+
+Consider the same `return target(switch(x))` expression. Add a
+[private log](../theories/Palladium/PrivateCallbacks.v) to the
+fallback for unsupported calls. The example stores its length.
+Assume `n` previous global reads and `k` previous rejections.
+
+| Execution | Public result | Global reads | Private count |
+| --- | --- | --- | --- |
+| Global lookup fails | Raise object 7 | `n + 1` | `k` |
+| Descriptor changes the global and raises | Raise object 7 | `n + 1` | `k` |
+| Saved callable delegates to Relay, which calls an unsupported object | Raise object 7 | `n + 1` | `k + 1` |
+| Saved callable returns its argument | Return object 2 | `n + 1` | `k` |
+
+[PrivateTrace.v](../theories/Palladium/PrivateTrace.v) proves that
+adding the log preserves public executions in both directions,
+including prefix lengths and suspended callers.
+[PrivateFallback.v](../theories/Palladium/PrivateFallback.v)
+reuses the public Python proofs and verifies the private update at
+the external service. [PrivateSafety.v](../theories/Palladium/PrivateSafety.v)
+allows a client to keep an observation across the call. Here the
+client keeps a lower bound on a [monotone counter](../theories/Palladium/PrivateCounter.v)
+while the binding owns the authority to advance it.
+[PrivateExample.v](../theories/Palladium/PrivateExample.v) proves
+the exact outcomes above, termination and safety, including a live
+root for the result or pending exception.
+
+### Changing a global during native reentry
+
+[RelayBinding.v](../theories/Palladium/RelayBinding.v) uses an
+abstract native Relay that calls its argument with no arguments.
+Echo returns its argument with a new reference. The two captured
+identities below come from the thunk's rooted pool. Each use of
+`target` resolves a global in the current world.
+
+```python
+def outer(thunk):
+    return target(thunk)
+
+def thunk():
+    return captured_echo(captured_x.trigger)
+```
+
+The descriptor for `trigger` sets the global `target` to Echo. It
+can then return the receiver or raise. [RelayResult.v](../theories/Palladium/RelayResult.v)
+proves the outcomes of `outer(thunk)`.
+
+| Initial target | Descriptor action | Outcome | Final target |
+| --- | --- | --- | --- |
+| Relay | Set target, return receiver | Return receiver 2 | Echo |
+| Relay | Set target, raise | Raise exception 7 | Echo |
+| Echo | Skipped | Return thunk 3 | Echo |
+
+On the first path, the native relay stays suspended until the thunk
+finishes calling Echo. On the second, the descriptor raises before
+the call to Echo. A fresh call after the error has been cleared
+will use the last row if cleanup preserves the namespace.
+
+[RelayTyping.v](../theories/Palladium/RelayTyping.v) uses a
+[frame rule](../theories/Palladium/FramePolicy.v) to retain both
+captures across the original lookup and descriptor proofs. Neither
+capture keeps Relay 5 alive. The [invocation rule](../theories/Palladium/ReturnInvoke.v)
+fixes the effects of evaluating the callee and arguments and leaves
+the final call relational. [RelaySafety.v](../theories/Palladium/RelaySafety.v)
+proves safety and exact termination on the generated block stack for
+all three paths, with a live result or pending exception.
+
+[NormalizeProjection.v](../theories/Palladium/NormalizeProjection.v)
+combines frame projection and A-normalization. Prove the Python
+body against the public world, then establish the private invariant
+at entry and preserve it over ordinary steps and nested calls. The
+result is an open proof of the generated frame. A native participant
+must separately implement its entries against the shared call
+contract. The abstract example above makes no assumptions about
+native pointer values or stack space.
+
+### Clearing an exception and retrying a call
+
+[RelayRetry.v](../theories/Palladium/RelayRetry.v) puts a one-shot
+handler around the whole call to `outer(thunk)`. The handler consumes
+the pending reference after a failed first call. It runs the same
+lowered code again, so global lookup observes the namespace left by
+cleanup. The second call can raise. In this example each descriptor
+invocation writes Echo before returning or raising.
+
+| Cleanup after the first error | What the second call does | Outcome |
+| --- | --- | --- |
+| Keep Echo installed | Echo returns its argument | Return the thunk, identity 3 |
+| Restore Relay with a successful descriptor | Relay calls the thunk and Echo returns the receiver | Return identity 2 |
+| Restore the raising behavior | The descriptor writes Echo again and raises | Propagate exception 7 |
+
+The [cleanup proof](../theories/Palladium/RelayCleanup.v) models
+these assignments while both functions remain live. It permits all
+three as nondeterministic successors and proves the complete set of
+outcomes. For runtimes with finalizers the release relation must
+account for their effects.
+
+[SequentialRetry.v](../theories/Palladium/SequentialRetry.v)
+wraps any sequential machine that reports results and exceptions.
+It treats cleanup as one runtime step. The [WP embedding](../theories/Palladium/SequentialEmbedding.v)
+and [trace decomposition](../theories/Palladium/SequentialRuns.v)
+let the interpreter reuse the original call proof. On first success
+the [cost](../theories/Palladium/SequentialRetryRuns.v) is unchanged.
+On error it is the sum of both attempts plus one cleanup step.
+
+* [RetryBinding.v](../theories/Palladium/RetryBinding.v) implements
+  the shared [Iris retry binding](../theories/Iris/RetryCall.v).
+  [RetryDispatch.v](../theories/Palladium/RetryDispatch.v) lends
+  the callable and positional arguments to each attempt.
+* [RetryStackRuns.v](../theories/Palladium/RetryStackRuns.v) proves
+  that completed stack executions coincide with the shared
+  [two-attempt relation](../theories/Runtime/RetryOnce.v).
+* [RetryGraph.v](../theories/Palladium/RetryGraph.v) uses
+  [GraphDispatch.v](../theories/Palladium/GraphDispatch.v) to
+  prove safety from an initialized heap, accounting for the pending
+  exception reference and every aliased input.
+* [RetryProjection.v](../theories/Palladium/RetryProjection.v)
+  transports that proof across a change of world. Both a completed
+  call and the cleanup must project to permitted public transitions
+  and reestablish the private invariant. The concrete cleanup must
+  also support progress whenever the public one can run.
+
+### Passing a caught exception to a callback
+
+[RelayHandler.v](../theories/Palladium/RelayHandler.v) checks a
+different way to recover. Assume the three callables are already
+evaluated and the handler catches every exceptional exit.
+
+```python
+try:
+    return outer(thunk)
+except BaseException as error:
+    return handle(error)
+```
+
+If the descriptor raises 7, it has already changed `target` to Echo.
+The handler receives 7 as an ordinary positional argument and runs with
+a clear pending indicator. These choices of `handle` exercise the
+same [lowered frames](../theories/Palladium/RelayBinding.v).
+
+| Handler | Action on the error path | Outcome |
+| --- | --- | --- |
+| Echo | Return the argument | Owned identity 7 |
+| `outer` | Look up the changed `target` and call Echo | Owned identity 7 |
+| Relay | Try to invoke 7 with no arguments | The registry rejects the call and raises its reserved exception 7 |
+
+The [safety and execution proofs](../theories/Palladium/RelayHandleSafety.v)
+account for every live enclosing slot. For example, `prior_scope`
+has two outer references to 7 and an empty local slot. Catching 7
+transfers the pending root into a new handled slot. The handler gets
+another root for its argument. Both go away on exit, leaving the
+enclosing references and the independent returned or pending root
+intact. The handler never runs on initial success.
+
+* [HandlerControl.v](../theories/Palladium/HandlerControl.v)
+  indexes the active machine by its handled stack. It saves and
+  restores that stack with two steps on the error path. A handler
+  can itself raise, including a replacement exception. The
+  [exact trace decomposition](../theories/Palladium/HandlerRuns.v)
+  proves that this second exit goes straight back to the caller.
+* [HandlerAssets.v](../theories/Palladium/HandlerAssets.v) reuses the
+  [exception stack](../theories/Iris/ExceptionStack.v) and its linear
+  frame ticket. [HandlerWP.v](../theories/Palladium/HandlerWP.v)
+  composes the two call proofs and [HandlerSafety.v](../theories/Palladium/HandlerSafety.v)
+  initializes all enclosing roots from the object graph.
+* [HandlerProjection.v](../theories/Palladium/HandlerProjection.v)
+  lets the runtime keep private state across the exception boundary.
+  Its invariant has to hold before entering the handler.
+
+This host operation assumes balanced lexical scopes and logical root
+release. Exception matching, traceback updates, chained exceptions
+and effectful finalization on slot disposal need further rules.
+
+For the corresponding generated C callback, see
+[RelayException.v](../examples/c_functions/RelayException.v).
+It keeps the enclosing exception roots live through the handler
+and covers a handler that raises a replacement.
+
+### Calling a context manager
+
+Consider `with manager as value: return body(value)`.
+[ManagerControl.v](../theories/Palladium/ManagerControl.v) starts with
+an evaluated manager. It binds `__enter__`, then `__exit__`, and
+keeps that second callable across the entry call and the body.
+Replacing its class attribute during either call has no effect on
+which callable receives the exit arguments. A descriptor can still
+change the class during the *first lookup*, before the exit is saved.
+
+| Outcome | Next operation |
+| --- | --- |
+| Lookup or entry raises | Release any outstanding temporaries and propagate the exception. Skip the body and exit call. |
+| Body returns `a` | Invoke the saved exit with three `None` arguments. On success ignore its reply and keep `Completed a`. |
+| Body raises `e` | Pass its class, value and traceback. Test a successful reply while handling `e`. A true verdict gives `Suppressed`, and a false one restores `e`. |
+| Exit or the truth test raises | Propagate the replacement exception. |
+
+A caller of this primitive distinguishes suppression from a normal
+return so it can resume after the block. Seven jobs supply method
+binding, temporary release, entry, the block, exit, the truth test and
+restoration. [Phases.v](../theories/Palladium/Phases.v) runs one job at
+a time. A separate transition routes each answer while preserving the
+entire state. [PhaseWP.v](../theories/Palladium/PhaseWP.v) and
+[PhaseRuns.v](../theories/Palladium/PhaseRuns.v) prove the corresponding
+Iris step rule and exact step count.
+
+* [ManagerWP.v](../theories/Palladium/ManagerWP.v) derives the
+  [Iris contract](../theories/Iris/ContextManager.v) from the seven
+  individual contracts. These can overapproximate completed effects.
+* For [jobs with exact effects](../theories/Palladium/ManagerJobs.v),
+  [ManagerLeave.v](../theories/Palladium/ManagerLeave.v) handles the
+  four combinations of block and exit outcomes.
+  [ManagerRuns.v](../theories/Palladium/ManagerRuns.v) proves that the
+  completed executions coincide with
+  [`with_context`](../theories/Runtime/ContextManager.v), including
+  the final world and pending exception. This equivalence allows
+  divergence.
+
+### Reusing a proof with a partial runtime
+
+A client that only reaches the integer constructor at 7 can use a
+binding that only boxes 7. This is a narrower claim than providing a
+general integer constructor. [SortProjection.v](../theories/Palladium/SortProjection.v)
+checks the relevant sites of the [operand proof](#checking-scalar-and-object-operands).
+One can cover the entire service list or follow each successful
+continuation with its actual operands. A failed operation stops that
+path. [SortMatch.v](../theories/Palladium/SortMatch.v) specializes
+this rule to local loads, exact outcomes and individual call targets.
+[SortLift.v](../theories/Palladium/SortLift.v) transfers the service
+proof and root ledger to a binding with private state.
+
+[CacheMachine.v](../theories/Palladium/CacheMachine.v) gives two
+bindings for the earlier boxed call. Both count cache hits privately.
+`RequireHit` can only box 7. `DelegateMiss` tests the scalar at
+runtime and calls the public integer constructor on a miss. The
+public graph is fixed at `EchoInstalled` for this example. Neither
+binding needs global or attribute lookup.
+
+| What happens on the call | `RequireHit` | `DelegateMiss` | New hits |
+| --- | --- | --- | --- |
+| Measurement raises | Raise 18 | Raise 18 | 0 |
+| Measurement returns 7 and Echo succeeds | Return 17 | Return 17 | 1 |
+| Measurement returns 7 and the callee fails | Raise 7 | Raise 7 | 1 |
+| Measurement returns 300 | Stuck | Raise 19 | 0 |
+
+[CacheSites.v](../theories/Palladium/CacheSites.v) proves the
+conditions at the reached operands and shows why a projection for
+every pair of instruction and stack would fail. [CacheRuns.v](../theories/Palladium/CacheRuns.v)
+supplies exact results and executions for the supported cases.
+[CacheSafety.v](../theories/Palladium/CacheSafety.v) reuses
+`use_services` from the public proof, updating the private counter
+and preserving every root, including aliases.
+[`cache_all_inputs`](../theories/Palladium/CacheMiss.v) proves an
+equivalence for these bindings and this frame. Safety for every pair
+of live inputs holds precisely when the measurement mode excludes
+300 or the binding delegates misses. For the converse, four steps
+reach a frame with scalar 300 and the saved Echo callable. Without
+the fallback, the next instruction has no successor.
+
+### Choosing which lookups to implement
+
+The [service plan](../theories/Palladium/ServiceUse.v) identifies
+requests from the formal parameters, the code pools and the actual
+positional arguments. The pair below is the receiver identity and
+the dynamic name identity.
+
+```coq
+From Stdlib Require Import String List.
+From stdpp Require Import list.
+From SnakeEyes.Palladium Require Import Expression ExpressionFrame ServiceUse.
+Local Open Scope string_scope.
+
+Definition get_by_name :=
+  Body 9 ["obj";"name"] (Pools [] [])
+    (Expr.Return (Expr.GetAttr (Expr.Local "obj") (Expr.Local "name"))).
+
+Example needed_lookup :
+  snd <$> service_plan get_by_name [2;12] = Some [AttributeRead 2 12].
+Proof. reflexivity. Qed.
+```
+
+An expression that loads the same name from a code literal produces
+the same request. [ServiceTests.v](../theories/Palladium/ServiceTests.v)
+also checks repeated aliases and a name returned by a callback.
+A callback result has no predictable identity at this level, so the
+latter example passes the operand check but gets no finite plan.
+The [next example](#resolving-a-field-name-returned-by-a-callback)
+shows how to restart the planner with the missing evidence.
+
+A successful plan describes the direct frame operations on object or
+integer inputs. The dispatcher handles nested calls. An implementation
+of a requested operation still needs to account for all its effects,
+including descriptor calls and exception handling. The plan neither
+certifies a Unicode payload nor chooses the result of a lookup.
+
+[ServicePass.v](../theories/Palladium/ServicePass.v) tracks known
+operands through loads, writes to the temporary stack and calls.
+[ServiceFrame.v](../theories/Palladium/ServiceFrame.v) checks each
+selected frame. [ServiceStack.v](../theories/Palladium/ServiceStack.v)
+turns those checks into obligations about actual call results.
+[ServiceRuns.v](../theories/Palladium/ServiceRuns.v) proves that
+restricting the Python participant to the checked services preserves
+every finite prefix, including its exact stack, pending exception,
+world and step count. This holds with an arbitrary unchanged native
+participant. The [existing semantic proofs](../theories/Palladium/SortReuse.v)
+supply the [same ownership obligations](../theories/Palladium/ServiceProof.v),
+so the [linker](../theories/Palladium/ServiceLink.v) can expose the
+restricted stack's Iris call contract.
+
+The [global-rebinding example](../theories/Palladium/ServiceGlobal.v)
+needs `GlobalRead 12` and `AttributeRead 2 13`. It reads global name
+12 twice, with an intervening class descriptor that can change the
+binding. Both services are necessary on this program.
+[ServiceRequired.v](../theories/Palladium/ServiceRequired.v) shows
+that omitting the first blocks after two steps. Supplying only the
+first blocks after ten, inside the nested frame with the original
+callable saved. The [stuck-state proof](../theories/Palladium/ForcedSafety.v)
+distinguishes a missing service from a service that raises.
+
+In the [bound-method example](../theories/Palladium/ServiceBound.v),
+the requests are `AttributeRead 2 12` and `AttributeRead 2 13`.
+The first lookup still allocates a wrapper, and its code can use
+the original function after a class edit. A later lookup of the
+same pair selects the replacement.
+
+### Resolving a field name returned by a callback
+
+```coq
+Expr.Return
+  (Expr.GetAttr (Expr.Local "obj")
+    (Expr.Call (Expr.Local "relay") [Expr.Local "fetch"]))
+```
+
+The [caller](../theories/Palladium/DynamicName.v) saves `obj` before
+computing the name. This uses the runtime's dynamic attribute operation.
+Lowering a Python call spelled `getattr(...)` to that operation would
+also require evidence about the callable that name resolves to.
+
+The native relay calls a Python frame that reads `obj.field`. That
+first lookup changes the class's fallback method. The caller keeps the
+original receiver alive while the relay runs. The table shows the two
+[proved cases](../theories/Palladium/DynamicCalls.v).
+
+| Result from the relay | What happens in the caller |
+| --- | --- |
+| String 6, with [payload `"field"`](../theories/Palladium/DynamicLookup.v) | The second lookup uses the replacement method and returns receiver 2 with an independent root. |
+| Exception 7 | The frame propagates 7 and skips the second lookup. The class change persists. |
+
+The [stack invariant](../theories/Palladium/FutureStack.v) checks a
+saved caller against every result and world its callee can produce.
+A call that runs forever never resumes its caller. The
+[frame rule](../theories/Palladium/FutureFrame.v) takes the same
+approach to the remaining instructions. On success,
+[`path_scan`](../theories/Palladium/FutureOperands.v) restarts the
+planner with the actual operands. In this example, the caller and
+the nested frame together need just
+[`AttributeRead 2 6`](../theories/Palladium/DynamicPaths.v).
+
+The [step proof](../theories/Palladium/FutureLockstep.v) and
+[execution proof](../theories/Palladium/FutureRuns.v) use facts from
+the original stack to show that the restricted stack has exactly
+the [same finite traces](../theories/Palladium/FutureProgram.v).
+[FutureProof.v](../theories/Palladium/FutureProof.v) transfers the
+ownership requirements. The [Iris linker](../theories/Palladium/FutureLink.v)
+uses the [original frame proofs](../theories/Palladium/DynamicOwnership.v)
+to establish [safety from an initialized graph](../theories/Palladium/DynamicSafety.v),
+including the returned or pending root and the exact event history.
+The relay here is the [abstract native participant](interop.md#the-shared-stack).
 
 ## Guarded callbacks
 
@@ -2744,14 +4414,20 @@ that save and return a measurement each have a budget of five steps.
 
 ## Scope
 
-The base machine models one synchronous frame. The composition above
-links two frames with a fresh caller and a single object argument.
-A callback step summarizes a completed invocation through its relation.
-A finite named callback body can supply that relation using the
-separate proof above. The machine has no Python source parser,
-recursive call stack, thread interleaving within an operation or
-ABI-specific value layout.
-The examples use deferred collection and a single reserved error
-object. The instruction bound counts each callback, length action or truth
-test as a single completed step.
-It gives no bound on an implementation's work within that operation.
+The expression frontend accepts a finite syntax tree. It does not
+parse Python source. [The shared stack](interop.md#the-shared-stack)
+executes nested and recursive calls with explicit suspended frames.
+Ordinary operations such as a descriptor getter can still summarize
+an entire effect, including any changes before an exception. The
+binding supplies its representation of native code and memory.
+
+The older scalar machine models one synchronous frame. Its callback
+step summarizes a completed invocation, and a separately verified
+named body can supply the relation. Its instruction bound counts
+each callback, length action or truth test as one step. It gives
+no bound on the implementation's work within an operation, or on
+recursive calls in the shared stack.
+
+These examples use deferred collection. An implementation that runs
+finalizers when a temporary is released must account for their effects.
+Neither machine models thread interleaving inside an atomic operation.

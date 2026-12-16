@@ -1969,6 +1969,11 @@ theories/Palladium/ListTransfer.v
 theories/Palladium/LocalFrame.v
 theories/Palladium/Lockstep.v
 theories/Palladium/Lowering.v
+theories/Palladium/ManagerControl.v
+theories/Palladium/ManagerJobs.v
+theories/Palladium/ManagerLeave.v
+theories/Palladium/ManagerRuns.v
+theories/Palladium/ManagerWP.v
 theories/Palladium/MeasureCaller.v
 theories/Palladium/MeasureExamples.v
 theories/Palladium/MeasureReport.v
@@ -2083,6 +2088,9 @@ theories/Palladium/ParticipantRealization.v
 theories/Palladium/ParticipantSum.v
 theories/Palladium/ParticipantWP.v
 theories/Palladium/Pending.v
+theories/Palladium/PhaseRuns.v
+theories/Palladium/PhaseWP.v
+theories/Palladium/Phases.v
 theories/Palladium/PopBootstrap.v
 theories/Palladium/PopCallerExamples.v
 theories/Palladium/PopCaseExamples.v
