@@ -4,7 +4,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Memory Indexed SequenceStorage SequenceProducts.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
 From SnakeEyes.CAPI Require Import Unary.
-From SnakeEyes.CPython Require Import Increment ReferenceCounts ReleaseCounts LinkCounts
+From SnakeEyes.CPython Require Import Increment CountWord ReferenceCounts ReleaseCounts LinkCounts
   ReferenceWrappers ReleaseCode ReservePool ListCounts ListRuntime ListDeleteRelease
   TupleCollectModel TupleCommit.
 
@@ -49,6 +49,36 @@ Section Counts.
   Variable reserve : reserve_world -> option loc -> iProp Σ.
   Local Notation runtime := (list_runtime token γ η ptr outside resident reserve).
 
+  (* A pair of caller roots forces a nonunique count even with no
+     outside or graph references. A saturated word need only satisfy
+     the immortal lower bound, which is also sufficient for the test. *)
+  Lemma two_root_words w err x :
+    root γ x -∗ root γ x -∗ runtime w err -∗
+    root γ x ∗ root γ x ∗ ∃ n,
+      ⌜2 + Z.of_nat (external_count (λ _, outside) (sequence_heap w) x) ≤ n ∨
+        immortal_threshold ≤ n⌝ ∗
+      low_count (ptr x) n ∗ upper_half (ptr x) ∗
+      (low_count (ptr x) n -∗ upper_half (ptr x) -∗ runtime w err).
+  Proof.
+    iIntros "Hx Hy Hw".
+    iDestruct "Hw" as (roots pool Hr)
+      "((%Hconsistent & Hstore & Hauth) & Hcounts & Hupper & Hrows & Hreserve)".
+    iDestruct (aliases_count with "Hstore Hx Hy") as %Hroots.
+    iDestruct (root_live with "Hstore Hx") as %[entry Hx].
+    iEval (rewrite /physical_counts (big_sepM_delete _ _ _ _ Hx)) in "Hcounts".
+    iEval (rewrite /upper_words (big_sepM_delete _ _ _ _ Hx)) in "Hupper".
+    iDestruct "Hcounts" as "[Hcell Hrest]". iDestruct "Hupper" as "[Hhi Hupper]".
+    iDestruct "Hcell" as (n Hcount) "Hword".
+    iFrame "Hx Hy". iExists n. iSplit.
+    { iPureIntro. rewrite /count_matches in Hcount. lia. }
+    iFrame "Hword Hhi". iIntros "Hword Hhi".
+    iExists roots, pool. iFrame "Hrows Hreserve". iSplit; first done.
+    iSplitL "Hstore Hauth"; first by iFrame.
+    iSplitR "Hhi Hupper".
+    - rewrite /physical_counts (big_sepM_delete _ _ _ _ Hx). iFrame "Hrest". iExists n. by iFrame.
+    - rewrite /upper_words (big_sepM_delete _ _ _ _ Hx). by iFrame.
+  Qed.
+
   (* Expose the real low word while preserving enough state to close
      the runtime. Saturated and immortal counts also satisfy the bound. *)
   Lemma two_roots_four_edges w err x :
@@ -58,19 +88,10 @@ Section Counts.
       (low_count (ptr x) n -∗ runtime w err).
   Proof.
     iIntros (Hedges) "Hx Hy Hw".
-    iDestruct "Hw" as (roots pool Hr)
-      "((%Hconsistent & Hstore & Hauth) & Hcounts & Hupper & Hrows & Hreserve)".
-    iDestruct (aliases_count with "Hstore Hx Hy") as %Hroots.
-    iDestruct (root_live with "Hstore Hx") as %[entry Hx].
-    iEval (rewrite /physical_counts (big_sepM_delete _ _ _ _ Hx)) in "Hcounts".
-    iDestruct "Hcounts" as "[Hcell Hrest]".
-    iDestruct "Hcell" as (n Hcount) "Hword".
-    iFrame "Hx Hy". iExists n. iSplit.
-    { iPureIntro. rewrite /count_matches /external_count /immortal_threshold in Hcount. lia. }
-    iFrame "Hword". iIntros "Hword".
-    iExists roots, pool. iFrame "Hupper Hrows Hreserve". iSplit; first done.
-    iSplitL "Hstore Hauth"; first by iFrame.
-    rewrite /physical_counts (big_sepM_delete _ _ _ _ Hx). iFrame "Hrest". iExists n. by iFrame.
+    iDestruct (two_root_words with "Hx Hy Hw") as "($ & $ & %n & %Hn & Hlo & Hhi & Hback)".
+    iExists n. iFrame "Hlo". iSplit.
+    { iPureIntro. rewrite /external_count /immortal_threshold in Hn. lia. }
+    iIntros "Hlo". by iApply ("Hback" with "Hlo Hhi").
   Qed.
 
   Definition tuple_drop api :=
