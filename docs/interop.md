@@ -338,6 +338,22 @@ allocations have dead records, including the two integer locals of
 `Py_INCREF`. A subsequent call can reuse the addresses with fresh
 allocation identities.
 
+[EchoHistory.v](../implementations/cpython/EchoHistory.v) starts a
+second call in that exact state, retaining the first result alongside
+the input. The count goes from two to three. The second return leaves
+fourteen dead records. The theorem pairs the two safety proofs at the
+same intermediate heap and root multiplicity. Each entry bootstraps
+its own Iris resources.
+
+[NativeStackStorage.v](../theories/CAPI/NativeStackStorage.v) records
+the allocations of suspended callers in return order.
+[NativeStackAdequacy.v](../theories/CAPI/NativeStackAdequacy.v) frames
+their ownership around a closed native WP. The proof uses Caesium's
+free rules to establish that the actual return heap admits each
+pending release and that the callee's observation will hold after
+those releases. [EchoFrames.v](../implementations/cpython/EchoFrames.v)
+uses this rule for the increment with any number of suspended callers.
+
 #### Finding a finite Caesium execution
 
 [NativeExecute.v](../theories/CAPI/NativeExecute.v) searches for a

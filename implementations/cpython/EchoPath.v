@@ -23,26 +23,18 @@ Definition cleaned n :=
   {| hs_heap := hs_heap hs;
      hs_allocs := foldr (dead_slot 20) (hs_allocs hs) (seq 0 7) |}.
 
-Definition reached n k :=
-  match echo_trial 20 (echo_start_state n) with
-  | Accepted r _ => r.(output) = val_of_loc (handle 11) ∧
-      st_heap r.(final) = cleaned k ∧ r.(unused) = []
-  | Rejected => False
-  end.
-
 Definition echo_end_state k : state :=
   {| st_heap := cleaned k; st_fntbl := echo_table |}.
+
+Definition reached n k :=
+  exact_execution (echo_trial 20 (echo_start_state n)) (val_of_loc (handle 11)) (st_heap (echo_end_state k)).
 
 Lemma reached_path n k :
   reached n k -> native_path (to_rtexpr echo_expr) (echo_start_state n)
     (val_of_loc (handle 11)) (echo_end_state k).
 Proof.
-  unfold reached. destruct (echo_trial 20 (echo_start_state n)) as [r Hr|]; last done.
-  intros (Hv & Hhs & _). have Hpath := finished _ _ _ Hr. rewrite Hv in Hpath.
-  have Hfn : st_fntbl (final r) = echo_table := path_table _ _ _ _ Hpath.
-  have Hstate : final r = echo_end_state k.
-  { destruct (final r) as [h t]. cbn in Hhs,Hfn. by subst. }
-  by rewrite Hstate in Hpath.
+  unfold reached. intros Hrun. exact (exact_path _ _ (echo_trial 20 (echo_start_state n))
+    (val_of_loc (handle 11)) (echo_end_state k) Hrun eq_refl).
 Qed.
 
 Local Open Scope nat_scope.

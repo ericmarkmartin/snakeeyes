@@ -5542,6 +5542,7 @@ implementations/cpython/UnicodeInplaceCommit.v
 implementations/cpython/UnicodeInplaceFinish.v
 implementations/cpython/UnicodeInplace.v
 implementations/cpython/EchoFrames.v
+implementations/cpython/EchoHistory.v
 implementations/cpython/UnicodeCacheSet.v
 implementations/cpython/UnicodeInplaceFields.v
 implementations/cpython/UnicodeInplaceLive.v

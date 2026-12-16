@@ -71,3 +71,23 @@ Proof.
   destruct H as [a s o b t fs H | a rf s o b t fs H | s];
     [destruct H | destruct H | ]; done.
 Qed.
+
+(* A concrete search can fix every heap byte and allocation record
+   without reducing the function table. The latter is invariant. *)
+Definition exact_execution {e σ} (run : execution e σ) v h :=
+  match run with
+  | Accepted r _ => r.(output) = v ∧ st_heap r.(final) = h ∧ r.(unused) = []
+  | Rejected => False
+  end.
+
+Lemma exact_path e σ (run : execution e σ) v τ :
+  exact_execution run v τ.(st_heap) ->
+  τ.(st_fntbl) = σ.(st_fntbl) -> native_path e σ v τ.
+Proof.
+  destruct run as [r Hr|]; last done. intros (Hv & Hheap & _) Htable.
+  have Hpath := finished _ _ _ Hr. rewrite Hv in Hpath.
+  have Hfn := path_table _ _ _ _ Hpath. rewrite -Htable in Hfn.
+  have Hstate : final r = τ.
+  { destruct (final r) as [h t], τ as [h' t']. cbn [st_heap st_fntbl] in Hheap,Hfn. by subst. }
+  by rewrite Hstate in Hpath.
+Qed.
