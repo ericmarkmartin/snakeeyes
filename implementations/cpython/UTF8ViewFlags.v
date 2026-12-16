@@ -33,16 +33,17 @@ Section Test.
     WP IfE (IntOp u32) cond yes no {{ Φ }}.
   Proof. iIntros "H". wp_bind. done. Qed.
 
-  Theorem wp_PyUnicode_IS_COMPACT_ASCII e p n :
-    view_flag_entries e -∗ state_byte p n -∗
+  Theorem wp_PyUnicode_IS_COMPACT_ASCII_from e p n (P : iProp Σ) :
+    state_access p n P -∗
+    view_flag_entries e -∗ P -∗
     WP call_ptr (view_test e) p {{ r,
-      ⌜r = i2v (bool_to_Z (utf8_inline n)) i32⌝ ∗ state_byte p n }}.
+      ⌜r = i2v (bool_to_Z (utf8_inline n)) i32⌝ ∗ P }}.
   Proof.
-    iIntros "(#Hfn & #Hascii & #Hcompact) Hstate".
+    iIntros "#Haccess (#Hfn & #Hascii & #Hcompact) Hstate".
     iApply (wp_unary _ _ "op" with "Hfn"). iIntros (a blocks Ha) "Ha".
     rewrite /subst_stmt /subst_l /subst /=. wps_bind. rewrite /LogicalAnd. iApply wp_view_test.
     iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-    iPoseProof (wp_snakeeyes_unicode_ascii with "Hascii Hstate") as "Has".
+    iPoseProof (wp_snakeeyes_unicode_ascii_from with "Haccess Hascii Hstate") as "Has".
     iApply (wp_wand with "Has"). iIntros (v) "[%Hv Hstate]".
     iApply (wp_if_int _ _ _ _ _ _ Hv).
     have Hb := flag_bit_range n 6.
@@ -50,7 +51,7 @@ Section Test.
     - iApply wp_view_test. iApply wp_call_bind. iApply @wp_value. simpl. iApply wp_operand.
       iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
       iApply wp_cast_loc; first apply val_to_of_loc. iNext.
-      iPoseProof (wp_snakeeyes_unicode_compact with "Hcompact Hstate") as "Hc".
+      iPoseProof (wp_snakeeyes_unicode_compact_from with "Haccess Hcompact Hstate") as "Hc".
       iApply (wp_wand with "Hc"). iIntros (u) "[%Hu Hstate]".
       iApply (wp_if_int _ _ _ _ _ _ Hu).
       iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
@@ -63,5 +64,14 @@ Section Test.
     - have Heq : utf8_inline n = false by apply bool_decide_eq_false_2; lia.
       rewrite Heq. iApply @wp_value. iApply wps_return.
       iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha". by iFrame.
+  Qed.
+
+  Theorem wp_PyUnicode_IS_COMPACT_ASCII e p n :
+    view_flag_entries e -∗ state_byte p n -∗
+    WP call_ptr (view_test e) p {{ r,
+      ⌜r = i2v (bool_to_Z (utf8_inline n)) i32⌝ ∗ state_byte p n }}.
+  Proof.
+    iIntros "Hcode Hstate".
+    iApply (wp_PyUnicode_IS_COMPACT_ASCII_from with "[] Hcode Hstate"). iApply state_access_byte.
   Qed.
 End Test.

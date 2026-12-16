@@ -391,6 +391,28 @@ for value in samples:
     fails(MemoryError, resize, c.byref(p), sys.maxsize)
     assert take(p) is value
 
+# The slot owns the only reference to this newly decoded, unhashed
+# string. Passing its address directly keeps the write guard meaningful.
+write_private = lib["client_write"]
+write_private.argtypes = [ptr, size, c.c_uint32]
+write_private.restype = c.c_int
+for value in samples:
+    p = owned(value.encode().decode())
+    n = len(value)
+    assert resize(c.byref(p), n + 2) == 0
+    # Finish the extension before observing or publishing the text.
+    assert write_private(p, n, 0) == 0
+    assert write_private(p, n + 1, ord(value[0])) == 0
+    assert take(p) == value + "\0" + value[0]
+
+    p = owned(value.encode().decode())
+    assert resize(c.byref(p), n - 1) == 0
+    saved = p.value
+    fails(MemoryError, resize, c.byref(p), sys.maxsize)
+    assert p.value == saved
+    assert write_private(p, 0, ord(value[0])) == 0
+    assert take(p) == value[:-1]
+
 # Py_SETREF publishes the replacement before the old value is dropped.
 for length in (0, 3):
     observed = []

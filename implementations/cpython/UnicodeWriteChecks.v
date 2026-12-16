@@ -17,17 +17,26 @@ Qed.
 Section Checks.
   Context `{!refinedcG Σ}.
 
-  Lemma wp_snakeeyes_unicode_interned api p n :
-    fntbl_entry api impl_snakeeyes_unicode_interned -∗ state_byte p n -∗
-    WP call_ptr api p {{ r, ⌜val_to_Z r u32 = Some (interned_bits n)⌝ ∗ state_byte p n }}.
+  Lemma wp_snakeeyes_unicode_interned_from api p n (P : iProp Σ) :
+    state_access p n P -∗
+    fntbl_entry api impl_snakeeyes_unicode_interned -∗ P -∗
+    WP call_ptr api p {{ r, ⌜val_to_Z r u32 = Some (interned_bits n)⌝ ∗ P }}.
   Proof.
-    iIntros "Hfn Hstate". iApply (wp_unary _ _ "op" with "Hfn"). iIntros (a blocks Ha) "Ha".
+    iIntros "#Haccess Hfn Hstate". iApply (wp_unary _ _ "op" with "Hfn"). iIntros (a blocks Ha) "Ha".
     rewrite /subst_stmt /subst_l /subst /=. wps_bind. iApply wp_operand.
-    iApply (wp_state_bits _ _ _ 0 3 _ Ha with "Ha Hstate"); [lia|done|done|].
+    iApply (wp_state_bits_from _ _ _ 0 3 _ _ Ha with "Haccess Ha Hstate"); [lia|done|done|].
     iIntros (v Hv) "Ha Hstate". iApply (wp_integer_cast _ _ _ _ _ Hv).
     { change (0 ≤ interned_bits n ≤ 4294967295). have := interned_bits_range n. lia. }
     iIntros (r Hr). iApply wps_return. iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
     by iFrame.
+  Qed.
+
+  Lemma wp_snakeeyes_unicode_interned api p n :
+    fntbl_entry api impl_snakeeyes_unicode_interned -∗ state_byte p n -∗
+    WP call_ptr api p {{ r, ⌜val_to_Z r u32 = Some (interned_bits n)⌝ ∗ state_byte p n }}.
+  Proof.
+    iIntros "Hfn Hstate".
+    iApply (wp_snakeeyes_unicode_interned_from with "[] Hfn Hstate"). iApply state_access_byte.
   Qed.
 
   Definition unicode_hash p h := int_field p struct_write_ascii "hash" i64 h.

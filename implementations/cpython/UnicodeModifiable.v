@@ -92,11 +92,13 @@ Section Modify.
   (* Each check short-circuits. In particular a private, uninterned
      record with a cached hash is already disqualified, and the exact
      type test is the last operation. *)
-  Theorem read_unicode_modifiable e api p s R :
+  Theorem read_unicode_modifiable_from e api p s (H S T R : iProp Σ) :
+    reads_size H (call_ptr (mo_hash e) p) (wi_hash s) -∗
+    state_access p (wi_byte s) S -∗ reads_ptr T (call_ptr (mo_type e) p) (wi_type s) -∗
     modify_entries e api -∗ valid_pointer R (wi_type s) -∗ valid_pointer R (mo_base e) -∗
-    reads_flag (modify_fields p s ∗ R) (call_ptr api p) (modifiable e s).
+    reads_flag ((low_count p (wi_count s) ∗ upper_half p ∗ H ∗ S ∗ T) ∗ R) (call_ptr api p) (modifiable e s).
   Proof.
-    iIntros "(#Hfn & #Hunique & #Hcount & #Hgethash & #Hintern & #Hgettype & #Hexact)
+    iIntros "#Hhash_read #Hstate_access #Htype_read (#Hfn & #Hunique & #Hcount & _ & #Hintern & _ & #Hexact)
       #Ht #Hbase !>" (Φ) "((Hlo & Hhi & Hhash & Hstate & Htype) & HR) Hnext".
     iApply (wp_modify_unique e with "[$Hfn $Hunique $Hcount] Hlo Hhi"). iSplit.
     { iIntros "%Hone Hlo Hhi". rewrite /modifiable Hone.
@@ -104,7 +106,6 @@ Section Modify.
     iIntros (Hone a Ha) "Ha Hlo Hhi". rewrite /modifiable Hone. read_jump.
     wps_bind. iApply wp_left_operand.
     iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
-    iPoseProof (read_PyUnicode_HASH _ p (wi_hash s) with "Hgethash") as "#Hhash_read".
     iApply ("Hhash_read" with "Hhash"). iIntros (h Hh) "Hhash".
     iApply wp_right_operand. iApply wp_operand.
     iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
@@ -116,7 +117,7 @@ Section Modify.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. iApply wp_operand.
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
     iApply wp_cast_loc; first apply val_to_of_loc. iNext.
-    iPoseProof (wp_snakeeyes_unicode_interned with "Hintern Hstate") as "Hrun".
+    iPoseProof (wp_snakeeyes_unicode_interned_from with "Hstate_access Hintern Hstate") as "Hrun".
     iApply (wp_wand with "Hrun"). iIntros (r) "[%Hr Hstate]".
     iApply (wps_if _ _ _ _ _ _ _ _ Hr).
     destruct (bool_decide (interned_bits (wi_byte s) ≠ 0)); first by modify_return Ha.
@@ -124,12 +125,25 @@ Section Modify.
     iApply wp_call_bind. iApply @wp_value. simpl. iApply wp_operand.
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
     iApply wp_cast_loc; first apply val_to_of_loc. iNext. iApply @wp_value.
-    iPoseProof (read_Py_IS_TYPE _ _ p with "Ht Hbase Hgettype Hexact") as "#Hexact_read".
+    iPoseProof (read_Py_IS_TYPE_from _ _ p with "Ht Hbase Htype_read Hexact") as "#Hexact_read".
     iApply ("Hexact_read" with "[$Htype $HR]"). iIntros (x Hx) "[Htype HR]".
     iApply (wp_int_eq _ _ _ 0 (bool_to_Z (same_type (wi_type s) (mo_base e))));
       [done|done|]. iNext.
     destruct (same_type (wi_type s) (mo_base e)).
     - iApply (wps_if _ _ _ _ _ _ _ 0); first done. read_jump. modify_return Ha.
     - iApply (wps_if _ _ _ _ _ _ _ 1); first done. modify_return Ha.
+  Qed.
+
+  Theorem read_unicode_modifiable e api p s R :
+    modify_entries e api -∗ valid_pointer R (wi_type s) -∗ valid_pointer R (mo_base e) -∗
+    reads_flag (modify_fields p s ∗ R) (call_ptr api p) (modifiable e s).
+  Proof.
+    iIntros "#Hcode Ht Hbase".
+    iPoseProof "Hcode" as "(_ & _ & _ & #Hhash & _ & #Htype & _)".
+    iApply (read_unicode_modifiable_from _ _ _ _ (unicode_hash p (wi_hash s))
+      (state_byte p (wi_byte s)) (object_type p (wi_type s)) R with "[] [] [] Hcode Ht Hbase").
+    - by iApply read_PyUnicode_HASH.
+    - iApply state_access_byte.
+    - by iApply wp_Py_TYPE.
   Qed.
 End Modify.

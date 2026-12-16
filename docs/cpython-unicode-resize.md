@@ -159,3 +159,50 @@ reallocation, reference creation and error reporting. Its success
 postcondition requires access to the new length cell and terminator
 after any creation callback. It allows an allocator to return the
 same or a different address.
+
+## Private compact resize through the generated client
+
+`UnicodeMoveClient.wp_client_resize_private` follows the generated
+`client_resize` and the extracted `PyUnicode_Resize` to a change
+between unequal lengths with a positive target. The caller supplies
+a private compact Unicode object, its slot and type flags, the
+function entries, an allocator table and its callback contract, and
+the memory-error reserve. The object is exact, unhashed and not
+interned, has a count of one and has no separate UTF-8 allocation.
+The creation and destruction tracer is disabled. The theorem
+allows all four compact storage classes and both allocator outcomes.
+
+The size and type tests and both calls of `unicode_modifiable` borrow
+their fields from the same writable object. `UnicodeMoveLoan` and
+`UnicodeMoveProbe` return those permissions for the eventual move.
+`UnicodeCacheCompare` and `UnicodeCacheCheck` give separate proofs of
+the extracted cache predicates, including the effect of short-circuit
+evaluation on the required pointer reads. For this client the
+compact ASCII branch skips the cache fields. In the other classes
+the NULL cache pointer suffices to avoid a data-pointer comparison.
+
+`UnicodeMoveImage`, `UnicodeMoveHeader`, `UnicodeMovePack` and
+`UnicodeMoveUnpack` transfer the actual contiguous bytes to and from
+the allocator. In particular the header includes the object type
+pointer, seven bytes of padding and, where present, the empty cache
+fields. The proof uses the preserved prefix of the old block on
+success. The extracted `PyObject_Realloc` dispatches via the fixed
+table to a callback operating on blocks with aligned tickets.
+`UnicodeMoveMemory` then uses the extracted
+`_Py_NewReferenceNoTotal` and `new_reference` bodies to restore the
+full count to one. This also happens on a failed realloc.
+
+On success the slot contains the resulting address. There is no
+decrement at the old address. The postcondition owns the typed
+object and its new terminator, and identifies exactly the surviving
+prefix. Shortening preserves all characters up to the new length.
+Growth leaves the suffix open for initialization before publication.
+On overflow or allocation failure the slot and original object
+remain owned and unchanged, and `UnicodeMoveReserve` establishes
+the pending memory error via `PyErr_NoMemory`.
+
+The native cases also exercise sole-owner growth, shortening and
+oversized requests for all four classes. They pass the sole
+reference by address, write the entire new suffix through
+`client_write` before publishing it and verify that the original slot
+still supports a write after the failed request.
