@@ -3446,6 +3446,7 @@ implementations/cpython/LongHelpers.v
 implementations/cpython/LongWord.v
 implementations/cpython/LongFrame.v
 implementations/cpython/LongFinish.v
+implementations/cpython/Countdown.v
 implementations/cpython/LongLoop.v
 implementations/cpython/LongDispatch.v
 implementations/cpython/LongError.v
@@ -4750,3 +4751,11 @@ implementations/cpython/ByteArrayConcatPrivate.v
 implementations/cpython/ByteArrayConcatPublish.v
 implementations/cpython/ByteArrayConcatApi.v
 implementations/cpython/ByteArrayConcatDrop.v
+implementations/cpython/TupleFreeFrame.v
+implementations/cpython/TupleFreeStart.v
+implementations/cpython/TupleFreeBudget.v
+implementations/cpython/TupleFreeRead.v
+implementations/cpython/TupleFreeLoop.v
+implementations/cpython/TupleFreeStorage.v
+implementations/cpython/TupleFreeReturn.v
+implementations/cpython/TupleFree.v

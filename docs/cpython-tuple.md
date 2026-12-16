@@ -126,6 +126,25 @@ old head into slot zero, writes the tuple address to the head and
 increments the counter. The link carries no Python ownership. The
 rules work with a read share or full ownership of the type and size.
 
+[TupleFree.v](../implementations/cpython/TupleFree.v) proves
+`tupledealloc` for positive sizes when the remaining C recursion
+budget exceeds 50 and the deferred-deletion list is empty on exit.
+It calls the untracking operation, checks the attached thread and
+decrements the budget before visiting the elements. The
+[loop proof](../implementations/cpython/TupleFreeLoop.v) calls
+`Py_XDECREF` from the last slot back to slot zero, including holes.
+A destructor can reenter the runtime and change the thread or cache.
+The continuation supplies the resources for the next step. Only the
+private tuple slots and size read permission stay out of reach.
+
+After the last element, the [storage rule](../implementations/cpython/TupleFreeStorage.v)
+tries the cache. A zero result causes a fresh lookup of `tp_free` and
+transfers the storage to that callback. Both branches restore the
+recursion counter without reading the disposed tuple. The general rule
+takes contracts for untracking, element release, cache insertion and
+the selected free slot. Deferral and draining a pending chain are
+outside this rule.
+
 [TupleRecycle.v](../implementations/cpython/TupleRecycle.v) discharges
 the reference reset with the extracted helper under the disabled-tracer
 condition. A recycled tuple retains its type and size. Its saved link
