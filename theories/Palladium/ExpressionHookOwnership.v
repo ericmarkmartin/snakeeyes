@@ -49,18 +49,7 @@ Section Hooks.
     field_transition propagate_lookup hook_start (Raised tt) hook_failed.
   Proof.
     split; first apply field_failure. iIntros (γ rs Hfree) "Hs _".
-    iMod (traced_root _ _ _ 4 with "Hs") as "[Hs Hd]"; first by exists old_hook.
-    iMod (traced_root _ _ _ 3 with "Hs") as "[Hs Hf]"; first by exists hook_object.
-    iMod (traced_capture _ _ _ (Target 3 (Some 2)) with "Hs") as "[Hs Ht]".
-    { split; [by exists hook_object|by exists hook_subject]. }
-    iMod (traced_put_attribute γ (hook_graph HookInstalled) _ 0 (hook_type HookInstalled) getattr_name 5
-      with "Hs") as "Hs"; [done|by exists hook_object|].
-    iEval (fold changed_hook_type) in "Hs".
-    iEval (rewrite hook_changed) in "Hs".
-    iMod (traced_return _ _ _ _ 7 with "Hs Ht") as "[Hs He]"; first by exists hook_object.
-    iEval (rewrite hook_exchange) in "Hs".
-    iMod (traced_drop with "Hs Hf") as "Hs".
-    iEval (rewrite hook_exchange) in "Hs".
+    iMod (traced_hook_error with "Hs") as "(Hs & Hd & He)".
     iMod (traced_last γ (hook_graph HookReplaced) (rs ⊎ {[+ 7 +]}) 4 old_hook (eq_refl _)
       with "Hs Hd") as "[Hs Hg]".
     { rewrite gmultiset_elem_of_disj_union gmultiset_elem_of_singleton. naive_solver. }

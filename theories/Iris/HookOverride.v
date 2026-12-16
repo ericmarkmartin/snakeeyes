@@ -85,18 +85,49 @@ Section Graph.
 
   (* Capturing descriptor 4 keeps it alive after its class entry is
      replaced. Its getter's result takes only the explicit name. *)
-  Lemma traced_first_hook γ rs :
-    4 ∉ rs -> tracing_state γ before rs ==∗
-      tracing_state γ final (rs ⊎ {[+ 6 +]}) ∗ root γ 6 ∗ retired γ 4 ∗
-        ⌜read hook_start (Returned 6) hook_first⌝.
+  Lemma traced_hook_value γ rs :
+    tracing_state γ before rs ==∗
+      tracing_state γ changed (rs ⊎ {[+ 6 +]} ⊎ {[+ 4 +]}) ∗ root γ 4 ∗ root γ 6.
   Proof.
-    iIntros (Hfree) "Hs".
+    iIntros "Hs".
     iMod (traced_root _ _ _ 4 with "Hs") as "[Hs Hd]"; first by exists old_hook.
     iMod (traced_primary with "Hs") as "Hs".
     iMod (traced_capture _ _ _ (Target 8 None) with "Hs") as "[Hs Ht]".
     { split; [by exists hook_object|done]. }
     iMod (traced_return _ _ _ _ 6 with "Hs Ht") as "[Hs Hname]"; first by exists hook_object.
     iEval (rewrite hook_exchange) in "Hs".
+    iModIntro. by iFrame.
+  Qed.
+
+  (* The unrelated exception stays rooted across the primary target
+     release. The owner of the captured descriptor decides its fate. *)
+  Lemma traced_hook_error γ rs :
+    tracing_state γ before rs ==∗
+      tracing_state γ changed (rs ⊎ {[+ 7 +]} ⊎ {[+ 4 +]}) ∗ root γ 4 ∗ root γ 7.
+  Proof.
+    iIntros "Hs".
+    iMod (traced_root _ _ _ 4 with "Hs") as "[Hs Hd]"; first by exists old_hook.
+    iMod (traced_root _ _ _ 3 with "Hs") as "[Hs Hf]"; first by exists hook_object.
+    iMod (traced_capture _ _ _ (Target 3 (Some 2)) with "Hs") as "[Hs Ht]".
+    { split; [by exists hook_object|by exists hook_subject]. }
+    iMod (traced_put_attribute γ (hook_graph HookInstalled) _ 0 (hook_type HookInstalled) getattr_name 5
+      with "Hs") as "Hs"; [done|by exists hook_object|].
+    iEval (fold changed_hook_type) in "Hs".
+    iEval (rewrite hook_changed) in "Hs".
+    iMod (traced_return _ _ _ _ 7 with "Hs Ht") as "[Hs He]"; first by exists hook_object.
+    iEval (rewrite hook_exchange) in "Hs".
+    iMod (traced_drop with "Hs Hf") as "Hs".
+    iEval (rewrite hook_exchange) in "Hs".
+    iModIntro. by iFrame.
+  Qed.
+
+  Lemma traced_first_hook γ rs :
+    4 ∉ rs -> tracing_state γ before rs ==∗
+      tracing_state γ final (rs ⊎ {[+ 6 +]}) ∗ root γ 6 ∗ retired γ 4 ∗
+        ⌜read hook_start (Returned 6) hook_first⌝.
+  Proof.
+    iIntros (Hfree) "Hs".
+    iMod (traced_hook_value with "Hs") as "(Hs & Hd & Hname)".
     iMod (traced_last γ changed (rs ⊎ {[+ 6 +]}) 4 old_hook (eq_refl _)
       with "Hs Hd") as "[Hs Hgone]".
     { rewrite gmultiset_elem_of_disj_union gmultiset_elem_of_singleton. naive_solver. }
