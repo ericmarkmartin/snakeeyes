@@ -4803,3 +4803,10 @@ implementations/cpython/AppendDelApi.v
 implementations/cpython/AppendDelClients.v
 implementations/cpython/TupleObtain.v
 implementations/cpython/TupleCancelClient.v
+implementations/cpython/BytesConcatCode.v
+implementations/cpython/BytesConcatFrame.v
+implementations/cpython/BytesConcatTemps.v
+implementations/cpython/BytesConcatClear.v
+implementations/cpython/BytesConcatEntry.v
+implementations/cpython/BytesConcatMissing.v
+implementations/cpython/BytesConcatNull.v
