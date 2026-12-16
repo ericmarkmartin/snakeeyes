@@ -1,5 +1,5 @@
 From Stdlib Require Import List ZArith.
-From SnakeEyes.Runtime Require Import Result Effects Exception Errors Raise Text Codecs
+From SnakeEyes.Runtime Require Import Result Effects EffectTrace Exception Errors Raise Text Codecs
   StringFormat FormattedObjects WarningPolicy Warnings.
 Import ListNotations.
 
@@ -20,28 +20,55 @@ Section Exceptions.
   Let em := exceptions_api m.
   Let ev := exceptions em.
 
+  Definition install cls msg : raising W E :=
+    fun w e after =>
+      (class_valid ev w cls /\ set_object em cls (Some msg) w e after) \/
+      (~class_valid ev w cls /\ invalid_class m cls w e after).
+
   Definition set_message cls msg : raising W E :=
     fun w e after => exists mid,
-      ((class_valid ev w cls /\ set_object em cls (Some msg) w e mid) \/
-       (~class_valid ev w cls /\ invalid_class m cls w e mid)) /\
-      release_message em msg e mid after.
+      install cls msg w e mid /\ release_message em msg e mid after.
 
   (* Clearing a preexisting indicator comes first. Destruction may
      reenter the interpreter and change the state used for formatting. *)
-  Definition raise_format cls pat value saved : raising W E :=
+  Definition raise_message cls (make : effect W O E) saved : raising W E :=
     fun w e after => exists ready, clear_effect (clear m) saved w ready /\
-      then_raise (construct (message_codec em) Unicode pat value)
-        (set_message cls) ready e after.
+      then_raise make (set_message cls) ready e after.
 
-  Lemma clear_first cls pat value old w e after :
-    raise_format cls pat value (Some old) w e after <->
-    exists ready, clear m old w ready /\ raise_format cls pat value None ready e after.
+  Definition raise_format cls pat value :=
+    raise_message cls (construct (message_codec em) Unicode pat value).
+
+  Lemma clear_before cls make old w e after :
+    raise_message cls make (Some old) w e after <->
+    exists ready, clear m old w ready /\ raise_message cls make None ready e after.
   Proof.
     split.
     - intros [ready [Hclear H]]. exists ready. split; [assumption|].
       exists ready. split; [reflexivity|assumption].
     - intros [ready [Hclear [again [Heq H]]]]. simpl in Heq. subst again. exists ready. auto.
   Qed.
+
+  (* A failure of the formatter propagates without validating the
+     requested class or constructing a second exception. *)
+  Lemma failed_message cls make saved w ready err final :
+    (forall r, clear_effect (clear m) saved w r <-> r = ready) ->
+    effect_at make ready (Raised err) final ->
+    forall e after,
+      raise_message cls make saved w e after <-> e = err /\ after = final.
+  Proof.
+    intros Hclear Hmake e after. split.
+    - intros [r [Hr H]]. apply Hclear in Hr. subst r.
+      destruct H as [H|[msg [mid [H _]]]]; apply Hmake in H as [H Heq].
+      + injection H as ->. auto.
+      + discriminate.
+    - intros [-> ->]. exists ready. split; [now apply Hclear|].
+      left. now apply Hmake.
+  Qed.
+
+  Lemma clear_first cls pat value old w e after :
+    raise_format cls pat value (Some old) w e after <->
+    exists ready, clear m old w ready /\ raise_format cls pat value None ready e after.
+  Proof. apply clear_before. Qed.
 
   Lemma formatted cls pat value saved w e after :
     raise_format cls pat value saved w e after ->
@@ -103,16 +130,26 @@ Section Warnings.
   Definition allowed which first w :=
     match which with WarnFormat => admissible wm w first | Resource => True end.
 
-  Definition warn which first level pat value :=
+  Definition deliver which first level msg :=
     let model := options which first in
     let cls := category_arg which first in
-    chain (construct (message_codec em) Unicode pat value)
-      (fun msg => cleanup (Warnings.release wm) msg
-        (chain (context model level) (at_frame model cls msg))).
+    chain (context model level) (at_frame model cls msg).
+
+  Definition warn_message which first level (make : effect W O E) :=
+    chain make (fun msg => cleanup (Warnings.release wm) msg
+      (deliver which first level msg)).
+
+  Definition warn which first level pat value :=
+    warn_message which first level (construct (message_codec em) Unicode pat value).
+
+  Lemma failed_warning which first level make w err final :
+    effect_at make w (Raised err) final ->
+    effect_at (warn_message which first level make) w (Raised err) final.
+  Proof. apply chain_error_at. Qed.
 
   Lemma none_source level pat value :
     warn Resource (Some none) level pat value = warn Resource None level pat value.
-  Proof. unfold warn, options. destruct (same wm none none); [reflexivity|contradiction]. Qed.
+  Proof. unfold warn, warn_message, deliver, options. destruct (same wm none none); [reflexivity|contradiction]. Qed.
 
   Lemma resource_first obj n w out after :
     select (source_rules obj) n w out after <-> select rules n w out after.

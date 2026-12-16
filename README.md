@@ -631,7 +631,9 @@ for a restricted class of arguments while other cases remain open.
   distinguishes a normal return from a `SystemExit` path.
 - [Formatted errors and warnings](docs/formatted-errors.md) handle a
   replacement exception, constructor failure and the optional source
-  passed to a warning display hook.
+  passed to a warning display hook. [Typed clients](examples/format_alerts/Callback.v)
+  can prove that an exception raised by `__repr__` reaches the caller
+  before the requested constructor or warning filter runs.
 - [Warnings](docs/warnings.md) track filtering, registry updates,
   suppression and escalation to an exception. A zero status can mean
   the warning was displayed or suppressed.

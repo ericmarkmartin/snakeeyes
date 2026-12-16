@@ -1,10 +1,16 @@
 # Formatted exceptions and warnings
 
-These contracts use the same [one-string format profile](sys-output.md#shared-format-profile)
-as the Unicode formatter. An ASCII format with escaped percent signs and
-one `%s` or `%.Ns` conversion accepts a NUL-terminated narrow argument.
-Precision limits bytes before decoding with replacement. All inputs retain
-their respective shares or reference permissions on both exits.
+The [typed clients](../examples/format_alerts/format_alerts.c) combine
+[Unicode fields](format-fields.md) in `PyErr_Format`, `PyErr_FormatV`,
+`PyErr_WarnFormat` and `PyErr_ResourceWarning`. For example, `%R:%S at %zd`
+can run two Python methods on the same receiver before printing a signed
+index. Each call recovers its format bytes, argument loans and any active
+input cursor, including on a rendering error.
+
+The [one-string clients](../examples/formatted_errors/Proof.v) use
+[the simpler profile](sys-output.md#shared-format-profile). Their
+precision limits bytes before decoding with replacement. Both profiles
+share [the relations for installing exceptions and delivering warnings](../theories/Runtime/FormattedErrors.v).
 
 ## Replacing a pending exception
 
@@ -27,7 +33,11 @@ owned reference and leaves a clear indicator.
 Native checks observe destruction of an old exception before the new
 constructor runs, implicit chaining inside an exception handler, a
 constructor that raises and a failing `repr` while reporting an invalid
-class.
+class. The [typed tests](../examples/format_alerts/check_format_alerts.py)
+also pass a single `va_list` twice. The first `__repr__` changes the receiver
+and raises. After the caller takes that exception, the second call observes
+the mutation, drops the temporary representation before invoking `__str__`
+and prints the minimum signed index.
 
 ## Warnings and resource sources
 
@@ -46,3 +56,32 @@ an error returns minus one and leaves the exception pending. The
 `client_warning_error` proof takes the indicator on both exits. It
 accounts for default warning delivery, promotion, formatting failure
 and errors raised by display hooks.
+
+A rendering callback can change the filter before it is consulted. In
+the native test, a previously ignored warning becomes an exception
+because `__repr__` selects the error action. A failure of `__repr__`
+itself skips the filter entirely.
+
+## What the proofs require
+
+[MessageProduction](../theories/Iris/MessageProduction.v) starts from a
+constructor that returns an owned handle or an error. It keeps the message
+root local to its consumer. [MessageError](../theories/Iris/MessageError.v)
+first clears the indicator, then renders. It checks the exception class
+in the resulting world. The setter and the release operation both get
+the exact handle that passed the non-null test, and the release observes
+the resulting pending exception. [MessageWarning](../theories/Iris/MessageWarning.v) releases the
+message after delivery with the indicator left by that operation.
+
+[MessageLink](../theories/CAPI/MessageLink.v) specializes both protocols
+to Caesium. It requires the Unicode constructor contract, individual
+services for the remaining operations, and a proof that the entry follows
+that sequence of calls with the right return convention. The dispatcher
+theorems leave those implementation obligations open for CPython.
+
+In the [callback proof](../examples/format_alerts/Callback.v), the
+first representation enters the method and aborts the writer with a
+lookup exception. `client_capture` returns a new reference to that
+exception and clears the indicator. The warning wrapper returns −1
+and leaves the same exception pending. Neither exit depends on what
+the requested exception class or warning filter would have done.

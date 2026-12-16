@@ -41,6 +41,7 @@
 -Q examples/file_objects SnakeEyes.Examples.FileObjects
 -Q examples/floating SnakeEyes.Examples.Floating
 -Q examples/fork_hooks SnakeEyes.Examples.ForkHooks
+-Q examples/format_alerts SnakeEyes.Examples.FormatAlerts
 -Q examples/formatted_errors SnakeEyes.Examples.FormattedErrors
 -Q examples/formatted_objects SnakeEyes.Examples.FormattedObjects
 -Q examples/frame_scopes SnakeEyes.Examples.FrameScopes
@@ -963,6 +964,9 @@ theories/Iris/MergeCount.v
 theories/Iris/MergeDictionary.v
 theories/Iris/MergeExample.v
 theories/Iris/MergeSet.v
+theories/Iris/MessageError.v
+theories/Iris/MessageProduction.v
+theories/Iris/MessageWarning.v
 theories/Iris/Metadata.v
 theories/Iris/MethodArithmetic.v
 theories/Iris/MethodChange.v
@@ -1556,6 +1560,7 @@ theories/CAPI/ExtensionDef.v
 theories/CAPI/FileObjects.v
 theories/CAPI/Floating.v
 theories/CAPI/ForkHooks.v
+theories/CAPI/FormatAlerts.v
 theories/CAPI/FormatArgs.v
 theories/CAPI/FormatReader.v
 theories/CAPI/FormatUnpack.v
@@ -1590,6 +1595,7 @@ theories/CAPI/MainProgram.v
 theories/CAPI/Members.v
 theories/CAPI/Memory.v
 theories/CAPI/MemoryViews.v
+theories/CAPI/MessageLink.v
 theories/CAPI/Metadata.v
 theories/CAPI/MethodDef.v
 theories/CAPI/ModuleCreation.v
@@ -1834,6 +1840,9 @@ examples/floating/Code.v
 examples/floating/Proof.v
 examples/fork_hooks/Code.v
 examples/fork_hooks/Proof.v
+examples/format_alerts/Callback.v
+examples/format_alerts/Code.v
+examples/format_alerts/Proof.v
 examples/formatted_errors/Code.v
 examples/formatted_errors/Proof.v
 examples/formatted_objects/Code.v
