@@ -39,26 +39,51 @@ Section Forward.
   Context `{!refinedcG Σ}.
   Implicit Types (Φ : val -> iProp Σ).
 
-  Local Lemma wp_load_args (api : loc) params ls vs prev Φ :
+  Lemma wp_load_args (api : loc) params ls vs prev Φ :
     Forall2 has_layout_loc ls (stack_arg <$> params).*2 ->
     Forall2 well_typed vs params ->
     ([∗ list] l; v ∈ ls; vs, l ↦ v) -∗
-    (([∗ list] l; a ∈ ls; (stack_arg <$> params), l ↦|a.2|) -∗
+    (([∗ list] l; v ∈ ls; vs, l ↦ v) -∗
       WP Call (Val api) (Val <$> (prev ++ vs)) {{ Φ }}) -∗
     foldr (λ e f, (λ vl, WP e {{ v, f (vl ++ [v]) }}))
       (λ vl, WP Call (Val api) (Val <$> vl) {{ Φ }}) (zip_with load_arg params ls) prev.
   Proof.
     revert vs ls prev. induction params as [|a params IH]; intros vs ls prev Hls Hvs.
     - inversion Hls; inversion Hvs; subst. simpl. rewrite app_nil_r.
-      iIntros "_ H". iApply "H". done.
+      iIntros "Hl H". by iApply "H".
     - inversion Hls as [|l ? tail ? Hl Htail]; subst.
       inversion Hvs as [|v ? rest ? Hv Hrest]; subst. destruct Hv as [Hv Hcast].
       simpl. iIntros "[Hl Hargs] H".
       iApply (wp_deref with "Hl"); [by right | apply val_to_of_loc | exact Hl | exact Hv |].
       iNext. iIntros (st) "Hl". rewrite Hcast.
       iApply (IH rest tail (prev ++ [v]) Htail Hrest with "Hargs").
-      iIntros "Hargs". rewrite -app_assoc /=. iApply "H". iFrame.
-      done.
+      iIntros "Hargs". rewrite -app_assoc /=. iApply "H". by iFrame.
+  Qed.
+
+  (* Keep argument slots until the client has made its final call.
+     In particular a retry must reload the same cursor or integer. *)
+  Lemma wp_load_call (api : loc) params ls vs Φ :
+    Forall2 has_layout_loc ls (stack_arg <$> params).*2 ->
+    Forall2 well_typed vs params ->
+    ([∗ list] l; v ∈ ls; vs, l ↦ v) -∗
+    (([∗ list] l; v ∈ ls; vs, l ↦ v) -∗ WP Call (Val api) (Val <$> vs) {{ Φ }}) -∗
+    WP Call (Val api) (zip_with load_arg params ls) {{ Φ }}.
+  Proof.
+    iIntros (Hls Hvs) "Hls H".
+    iApply wp_call_bind. iApply @wp_value. by iApply (wp_load_args api params ls vs [] _ Hls Hvs with "Hls H").
+  Qed.
+
+  Lemma forget_args params ls vs :
+    Forall2 has_layout_loc ls (stack_arg <$> params).*2 ->
+    Forall2 well_typed vs params ->
+    ([∗ list] l; v ∈ ls; vs, l ↦ v) -∗
+    ([∗ list] l; a ∈ ls; (stack_arg <$> params), l ↦|a.2|).
+  Proof.
+    intros Hls Hvs. revert ls Hls. induction Hvs as [|v a vs params [Hv _] Hvs IH].
+    - intros ls Hls. inversion Hls; subst. iIntros "_". done.
+    - intros ls Hls. inversion Hls as [|l ? rest ? Hl Hrest]; subst. simpl.
+      iIntros "[Hl H]". iSplitL "Hl"; first by iExists v; iFrame.
+      by iApply (IH rest Hrest).
   Qed.
 
   Local Lemma finish_subst discard env e :
@@ -96,10 +121,9 @@ Section Forward.
       iSplitL "Hargs Hapi".
       + iApply wps_goto. { rewrite lookup_fmap lookup_singleton. done. }
         iNext. simpl. rewrite !app_nil_r finish_subst (Hsubst ls Hlen).
-        iApply wps_finish. iApply wp_call_bind. iApply @wp_value.
-        iApply (wp_load_args api params ls vs [] _ Hls Hvs with "Hargs").
+        iApply wps_finish. iApply (wp_load_call api params ls vs _ Hls Hvs with "Hargs").
         iIntros "Hslots". iApply (wp_wand with "Hapi"). iIntros (v) "Hv".
-        by iFrame.
+        iFrame "Hv". by iApply (forget_args _ _ _ Hls Hvs with "Hslots").
       + iIntros (v) "[Hslots Hv]". simpl. by iFrame.
   Qed.
   Lemma wp_forward params client api vs Φ :

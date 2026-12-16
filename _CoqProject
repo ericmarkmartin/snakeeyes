@@ -498,6 +498,7 @@ theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/RequiredItem.v
 theories/Runtime/Result.v
+theories/Runtime/RetryOnce.v
 theories/Runtime/RootDrain.v
 theories/Runtime/ScalarOrder.v
 theories/Runtime/Search.v
@@ -1640,6 +1641,7 @@ theories/CAPI/Recursion.v
 theories/CAPI/Reference.v
 theories/CAPI/Reporting.v
 theories/CAPI/Representation.v
+theories/CAPI/Retry.v
 theories/CAPI/Scalar.v
 theories/CAPI/Search.v
 theories/CAPI/Send.v
