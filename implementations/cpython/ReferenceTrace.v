@@ -4,27 +4,41 @@ From SnakeEyes.CPython Require Import Fields GCNewCode GCReference.
 
 Local Open Scope string_scope.
 
-(* The two expansions of _PyReftracerTrack have the same control flow
-   and differ only at the event argument. Record the four actual lookup
-   obligations. The surrounding caller supplies the continuation at #3. *)
-Record trace_site (rt a tr d : loc) (destroy : bool) (blocks : gmap label stmt) : Prop := {
-  trace_enter : blocks !! "#2" = Some (
+(* Each _PyReftracerTrack expansion has the same four basic blocks.
+   Their labels and the continuation after the do/while loop depend
+   on the surrounding function. *)
+Record trace_labels := TraceLabels {
+  trace_begin : label; trace_hook : label; trace_none : label;
+  trace_loop : label; trace_after : label
+}.
+
+Record trace_site_at (labels : trace_labels) (rt a tr d : loc) (destroy : bool) (blocks : gmap label stmt) : Prop := {
+  trace_enter_at : blocks !! trace_begin labels = Some (
     Val tr <-{ PtrOp } (Val rt at{struct_runtime} "ref_tracer") ;
     if{IntOp i32, None}: (use{PtrOp} ((!{PtrOp} (Val tr)) at{struct__reftracer_runtime_state}
       "tracer_func")) !={PtrOp, PtrOp, i32} (NULL)
-    then Goto "#4" else Goto "#5")%E;
-  trace_invoke : blocks !! "#4" = Some (
+    then Goto (trace_hook labels) else Goto (trace_none labels))%E;
+  trace_invoke_at : blocks !! trace_hook labels = Some (
     Val d <-{ PtrOp }
       use{PtrOp} ((!{PtrOp} (Val tr)) at{struct__reftracer_runtime_state} "tracer_data") ;
     expr: (Call (use{PtrOp} ((!{PtrOp} (Val tr)) at{struct__reftracer_runtime_state}
        "tracer_func")) [@{expr} use{PtrOp} (Val a) ;
        UnOp (CastOp $ IntOp u32) (IntOp i32) (i2v (bool_to_Z destroy) i32) ;
        use{PtrOp} (Val d) ]) ;
-    Goto "#1")%E;
-  trace_skip : blocks !! "#5" = Some (Goto "#1");
-  trace_exit : blocks !! "#1" = Some (
-    if{IntOp i32, None}: i2v 0 i32 then Goto "#2" else Goto "#3")%E
+    Goto (trace_loop labels))%E;
+  trace_skip_at : blocks !! trace_none labels = Some (Goto (trace_loop labels));
+  trace_exit_at : blocks !! trace_loop labels = Some (
+    if{IntOp i32, None}: i2v 0 i32 then Goto (trace_begin labels) else Goto (trace_after labels))%E
 }.
+
+(* Labels used in both new_reference and _Py_Dealloc. *)
+Definition reference_labels := TraceLabels "#2" "#4" "#5" "#1" "#3".
+Definition trace_site := trace_site_at reference_labels.
+Definition Build_trace_site := Build_trace_site_at reference_labels.
+Definition trace_enter := trace_enter_at reference_labels.
+Definition trace_invoke := trace_invoke_at reference_labels.
+Definition trace_exit := trace_exit_at reference_labels.
+Definition trace_skip := trace_skip_at reference_labels.
 
 Definition tracer_call (fn : addr) (p : loc) destroy (data : loc) :=
   Call (Val (fn_loc fn)) [Val p; Val (i2v (bool_to_Z destroy) u32); Val data].

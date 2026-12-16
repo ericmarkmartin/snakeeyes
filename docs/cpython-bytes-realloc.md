@@ -45,3 +45,21 @@ eight-byte count with the extracted `Py_REFCNT`, using both
 unique-reference path, returning all fields to the corresponding
 continuation. In particular, the unique-reference branch by itself
 gives no guarantee that the allocator can safely resize a subclass.
+
+## Tracing and allocation size
+
+`wps_br_trace` verifies the destroy event on the original address
+before any reallocation. `ReferenceTrace` records the four generated
+basic blocks by label. `wps_reftracer_track_at` checks those blocks in
+the resize body and also serves the original creation and destruction
+sites. With a registered tracer, the continuation receives the
+resources restored by the event callback. The state of the tracer
+may change during this call. With tracing disabled there is no call.
+
+`wp_br_amount` verifies the unsigned allocation size 33 + n without
+assuming that this quantity fits in a signed word. Even the largest
+nonnegative `Py_ssize_t` leaves room for the header in `size_t`.
+The signed limit belongs to `PyObject_Realloc`. If allocation fails,
+`wps_br_free` verifies the old-block free, the call to
+`PyErr_NoMemory` and the −1 return, given the free and reporting
+operations.

@@ -4917,3 +4917,5 @@ implementations/cpython/BytesReallocChecked.v
 implementations/cpython/BytesReallocChoose.v
 implementations/cpython/BytesReallocMeasure.v
 implementations/cpython/BytesReallocDispatch.v
+implementations/cpython/BytesReallocRequest.v
+implementations/cpython/BytesReallocTrace.v

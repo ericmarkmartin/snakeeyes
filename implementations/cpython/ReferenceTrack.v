@@ -23,26 +23,31 @@ Section Track.
       iIntros "Hfn". by iFrame "Hb Hfn".
   Qed.
 
-  Lemma wps_tracer_end rt a tr d destroy blocks (Φ : val -> iProp Σ) :
-    trace_site rt a tr d destroy blocks ->
-    WPs Goto "#3" {{ blocks, Φ }} -∗ WPs Goto "#1" {{ blocks, Φ }}.
+  Lemma wps_tracer_end_at labels rt a tr d destroy blocks (Φ : val -> iProp Σ) :
+    trace_site_at labels rt a tr d destroy blocks ->
+    WPs Goto (trace_after labels) {{ blocks, Φ }} -∗ WPs Goto (trace_loop labels) {{ blocks, Φ }}.
   Proof.
     iIntros (Hsite) "Hnext".
-    iApply wps_goto; first exact (trace_exit _ _ _ _ _ _ Hsite).
+    iApply wps_goto; first exact (trace_exit_at labels _ _ _ _ _ _ Hsite).
     iNext. by iApply (wps_if _ _ _ _ _ _ _ 0).
   Qed.
 
-  Theorem wps_reftracer_track rt a tr d destroy blocks hook p (Q : iProp Σ) (Φ : val -> iProp Σ) :
+  Lemma wps_tracer_end rt a tr d destroy blocks (Φ : val -> iProp Σ) :
     trace_site rt a tr d destroy blocks ->
+    WPs Goto "#3" {{ blocks, Φ }} -∗ WPs Goto "#1" {{ blocks, Φ }}.
+  Proof. apply (wps_tracer_end_at reference_labels). Qed.
+
+  Theorem wps_reftracer_track_at labels rt a tr d destroy blocks hook p (Q : iProp Σ) (Φ : val -> iProp Σ) :
+    trace_site_at labels rt a tr d destroy blocks ->
     pointer_word a p -∗ tr ↦|void*| -∗ d ↦|void*| -∗ tracer_state rt hook -∗
     (tracer_state rt hook -∗ tracer_visit hook p destroy Q) -∗
     (pointer_word a p -∗ tr ↦|void*| -∗ d ↦|void*| -∗ Q -∗
-        WPs Goto "#3" {{ blocks, Φ }}) -∗
-    WPs Goto "#2" {{ blocks, Φ }}.
+        WPs Goto (trace_after labels) {{ blocks, Φ }}) -∗
+    WPs Goto (trace_begin labels) {{ blocks, Φ }}.
   Proof.
     iIntros (Hsite) "Ha Htr Hd Hstate Hcall Hnext".
     iDestruct (open_tracer with "Hstate") as "(#Hrt & Hfn & Hstate)".
-    iApply wps_goto; first exact (trace_enter _ _ _ _ _ _ Hsite). iNext. wps_bind.
+    iApply wps_goto; first exact (trace_enter_at labels _ _ _ _ _ _ Hsite). iNext. wps_bind.
     iApply (wp_get_member _ (val_of_loc rt) rt struct_runtime "ref_tracer" ⊤ with "Hrt");
       [apply val_to_of_loc|by eexists|]. iNext. fold (tracer_address rt).
     iApply (wps_store _ _ _ PtrOp with "Htr"); first apply val_of_loc_n_length.
@@ -54,15 +59,24 @@ Section Track.
     - iApply (wp_not_null with "[]"); first by rewrite /wp_if_precond /tracer_pointer /fn_loc.
       rewrite bool_decide_true; last discriminate.
       iApply (wps_if _ _ _ _ _ _ _ 1); first done.
-      iApply (wps_tracer_call _ _ _ _ _ _ _ _ _ _ _ Hsite with "Ha Htr Hd Hstate Hcall").
+      iApply (wps_tracer_call_at labels _ _ _ _ _ _ _ _ _ _ _ Hsite with "Ha Htr Hd Hstate Hcall").
       iIntros "Ha Htr Hd HQ".
-      iApply (wps_tracer_end _ _ _ _ _ _ _ Hsite).
+      iApply (wps_tracer_end_at labels _ _ _ _ _ _ _ Hsite).
       iPoseProof (forget_word with "Htr") as "Htr". by iApply ("Hnext" with "Ha Htr Hd HQ").
     - iApply (wp_not_null with "[]"); first iApply wp_if_precond_null.
       rewrite bool_decide_false; last by intros Hne; apply Hne.
       iApply (wps_if _ _ _ _ _ _ _ 0); first done.
-      iApply wps_goto; first exact (trace_skip _ _ _ _ _ _ Hsite). iNext.
-      iApply (wps_tracer_end _ _ _ _ _ _ _ Hsite).
+      iApply wps_goto; first exact (trace_skip_at labels _ _ _ _ _ _ Hsite). iNext.
+      iApply (wps_tracer_end_at labels _ _ _ _ _ _ _ Hsite).
       iPoseProof (forget_word with "Htr") as "Htr". by iApply ("Hnext" with "Ha Htr Hd (Hcall Hstate)").
   Qed.
+
+  Theorem wps_reftracer_track rt a tr d destroy blocks hook p (Q : iProp Σ) (Φ : val -> iProp Σ) :
+    trace_site rt a tr d destroy blocks ->
+    pointer_word a p -∗ tr ↦|void*| -∗ d ↦|void*| -∗ tracer_state rt hook -∗
+    (tracer_state rt hook -∗ tracer_visit hook p destroy Q) -∗
+    (pointer_word a p -∗ tr ↦|void*| -∗ d ↦|void*| -∗ Q -∗
+        WPs Goto "#3" {{ blocks, Φ }}) -∗
+    WPs Goto "#2" {{ blocks, Φ }}.
+  Proof. apply (wps_reftracer_track_at reference_labels). Qed.
 End Track.
