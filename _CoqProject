@@ -4848,6 +4848,9 @@ implementations/cpython/BytesConcatClear.v
 implementations/cpython/BytesConcatEntry.v
 implementations/cpython/BytesConcatMissing.v
 implementations/cpython/BytesConcatNull.v
+implementations/cpython/GCInsertion.v
+implementations/cpython/ReserveRollback.v
+implementations/cpython/TuplePending.v
 implementations/cpython/BytesConcatPair.v
 implementations/cpython/BytesConcatDone.v
 implementations/cpython/BytesConcatGuard.v

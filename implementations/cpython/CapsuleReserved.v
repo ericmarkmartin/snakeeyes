@@ -23,6 +23,29 @@ Section Reserved.
   (* The pending field is shared between the scheduler and memory-error
      recovery. On failure the controls are unchanged and the selected
      exception is installed. No partially initialized capsule escapes. *)
+  Theorem wp_capsule_prepared e api msg alloc flags payload name destructor
+      a g F sched b get_type w z N table :
+    plain_gc_flags flags -> (allocations_count z + 1) ∈ i32 ->
+    fntbl_entry api (cap_new e msg alloc) -∗ loc_in_bounds payload 0 -∗
+    gc_new_entries g alloc -∗ gc_type_data g (cap_base e) flags 64 -∗
+    prepared_recovery env c d t interp cls mt a g w F -∗ services a sched b get_type -∗
+    fntbl_entry (object_malloc a) (memory_body (reserve_runtime d) ObjectDomain MallocOp) -∗
+    fixed_allocator N (reserve_runtime d) ObjectDomain table -∗
+    malloc_callback (aligned_ticket token) ObjectDomain table -∗ controls z -∗
+    WP call_three api payload (val_of_loc name) destructor
+      {{ capsule_result token e g flags payload name destructor
+           (λ _, heap w None ∗ controls (after_link z))%I (F ∗ controls z)%I }}.
+  Proof.
+    iIntros (Hflags Hinc) "Hapi Hp Hnew Htype Hcode Hlink Hmalloc Htable Hcb Hctrl".
+    iApply (wp_capsule_gc _ _ _ _ _ _ _ _ _ _ _ _ Hflags with "Hapi Hp Hnew Htype").
+    iPoseProof (wp_malloc_api with "Hmalloc Htable Hcb") as "Hmalloc".
+    iApply (wp_gc_alloc_layout_with env c d t interp cls mt token collecting word
+      a g F sched b get_type _ 64 10 capsule_blank _ w z
+      ltac:(done) eq_refl Hinc with "Hcode Hlink Hmalloc Hctrl []").
+    - iIntros (mem). by iApply capsule_memory.
+    - iIntros (p) "Hblank Hfresh Hticket Hw Hctrl". by iFrame.
+  Qed.
+
   Theorem wp_capsule_reserved e api msg alloc flags payload name destructor
       a g xdec dec inc init sched b get_type w z N table :
     plain_gc_flags flags -> (allocations_count z + 1) ∈ i32 ->
@@ -37,12 +60,9 @@ Section Reserved.
            (λ _, heap w None ∗ controls (after_link z))%I (recovery w ∗ controls z)%I }}.
   Proof.
     iIntros (Hflags Hinc) "Hapi Hp Hnew Htype Hcode Hlink Hmalloc Htable Hcb Hw Hctrl".
-    iApply (wp_capsule_gc _ _ _ _ _ _ _ _ _ _ _ _ Hflags with "Hapi Hp Hnew Htype").
-    iPoseProof (wp_malloc_api with "Hmalloc Htable Hcb") as "Hmalloc".
-    iApply (wp_gc_alloc_layout env c d t interp cls mt token collecting word
-      a g xdec dec inc init sched b get_type _ 64 10 capsule_blank _ w z
-      ltac:(done) eq_refl Hinc with "Hcode Hlink Hmalloc Hw Hctrl []").
-    - iIntros (mem). by iApply capsule_memory.
-    - iIntros (p) "Hblank Hfresh Hticket Hw Hctrl". by iFrame.
+    iPoseProof (prepare_recovery with "Hcode Hw") as "Hready".
+    by iApply (wp_capsule_prepared e api msg alloc flags payload name destructor
+      a g (recovery w) sched b get_type w z N table Hflags Hinc with
+      "Hapi Hp Hnew Htype Hready Hlink Hmalloc Htable Hcb Hctrl").
   Qed.
 End Reserved.

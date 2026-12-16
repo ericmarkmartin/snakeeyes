@@ -55,6 +55,33 @@ heap. Its corollary `wp_reserve_client_api` meets the
 [error contract](../theories/CAPI/Errors.v) for any pure model that
 permits this transition and identifies the exception class.
 
+## Removing a private tuple after reporting an error
+
+Suppose the youngest generation ends in a newly allocated tuple
+`p`, and a second allocation fails. The error reporter may put a
+reused exception `q` immediately after `p`. Cleanup must remove `p`
+while keeping `q` tracked and its reference in the pending field.
+The last-resort case needs no new link.
+
+[GCInsertion.v](../implementations/cpython/GCInsertion.v) splits the
+circular list at its tail. It retains the pointer values that the
+untracking code will load, including the previous link. A numerical
+address alone suffices for some accounting rules but cannot justify
+that pointer load. The plain-link specialization of the generated
+tracking helper supplies this evidence. Appending `q` changes the
+successor used by the removal proof.
+
+[ReserveRollback.v](../implementations/cpython/ReserveRollback.v)
+tracks those links through the same reserve pop and exception
+transfer as the ordinary rule. A single heap supports two alternative
+continuations. Allocation success closes the list. Failure reports
+the exception and hands the exact neighbors to cleanup.
+[TuplePending.v](../implementations/cpython/TuplePending.v) then proves
+that dropping the vacant tuple restores the occupied bucket and
+leaves the generation and pending reference obtained by consuming the
+original reserve. In particular the pending exception survives the
+public `Py_DecRef` call.
+
 ## Allocation and fresh identity
 
 [ReserveAllocation.v](../implementations/cpython/ReserveAllocation.v)

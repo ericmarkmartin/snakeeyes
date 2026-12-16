@@ -43,23 +43,34 @@ Section Reuse.
     by iApply ("Hnext" with "Ha HP").
   Qed.
 
+  Definition reuse_entries d init :=
+    (fntbl_entry (reserve_initialize d) (impl__Py_NewReference init) ∗
+      fntbl_entry init (impl_new_reference (reserve_runtime d)))%I.
+
+  (* A caller may retain the predecessor as a pointer instead of just
+     recording its numeric value. This matters when another object is
+     unlinked from the generation before recovery returns to Python. *)
+  Definition reserve_append c d t interp head p (Q : iProp Σ) :=
+    (track_context c t interp head -∗ gc_fresh p -∗
+      WP call_ptr (reserve_track d) p {{ _, track_context c t interp head ∗ Q }})%I.
+
   (* One reserve object is taken from the free list, initialized and
      appended to the generation. No fresh allocation is requested. *)
-  Theorem wp_reserve_pop e c d t interp init head objects p next n :
-    1 ≤ n -> reserve_entries e c d -∗ recycling_entries c d init -∗
+  Theorem wp_reserve_pop_with e c d t interp init head p next n Q :
+    1 ≤ n -> reserve_entries e c d -∗ reuse_entries d init -∗
     reserve_thread c t interp -∗ pointer_word (reserve_head (exception_state interp)) p -∗
     signed_cell (reserve_count (exception_state interp)) n -∗ reserve_node p next -∗
     tracer_disabled (reserve_runtime d) -∗ generation_field interp head -∗
-    gc_generation head objects -∗
+    reserve_append c d t interp head p Q -∗
     WP reserve_call e {{ r,
       ⌜r = val_of_loc p⌝ ∗ reserve_thread c t interp ∗
       pointer_word (reserve_head (exception_state interp)) next ∗
       signed_cell (reserve_count (exception_state interp)) (n - 1) ∗
       reused_exception (reserve_runtime d) p ∗ tracer_disabled (reserve_runtime d) ∗
-      generation_field interp head ∗ gc_generation head (objects ++ [p]) }}.
+      generation_field interp head ∗ Q }}.
   Proof.
-    iIntros (Hpos) "Hentries (Hnew & Hinit & Htrack) Hthread Hhead Hn
-      (#Hp & Hdict & Hargs & Hcount & Hfresh) Htracer Hgen Hlist".
+    iIntros (Hpos) "Hentries [Hnew Hinit] Hthread Hhead Hn
+      (#Hp & Hdict & Hargs & Hcount & Hfresh) Htracer Hgen Htrack".
     iAssert (loc_in_bounds p 0) as "#Hp0"; first by iApply (loc_in_bounds_shorten with "Hp"); lia.
     iDestruct (loc_in_bounds_has_alloc_id with "Hp0") as %[id Hid].
     have Hnz : p ≠ NULL_loc by intros ->; discriminate.
@@ -101,7 +112,7 @@ Section Reuse.
     iApply (wps_reserve_callback _ _ _ _ _ _ _ Hx with "Hx Hinitialize").
     iIntros "Hx (Hlow & Hupper & Htracer)".
     iDestruct "Hthread" as "(_ & Htls & Hfield)".
-    iPoseProof (wp_track_append with "Htrack [$Htls $Hfield $Hgen] Hlist Hfresh") as "Happend".
+    iPoseProof ("Htrack" with "[$Htls $Hfield $Hgen] Hfresh") as "Happend".
     iApply (wps_reserve_callback _ _ _ _ _ _ _ Hx with "Hx Happend").
     iIntros "Hx [(Htls & Hfield & Hgen) Hlist]".
     reserve_jump. wps_bind. iApply wp_left_operand.
@@ -117,5 +128,24 @@ Section Reuse.
     iFrame "Htracer Hgen Hlist Hn". iSplitL "Htls Hfield"; first by iFrame "Hb ∗".
     iSplitL "Hhead"; first done. rewrite /reused_exception /exception_dict /exception_args.
     by iFrame "Hp ∗".
+  Qed.
+
+  Theorem wp_reserve_pop e c d t interp init head objects p next n :
+    1 ≤ n -> reserve_entries e c d -∗ recycling_entries c d init -∗
+    reserve_thread c t interp -∗ pointer_word (reserve_head (exception_state interp)) p -∗
+    signed_cell (reserve_count (exception_state interp)) n -∗ reserve_node p next -∗
+    tracer_disabled (reserve_runtime d) -∗ generation_field interp head -∗
+    gc_generation head objects -∗
+    WP reserve_call e {{ r,
+      ⌜r = val_of_loc p⌝ ∗ reserve_thread c t interp ∗
+      pointer_word (reserve_head (exception_state interp)) next ∗
+      signed_cell (reserve_count (exception_state interp)) (n - 1) ∗
+      reused_exception (reserve_runtime d) p ∗ tracer_disabled (reserve_runtime d) ∗
+      generation_field interp head ∗ gc_generation head (objects ++ [p]) }}.
+  Proof.
+    iIntros (Hpos) "Hentries (Hnew & Hinit & Htrack) Hthread Hhead Hn Hnode Htracer Hgen Hlist".
+    iApply (wp_reserve_pop_with _ _ _ _ _ _ _ _ _ _ _ Hpos with
+      "Hentries [$Hnew $Hinit] Hthread Hhead Hn Hnode Htracer Hgen").
+    iIntros "Hctx Hfresh". by iApply (wp_track_append with "Htrack Hctx Hlist Hfresh").
   Qed.
 End Reuse.

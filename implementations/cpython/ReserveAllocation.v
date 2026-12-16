@@ -1,7 +1,7 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Memory.
 From SnakeEyes.CAPI Require Import Unary Memory.
-From SnakeEyes.CPython Require Import CFunctionStorage Thread GCLinks GCTrackFrame GCType GCNewFrame
+From SnakeEyes.CPython Require Import CFunctionStorage Thread GCLinks GCTrackFrame GCTrack GCLinkFields GCType GCNewFrame
   GCNew GCFunction GCAllocRaw GCAllocFrame GCAlloc MemoryTable MemoryFrame MemoryApi MemoryGC
   NoMemoryGuard NoMemoryApi ReserveState ReservePool ReserveHeap ReserveLink.
 
@@ -26,6 +26,25 @@ Section Allocation.
   Proof.
     iIntros "Hreport Hreserve Hrestore Htls".
     by iApply (wp_report_reserve with "Hreport Hreserve (Hrestore Htls)").
+  Qed.
+
+  (* The allocation has two exclusive continuations. Success can
+     forget any extra information about the generation. Failure may
+     need that very information to dispose of an unpublished object
+     after reporting the error. The same linear heap serves both. *)
+  Definition prepared_recovery a g w (F : iProp Σ) :=
+    (allocator_entries a c g ∗ ∃ G, reserve_heap_with e c d t interp cls mt G w None ∗
+      ((G -∗ gc_generation (young_head interp) (tracked_objects w)) ∧
+       (reserve_heap_with e c d t interp cls mt G w None -∗
+        WP call_ptr (report_no_memory a) t {{ v, ⌜v = val_of_loc NULL_loc⌝ ∗ F }})))%I.
+
+  Lemma prepare_recovery a g xdec dec inc init w :
+    recovery_code a g xdec dec inc init -∗ heap w None -∗ prepared_recovery a g w (recovery w).
+  Proof.
+    iIntros "(Hentries & Hreport & Hreserve) Hw". iFrame "Hentries".
+    iExists (gc_generation (young_head interp) (tracked_objects w)).
+    iSplitL "Hw"; first done. iSplit; first by iIntros "$".
+    iIntros "Hw". by iApply (wp_report_reserve with "Hreport Hreserve Hw").
   Qed.
 
   (* Oversized requests never reach the allocation backend. *)
@@ -59,6 +78,44 @@ Section Allocation.
      resources. A successful request schedules GC if needed. Failure
      leaves the allocation counter and breaker unchanged, but may
      transfer a reserve exception onto the generation list. *)
+  Theorem wp_gc_alloc_layout_with a g F sched b get_type tp bytes words
+      (fields R : loc -> iProp Σ) w z :
+    ¬ bytes > max_int i64 - 16 -> Z.of_nat (word_extent words) = 16 + bytes ->
+    (allocations_count z + 1) ∈ i32 ->
+    prepared_recovery a g w F -∗ services a sched b get_type -∗
+    malloc_api (aligned_ticket token) ObjectDomain (object_malloc a) -∗
+    controls z -∗
+    (∀ mem, word_array mem words -∗
+      prefix_space (gc_object mem) ∗ raw_block fields (gc_object mem)) -∗
+    (∀ p, fields p -∗ gc_fresh p -∗ token ObjectDomain (gc_head p) (word_extent words) -∗
+      heap w None -∗ controls (after_link z) -∗ R p) -∗
+    gc_allocator g tp bytes R (F ∗ controls z).
+  Proof.
+    iIntros (Hsmall Hwords Hinc) "(Halloc & %G & Hw & Hcases)
+      Hservices Hmalloc Hctrl Hlayout Hresult".
+    iDestruct (reserve_tls_with with "Hw") as "[Htls Hrestore]".
+    iApply (wp_gc_alloc with "Halloc Htls").
+    rewrite /allocator_service decide_False; last done.
+    iIntros (size Hsize). iPoseProof (wp_storage_block _ _ _ _ _ Hwords Hsize with "Hmalloc") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (r) "[%Hr|Hblock]".
+    - iExists NULL_loc. iSplit; first done. iLeft. iSplit; first done.
+      iDestruct "Hcases" as "[_ Hfail]".
+      iIntros "Htls". iApply (wp_wand with "(Hfail (Hrestore Htls))").
+      iIntros (v) "[-> Hafter]". by iFrame.
+    - iDestruct "Hblock" as (mem [Hr Hnz]) "[Hticket Hwords]".
+      iDestruct ("Hlayout" with "Hwords") as "[Hprefix Hraw]".
+      iExists mem. iSplit; first done. iRight. iExists (gc_object mem).
+      iSplit; first by rewrite gc_head_object. iFrame "Hprefix". iIntros "Htls Hprefix".
+      iDestruct "Hcases" as "[Hforget _]".
+      iPoseProof (reserve_links with "(Hrestore Htls) Hforget") as "Hw".
+      iPoseProof (wp_link_reserved e c d t interp cls mt collecting word a sched b
+        get_type _ w z Hinc with "Hservices Hw Hctrl Hprefix") as "Hlink".
+      iApply (wp_wand with "Hlink"). iIntros (v) "(Hw & Hctrl & Hfresh)".
+      iDestruct "Hraw" as "(%Hlive & Htype & Hcount & Hfields)".
+      iSplit; first done. iFrame "Htype Hcount".
+      iApply ("Hresult" with "Hfields Hfresh [Hticket] Hw Hctrl"). by rewrite gc_head_object.
+  Qed.
+
   Theorem wp_gc_alloc_layout a g xdec dec inc init sched b get_type tp bytes words
       (fields R : loc -> iProp Σ) w z :
     ¬ bytes > max_int i64 - 16 -> Z.of_nat (word_extent words) = 16 + bytes ->
@@ -72,26 +129,10 @@ Section Allocation.
       heap w None -∗ controls (after_link z) -∗ R p) -∗
     gc_allocator g tp bytes R (recovery w ∗ controls z).
   Proof.
-    iIntros (Hsmall Hwords Hinc) "(Halloc & Hreport & Hreserve) Hservices Hmalloc Hw Hctrl Hlayout Hresult".
-    iDestruct (reserve_tls with "Hw") as "[Htls Hrestore]".
-    iApply (wp_gc_alloc with "Halloc Htls").
-    rewrite /allocator_service decide_False; last done.
-    iIntros (size Hsize). iPoseProof (wp_storage_block _ _ _ _ _ Hwords Hsize with "Hmalloc") as "Hcall".
-    iApply (wp_wand with "Hcall"). iIntros (r) "[%Hr|Hblock]".
-    - iExists NULL_loc. iSplit; first done. iLeft. iSplit; first done.
-      iPoseProof (reserve_failure with "Hreport Hreserve Hrestore") as "Hfail".
-      iIntros "Htls". iApply (wp_wand with "(Hfail Htls)"). iIntros (v) "[-> Hafter]". by iFrame.
-    - iDestruct "Hblock" as (mem [Hr Hnz]) "[Hticket Hwords]".
-      iDestruct ("Hlayout" with "Hwords") as "[Hprefix Hraw]".
-      iExists mem. iSplit; first done. iRight. iExists (gc_object mem).
-      iSplit; first by rewrite gc_head_object. iFrame "Hprefix". iIntros "Htls Hprefix".
-      iPoseProof ("Hrestore" with "Htls") as "Hw".
-      iPoseProof (wp_link_reserved e c d t interp cls mt collecting word a sched b
-        get_type _ w z Hinc with "Hservices Hw Hctrl Hprefix") as "Hlink".
-      iApply (wp_wand with "Hlink"). iIntros (v) "(Hw & Hctrl & Hfresh)".
-      iDestruct "Hraw" as "(%Hlive & Htype & Hcount & Hfields)".
-      iSplit; first done. iFrame "Htype Hcount".
-      iApply ("Hresult" with "Hfields Hfresh [Hticket] Hw Hctrl"). by rewrite gc_head_object.
+    iIntros (Hsmall Hwords Hinc) "Hcode Hservices Hmalloc Hw Hctrl Hlayout Hresult".
+    iPoseProof (prepare_recovery with "Hcode Hw") as "Hready".
+    by iApply (wp_gc_alloc_layout_with a g (recovery w) sched b get_type tp bytes words
+      fields R w z Hsmall Hwords Hinc with "Hready Hservices Hmalloc Hctrl Hlayout Hresult").
   Qed.
 
   Theorem wp_gc_alloc_reserved a g xdec dec inc init sched b get_type tp k w z :
