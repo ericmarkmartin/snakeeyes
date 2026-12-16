@@ -114,3 +114,30 @@ Section Clients.
         rewrite Binding.object_post_equiv. done.
   Qed.
 End Clients.
+
+
+From SnakeEyes.Runtime Require Import Modules.
+From SnakeEyes.CAPI Require Import Forward StackArgs OptionalCheck.
+
+Section Status.
+  Context `{!refinedcG Σ} {W O P E : Type}.
+  Variable m : cache W O P E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+  Variable exception_type : W -> E -> loc.
+  Local Notation release := (release_value (module_ops m)).
+
+  Lemma wp_module_status client get drop probe p name w :
+    fntbl_entry client (impl_client_module_status probe get drop) -∗
+    get_api m runtime receiver owned get -∗
+    decref_spec runtime owned release drop -∗ occurred_spec runtime exception_type probe -∗
+    test_objects owned -∗ test_indicator runtime exception_type -∗
+    receiver p name -∗ runtime w None -∗
+    WP call_ptr client p {{ checked_post runtime receiver release (get_module m) p name w }}.
+  Proof.
+    iIntros "Hfn Hget Hdrop Hprobe Htest Hind Hp Hw".
+    iApply (wp_classify runtime receiver owned release (get_module m) exception_type
+      (call_ptr get) [("receiver",PtrOp)] "hit" _ client get drop probe p [val_of_loc p] name w
+      with "Hfn Hget Hdrop Hprobe Htest Hind Hp Hw"); [check_local|check_arguments|done].
+  Qed.
+End Status.

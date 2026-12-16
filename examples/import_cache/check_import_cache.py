@@ -117,3 +117,100 @@ try:
 finally:
     bootstrap._lock_unlock_module = previous
     sys.modules.pop(name, None)
+
+
+def check_module_status():
+    inspect = lib.inspect_module_status
+    inspect.argtypes = (c.py_object, c.POINTER(c.c_int))
+    inspect.restype = c.c_int
+
+    def status(key, expected, error=None):
+        recorded = c.c_int(-99)
+        if error is None:
+            assert inspect(key, recorded) == expected
+        else:
+            try:
+                inspect(key, recorded)
+            except Exception as raised:
+                assert raised is error
+            else:
+                raise AssertionError("lookup exception lost")
+        assert recorded.value == expected
+
+    events = []
+    final = object()
+
+    class New:
+        def __del__(self):
+            events.append("drop-replacement")
+
+    class Swap:
+        @property
+        def __spec__(self):
+            events.append("replace")
+            sys.modules[name] = New()
+            return None
+
+        def __del__(self):
+            # At this point the cache holds the only reference to the
+            # replacement, apart from the getrefcount argument.
+            events.append(("drop-original", sys.getrefcount(sys.modules[name])))
+            sys.modules[name] = final
+
+    second_error = KeyError("second lookup")
+
+    class SecondFailure(str):
+        reads = 0
+
+        def __hash__(self):
+            self.reads += 1
+            events.append(("hash", self.reads))
+            if self.reads == 2:
+                del sys.modules[name]
+                raise second_error
+            return super().__hash__()
+
+    class Mark:
+        def __del__(self):
+            events.append("drop-mark")
+
+    try:
+        status(name, 0)
+        sys.modules[name] = None
+        status(name, 1)
+        saved = Mark()
+        sys.modules[name] = saved
+        before = sys.getrefcount(saved)
+        status(name, 1)
+        assert sys.getrefcount(saved) == before
+        del sys.modules[name], saved
+        assert events == ["drop-mark"]
+
+        # An initializing lookup changes the entry and release of the
+        # original object changes it again. The status stays a miss.
+        events.clear()
+        sys.modules[name] = Swap()
+        status(name, 0)
+        assert events == ["replace", ("drop-original", 2), "drop-replacement"]
+        assert sys.modules[name] is final
+
+        # A failure in the second read must survive release of the
+        # first object, even when the hash callback removed it.
+        events.clear()
+        sys.modules[name] = Mark()
+        status(SecondFailure(name), -1, second_error)
+        assert events == [("hash", 1), ("hash", 2), "drop-mark"]
+        assert name not in sys.modules
+
+        sys.modules[name] = Broken()
+        status(name, -1, failure)
+        sys.modules[name] = types.SimpleNamespace(
+            __spec__=types.SimpleNamespace(_initializing=Remove())
+        )
+        status(name, 0)
+        assert name not in sys.modules
+    finally:
+        sys.modules.pop(name, None)
+
+
+check_module_status()

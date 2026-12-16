@@ -58,3 +58,43 @@ replacement from a `__spec__` property, removal from a truth callback, a
 lock-helper call, a failing key, invalid UTF-8 and the distinct behavior
 of lookup and addition on a nonmodule. Its adapter promotes every borrowed
 result returned to ctypes.
+
+
+## Classifying an entry without retaining it
+
+[client_module_status](../examples/import_cache/import_cache.c) calls
+`PyImport_GetModule` and returns 1 on a hit, 0 on a clean miss and −1
+with the same pending exception on failure. The generated C body uses
+the [shared classifier](../theories/CAPI/OptionalStatus.v). Its
+[language-independent rule](../theories/Iris/OptionalCheck.v) admits
+a world-changing release of the returned reference. The checked
+operation also specializes to propagating presence in the public
+lookup model when the discard effects agree.
+
+[CacheStatus](../theories/Runtime/CacheStatus.v) proves both directions
+between the effect and the following cases. Every lookup includes its
+own release of the temporary reference to the mapping.
+
+| First observation | Later event | Additional reference handling | Status |
+| --- | --- | --- | --- |
+| Miss | No second read | None | 0 |
+| Stored Python `None` | No second read | Client releases the stored value | 1 |
+| Other object | Same identity at recheck | API releases the second occurrence, then the client releases the first | 1 |
+| Other object | Removal | API releases the first occurrence | 0 |
+| Other object | Replacement | API releases the replacement, then the first occurrence | 0 |
+| Error | No second read | Original error propagates | −1 |
+| Other object | Initialization or recheck error | API releases the first occurrence with the error pending, then trims the traceback | −1 |
+
+[CacheReplay](../theories/Runtime/CacheReplay.v) specializes the proof
+when each relevant observation has a known result in its own world.
+The releases can still have several possible outcomes. In particular,
+[wp_replaced](../examples/import_cache/Rechecked.v) proves a clean miss
+even when the first object's finalizer installs a third entry. The
+native test observes the replacement's reference count during this
+finalizer. A separate hash callback removes the first object and raises
+during the second read. The test checks that the finalizer ran and that
+the same exception reached Python.
+
+These are client proofs under the module-cache and release contracts.
+The effects of initialization, foreign calls and finalizers remain
+parameters of that model.

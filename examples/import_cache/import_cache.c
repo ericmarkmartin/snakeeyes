@@ -35,3 +35,18 @@ PyObject *client_get_or_add(PyObject *receiver)
         return NULL;
     return (Py_XNewRef)(PyImport_AddModuleObject(receiver));
 }
+
+
+/* A cached Py_None is a hit. A null pointer needs a separate
+   indicator check before classifying it as an ordinary miss. */
+int client_module_status(PyObject *receiver)
+{
+    PyObject *hit = PyImport_GetModule(receiver);
+    if (hit) {
+        Py_DecRef(hit);
+        return 1;
+    }
+    if (PyErr_Occurred())
+        return -1;
+    return 0;
+}

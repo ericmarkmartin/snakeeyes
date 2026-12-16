@@ -28,3 +28,13 @@ PyObject *inspect_add_bytes(const char *name)
 {
     return Py_XNewRef(client_add_bytes(name));
 }
+
+
+int client_module_status(PyObject *);
+
+int inspect_module_status(PyObject *name, int *recorded)
+{
+    int status = client_module_status(name);
+    *recorded = status;
+    return status;
+}

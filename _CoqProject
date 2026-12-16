@@ -232,6 +232,8 @@ theories/Runtime/ByteEscape.v
 theories/Runtime/C3.v
 theories/Runtime/C3Types.v
 theories/Runtime/CFunctions.v
+theories/Runtime/CacheReplay.v
+theories/Runtime/CacheStatus.v
 theories/Runtime/CachedLookup.v
 theories/Runtime/CachedMembership.v
 theories/Runtime/CachedSet.v
@@ -566,6 +568,7 @@ theories/Runtime/OperatorOverride.v
 theories/Runtime/OperatorPhase.v
 theories/Runtime/OperatorSlots.v
 theories/Runtime/Operators.v
+theories/Runtime/OptionalCheck.v
 theories/Runtime/OptionalStatus.v
 theories/Runtime/OverflowCell.v
 theories/Runtime/PackIndex.v
@@ -1306,6 +1309,7 @@ theories/Iris/OperatorOverride.v
 theories/Iris/OperatorPhase.v
 theories/Iris/OperatorSlots.v
 theories/Iris/Operators.v
+theories/Iris/OptionalCheck.v
 theories/Iris/OptionalObject.v
 theories/Iris/OptionalPublication.v
 theories/Iris/OptionalSample.v
@@ -2639,6 +2643,7 @@ theories/CAPI/ObjectInit.v
 theories/CAPI/Observation.v
 theories/CAPI/OperatorBinding.v
 theories/CAPI/Operators.v
+theories/CAPI/OptionalCheck.v
 theories/CAPI/OptionalObject.v
 theories/CAPI/OptionalStatus.v
 theories/CAPI/Output.v
@@ -3016,6 +3021,7 @@ examples/gilstate/Code.v
 examples/gilstate/Proof.v
 examples/import_cache/Code.v
 examples/import_cache/Proof.v
+examples/import_cache/Rechecked.v
 examples/import_execution/Code.v
 examples/import_execution/Proof.v
 examples/import_hooks/Code.v
