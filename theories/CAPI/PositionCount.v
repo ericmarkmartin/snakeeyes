@@ -106,9 +106,14 @@ Section Count.
     (hold t ∗ name f bytes ∗ ⌜val_to_loc v = Some (outcome_pointer tab out)⌝ ∗
       success_refs checked out ∗ state h (with_return Some rs out) (pending out))%I.
 
-  Theorem wp_counted_calls allow api pin h rs t f bytes dest old :
+  (* The generated call to Py_XNewRef is unreachable on failure.
+     Keep its foreign contract outside that branch. *)
+  Definition pin_when pin (out : api_result Id Id) :=
+    success_refs (λ _, promotes γ tab pin) out.
+
+  Theorem wp_guarded_calls allow api pin h rs t f bytes dest old :
     matches (shape allow) bytes ->
-    reader api -∗ promotes γ tab pin -∗ hold t -∗ name f bytes -∗
+    reader api -∗ pin_when pin (result allow t h) -∗ hold t -∗ name f bytes -∗
     cell dest (initial_word allow t old) -∗ state h rs None -∗
     WP call_three api (ptr t) (val_of_loc f.1) dest
       {{ parsed pin dest (load_result h rs t f bytes (result allow t h)) }}.
@@ -132,5 +137,17 @@ Section Count.
       iLeft. iSplit; first done. iSplitL "Hd"; first by iExists _; iFrame.
       iFrame "Ht Hf". iSplit; first by iPureIntro; apply val_to_of_loc.
       by iSplit.
+  Qed.
+
+  Theorem wp_counted_calls allow api pin h rs t f bytes dest old :
+    matches (shape allow) bytes ->
+    reader api -∗ promotes γ tab pin -∗ hold t -∗ name f bytes -∗
+    cell dest (initial_word allow t old) -∗ state h rs None -∗
+    WP call_three api (ptr t) (val_of_loc f.1) dest
+      {{ parsed pin dest (load_result h rs t f bytes (result allow t h)) }}.
+  Proof.
+    iIntros (Hm) "Hapi Hpin Ht Hf Hd Hw".
+    iApply (wp_guarded_calls allow api pin h rs t f bytes dest old Hm
+      with "Hapi [Hpin] Ht Hf Hd Hw"). by destruct (result allow t h).
   Qed.
 End Count.

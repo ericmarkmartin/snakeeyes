@@ -5,7 +5,7 @@ From SnakeEyes.Runtime Require Import Result Effects SequenceStorage BuilderProf
 From SnakeEyes.Iris Require Import Ownership ArgumentList RootList Methods CountedGraph
   GroupState GroupBuilder GroupLifetime GroupEntry.
 From SnakeEyes.CAPI Require Import Binary Ternary Binding WithTemporary CString
-  AsciiConversion BuildValue ParseArgs HandleTable HandleDrop RootPointer PositionLink GroupLink.
+  AsciiConversion BuildValue ParseArgs HandleTable HandleDrop RootPointer PositionLink PositionCount GroupLink.
 From SnakeEyes.Examples.ParseArgs Require Import Code Proof Counted Roundtrip.
 
 Section Eager.
@@ -35,19 +35,25 @@ Section Eager.
      state after (with_return Some (debited rs args) out) (pending out) ∗
      retired_group policy γ w args)%I.
 
+  (* Call sites on the far side of a failing allocation need no
+     foreign code. After allocation, arity controls promotion. *)
+  Definition group_tail allow items load parse pin drop : iProp Σ :=
+    if over_budget policy items then emp%I else
+      (fntbl_entry load (selection_body allow pin parse) ∗ reader parse ∗
+       pin_when γ tab pin (selected typ items) ∗ disposes γ η tab drop)%I.
+
   (* The parser consumes the fresh tuple's loan before its owning
      reference is released. The release cannot consume the promoted
      reference or a pending error, even if they alias input words. *)
-  Theorem wp_group_steps allow make load parse pin drop (f g : loc * Qp) s u w rs args loans :
+  Theorem wp_group_guarded allow make load parse pin drop (f g : loc * Qp) s u w rs args loans :
     args ≠ [] -> accepts ExplicitTuple args.*1 s -> covers loans (inputs Retain args) ->
     matches (shape allow) u ->
-    fntbl_entry load (selection_body allow pin parse) -∗
-    writer (length args) make -∗ reader parse -∗ promotes γ tab pin -∗ disposes γ η tab drop -∗
+    writer (length args) make -∗ group_tail allow args.*2 load parse pin drop -∗
     name f s -∗ name g u -∗ roots loans -∗ roots (inputs Transfer args) -∗ state w rs None -∗
     WP build_call make (f,ptr <$> args.*2)
       {{ temporary_steps (λ t, call_pair load t g.1) drop (final allow w rs args loans f g s u) }}.
   Proof.
-    iIntros (Hne Hs Hcover Hu) "Hload Hmake Hparse Hpin Hdrop Hf Hg Hl Hm Hw".
+    iIntros (Hne Hs Hcover Hu) "Hmake Htail Hf Hg Hl Hm Hw".
     iDestruct (facts with "Hw") as %[Hc _].
     have Heager : eager policy empty none system typ allow args w
       (result args.*2) (finish policy args.*2 w) by apply eager_exact.
@@ -65,11 +71,15 @@ Section Eager.
       have Ht : pointer_value v (Some (ptr (fresh w))) by split; [done|apply nonnull].
       iRight. iExists (ptr (fresh w)).
       iSplit; first done. iSplitL "Hchecked"; first by iApply "Hchecked".
-      iPoseProof (wp_load_group γ ρ system typ tab policy η empty none allow load parse pin
+      iEval (rewrite /group_tail Hsize) in "Htail".
+      iDestruct "Htail" as "(Hload & Hparse & Hpin & Hdrop)".
+      have Hitems : args.*2 ≠ [] by destruct args.
+      have Hparsed := GroupLifetime.parsed policy system typ allow args.*2 w Hitems.
+      iEval (rewrite -Hparsed) in "Hpin".
+      iPoseProof (wp_guarded_group γ ρ system typ tab policy η empty none allow load parse pin
         (fresh w) g u (assembled policy args.*2 w) _ Hu
         with "Hload Hparse Hpin Ht Hg Hw") as "H".
-      have Hitems : args.*2 ≠ [] by destruct args.
-      iEval (rewrite (GroupLifetime.parsed policy system typ allow args.*2 w Hitems)) in "H".
+      iEval (rewrite Hparsed) in "H".
       iApply (wp_wand with "H"). iIntros (r) "(Ht & Hg & %Hr & Hout & Hw)".
       iSplit; first by iPureIntro; eapply encodes_pointer.
       iPoseProof (wp_dispose policy γ η ρ empty none system typ tab drop v w
@@ -77,6 +87,22 @@ Section Eager.
       iApply (wp_wand with "H"). iIntros (_) "[Hw Hd]".
       rewrite /final. iFrame (Heager).
       rewrite /verdict /finish /retired_group Hsize. by iFrame "Hf Hg Hl Hout Hw Hd".
+  Qed.
+
+  Theorem wp_group_steps allow make load parse pin drop (f g : loc * Qp) s u w rs args loans :
+    args ≠ [] -> accepts ExplicitTuple args.*1 s -> covers loans (inputs Retain args) ->
+    matches (shape allow) u ->
+    fntbl_entry load (selection_body allow pin parse) -∗
+    writer (length args) make -∗ reader parse -∗ promotes γ tab pin -∗ disposes γ η tab drop -∗
+    name f s -∗ name g u -∗ roots loans -∗ roots (inputs Transfer args) -∗ state w rs None -∗
+    WP build_call make (f,ptr <$> args.*2)
+      {{ temporary_steps (λ t, call_pair load t g.1) drop (final allow w rs args loans f g s u) }}.
+  Proof.
+    iIntros (Hne Hs Hcover Hu) "Hload Hmake Hparse Hpin Hdrop Hf Hg Hl Hm Hw".
+    iApply (wp_group_guarded allow make load parse pin drop f g s u w rs args loans
+      Hne Hs Hcover Hu with "Hmake [Hload Hparse Hpin Hdrop] Hf Hg Hl Hm Hw").
+    unfold group_tail. destruct (over_budget policy args.*2); first done.
+    iFrame "Hload Hparse Hdrop". by destruct (selected typ args.*2).
   Qed.
 
   Theorem wp_eager mode client make load parse pin drop (f g : loc * Qp) s u w rs x :

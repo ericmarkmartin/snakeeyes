@@ -159,3 +159,11 @@ test gives both references to the builder, checks that the parser's
 named diagnostic survives cleanup and observes the child disappearing
 through a weak reference. Immediate child deallocation is a CPython
 observation. This graph profile only retires the tuple immediately.
+
+The [guarded call rule](../theories/CAPI/PositionCount.v) requires
+the promotion implementation only for a successful selection.
+`wp_pair_guarded` therefore needs no proof about `Py_XNewRef` for
+any two-word pattern. If the allocation budget rejects two words,
+the caller also needs no proof of the parser, nested wrapper or
+release. The builder must still account for every transfer. The
+original unconditional forms follow by supplying all services.
