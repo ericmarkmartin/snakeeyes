@@ -2990,3 +2990,9 @@ implementations/cpython/TupleReadClients.v
 implementations/cpython/TupleSizeApi.v
 implementations/cpython/TupleInspect.v
 implementations/cpython/TupleCacheInspect.v
+implementations/cpython/SysFormatCode.v
+implementations/cpython/SysFormatBinding.v
+implementations/cpython/SysFile.v
+implementations/cpython/SysFormatFrame.v
+implementations/cpython/SysFallback.v
+implementations/cpython/SysCleanup.v

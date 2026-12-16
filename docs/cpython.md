@@ -479,6 +479,12 @@ It also requires a deallocator and a proof that its effects fit the
 [error model](formatted-errors.md). The clear and message-release paths
 both use the translated reference-count helpers.
 
+### Writing a formatted message
+
+The [Unicode stream proofs](cpython-streams.md) follow the call to
+`file.write`, the UTF-8 fallback and cleanup in CPython's `sys_format`.
+The caller's exception can remain live throughout a failing write.
+
 ## Exception matching
 
 [Given.v](../implementations/cpython/Given.v) proves
