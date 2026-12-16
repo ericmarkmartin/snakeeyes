@@ -1352,6 +1352,7 @@ theories/Palladium/ExpressionLength.v
 theories/Palladium/ExpressionLower.v
 theories/Palladium/ExpressionMachine.v
 theories/Palladium/ExpressionOwnership.v
+theories/Palladium/ExpressionRebinding.v
 theories/Palladium/ExpressionRuns.v
 theories/Palladium/ExpressionSafety.v
 theories/Palladium/ExpressionSequence.v

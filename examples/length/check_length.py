@@ -2,6 +2,7 @@
 
 import ctypes
 import sys
+from types import FunctionType
 
 lib = ctypes.PyDLL(sys.argv[1])
 lib.make_box_type.argtypes = []
@@ -538,3 +539,42 @@ def check_guarded_capacity():
 
 
 check_guarded_capacity()
+
+
+# The callee is fetched before the argument runs. Give the expression
+# its own namespace so neither mutation touches this test's builtins.
+def _length_expression(switch):
+    return len(switch())
+
+
+def check_length_rebinding():
+    builtins = {"len": len}
+    namespace = {"__builtins__": builtins}
+    run = FunctionType(_length_expression.__code__, namespace)
+    instance = Box()
+    calls = []
+
+    def switch():
+        calls.append("switch")
+        namespace["len"] = lambda x: x
+        return instance
+
+    assert run(switch) == 7
+    assert run(switch) is instance
+
+    del namespace["len"]
+    builtins["len"] = lambda x: x
+    assert run(switch) is instance
+
+    del namespace["len"]
+    del builtins["len"]
+    try:
+        run(switch)
+    except NameError as error:
+        assert error.name == "len"
+    else:
+        raise AssertionError("expected a failed lookup before switch()")
+    assert calls == ["switch"] * 3
+
+
+check_length_rebinding()

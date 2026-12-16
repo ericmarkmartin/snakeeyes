@@ -11,6 +11,10 @@ shares SnakeEyes' Iris ownership rules and size contract. Its typing
 theorem proves safety of a small instruction set with callbacks. For
 example, after `y = x` and a callback on `y`, the proof of `len(x)` must
 account for changes to both the payload and the class's length method.
+The [expression compiler](docs/palladium.md#returning-an-expression)
+lowers calls and field reads in evaluation order.
+[A rebinding example](docs/length-specialization.md) proves when a
+lookup of `len` can be specialized to size and integer construction.
 Other examples retain a loaded item through a list clear and catch and
 re-raise an exception through aliased locals.
 [Object returns](docs/palladium.md#returning-an-object) transfer a live
