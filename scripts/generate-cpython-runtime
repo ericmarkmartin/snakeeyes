@@ -15,6 +15,7 @@ case "$module" in
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
     tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
+    tupleslice|TupleSliceCode.v) module=tupleslice; files=(tupleobject.c); target=TupleSliceCode.v ;;
     tuplenew|TupleNewCode.v) module=tuplenew; files=(tupleobject.c); target=TupleNewCode.v ;;
     tuplecollect|TupleCollectCode.v) module=tuplecollect; files=(abstract.c listobject.c tupleobject.c); target=TupleCollectCode.v ;;
     listcollect|ListCollectCode.v) module=listcollect; files=(abstract.c listobject.c); target=ListCollectCode.v ;;
@@ -294,7 +295,7 @@ if module == "memoryerror":
     ]))
 if module == "exception":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [(40, "PyObject *", "traceback")]))
-if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew"):
+if module in ("container", "type", "indexed", "bytesbuffer", "listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect", "tuplenew", "tupleslice"):
     layouts.append(("PyVarObject", "varobject", 24, [(16, "Py_ssize_t", "ob_size")]))
 if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     layouts.append(("PyListObject", "listobject", 40, [
@@ -1018,7 +1019,7 @@ _Static_assert(_Generic(&PyErr_Format,
     PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplenew"):
+if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplenew", "tupleslice"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -1094,7 +1095,7 @@ if module == "given":
 _Static_assert(_Generic(&PyTuple_Size, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyTuple_Size");
 """
 
-if module in ("promote", "indexed", "listappend", "listinsert", "listrepeat", "listconcat", "listextend", "tuplecollect"):
+if module in ("promote", "indexed", "listappend", "listinsert", "listrepeat", "listconcat", "listextend", "tuplecollect", "tupleslice"):
     declarations += "extern PyObject *_Py_NewRef(PyObject *);\n"
     checks += """
 _Static_assert(_Generic(&_Py_NewRef, PyObject *(*)(PyObject *): 1, default: 0), "_Py_NewRef");
@@ -1382,6 +1383,12 @@ _Static_assert(offsetof(struct _Py_tuple_freelist, numfree) == 160 &&
     "tuple freelist counts");
 """
 
+if module == "tupleslice":
+    declarations += """
+extern PyTypeObject PyTuple_Type;
+extern PyObject *_PyTuple_FromArray(PyObject *const *, Py_ssize_t);
+extern void _PyErr_BadInternalCall(const char *, int);
+"""
 if module == "tuplenew":
     declarations += """
 extern PyObject *tuple_get_empty(void);
@@ -1610,7 +1617,7 @@ cc = ["cc", "-std=c11", "-DNDEBUG", "-DPy_BUILD_CORE", "-I" + str(work / "Includ
 native = "#include <Python.h>\n"
 if module in ("listappend", "listreverse", "listinsert", "listset", "listnew", "listslice", "listclear", "listrepeat", "listconcat", "listextend", "tuplecollect"):
     native += '_Static_assert(Py_TPFLAGS_LIST_SUBCLASS == (1UL << 25) && PY_SSIZE_T_MAX == 0x7fffffffffffffffL, "list flags and size");\n'
-if module == "tuplenew":
+if module in ("tuplenew", "tupleslice"):
     native += '_Static_assert(Py_TPFLAGS_TUPLE_SUBCLASS == (1UL << 26), "tuple flag");\n'
 if module == "hash":
     native += "#include <internal/pycore_typeobject.h>\n"
@@ -1933,6 +1940,10 @@ def extract(texts):
     elif module == "tuplepool":
         inline = []
         exports = {"tupleobject.c": [r"static inline PyTupleObject \*\nmaybe_freelist_pop"]}
+    elif module == "tupleslice":
+        inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE",
+                       r"static inline Py_ssize_t Py_SIZE"])
+        exports = {"tupleobject.c": [r"static PyObject \*\ntupleslice", r"PyObject \*\nPyTuple_GetSlice"]}
     elif module == "tuplenew":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE",
                        r"static inline Py_ssize_t Py_REFCNT"])
@@ -2138,6 +2149,7 @@ noops = {
     "type": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 2), ("((void) (0)), ", 2)],
     "repeathelpers": [("    ((void) (0));\n", 1), ("    ((void)0);\n", 1)],
     "tuplepool": [("    ((void) (0));\n", 1), ("            ((void)0);\n", 1)],
+    "tupleslice": [("    ((void) (0));\n", 2)],
     "tuplenew": [("    ((void) (0));\n", 2)],
     "tuplecollect": [("    ((void) (0));\n", 2)],
     "listextend": [("    ((void) (0));\n", 7), ("((void) (0)), ", 2)],
@@ -2263,6 +2275,7 @@ diagnostics = {
         ("bytes_format", '"expected bytes, %.200s found"', 1),
     ],
     "gcnewvar": [("gc_filename", '"Python/gc.c"', 1)],
+    "tupleslice": [("tuple_filename", '"Objects/tupleobject.c"', 1)],
     "tuplenew": [("tuple_filename", '"Objects/tupleobject.c"', 1),
                  ("tuple_assignment_message", '"tuple assignment index out of range"', 1)],
     "tuplecollect": [("tuple_filename", '"Objects/tupleobject.c"', 1),
@@ -2298,6 +2311,8 @@ for name, literal, count in diagnostics.get(module, []):
         raise SystemExit(f"unexpected {name} diagnostic")
     if module == "gcnewvar" and functions.count("_PyErr_BadInternalCall(" + literal + ", 1900)") != 1:
         raise SystemExit("unexpected variable GC allocation diagnostic")
+    if module == "tupleslice" and functions.count("_PyErr_BadInternalCall(" + literal + ", 435)") != 1:
+        raise SystemExit("unexpected tuple slice diagnostic")
     if module == "tuplenew" and name == "tuple_filename" and functions.count(
             "_PyErr_BadInternalCall(" + literal + ", 118)") != 1:
         raise SystemExit("unexpected tuple assignment diagnostic")
@@ -2553,6 +2568,21 @@ _Static_assert(_Generic(&_Py_NewReference, void (*)(PyObject *): 1, default: 0),
     for header in [sources["tupleobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
 
+if module == "tupleslice":
+    types = """
+#define CHECK_SLICE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyTuple_Type, PyTypeObject *: 1, default: 0), "PyTuple_Type");
+CHECK_SLICE(PyTuple_GetSlice, PyObject *, PyObject *, Py_ssize_t, Py_ssize_t);
+CHECK_SLICE(tupleslice, PyObject *, PyTupleObject *, Py_ssize_t, Py_ssize_t);
+CHECK_SLICE(_PyTuple_FromArray, PyObject *, PyObject *const *, Py_ssize_t);
+CHECK_SLICE(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_SLICE(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_SLICE(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_SLICE(Py_SIZE, Py_ssize_t, PyObject *);
+CHECK_SLICE(_PyErr_BadInternalCall, void, const char *, int);
+"""
+    for header in [sources["tupleobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
 if module == "tuplenew":
     types = """
 #define CHECK_TUPLE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
