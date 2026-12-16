@@ -56,3 +56,38 @@ client composes the thread-state and ID getters. The
 [native probe](../examples/thread_api/inspect.c) also suspends a worker
 with a pending exception, lets a fresh pthread enter Python, then
 checks that the original worker resumes with the same exception.
+
+## Checked CPython queries
+
+[ThreadQueryClients.v](../implementations/cpython/ThreadQueryClients.v)
+links the generated `client_thread`, `client_interpreter`, `client_owner`,
+`client_thread_id`, `client_interpreter_id` and `client_current_id` to
+the CPython 3.13.15 bodies. [The binding](../implementations/cpython/ThreadQuery.v)
+asks the scheduler representation to lend the current worker's TLS
+cell while attached, and the relevant fields for a usable state.
+It restores each loan before returning. These conditions leave the
+implementation of attachment, locking and finalization open.
+
+* [ThreadGet.v](../implementations/cpython/ThreadGet.v) follows the TLS
+  load in `current_fast_get`. The unchecked getter can return null.
+  A live thread-state address justifies the checked getter's guard.
+* [ThreadInterpreter.v](../implementations/cpython/ThreadInterpreter.v)
+  follows the same guard, reads the interpreter from the thread state
+  and rules out the second fatal branch with the interpreter's bounds.
+* [ThreadInfo.v](../implementations/cpython/ThreadInfo.v) reads the
+  owner, the unsigned thread-state ID and the signed interpreter ID.
+  The combined `wp_current_id_fields` proof starts with just the TLS
+  and ID cells plus loaded function entries.
+
+The generator checks signatures, TLS storage class, field offsets
+and C types. It gives each implicit `__func__` array and error literal
+a named address. The projected TLS cell belongs to one worker for
+the duration of a query.
+
+[ThreadDiagnostic.v](../implementations/cpython/ThreadDiagnostic.v)
+separately verifies the defensive `PyInterpreterState_GetID(NULL)`
+branch. It loads `PyExc_RuntimeError`, passes the literal
+`no interpreter provided` to the translated string setter and returns
+`-1`. The proof retains the actual pending exception because decoding
+or installing the message can fail. The native probe checks the ordinary
+`RuntimeError` outcome. Portable clients use the known-interpreter rule.

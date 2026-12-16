@@ -4718,6 +4718,10 @@ implementations/cpython/ByteArrayConcatReserve.v
 implementations/cpython/ByteArrayConcatLinked.v
 implementations/cpython/ByteArrayConcatFailure.v
 implementations/cpython/ByteArrayConcatRight.v
+implementations/cpython/ThreadGetCode.v
+implementations/cpython/ThreadGet.v
+implementations/cpython/ThreadInfoCode.v
+implementations/cpython/ThreadInfo.v
 implementations/cpython/TuplePushFrame.v
 implementations/cpython/TuplePushCheck.v
 implementations/cpython/TuplePushWrite.v
@@ -4726,3 +4730,7 @@ implementations/cpython/TuplePoolPush.v
 implementations/cpython/ByteArrayConcatSlot.v
 implementations/cpython/ByteArrayConcatProxy.v
 implementations/cpython/ByteArrayConcatReentry.v
+implementations/cpython/ThreadDiagnostic.v
+implementations/cpython/ThreadInterpreter.v
+implementations/cpython/ThreadQuery.v
+implementations/cpython/ThreadQueryClients.v

@@ -15,6 +15,8 @@ case "$module" in
     rawmemory|RawMemoryCode.v) module=rawmemory; files=(obmalloc.c); target=RawMemoryCode.v ;;
     memory|MemoryCode.v) module=memory; files=(obmalloc.c); target=MemoryCode.v ;;
     repeathelpers|RepeatHelpersCode.v) module=repeathelpers; files=(listobject.c); target=RepeatHelpersCode.v ;;
+    threadinfo|ThreadInfoCode.v) module=threadinfo; files=(Python/pystate.c); target=ThreadInfoCode.v ;;
+    threadget|ThreadGetCode.v) module=threadget; files=(Python/pystate.c); target=ThreadGetCode.v ;;
     tuplefree|TupleFreeCode.v) module=tuplefree; files=(tupleobject.c); target=TupleFreeCode.v ;;
     tuplepool|TuplePoolCode.v) module=tuplepool; files=(tupleobject.c); target=TuplePoolCode.v ;;
     fromwide|FromWideCode.v) module=fromwide; files=(unicodeobject.c); target=FromWideCode.v ;;
@@ -332,6 +334,16 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "low half of PyObject.
 """
 if module in ("exception", "next", "nomemory", "formaterror", "diagnostic", "sysformat"):
     layouts.append(("PyThreadState", "_ts", 312, [(112, "PyObject *", "current_exception")]))
+if module == "threadinfo":
+    declarations += "typedef unsigned long uint64_t;\ntypedef long int64_t;\n"
+    layouts.extend([
+        ("PyThreadState", "_ts", 312, [(16, "PyInterpreterState *", "interp"), (224, "uint64_t", "id")]),
+        ("PyInterpreterState", "_is", 194984, [(7272, "int64_t", "id")]),
+    ])
+    checks += """
+_Static_assert(_Generic((uint64_t)0, unsigned long: 1, default: 0), "thread id");
+_Static_assert(_Generic((int64_t)0, long: 1, default: 0), "interpreter id");
+"""
 if module == "memoryerror":
     layouts.append(("PyBaseExceptionObject", "baseexception", 72, [
         (16, "PyObject *", "dict"), (24, "PyObject *", "args"),
@@ -525,6 +537,22 @@ extern PyObject *PyObject_CallMethodOneArg(PyObject *, PyObject *, PyObject *);
 extern const char *PyUnicode_AsUTF8(PyObject *);
 extern int fputs(const char *, FILE *);
 extern void Py_XDECREF(PyObject *);
+"""
+
+if module == "threadinfo":
+    declarations += """
+extern PyThreadState *current_fast_get(void);
+extern void _Py_EnsureFuncTstateNotNULL(const char *, PyThreadState *);
+extern _Noreturn void _Py_FatalErrorFunc(const char *, const char *);
+extern PyObject *PyExc_RuntimeError;
+extern void PyErr_SetString(PyObject *, const char *);
+"""
+
+if module == "threadget":
+    declarations += """
+typedef struct _ts PyThreadState;
+extern _Thread_local PyThreadState *_Py_tss_tstate;
+extern _Noreturn void _Py_FatalErrorFunc(const char *, const char *);
 """
 
 if module == "nomemory":
@@ -2299,6 +2327,8 @@ _Static_assert(Py_TPFLAGS_METHOD_DESCRIPTOR == (1UL << 17) &&
 """
 if module == "listconcat":
     native += "#include <internal/pycore_dict.h>\n"
+if module == "threadinfo":
+    native += "#include <internal/pycore_interp.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
 if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop"):
@@ -2597,6 +2627,17 @@ def extract(texts):
     elif module == "repeathelpers":
         inline = [r"static inline void _Py_RefcntAdd", r"static inline void\n_Py_memory_repeat"]
         exports = {}
+    elif module == "threadinfo":
+        inline = []
+        exports = {"Python/pystate.c": [r"PyInterpreterState\*\nPyInterpreterState_Get",
+                                        r"PyInterpreterState \*\nPyThreadState_GetInterpreter",
+                                        r"uint64_t\nPyThreadState_GetID",
+                                        r"int64_t\nPyInterpreterState_GetID"]}
+    elif module == "threadget":
+        inline = [r"static inline PyThreadState \*\ncurrent_fast_get",
+                  r"static inline void\n_Py_EnsureFuncTstateNotNULL"]
+        exports = {"Python/pystate.c": [r"PyThreadState \*\nPyThreadState_GetUnchecked",
+                                        r"PyThreadState \*\nPyThreadState_Get"]}
     elif module == "tuplefree":
         inline.extend([r"static inline int Py_IS_TYPE", r"static inline Py_ssize_t Py_SIZE"])
         exports = {"tupleobject.c": [r"static inline int\nmaybe_freelist_push",
@@ -2861,6 +2902,7 @@ if module == "rawmemory":
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "threadinfo": [("    ((void) (0));\n", 2)],
     "fromwide": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 3)],
     "unicodewrite": [("        ((void) (0));\n", 4), ("    ((void) (0));\n", 4)],
     "unicodenew": [("    ((void) (0));\n", 1), ("((void) (0)), ", 7)],
@@ -2926,12 +2968,21 @@ for noop, count in noops.get(module, []):
 # Cerberus does not provide C11's implicit function-name array.
 # Name it explicitly, as for the adjacent string literal below.
 function_names = {
+    "threadget": ("thread_function", "PyThreadState_Get",
+        "_Py_EnsureFuncTstateNotNULL(__func__, (tstate));"),
     "gcobserve": ("tracking_function", "PyObject_GC_Track",
         '_PyObject_AssertFailed((op), ((void *)0), ("object already tracked " '
         '"by the garbage collector"), "Python/gc.c", 1785, __func__);'),
     "nomemory": ("memory_function", "_PyErr_NoMemory",
         '_Py_FatalErrorFunc(__func__, ("Out of memory and PyExc_MemoryError is not " "initialized yet"));'),
 }
+if module == "threadinfo":
+    ensure = "_Py_EnsureFuncTstateNotNULL(__func__, (tstate));"
+    fatal = '_Py_FatalErrorFunc(__func__, ("no current interpreter"));'
+    if functions.count("__func__") != 2 or functions.count(ensure) != 1 or functions.count(fatal) != 1:
+        raise SystemExit("unexpected PyInterpreterState_Get diagnostics")
+    declarations += 'const char interp_function[] = "PyInterpreterState_Get";\n'
+    functions = functions.replace("__func__", "interp_function")
 if module in function_names:
     symbol, name, call = function_names[module]
     if functions.count(call) != 1 or functions.count("__func__") != 1:
@@ -2942,6 +2993,15 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "threadinfo": [
+        ("interp_missing", '"no current interpreter"', 1),
+        ("interp_null", '"no interpreter provided"', 1),
+    ],
+    "threadget": [
+        ("thread_error", '"the function must be called with the GIL held, "\n'
+            '            "after Python initialization and before Python finalization, "\n'
+            '            "but the GIL is released (the current Python thread state is NULL)"', 1),
+    ],
     "bytearrayconcat": [
         ("array_concat_error", '"can\'t concat %.100s to %.100s"', 1),
     ],
@@ -5308,6 +5368,39 @@ CHECK_RESERVE(get_exc_state, struct _Py_exc_state *, void);
 CHECK_RESERVE(get_memory_error, PyObject *, int, PyObject *, PyObject *);
 """
     for source in [sources["exceptions.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+
+if module == "threadinfo":
+    types = """
+#define CHECK_STATE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyExc_RuntimeError, PyObject **: 1, default: 0), "null interpreter error");
+CHECK_STATE(current_fast_get, PyThreadState *, void);
+CHECK_STATE(_Py_EnsureFuncTstateNotNULL, void, const char *, PyThreadState *);
+CHECK_STATE(_Py_FatalErrorFunc, void, const char *, const char *);
+CHECK_STATE(PyErr_SetString, void, PyObject *, const char *);
+CHECK_STATE(PyInterpreterState_Get, PyInterpreterState *, void);
+CHECK_STATE(PyThreadState_GetInterpreter, PyInterpreterState *, PyThreadState *);
+CHECK_STATE(PyThreadState_GetID, uint64_t, PyThreadState *);
+CHECK_STATE(PyInterpreterState_GetID, int64_t, PyInterpreterState *);
+"""
+    for source in [sources["Python/pystate.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+
+if module == "threadget":
+    types = """
+#define CHECK_THREAD(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&_Py_tss_tstate, PyThreadState **: 1, default: 0), "current thread");
+CHECK_THREAD(current_fast_get, PyThreadState *, void);
+CHECK_THREAD(_Py_EnsureFuncTstateNotNULL, void, const char *, PyThreadState *);
+CHECK_THREAD(_Py_FatalErrorFunc, void, const char *, const char *);
+CHECK_THREAD(PyThreadState_Get, PyThreadState *, void);
+CHECK_THREAD(PyThreadState_GetUnchecked, PyThreadState *, void);
+"""
+    for source in [sources["Python/pystate.c"], unit.read_text()]:
+        if source.count("extern _Thread_local PyThreadState *_Py_tss_tstate;") != 1:
+            raise SystemExit("unexpected current-thread declaration")
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
                        text=True, check=True)
 

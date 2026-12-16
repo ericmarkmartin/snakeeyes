@@ -29,6 +29,15 @@ interpreter = interp()
 assert state and interpreter
 assert owner(state) == interpreter
 assert interpreter_id(interpreter) == 0
+# The pinned CPython body also reports a null interpreter explicitly.
+# This is outside the portable known-interpreter contract.
+try:
+    interpreter_id(None)
+except RuntimeError as error:
+    assert error.args == ("no interpreter provided",)
+else:
+    raise AssertionError("expected the null interpreter diagnostic")
+assert get() == state and interp() == interpreter
 identifier = thread_id(state)
 assert current_id() == identifier
 
