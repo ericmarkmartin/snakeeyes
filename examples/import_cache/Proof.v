@@ -141,3 +141,25 @@ Section Status.
       with "Hfn Hget Hdrop Hprobe Htest Hind Hp Hw"); [check_local|check_arguments|done].
   Qed.
 End Status.
+
+From SnakeEyes.CAPI Require Import Binary AddThenGet.
+
+Section AddThenLookup.
+  Context `{!refinedcG Σ} {W O P E : Type}.
+  Variable add read : cache W O P E.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver owned : loc -> O -> iProp Σ.
+
+  Theorem wp_add_then_get client make invoke drop p q bytes key w :
+    fntbl_entry client (impl_client_add_then_get make invoke drop) -∗
+    ref_api add runtime owned make -∗ get_api read runtime receiver owned invoke -∗
+    decref_spec runtime owned (release_value (module_ops add)) drop -∗
+    test_objects owned -∗ name p bytes -∗ receiver q key -∗ runtime w None -∗
+    WP call_pair client p.1 q {{ post add read runtime receiver owned p q bytes key w }}.
+  Proof.
+    iIntros "Hfn Hadd Hget Hdrop Htest Hname Hkey Hw".
+    iApply (wp_pair add read runtime receiver owned client make invoke drop p q bytes key w
+      with "[Hfn Hadd Hget Hdrop Htest] Hname Hkey Hw").
+    rewrite /services. by iFrame.
+  Qed.
+End AddThenLookup.

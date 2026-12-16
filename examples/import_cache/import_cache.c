@@ -50,3 +50,16 @@ int client_module_status(PyObject *receiver)
         return -1;
     return 0;
 }
+
+/* Hold the added module through the lookup. The key can be an
+   independent Python object, and the lookup may execute callbacks. */
+PyObject *client_add_then_get(const char *receiver, PyObject *value)
+{
+    PyObject *temporary = PyImport_AddModuleRef(receiver);
+    if (temporary) {
+        PyObject *result = PyImport_GetModule(value);
+        Py_DecRef(temporary);
+        return result;
+    }
+    return NULL;
+}

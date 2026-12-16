@@ -38,3 +38,13 @@ int inspect_module_status(PyObject *name, int *recorded)
     *recorded = status;
     return status;
 }
+
+PyObject *client_add_then_get(const char *, PyObject *);
+
+PyObject *inspect_add_then_get(const char *name, PyObject *key, PyObject *absent)
+{
+    PyObject *result = client_add_then_get(name, key);
+    if (result || PyErr_Occurred())
+        return result;
+    return Py_NewRef(absent);
+}
