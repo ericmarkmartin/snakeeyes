@@ -1,0 +1,100 @@
+From caesium Require Import proofmode.
+From SnakeEyes.CAPI Require Import Unary Stack Branch Binary.
+From SnakeEyes.CPython Require Import Fields SizeDispatch TruthDispatch Probe TypeChecks
+  SequenceCheck Payload FeatureSizes Increment CountWord TupleNewCode UnicodeWriteCode
+  UnicodeState UnicodeWriteChecks UnicodeFetch.
+Require SnakeEyes.CPython.ProtocolCode.
+
+Local Open Scope string_scope.
+Local Open Scope Z_scope.
+
+Record modify_env := ModifyEnv {
+  mo_base : loc; mo_hash : loc; mo_exact : loc; mo_unique : loc;
+  mo_interned : loc; mo_count : loc; mo_type : loc
+}.
+
+Definition modify_body e :=
+  impl_unicode_modifiable (mo_base e) (mo_hash e) (mo_exact e) (mo_unique e) (mo_interned e).
+
+Record write_info := WriteInfo {
+  wi_type : loc; wi_count : Z; wi_hash : Z; wi_byte : Z
+}.
+
+Definition modifiable e s :=
+  if bool_decide (wi_count s = 1) then
+    if bool_decide (wi_hash s ≠ -1) then false
+    else if bool_decide (interned_bits (wi_byte s) ≠ 0) then false
+    else same_type (wi_type s) (mo_base e)
+  else false.
+
+Section Modify.
+  Context `{!refinedcG Σ}.
+
+  Definition modify_entries e api :=
+    (fntbl_entry api (modify_body e) ∗
+      fntbl_entry (mo_unique e) (impl__PyObject_IsUniquelyReferenced (mo_count e)) ∗
+      fntbl_entry (mo_count e) impl_Py_REFCNT ∗
+      fntbl_entry (mo_hash e) impl_PyUnicode_HASH ∗
+      fntbl_entry (mo_interned e) impl_snakeeyes_unicode_interned ∗
+      fntbl_entry (mo_type e) ProtocolCode.impl_Py_TYPE ∗
+      fntbl_entry (mo_exact e) (ProtocolCode.impl_Py_IS_TYPE (mo_type e)))%I.
+
+  Definition modify_fields p s :=
+    (low_count p (wi_count s) ∗ upper_half p ∗ unicode_hash p (wi_hash s) ∗
+      state_byte p (wi_byte s) ∗ object_type p (wi_type s))%I.
+
+  Local Ltac modify_return Ha :=
+    read_jump; iApply wps_return;
+    iSplitL "Ha"; [by iApply (forget_pointer _ _ Ha with "Ha")|];
+    iApply ("Hnext" with "[] [$Hlo $Hhi $Hhash $Hstate $Htype $HR]"); done.
+
+  (* Each check short-circuits. In particular a private, uninterned
+     record with a cached hash is already disqualified, and the exact
+     type test is the last operation. *)
+  Theorem read_unicode_modifiable e api p s R :
+    modify_entries e api -∗ valid_pointer R (wi_type s) -∗ valid_pointer R (mo_base e) -∗
+    reads_flag (modify_fields p s ∗ R) (call_ptr api p) (modifiable e s).
+  Proof.
+    iIntros "(#Hfn & #Hunique & #Hcount & #Hgethash & #Hintern & #Hgettype & #Hexact)
+      #Ht #Hbase !>" (Φ) "((Hlo & Hhi & Hhash & Hstate & Htype) & HR) Hnext".
+    iApply (wp_pointer_blocks "unicode" with "Hfn"); [done|done|done|].
+    iIntros (a Ha) "Ha". read_jump. wps_bind. iApply wp_right_operand.
+    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iPoseProof (read_unique_reference _ _ p (wi_count s) with "Hunique Hcount") as "#Hread".
+    iApply ("Hread" with "[$Hlo $Hhi]"). iIntros (v Hv) "[Hlo Hhi]".
+    iApply (wp_int_eq _ _ _ 0 (bool_to_Z (bool_decide (wi_count s = 1))));
+      [done|done|]. iNext.
+    rewrite /modifiable. destruct (bool_decide (wi_count s = 1)); last first.
+    { iApply (wps_if _ _ _ _ _ _ _ 1); first done. modify_return Ha. }
+    iApply (wps_if _ _ _ _ _ _ _ 0); first done. read_jump. read_jump.
+    wps_bind. iApply wp_left_operand.
+    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iPoseProof (read_PyUnicode_HASH _ p (wi_hash s) with "Hgethash") as "#Hhash_read".
+    iApply ("Hhash_read" with "Hhash"). iIntros (h Hh) "Hhash".
+    iApply wp_right_operand. iApply wp_operand.
+    iApply (wp_neg_int _ _ (i2v (-1) i32) 1); [done|done|]. iNext.
+    iApply (wp_cast_int _ _ (i2v (-1) i64) (-1)); [done|done|]. iNext.
+    iApply (wp_int_ne _ _ _ (wi_hash s) (-1)); [done|done|]. iNext.
+    destruct (bool_decide (wi_hash s ≠ -1)).
+    { iApply (wps_if _ _ _ _ _ _ _ 1); first done. modify_return Ha. }
+    iApply (wps_if _ _ _ _ _ _ _ 0); first done. read_jump. read_jump.
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. iApply wp_operand.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply wp_cast_loc; first apply val_to_of_loc. iNext.
+    iPoseProof (wp_snakeeyes_unicode_interned with "Hintern Hstate") as "Hrun".
+    iApply (wp_wand with "Hrun"). iIntros (r) "[%Hr Hstate]".
+    iApply (wps_if _ _ _ _ _ _ _ _ Hr).
+    destruct (bool_decide (interned_bits (wi_byte s) ≠ 0)); first by modify_return Ha.
+    read_jump. read_jump. wps_bind. iApply wp_right_operand. rewrite /AddrOf.
+    iApply wp_call_bind. iApply @wp_value. simpl. iApply wp_operand.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply wp_cast_loc; first apply val_to_of_loc. iNext. iApply @wp_value.
+    iPoseProof (read_Py_IS_TYPE _ _ p with "Ht Hbase Hgettype Hexact") as "#Hexact_read".
+    iApply ("Hexact_read" with "[$Htype $HR]"). iIntros (x Hx) "[Htype HR]".
+    iApply (wp_int_eq _ _ _ 0 (bool_to_Z (same_type (wi_type s) (mo_base e))));
+      [done|done|]. iNext.
+    destruct (same_type (wi_type s) (mo_base e)).
+    - iApply (wps_if _ _ _ _ _ _ _ 0); first done. read_jump. modify_return Ha.
+    - iApply (wps_if _ _ _ _ _ _ _ 1); first done. modify_return Ha.
+  Qed.
+End Modify.
