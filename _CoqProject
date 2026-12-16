@@ -781,6 +781,7 @@ theories/Runtime/State.v
 theories/Runtime/StateLifecycle.v
 theories/Runtime/StateModules.v
 theories/Runtime/StatefulDecode.v
+theories/Runtime/StatusPrefix.v
 theories/Runtime/StringBuffers.v
 theories/Runtime/StringFormat.v
 theories/Runtime/StringMutation.v
@@ -1240,6 +1241,7 @@ theories/Iris/HookPublic.v
 theories/Iris/HookRefinement.v
 theories/Iris/HookReload.v
 theories/Iris/HookRunner.v
+theories/Iris/HookWarning.v
 theories/Iris/ImportAcquire.v
 theories/Iris/ImportBytes.v
 theories/Iris/ImportCache.v
@@ -1676,6 +1678,7 @@ theories/Iris/StatefulDecode.v
 theories/Iris/StaticStorage.v
 theories/Iris/StatusCapture.v
 theories/Iris/StatusOutput.v
+theories/Iris/StatusPrefix.v
 theories/Iris/StatusSample.v
 theories/Iris/StorageRead.v
 theories/Iris/StoredDispatch.v
@@ -2835,6 +2838,7 @@ theories/CAPI/HandleDrop.v
 theories/CAPI/HandleTable.v
 theories/CAPI/HookBody.v
 theories/CAPI/HookReload.v
+theories/CAPI/HookWarning.v
 theories/CAPI/ImportBytes.v
 theories/CAPI/ImportCache.v
 theories/CAPI/ImportExecution.v
