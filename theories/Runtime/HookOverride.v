@@ -29,11 +29,13 @@ Definition hook_subject := ObjectRecord 0 Objects.Ordinary ∅ [].
 Definition hook_object := ObjectRecord 1 Objects.Ordinary ∅ [].
 Definition old_hook := put_attribute (ObjectRecord 9 Objects.Ordinary ∅ []) [] 8.
 (* The three extra objects 10, 11 and 12 are a native callable, a
-   Python callable, and its code in the nested relay example. *)
+   Python callable, and its code in the nested relay example. The
+   explicit stack also uses 13 and 14 for the caller and its code,
+   and 15 for the echo extension. *)
 Definition hook_graph phase : object_heap nat :=
   <[0 := Some (hook_type phase)]> (<[1 := Some hook_meta]> (<[2 := Some hook_subject]>
   (<[9 := Some hook_meta]> (<[4 := match phase with HookRetired => None | _ => Some old_hook end]>
-    (gset_to_gmap (Some hook_object) ({[3;5;6;7;8;10;11;12]} : gset nat)))))).
+    (gset_to_gmap (Some hook_object) ({[3;5;6;7;8;10;11;12;13;14;15]} : gset nat)))))).
 
 Definition hook_attrs : attribute_model hook_world nat unit unit := {|
   graph := λ w, hook_graph (hook_stage w);

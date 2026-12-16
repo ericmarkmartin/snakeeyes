@@ -1,7 +1,7 @@
 From Stdlib Require Import String ZArith ssreflect.
 From iris.program_logic Require Import adequacy.
 From SnakeEyes.Runtime Require Import Result Effects EffectTrace Text Metadata CodeNames
-  Methods MethodArithmetic Lookup ExceptionFilter AttributeHook HookOverride.
+  Methods MethodArithmetic Lookup ExceptionFilter AttributeHook HookOverride RetainedHook.
 From SnakeEyes.Palladium Require Import Language Expression ExpressionEval ExpressionMachine
   ExpressionLower ExpressionRuns ExpressionEffects ExpressionFields.
 
@@ -67,7 +67,7 @@ Definition propagate_base : lookup_model hook_world nat unit := {|
   report := report plain_hooks
 |}.
 Definition propagate_lookup := hook_lookups switching_hooks propagate_base (λ _ x, Nat.eqb x 2).
-Definition hook_uncaught := hook_release (hook_primary_phase hook_start) 3 (Some tt).
+Definition hook_uncaught := primary_error.
 Definition hook_failed := hook_release hook_uncaught 4 (Some tt).
 
 Lemma field_failure :
@@ -75,18 +75,7 @@ Lemma field_failure :
 Proof.
   apply (fallback_skipped_error switching_hooks propagate_base 4 2 6 hook_start tt
     hook_uncaught hook_failed); [done| |by intros].
-  have Herr : effect_at
-    (optional_result (cleanup (release_hook switching_hooks) 3
-      (selected_call switching_methods [6] 3 2))) hook_start (Raised tt) hook_uncaught.
-  { apply chain_error_at. eapply (cleanup_at _ _ _ _ _ (hook_primary_phase hook_start)).
-    - intros out after. rewrite (direct_call switching_methods [6] 3 2 hook_start out after
-        (Target 3 (Some 2)) eq_refl).
-      eapply (cleanup_at _ _ _ _ _ (hook_invoke hook_start 3 [2;6])); by intros.
-    - by intros. }
-  intros out after.
-  rewrite (primary_custom switching_hooks propagate_base 2 6 hook_start 3 eq_refl eq_refl).
-  rewrite /custom_primary /catch_missing.
-  by rewrite (filter_at _ _ _ _ _ _ _ _ Herr).
+  exact (primary_unrelated propagate_base eq_refl).
 Qed.
 
 Definition field_result out := tagged_exit ObjectValue (name_exception (λ _ : unit, 7) out).
