@@ -443,6 +443,7 @@ theories/Runtime/Mutation.v
 theories/Runtime/Names.v
 theories/Runtime/NativeExamples.v
 theories/Runtime/NativeSignals.v
+theories/Runtime/NativeStack.v
 theories/Runtime/NativeThreads.v
 theories/Runtime/Number.v
 theories/Runtime/OSPrint.v
@@ -1577,6 +1578,7 @@ theories/Palladium/SlotExamples.v
 theories/Palladium/SlotProgram.v
 theories/Palladium/StableMeasure.v
 theories/Palladium/StackLink.v
+theories/Palladium/StackNative.v
 theories/Palladium/StackWP.v
 theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v
