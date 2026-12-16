@@ -1,7 +1,8 @@
 # Building object references on the graph
 
 This profile implements the [flat object formats](build-value.md#object-arguments)
-of `Py_BuildValue` and `Py_VaBuildValue`. The caller supplies live pointers.
+of `Py_BuildValue` and `Py_VaBuildValue`. The ordinary path takes live pointers. A single ungrouped null input
+has a separate path.
 The [decoder](../theories/Runtime/BuildTags.v) reads the actual format bytes
 and recovers both the grouping and the ownership of each argument.
 `parse_exact` proves that decoding succeeds precisely for the supported
@@ -53,11 +54,34 @@ one reference and consumes the other, publishing a tuple. The final
 owned references to Python `None`. The caller still has its original list
 root and an allocation error is pending.
 
+## A null pointer and Python `None`
+
+The [combined entry](../theories/Iris/BuildNullable.v) selects the
+exception path for a lone null input to an ungrouped `O`, `S` or `N`.
+A live handle to Python `None` goes through the ordinary object worker.
+The [C proof](../theories/CAPI/BuildNull.v) derives both contracts from
+a single entry link.
+
+On the null path, [the worker](../theories/Iris/BuildNull.v) reads the
+pending exception slot. A saved exception is left untouched. If the
+slot is clear, the worker acquires a root for the reserved system error
+and installs it. This is a policy for error identity. The
+[general relation](../theories/Runtime/BuildValue.v) also permits a
+runtime that allocates a fresh error instance.
+
+[The client proof](../examples/build_value/Nullable.v) contrasts
+`wp_none` with `wp_null` and reuses one variadic cursor in `wp_twice`.
+The second call observes the error left pending by the first. A
+[native observer](../examples/build_value/inspect.c) runs this sequence
+for each supported unit with a clear indicator and with a saved
+exception. It checks the second null result, and the native tests
+confirm that a supplied exception is still the same object.
+
 ## C boundary
 
 The [entry link](../theories/CAPI/BuildWords.v) requires each foreign
 body to read the format and direct arguments or a copy of the variadic
-cursor. [Object words](../theories/CAPI/CheckedHandle.v) must belong to the
+cursor. [Live object words](../theories/CAPI/CheckedHandle.v) must belong to the
 pointer table. A null or unknown pointer cannot be treated as an input
 object merely because the mathematical decoder has a default value.
 The link restores the original format bytes and cursor resources on

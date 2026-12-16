@@ -69,3 +69,30 @@ PyObject *inspect_string(const char *s, Py_ssize_t n)
 {
     return twice("s#", s, n);
 }
+
+/* Run a second copy with the first failure still pending. */
+static PyObject *null_twice(PyObject *saved, const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    if (saved != Py_None) {
+        PyErr_SetRaisedException(Py_NewRef(saved));
+    }
+    PyObject *first = client_vbuild(fmt, args);
+    int failed = first == NULL && PyErr_Occurred() != NULL;
+    PyObject *second = failed ? client_vbuild(fmt, args) : NULL;
+    va_end(args);
+    if (!failed || second != NULL || PyErr_Occurred() == NULL) {
+        Py_XDECREF(first);
+        Py_XDECREF(second);
+        PyErr_SetString(PyExc_AssertionError, "expected two null returns");
+        return NULL;
+    }
+    return PyErr_GetRaisedException();
+}
+
+PyObject *inspect_null_copy(PyObject *saved, int mode)
+{
+    const char *fmt = mode == 0 ? "O" : mode == 1 ? " S\t:" : "N";
+    return null_twice(saved, fmt, (PyObject *)NULL);
+}

@@ -102,3 +102,14 @@ def ownership_paths():
 
 
 ownership_paths()
+
+
+null_copy = function("inspect_null_copy", obj, c.c_int)
+for mode in range(3):
+    pending = LookupError("saved", mode)
+    before = sys.getrefcount(pending)
+    assert null_copy(pending, mode) is pending
+    assert sys.getrefcount(pending) == before
+    fresh = null_copy(None, mode)
+    assert type(fresh) is SystemError and "NULL object" in str(fresh)
+    assert null_copy(fresh, mode) is fresh
