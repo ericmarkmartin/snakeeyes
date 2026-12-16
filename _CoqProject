@@ -1996,8 +1996,10 @@ examples/length/Code.v
 examples/length/Condition.v
 examples/length/ConditionTrace.v
 examples/length/DrainingClient.v
+examples/length/GraphCallbacks.v
 examples/length/GraphDispatch.v
 examples/length/GraphSize.v
+examples/length/GraphSlots.v
 examples/length/GraphTruth.v
 examples/length/GuardPair.v
 examples/length/Method.v
@@ -3125,3 +3127,4 @@ implementations/cpython/ListDiagnostics.v
 implementations/cpython/ListDiagnosticCounts.v
 implementations/cpython/TupleDiagnostic.v
 implementations/cpython/TupleDiagnosticApi.v
+implementations/cpython/ListSelfAppend.v
