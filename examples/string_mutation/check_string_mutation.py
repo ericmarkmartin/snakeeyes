@@ -49,6 +49,7 @@ intern = bind("client_intern", slot)
 resize = bind("client_resize", slot, size, result=c.c_int)
 write = bind("client_write", obj, size, c.c_uint32, result=c.c_int)
 array_concat = bind("client_array_concat", obj, obj, result=obj)
+array_history = bind("client_array_history", obj, obj, result=obj)
 array_rewrite = bind("test_array_rewrite", obj, c.c_int, result=obj)
 array_resize = bind("client_array_resize", obj, size, result=c.c_int)
 grow = bind("test_grow", c.c_uint32, result=obj)
@@ -155,6 +156,16 @@ for raw in (b"b", b"w\0xy", b"\xff\0"):
         assert sys.getrefcount(changed) == before
         changed.append(0)
 
+    original = bytearray(raw)
+    before = sys.getrefcount(original)
+    saved = array_rewrite(original, -2)
+    assert original == b"A" + raw[1:]
+    assert saved == raw + raw and saved is not original
+    assert sys.getrefcount(original) == before
+    original.append(0)
+    saved.append(0)
+    assert saved == raw + raw + b"\0"
+
 for invalid in (b"bytes", bytearray()):
     fails(ValueError, array_rewrite, invalid, 0)
 
@@ -179,6 +190,16 @@ fails(TypeError, array_concat, left, rejected)
 assert rejected.calls == 1 and left == b"Ab"
 assert sys.getrefcount(left) == before
 left.append(33)
+
+left = bytearray(b"cd")
+rejected = Rejecting(left)
+fails(TypeError, array_history, object(), rejected)
+assert rejected.calls == 0 and left == b"cd"
+before = sys.getrefcount(left)
+fails(TypeError, array_history, left, rejected)
+assert rejected.calls == 1 and left == b"Ad"
+assert sys.getrefcount(left) == before
+left.append(0)
 
 
 class ChangesLeft:

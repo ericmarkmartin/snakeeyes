@@ -163,3 +163,42 @@ Failure publishes no object and identifies the selected memory error.
 The model records the writes before allocation in either case. It
 specializes the mutation interface to this operation and private
 result release. It makes no claims about unrelated mutation operations.
+
+## Keeping an earlier snapshot
+
+`client_array_history` in `examples/string_mutation` takes two copies.
+It first concatenates the target with itself. It keeps that result
+during a second concatenation with the proxy. On success the client
+drops the second result and returns the first. When the second call
+fails it drops the first under the new pending error. A first-call
+failure returns immediately.
+
+`History.v` follows the generated C control flow. `HistoryEffect.v`
+and `Proof.wp_array_history` use only the two API contracts and the
+right to test an owned result for NULL. The client takes two receiver
+permissions for the target, one for each argument to the first call.
+They are freely reusable under `ac_operand`. The logical history
+records the two calls and the effects of releasing the discarded
+object, including any cleanup under an exception.
+
+`ByteArrayHistory.wp_array_history_linked` supplies those contracts
+from the CPython proofs. `ByteArrayConcatDrop.wp_ac_release` discharges
+`decref_spec` for NULL and private results using the actual public
+wrapper, count-one path, bytearray destructor and both frees. The
+reserve lends its tracer field even while an error is pending. Given
+initial bytes `b :: tail`, the linked proof gives the following outcomes.
+
+* Success returns a count-one allocation containing two copies of
+  `b :: tail`. Its numeric address differs from every live input row.
+  The original bytearray now contains `65 :: tail`.
+* On the first allocation failure the original input is unchanged.
+  On failure after the callback, the mutation remains visible. Both
+  paths restore the array class inventory and leave the memory error
+  selected by the reserve. Neither retains a private copy.
+
+The generated test runs the proxy case on several nonempty inputs and
+mutates both the returned copy and the original afterwards. It also
+runs a Python exporter that raises during the second acquisition to
+check cleanup with a pending `TypeError`. The linked theorem uses the
+verified forwarding C slot, whose two acquisitions succeed. The
+Python exporter case exercises the generic client path natively.

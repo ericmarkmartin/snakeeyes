@@ -63,8 +63,8 @@ Py_UCS4 client_fill_read(PyObject *receiver, Py_ssize_t count,
     return PyUnicode_ReadChar(receiver, index);
 }
 
-/* A synchronous proxy for a live, nonempty bytearray. The left operand
-   already exports this same allocation when this slot runs. */
+/* A synchronous proxy for a live, nonempty bytearray. It can rewrite
+   storage already exported by the other operand. */
 struct forwarding_buffer {
     PyObject_HEAD
     PyObject *target;
@@ -75,4 +75,19 @@ int client_rewrite_buffer(PyObject *receiver, Py_buffer *view, int flags)
     PyObject *target = ((struct forwarding_buffer *)receiver)->target;
     *(unsigned char *)PyByteArray_AsString(target) = 65;
     return PyObject_GetBuffer(target, view, flags);
+}
+
+/* Keep the earlier snapshot across the next exporter's callback. */
+PyObject *client_array_history(PyObject *receiver, PyObject *value)
+{
+    PyObject *saved = PyByteArray_Concat(receiver, receiver);
+    if (saved) {
+        PyObject *next = PyByteArray_Concat(receiver, value);
+        if (next) {
+            Py_DecRef(next);
+            return saved;
+        }
+        Py_DecRef(saved);
+    }
+    return NULL;
 }

@@ -1,9 +1,10 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Text Codecs StringMutation.
-From SnakeEyes.Iris Require Import Contract.
+From SnakeEyes.Iris Require Import Contract ReuseInput.
 From SnakeEyes.CAPI Require Import Unary Binary Indexed Forward Reference Text StringMutation.
 From SnakeEyes.CAPI Require Import Stack Branch BufferLayout BufferAccess.
-From SnakeEyes.Examples.StringMutation Require Import Code Prefix Fill FillApi RewriteSlot.
+From SnakeEyes.Examples.StringMutation Require Import Code Prefix Fill FillApi RewriteSlot
+  History HistoryEffect.
 
 Definition append_client kind mode :=
   match kind, mode with
@@ -97,6 +98,18 @@ Section Clients.
   Proof.
     iIntros "#Hfn #Hapi !>" ([p q] args w) "Ha Hw".
     iApply (wp_forward_pair with "Hfn"). iApply ("Hapi" with "Ha Hw").
+  Qed.
+
+  Lemma wp_array_history client api drop p q x y w :
+    fntbl_entry client (impl_client_array_history api drop) -∗
+    concat_api model runtime receiver owned_ref api -∗
+    decref_spec runtime owned_ref (release model) drop -∗ owned_test owned_ref wp_if_precond -∗
+    receiver p x -∗ receiver p x -∗ receiver q y -∗ runtime w None -∗
+    WP call_pair client p q {{ history_post model runtime receiver owned_ref p q x y w }}.
+  Proof.
+    iIntros "Hclient Hapi Hdrop Htest Hp Hp' Hq Hw".
+    iApply (wp_history_steps with "Hclient").
+    by iApply (run_history with "Hapi Hdrop Htest Hp Hp' Hq Hw").
   Qed.
 
   Lemma wp_resize kind client api :

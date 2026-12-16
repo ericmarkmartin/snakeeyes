@@ -65,6 +65,7 @@ _Static_assert(offsetof(struct forwarding_buffer, target) == 16 &&
                sizeof(struct forwarding_buffer) == 24, "forwarding_buffer");
 
 PyObject *client_array_concat(PyObject *, PyObject *);
+PyObject *client_array_history(PyObject *, PyObject *);
 int client_rewrite_buffer(PyObject *, Py_buffer *, int);
 
 static PyObject *inspect_forward(PyObject *left, PyObject *proxy)
@@ -112,6 +113,8 @@ PyObject *test_array_rewrite(PyObject *left, int mode)
         ((struct forwarding_buffer *)proxy)->target = left;
         if (mode == -1)
             result = inspect_forward(left, proxy);
+        else if (mode == -2)
+            result = client_array_history(left, proxy);
         else
             result = client_array_concat(mode & 1 ? proxy : left, mode & 2 ? proxy : left);
         ((struct forwarding_buffer *)proxy)->target = NULL;

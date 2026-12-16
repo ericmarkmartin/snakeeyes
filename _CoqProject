@@ -3287,6 +3287,8 @@ examples/string_buffers/Proof.v
 examples/string_mutation/Code.v
 examples/string_mutation/Fill.v
 examples/string_mutation/FillApi.v
+examples/string_mutation/History.v
+examples/string_mutation/HistoryEffect.v
 examples/string_mutation/Prefix.v
 examples/string_mutation/Proof.v
 examples/string_mutation/RewriteSlot.v
@@ -4768,3 +4770,7 @@ implementations/cpython/TupleFreeLoop.v
 implementations/cpython/TupleFreeStorage.v
 implementations/cpython/TupleFreeReturn.v
 implementations/cpython/TupleFree.v
+implementations/cpython/ByteArrayHistoryFresh.v
+implementations/cpython/ByteArrayHistoryModel.v
+implementations/cpython/ByteArrayHistoryResult.v
+implementations/cpython/ByteArrayHistory.v
