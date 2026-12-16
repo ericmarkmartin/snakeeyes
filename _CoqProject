@@ -220,6 +220,7 @@ theories/Runtime/CallStack.v
 theories/Runtime/CallViews.v
 theories/Runtime/Calls.v
 theories/Runtime/Capsules.v
+theories/Runtime/CellObservation.v
 theories/Runtime/CharMap.v
 theories/Runtime/CheckGraph.v
 theories/Runtime/CheckOverride.v
@@ -738,6 +739,8 @@ theories/Iris/Calls.v
 theories/Iris/Capsules.v
 theories/Iris/Capture.v
 theories/Iris/CapturedMethod.v
+theories/Iris/CellCallback.v
+theories/Iris/CellObservation.v
 theories/Iris/CharMap.v
 theories/Iris/CheckOverride.v
 theories/Iris/ClassLookup.v
@@ -2130,6 +2133,7 @@ examples/indexed/Tuple.v
 examples/integer/Code.v
 examples/integer/Proof.v
 examples/integral/Code.v
+examples/integral/ObservedOutput.v
 examples/integral/Order.v
 examples/integral/Output.v
 examples/integral/Profile.v

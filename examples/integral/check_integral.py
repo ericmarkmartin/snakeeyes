@@ -144,7 +144,7 @@ def aliased_output(fn, n, during=None, final=None, promote=False):
         def __del__(self):
             events.append(("release", cell.value))
             if final is not None:
-                cell.value = final
+                cell.value = final(cell.value)
 
     class Receiver:
         def __index__(self):
@@ -166,6 +166,14 @@ def aliased_output(fn, n, during=None, final=None, promote=False):
     return result, events, cell.value
 
 
+def overwrite(_):
+    return 23
+
+
+def record(seen):
+    return 20 + seen
+
+
 for fn in [lib.client_long_overflow, lib.client_ll_overflow]:
     assert aliased_output(fn, None, 17) == (None, [("index", 0)], 17)
     for n, value, sign in [(-1, -1, 0), (-top - 1, -top - 1, 0), (top, top, 0),
@@ -174,8 +182,11 @@ for fn in [lib.client_long_overflow, lib.client_ll_overflow]:
         seen = sign or 17
         trace = [("index", 0), ("release", seen)]
         assert aliased_output(fn, n, 17) == (value, trace, seen)
-        assert aliased_output(fn, n, 17, 23) == (value, trace, 23)
+        assert aliased_output(fn, n, 17, overwrite) == (value, trace, 23)
+        assert aliased_output(fn, n, 17, record) == (value, trace, 20 + seen)
     # A rejected temporary is released inside index validation. No
     # direction write takes place, even for an oversized integer.
-    assert aliased_output(fn, 2**90, 17, 23, promote=True) == (
+    assert aliased_output(fn, 2**90, 17, overwrite, promote=True) == (
         None, [("index", 0), ("release", 17)], 23)
+    assert aliased_output(fn, 2**90, 17, record, promote=True) == (
+        None, [("index", 0), ("release", 17)], 37)

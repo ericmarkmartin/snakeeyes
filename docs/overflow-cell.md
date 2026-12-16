@@ -71,3 +71,32 @@ conversion, both direction stores, a final write of 23 and the rejected
 subclass warning. This exercises CPython-specific reentry behavior.
 Portable callers can keep their output storage private through the
 call to rely on the conventional direction rule.
+
+## Executing the callbacks
+
+[CellObservation](../theories/Runtime/CellObservation.v) reuses the
+[integer subclass graph](long-order.md). The index callback writes 17.
+The release callback stores 20 plus the value it sees. The same C return
+value can therefore occur in four distinct states.
+
+| Input via `__index__` | C return | Cell at release | Final cell | Pending error |
+| --- | --- | --- | --- | --- |
+| −1 | −1 | 17 | 37 | None |
+| −2⁹⁰ | −1 | −1 | 19 | None |
+| 2⁹⁰ | −1 | 1 | 21 | None |
+| 2⁹⁰ with warning promoted | −1 | 17 | 37 | DeprecationWarning |
+
+[CellCallback.v](../theories/Iris/CellCallback.v) tracks only the
+events appended during acquisition. A method call changes the cell,
+a warning leaves it intact and a release edits it again. The
+[Iris implementation](../theories/Iris/CellObservation.v) threads a
+single ghost variable through the graph operations and the existing
+index validator. The validator and outer conversion use the same
+release binding. `run_probe` constructs a closed graph and the initial
+cell, and `probe_finished` realizes the whole logical execution.
+
+[ObservedOutput.v](../examples/integral/ObservedOutput.v) proves the
+corresponding conditional WPs for both C wrappers with a physical
+`int` cell. It also proves the simpler contract on a large index result
+if the finalizer leaves the cell unchanged. On that path the overflow
+store overwrites the earlier 17. The native check runs both versions.
