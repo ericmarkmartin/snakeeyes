@@ -485,6 +485,7 @@ theories/Runtime/ParseSparse.v
 theories/Runtime/ParseStrings.v
 theories/Runtime/ParseUnits.v
 theories/Runtime/ParseViews.v
+theories/Runtime/Participants.v
 theories/Runtime/PathConversion.v
 theories/Runtime/PathHooks.v
 theories/Runtime/PendingCalls.v
@@ -1393,6 +1394,7 @@ theories/Palladium/FrameAnalysis.v
 theories/Palladium/FrameAnalysisExamples.v
 theories/Palladium/FrameAnalysisSafety.v
 theories/Palladium/FrameBounds.v
+theories/Palladium/FrameControl.v
 theories/Palladium/FrameEmbedding.v
 theories/Palladium/FrameExamples.v
 theories/Palladium/FrameExecution.v
@@ -1486,6 +1488,7 @@ theories/Palladium/PairMethods.v
 theories/Palladium/PairOperations.v
 theories/Palladium/PairSound.v
 theories/Palladium/PairTransfers.v
+theories/Palladium/ParticipantWP.v
 theories/Palladium/Pending.v
 theories/Palladium/PopBootstrap.v
 theories/Palladium/PopCallerExamples.v
@@ -1570,6 +1573,8 @@ theories/Palladium/SlotBinding.v
 theories/Palladium/SlotExamples.v
 theories/Palladium/SlotProgram.v
 theories/Palladium/StableMeasure.v
+theories/Palladium/StackLink.v
+theories/Palladium/StackWP.v
 theories/Palladium/StateExamples.v
 theories/Palladium/SweepExamples.v
 theories/Palladium/Tactics.v
