@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Objects Memory Indexed SequenceStorage Seq
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
 From SnakeEyes.CAPI Require Import Unary.
 From SnakeEyes.CPython Require Import ListRuntime ListRuntimeAddresses GCTrackFrame NoMemoryGuard
-  ReserveState ReserveHeap TupleCollectModel TupleCommit TupleResult TupleListApi TupleClients
+  ReserveState ReserveHeap TupleCollectModel TupleCommit TupleRows TupleResult TupleListApi TupleClients
   TupleReserve TupleCachedClients.
 From SnakeEyes.Examples.Collections Require Import Code.
 
@@ -103,6 +103,34 @@ Section Exact.
     iFrame "Hpub Htuple". by iApply (list_runtime_readdress with "Hw").
   Qed.
 
+  Lemma cache_identity w x y :
+    residents_live resident w -> new_tuple_at effects w y ->
+    loc_in_bounds (cache_addresses ptr w x y) 32 -∗ ⌜y = x ∧ ¬ resident x⌝.
+  Proof.
+    iIntros (Hr Hy) "Hb".
+    iDestruct (loc_in_bounds_ptr_in_range with "Hb") as %[Hnz _].
+    change (1 ≤ (cache_addresses ptr w x y).2)%Z in Hnz. iPureIntro.
+    have Hnonnull : cache_addresses ptr w x y ≠ NULL_loc.
+    { intros Heq. rewrite Heq in Hnz. done. }
+    have Heq := cache_selected ptr w x y (proj1 Hy) Hnonnull. subst y.
+    split; first done. intros Hresident. destruct (Hr _ Hresident) as (record & Hrecord).
+    rewrite /object_at (proj1 Hy) in Hrecord. discriminate.
+  Qed.
+
+  Lemma cache_published w x ys v :
+    residents_live resident w ->
+    tuple_copied token γ η (cache_addresses ptr w x) outside resident heap cached_effects w ys v -∗
+    ⌜v = val_of_loc (ptr x) ∧ new_tuple_at effects w x ∧ ¬ resident x⌝ ∗
+    row ptr x ys ∗ root γ x ∗ runtime ptr (copied effects w TuplePayload x ys) None.
+  Proof.
+    iIntros (Hr) "[[_ (%err & %Hfalse & _)]|Hok]"; first contradiction.
+    iDestruct "Hok" as (y [-> Hy]) "(Hrow & Hroot & Hw)".
+    iAssert (⌜y = x ∧ ¬ resident x⌝)%I as %[-> Hnr].
+    { iDestruct "Hrow" as "(_ & Hb & _)". by iApply (cache_identity w x y Hr Hy with "Hb"). }
+    rewrite cache_address. iSplit; first done. iFrame "Hroot".
+    by iApply (tuple_row_readdress _ _ _ _ (cache_extended ptr effects w x ys) with "Hrow Hw").
+  Qed.
+
   (* The branch is selected by the actual pointer in the verified
      interpreter bucket. No success assumption is placed on an allocator. *)
   Theorem wp_client_list_tuple_cache_exact cache c client api p source w ys x :
@@ -133,18 +161,6 @@ Section Exact.
     iApply (wp_forward_ptr with "Hclient"). iEval (rewrite -Hsame) in "Hrun".
     iApply (wp_wand with "Hrun"). iIntros (v) "Hout".
     iEval (rewrite /tuple_result decide_False //) in "Hout".
-    iDestruct "Hout" as "[[_ (%err & %Hfalse & _)]|Hok]"; first contradiction.
-    iDestruct "Hok" as (y [-> Hy]) "(Hrow & Hroot & Hw)".
-    iAssert (⌜cache_addresses ptr w x y ≠ NULL_loc⌝)%I as %Hnonnull.
-    { iDestruct "Hrow" as "(_ & Hb & _)".
-      iDestruct (loc_in_bounds_ptr_in_range with "Hb") as %[Hnz _].
-      change (1 ≤ (cache_addresses ptr w x y).2)%Z in Hnz.
-      iPureIntro. intros Heq. rewrite Heq in Hnz. done. }
-    have Heq := cache_selected ptr w x y (proj1 Hy) Hnonnull. subst y.
-    have Hnr : ¬ resident x.
-    { intros Hresident. destruct (Hr _ Hresident) as (record & Hrecord).
-      rewrite /object_at (proj1 Hy) in Hrecord. discriminate. }
-    rewrite cache_address. iSplit; first done. iFrame "Hp Hroot".
-    by iApply (tuple_row_readdress _ _ _ _ (cache_extended ptr effects w x ys) with "Hrow Hw").
+    iDestruct (cache_published _ x ys v Hr with "Hout") as "[$ Hout]". by iFrame.
   Qed.
 End Exact.
