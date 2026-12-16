@@ -1135,7 +1135,10 @@ theories/Iris/SetState.v
 theories/Iris/SetStorage.v
 theories/Iris/SetterOverride.v
 theories/Iris/Signals.v
+theories/Iris/SignedBuiltin.v
 theories/Iris/SignedExecution.v
+theories/Iris/SignedRelease.v
+theories/Iris/SignedReleaseExample.v
 theories/Iris/SignedScript.v
 theories/Iris/Size.v
 theories/Iris/SliceIndices.v
@@ -1871,6 +1874,7 @@ examples/indexed/Finalizer.v
 examples/indexed/Installed.v
 examples/indexed/Proof.v
 examples/indexed/Signed.v
+examples/indexed/SignedRelease.v
 examples/indexed/Tuple.v
 examples/integer/Code.v
 examples/integer/Proof.v

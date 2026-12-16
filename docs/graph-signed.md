@@ -85,3 +85,33 @@ They assume the API implements the sequence model. The
 [native tests](../examples/indexed/check_indexed.py) also check overflow
 after mutation, release after deletion and an immutable tuple subtype
 whose length method must never be called.
+
+## Cleanup after exact list deletion
+
+[SignedBuiltin](../theories/Iris/SignedBuiltin.v) specializes dispatch
+to a known exact family. Its read and write rules carry the external
+root multiset through the slot check, signed adjustment and effect.
+This supports a more precise statement about cleanup than a public
+API proof with unknown caller roots.
+
+The `get` rule promotes the selected occurrence. The `change` rule
+takes a borrowed value for replacement or no value for deletion. On
+a hit it exposes the cleanup policy applied to the world immediately
+after the edit. A miss installs the index exception without releasing
+any root. In both cases it returns the input value and preserves the
+external root multiset.
+
+[SignedRelease](../theories/Iris/SignedRelease.v) instantiates this
+rule with a [last-root finalizer](list-finalizer.md). Deleting the
+middle item of `[4, 5, 7]` shifts the list to `[4, 7]`. If the edited
+graph and the remaining roots permit immediate cleanup of object 5,
+its callback observes the shifted row and appends a copy of 4.
+Reading the middle item first keeps 5 alive. A failed assignment
+borrowing 5 also preserves that root. The [checked executions](../theories/Iris/SignedReleaseExample.v)
+reach the same final graph after the caller releases its saved
+reference and the runtime retires 5.
+
+The [C client proofs](../examples/indexed/SignedRelease.v) expose this
+difference without assuming a precise root count. A subsequent delete
+at −3 succeeds in the three-element row and fails in the two-element
+row. The native regression checks both timings.

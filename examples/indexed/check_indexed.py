@@ -439,6 +439,21 @@ def check_signed_dispatch():
     target = [first, Removed(), last]
     assert lib.client_sequence_delete(target, -2) == 0
     assert trace == [(first, last)] and target == [first, last, first]
+    assert lib.client_sequence_delete(target, -3) == 0
+    assert target == [last, first]
+
+    # Reading the middle item defers the same callback. The shifted
+    # row has only two items, so both retries at -3 are rejected.
+    trace.clear()
+    target = [first, Removed(), last]
+    held = lib.client_sequence_get(target, -2)
+    assert lib.client_sequence_delete(target, -2) == 0
+    assert not trace and target == [first, last]
+    bad_index(lib.client_sequence_delete, target, -3)
+    bad_index(lib.client_sequence_set, target, -3, ctypes.cast(held, ctypes.py_object).value)
+    assert not trace and target == [first, last]
+    decref(held)
+    assert trace == [(first, last)] and target == [first, last, first]
 
 
 check_signed_dispatch()
