@@ -138,7 +138,9 @@ can instead retain the item before mutation. `reverse_during_release`
 proves that this reference remains live through a list replacement
 whose cleanup reverses the list. The [tuple implementation](docs/tuple-implementation.md)
 realizes reads and promotion directly on the graph. [Sequence builders](docs/sequence-builders.md)
-keep incomplete payloads private until every slot is filled.
+keep incomplete payloads private until every slot is filled. During
+[replacement of an occupied tuple slot](docs/occupied-tuple.md), a
+destructor called by the setter can already read the new element.
 [Sequence conversions](docs/sequence-conversion.md) distinguish a fresh
 snapshot from an extra reference to the same exact tuple. An iterable
 subclass can call user code while the conversion runs. The [graph

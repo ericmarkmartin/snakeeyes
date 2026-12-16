@@ -33,3 +33,43 @@ int inspect_shared(PyObject *obj, PyObject *value)
 {
     return client_tuple_fill(obj, 0, Py_NewRef(value));
 }
+
+void client_tuple_observer(PyObject *);
+
+/* Dropping the only reference to the capsule invokes the generated
+   observer. Neither capsule field increments the tuple's reference count.
+   The observer's context is valid for the entire synchronous replacement. */
+PyObject *inspect_tuple_replace(PyObject *value, PyObject **seen)
+{
+    *seen = NULL;
+    PyObject *obj = client_tuple_new(1);
+    if (!obj) {
+        return NULL;
+    }
+    PyObject *capsule = PyCapsule_New(obj, NULL, NULL);
+    if (!capsule) {
+        Py_DecRef(obj);
+        return NULL;
+    }
+    if (PyCapsule_SetContext(capsule, seen) < 0) {
+        Py_DecRef(capsule);
+        Py_DecRef(obj);
+        return NULL;
+    }
+    if (client_tuple_fill(obj, 0, capsule) < 0) {
+        Py_DecRef(obj);
+        return NULL;
+    }
+    /* The slot now owns capsule. Arm the destructor only once the
+       builder holds a complete tuple and the context is installed. */
+    if (PyCapsule_SetDestructor(capsule, client_tuple_observer) < 0) {
+        Py_DecRef(obj);
+        return NULL;
+    }
+    if (client_tuple_fill(obj, 0, Py_NewRef(value)) < 0) {
+        PyCapsule_SetDestructor(capsule, NULL);
+        Py_DecRef(obj);
+        return NULL;
+    }
+    return obj;
+}

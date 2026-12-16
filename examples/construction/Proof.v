@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Indexed Construction.
-From SnakeEyes.CAPI Require Import Unary Ternary Reference Status Stack Construction.
+From SnakeEyes.CAPI Require Import Unary Binary Indexed Branch Ternary Reference Status Stack Construction.
 From SnakeEyes.Examples.Construction Require Import Code.
 Local Open Scope string_scope.
 
@@ -182,3 +182,42 @@ Section Self.
     by iApply ("Hfill" $! p iv p x i x w with "[] [] Hp Hin Hw").
   Qed.
 End Self.
+
+Section Destructor.
+  Context `{!refinedcG Σ}.
+
+  (* The context cell remains a caller-owned output. The capsule's
+     payload borrows its containing tuple, so obtaining that pointer
+     does not invalidate the builder's count-one guard. *)
+  Lemma wp_observer_calls client ctx payload get p cell x (Q : val -> iProp Σ) :
+    fntbl_entry client (impl_client_tuple_observer ctx payload get) -∗
+    cell ↦|void*| -∗
+    WP call_ptr ctx p {{ c, ⌜c = val_of_loc cell⌝ ∗
+      WP call_pair payload p NULL_loc {{ t, ⌜t = val_of_loc x⌝ ∗
+        WP call_index get x (i2v 0 i64) {{ v, ⌜is_Some (val_to_loc v)⌝ ∗ Q v }} }} }} -∗
+    WP call_ptr client p {{ _, ∃ v, cell ↦ v ∗ Q v }}.
+  Proof.
+    iIntros "Hfn Hcell Hcalls".
+    iApply (wp_one_local "receiver" "cell" with "Hfn"); [done|done|done|].
+    iIntros (a m Ha) "Ha Hm". rewrite /local_blocks /local_post.
+    iApply wps_goto. { rewrite lookup_fmap. reflexivity. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=.
+    wps_bind. iApply wp_operand.
+    iApply (wp_call_pointer _ _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "Hcalls"). iIntros (c) "[-> H]".
+    iApply (wp_cast_loc _ _ cell); first apply val_to_of_loc. iNext.
+    iApply (wps_store _ _ _ PtrOp with "Hm"); first apply val_of_loc_n_length.
+    iIntros (Hm) "Hm". wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply @wp_value. simpl.
+    iApply (wp_wand with "H"). iIntros (u) "[-> H]". iApply @wp_value. simpl.
+    iApply (wp_wand with "H"). iIntros (v) "[%Hv HQ]".
+    wps_bind. iApply (wp_ptr_local _ _ _ Hm with "Hm"). iIntros "Hm".
+    iApply (wps_store _ _ _ PtrOp with "Hcell"); first by apply val_to_loc_length.
+    iIntros (_) "Hcell". iApply wps_return.
+    iDestruct (forget_pointer _ _ Ha with "Ha") as "Ha".
+    iDestruct (forget_pointer _ _ Hm with "Hm") as "Hm".
+    iFrame "Ha Hm". iExists v. by iFrame.
+  Qed.
+End Destructor.

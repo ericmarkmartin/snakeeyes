@@ -45,3 +45,12 @@ int client_tuple_self(PyObject *receiver, Py_ssize_t index)
 {
     return client_tuple_fill(receiver, index, (Py_NewRef)(receiver));
 }
+
+/* A capsule destructor installed by the private builder. The context
+   points to a result cell, and the payload borrows the containing tuple
+   through the SetItem call. Only the populated slot is inspected. */
+void client_tuple_observer(PyObject *receiver)
+{
+    PyObject **cell = PyCapsule_GetContext(receiver);
+    *cell = PyTuple_GetItem(PyCapsule_GetPointer(receiver, NULL), 0L);
+}

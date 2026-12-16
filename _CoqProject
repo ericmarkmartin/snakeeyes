@@ -454,6 +454,7 @@ theories/Runtime/OSPrint.v
 theories/Runtime/ObjectInit.v
 theories/Runtime/ObjectTable.v
 theories/Runtime/Objects.v
+theories/Runtime/OccupiedTuple.v
 theories/Runtime/OnError.v
 theories/Runtime/OperatorDispatch.v
 theories/Runtime/OperatorExamples.v
@@ -1046,6 +1047,7 @@ theories/Iris/ObjectCall.v
 theories/Iris/ObjectInit.v
 theories/Iris/ObjectTable.v
 theories/Iris/Observation.v
+theories/Iris/OccupiedTuple.v
 theories/Iris/OnError.v
 theories/Iris/OperatorDispatch.v
 theories/Iris/OperatorOverride.v
@@ -1967,6 +1969,7 @@ examples/constants/Code.v
 examples/constants/Proof.v
 examples/construction/Builder.v
 examples/construction/Code.v
+examples/construction/Observer.v
 examples/construction/Proof.v
 examples/conversion/Code.v
 examples/conversion/Proof.v
@@ -3227,3 +3230,8 @@ implementations/cpython/TupleSliceDiagnostic.v
 implementations/cpython/TupleSliceStorage.v
 implementations/cpython/CapsuleCode.v
 implementations/cpython/UnicodeFromCode.v
+implementations/cpython/DropContinuation.v
+implementations/cpython/TupleReentry.v
+implementations/cpython/TupleDisplace.v
+implementations/cpython/TupleObserver.v
+implementations/cpython/TupleReentryClients.v

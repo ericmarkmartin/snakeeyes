@@ -77,3 +77,25 @@ for obj in ((), shared):
         fails(SystemError, lib.client_tuple_self, obj, index)
         assert sys.getrefcount(obj) == baseline
 assert shared == (first,)
+
+
+# The destructor runs while the tuple remains private. It observes slot
+# zero by borrowing the exact pointer that the replacement just stored.
+lib.inspect_tuple_replace.argtypes = [ctypes.py_object, ctypes.POINTER(ctypes.c_void_p)]
+lib.inspect_tuple_replace.restype = ctypes.py_object
+
+
+def check_tuple_observer(value):
+    seen = ctypes.c_void_p()
+    initial = sys.getrefcount(value)
+    result = lib.inspect_tuple_replace(value, ctypes.byref(seen))
+    assert type(result) is tuple and result[0] is value
+    assert seen.value == id(value)
+    assert sys.getrefcount(value) == initial + 1
+    del result
+    assert sys.getrefcount(value) == initial
+
+
+check_tuple_observer(object())
+check_tuple_observer([])
+check_tuple_observer({"replacement": 5})
