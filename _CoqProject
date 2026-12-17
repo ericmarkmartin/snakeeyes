@@ -2163,6 +2163,14 @@ theories/Palladium/DynamicPaths.v
 theories/Palladium/DynamicSafety.v
 theories/Palladium/DynamicSound.v
 theories/Palladium/DynamicTrace.v
+theories/Palladium/EagerDispatch.v
+theories/Palladium/EagerLink.v
+theories/Palladium/EagerPaths.v
+theories/Palladium/EagerProgram.v
+theories/Palladium/EagerResults.v
+theories/Palladium/EagerSafety.v
+theories/Palladium/EagerSchedule.v
+theories/Palladium/EagerTyping.v
 theories/Palladium/EditBatch.v
 theories/Palladium/EditStorage.v
 theories/Palladium/ErrorMapping.v
@@ -2717,6 +2725,7 @@ theories/Palladium/RecursiveSteps.v
 theories/Palladium/RecursiveTyping.v
 theories/Palladium/Refinement.v
 theories/Palladium/RegisterExamples.v
+theories/Palladium/RegisteredArgs.v
 theories/Palladium/RelativeExamples.v
 theories/Palladium/RelativeIndex.v
 theories/Palladium/RelativePop.v
@@ -2943,6 +2952,7 @@ theories/Palladium/ThunkEvaluation.v
 theories/Palladium/ThunkSafety.v
 theories/Palladium/TimingExamples.v
 theories/Palladium/TokenAdequacy.v
+theories/Palladium/TracedProgram.v
 theories/Palladium/TransferCells.v
 theories/Palladium/TransferExamples.v
 theories/Palladium/TransferFacts.v
@@ -3430,6 +3440,11 @@ examples/c_functions/DoubleReadAgreement.v
 examples/c_functions/DoubleReadBounds.v
 examples/c_functions/DoubleReadHistory.v
 examples/c_functions/DoubleReadVerification.v
+examples/c_functions/EagerBounds.v
+examples/c_functions/EagerCallbacks.v
+examples/c_functions/EagerHistory.v
+examples/c_functions/EagerMethods.v
+examples/c_functions/EagerVerification.v
 examples/c_functions/EchoBody.v
 examples/c_functions/FinallyHistory.v
 examples/c_functions/FinallyVerification.v
@@ -3547,6 +3562,8 @@ examples/c_functions/SuppressionHistory.v
 examples/c_functions/SuppressionVerification.v
 examples/c_functions/TaskCallbacks.v
 examples/c_functions/TraceBounds.v
+examples/c_functions/TracedBounds.v
+examples/c_functions/TracedCompletion.v
 examples/c_functions/UnaryForward.v
 examples/c_functions/UnaryReader.v
 examples/c_functions/UnarySlot.v

@@ -31,6 +31,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Follow a bound method through argument evaluation | [Holding a bound method through a class edit](#holding-a-bound-method-through-a-class-edit) |
 | Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call), [global rebinding](#rebinding-a-global-during-argument-evaluation) and [saving a call result](#saving-a-call-result-in-a-local) |
 | Retry a call after the callback changes a global | [Native reentry](#changing-a-global-during-native-reentry) and [the one-shot handler](#clearing-an-exception-and-retrying-a-call) |
+| Filter a missing attribute after evaluating the default | [Positional getattr](#positional-getattr-on-the-shared-stack) and [the eager default](#when-a-default-can-raise) |
 | Check a saved builtin before reading an attribute | [Calling getattr through an alias](#calling-getattr-through-an-alias) and [reusing a proof inside another call](#reusing-a-proof-inside-another-call) |
 | Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
@@ -1890,6 +1891,52 @@ covers an acquired reader root and an existing arity exception.
 [GetattrExtension.v](../theories/Palladium/GetattrExtension.v)
 permits a nested lookup to change private implementation state and
 keeps that state unchanged during the service's own transitions.
+
+### When a default can raise
+
+```python
+def eager_read(read, x, key, make):
+    return read(x, key, make(x, "field"))
+```
+
+[The checked caller](../theories/Palladium/EagerProgram.v) receives
+both callables at entry. Pass `getattr` as `read`. The maker can be
+the same `getattr` or a Python function `first(a, b)` that returns
+`a`. A data descriptor on `x.field` replaces its own class entry and
+either returns itself through Echo or raises. The replacement lets
+the next lookup see an instance value. With `key = "field"`, the
+[filter boundary](../theories/Palladium/EagerSchedule.v) is visible.
+
+| Maker | Getter behavior | Final outcome |
+| --- | --- | --- |
+| `first` | Returns itself | Original descriptor |
+| `getattr` | Returns itself | Instance value |
+| `first` | Raises `AttributeError` | Default object `x` |
+| `getattr` | Raises `AttributeError` | Same exception escapes |
+| Either | Raises a different exception | Same exception escapes |
+
+The class change survives in every row. With `key = "target"`
+and a successful inner `getattr`, the outer lookup misses.
+Its default is now the only caller-held root of the unlinked
+descriptor. [EagerLink.v](../theories/Palladium/EagerLink.v)
+proves the pair, triple and caller contracts over the same graph.
+[EagerSafety.v](../theories/Palladium/EagerSafety.v) proves safety
+and a terminating run for every live choice of inputs, including
+aliases. It also characterizes which caller roots retain the
+descriptor after a sweep in the replacement state.
+
+[The dispatcher proof](../theories/Palladium/EagerDispatch.v)
+establishes the full builtin evidence at identity 10. Its checked
+shortcut applies to two-argument text lookups. The outer call
+keeps ordinary three-argument dispatch, including when the caller
+passes the unbound getter instead. [EagerResults.v](../theories/Palladium/EagerResults.v)
+proves exact public outcomes from the executable schedule.
+[The stack with generated Echo](compiled-callbacks.md#calling-the-getter-twice)
+also realizes those outcomes, including the case where the two calls
+to C receive distinct objects.
+The [native test](../examples/c_functions/check_c_functions.py)
+checks callback order, identity, a subclass of `AttributeError`,
+`ValueError`, a non-string name and the unbound getter case.
 
 ### Reusing a proof inside another call
 

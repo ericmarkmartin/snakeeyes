@@ -2092,3 +2092,104 @@ def check_read_errors():
 
 
 check_read_errors()
+
+
+def eager_read(read, x, key, make):
+    return read(x, key, make(x, "field"))
+
+
+def check_eager_read(probe, name, failure, rebound=False):
+    events = []
+    replacement, shadow = object(), object()
+
+    class Slot:
+        def __get__(self, receiver, owner):
+            if self is x:
+                # Calling the unbound getter as the outer callable.
+                assert rebound and receiver is key and owner is old()
+                events.append("rebound")
+            else:
+                assert self is old() and receiver is x and owner is Subject
+                events.append("getter")
+                Subject.field = replacement
+                if failure is not None:
+                    raise failure
+            return echo_fn(self)
+
+        def __set__(self, receiver, value):
+            raise AssertionError("only reads expected")
+
+    class Subject:
+        field = Slot()
+
+    def first(a, b):
+        assert a is x and b == "field"
+        events.append("make")
+        return a
+
+    def observe(frame, event, fn):
+        if event == "c_call":
+            if frame.f_code is eager_read.__code__ and fn is getattr:
+                events.append("builtin")
+            elif fn is echo_fn:
+                assert frame.f_code is Slot.__get__.__code__
+                events.append("echo")
+
+    x = Subject()
+    vars(x)["field"] = shadow
+    old = weakref.ref(vars(Subject)["field"])
+    key = x if name == "invalid" else name
+    read = Slot.__get__ if rebound else getattr
+    make = getattr if probe else first
+    getter_events = ["getter"] if failure is not None else ["getter", "echo"]
+    expected = ["builtin", *getter_events] if probe else ["make"]
+    aborted = probe and failure is not None
+    caught = name == "field" and not probe and isinstance(failure, AttributeError)
+    if not aborted:
+        if rebound:
+            expected += ["rebound", "echo"]
+        else:
+            expected.append("builtin")
+            if name == "field" and not probe:
+                expected += getter_events
+
+    previous = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = eager_read(read, x, key, make)
+    except (AttributeError, ValueError) as error:
+        assert error is failure and not caught and (aborted or name == "field")
+    except TypeError:
+        assert name == "invalid" and not aborted
+    else:
+        assert not aborted and name != "invalid"
+        if rebound or caught:
+            assert result is x
+        elif name == "field":
+            assert failure is None and result is (shadow if probe else old())
+        else:
+            assert result is (old() if probe else x)
+        del result
+    finally:
+        sys.setprofile(previous)
+        if failure is not None:
+            failure.__traceback__ = None
+
+    assert events == expected
+    gc.collect()
+    assert vars(x)["field"] is shadow
+    if "getter" in expected:
+        assert vars(Subject)["field"] is replacement and old() is None
+    else:
+        assert vars(Subject)["field"] is old()
+
+
+class MissingField(AttributeError):
+    pass
+
+
+for field_name in ("field", "target", "invalid"):
+    for lookup_default in (True, False):
+        for getter_error in (None, MissingField(), ValueError()):
+            check_eager_read(lookup_default, field_name, getter_error)
+check_eager_read(True, "target", None, rebound=True)

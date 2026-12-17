@@ -141,6 +141,45 @@ either effect. Passing `getattr` in both positions also commits the
 change before the outer call rejects a non-string name. The abstract
 registry uses the same error identity for arity and name errors.
 
+## Calling the getter twice
+
+[The eager default example](palladium.md#when-a-default-can-raise)
+has two callable arguments. Its checked Python frame evaluates
+`read(x, key, make(x, "field"))`. An inner lookup can replace the
+class entry before `read` starts. The [assembled stack](../examples/c_functions/EagerMethods.v)
+uses Python frames for the caller, the data descriptor and the
+first-argument picker. The attribute services run on the same stack.
+The [Iris proof](../examples/c_functions/EagerCallbacks.v) links
+them to the generated C methods.
+
+Suppose the descriptor returns itself through `client_echo`, and
+`make` is `getattr`. The initialized stack gives these outcomes.
+
+| Outer call | Result | Arguments to Echo in order |
+| --- | --- | --- |
+| `getattr(x, "target", default)` on a miss | The original descriptor | Descriptor |
+| `getattr(x, x, default)` | Error from the name check | Descriptor |
+| Unbound getter called as `read(x, "target", default)` | The receiver | Descriptor, receiver |
+
+The last row is a legal way to pass a three-argument Python function
+as `read`. Its first parameter now receives the receiver. The private
+log records the arguments to the increment import in reverse order,
+so the last row gives `[2, 14]`. Only `client_echo` executes C here.
+The services model Python lookup and exception filtering. Reference
+increments at the import boundary are simulated.
+
+[TracedBounds.v](../examples/c_functions/TracedBounds.v) composes
+sequential native leaves by concatenating their logs and reusing
+scratch space. The [maker and outer dispatch proof](../examples/c_functions/EagerBounds.v)
+covers every live choice of the four arguments in this registry.
+[checked_eager_exact](../examples/c_functions/EagerVerification.v)
+identifies the completions of the checked Python frame with generated
+runs given linked methods and one free pair of C slots.
+`eager_verified` establishes safety and constructs a terminating run
+from the initialized machine. Its postcondition preserves the
+[public graph guarantees](../theories/Palladium/EagerSafety.v)
+and determines the log even when the outer call raises.
+
 ## Reinstalling a getter
 
 [The two-call block](palladium.md#a-getter-changes-the-next-call)
