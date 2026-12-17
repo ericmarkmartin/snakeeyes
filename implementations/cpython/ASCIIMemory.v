@@ -9,12 +9,14 @@ Section Source.
 
   (* Keep a loan of the unread source and a liveness witness for the
      whole allocation. The witness is still available at one past. *)
-  Definition scan_view R p bs :=
+  Definition scan_view_at (q : Qp) R p bs :=
     (valid_pointer R p ∗
-      □ (R -∗ p ↦ scan_bytes bs ∗ (p ↦ scan_bytes bs -∗ R)))%I.
+      □ (R -∗ p ↦{q} scan_bytes bs ∗ (p ↦{q} scan_bytes bs -∗ R)))%I.
 
-  Lemma scan_view_bytes p bs :
-    bs ≠ [] -> ⊢ scan_view (p ↦ scan_bytes bs)%I p bs.
+  Definition scan_view R p bs := scan_view_at 1%Qp R p bs.
+
+  Lemma scan_view_bytes_at q p bs :
+    bs ≠ [] -> ⊢ scan_view_at q (p ↦{q} scan_bytes bs)%I p bs.
   Proof.
     intros Hne. iSplit.
     - iIntros "!> Hp". iDestruct (heap_mapsto_loc_in_bounds_0 with "Hp") as "#$".
@@ -22,25 +24,37 @@ Section Source.
     - iIntros "!> $". by auto.
   Qed.
 
-  Lemma scan_view_bounds R p bs :
-    scan_view R p bs -∗ R -∗ loc_in_bounds p (length bs).
+  Lemma scan_view_bytes p bs :
+    bs ≠ [] -> ⊢ scan_view (p ↦ scan_bytes bs)%I p bs.
+  Proof. exact (scan_view_bytes_at 1%Qp p bs). Qed.
+
+  Lemma scan_view_bounds_at q R p bs :
+    scan_view_at q R p bs -∗ R -∗ loc_in_bounds p (length bs).
   Proof.
     iIntros "[_ #Hview] HR". iDestruct ("Hview" with "HR") as "[Hp _]".
     iDestruct (heap_mapsto_loc_in_bounds with "Hp") as "#Hb".
     by rewrite /scan_bytes length_fmap.
   Qed.
 
-  Lemma scan_end_bounds R p bs :
-    scan_view R p bs -∗ R -∗ loc_in_bounds (p +ₗ scan_size bs) 0.
+  Lemma scan_view_bounds R p bs :
+    scan_view R p bs -∗ R -∗ loc_in_bounds p (length bs).
+  Proof. exact (scan_view_bounds_at 1%Qp R p bs). Qed.
+
+  Lemma scan_end_bounds_at q R p bs :
+    scan_view_at q R p bs -∗ R -∗ loc_in_bounds (p +ₗ scan_size bs) 0.
   Proof.
-    iIntros "#Hview HR". iDestruct (scan_view_bounds with "Hview HR") as "#Hb".
+    iIntros "#Hview HR". iDestruct (scan_view_bounds_at with "Hview HR") as "#Hb".
     iApply (loc_in_bounds_offset with "Hb"); first done.
     all: simpl; unfold addr, scan_size; lia.
   Qed.
 
-  Lemma scan_view_app R p bs tail :
-    scan_view R p (bs ++ tail) -∗
-    scan_view R p bs ∗ scan_view R (p +ₗ scan_size bs) tail.
+  Lemma scan_end_bounds R p bs :
+    scan_view R p bs -∗ R -∗ loc_in_bounds (p +ₗ scan_size bs) 0.
+  Proof. exact (scan_end_bounds_at 1%Qp R p bs). Qed.
+
+  Lemma scan_view_app_at q R p bs tail :
+    scan_view_at q R p (bs ++ tail) -∗
+    scan_view_at q R p bs ∗ scan_view_at q R (p +ₗ scan_size bs) tail.
   Proof.
     iIntros "#[#Hvalid #Hview]". iSplit.
     - iFrame "Hvalid". iIntros "!> HR".
@@ -58,6 +72,11 @@ Section Source.
         rewrite /scan_bytes fmap_app heap_mapsto_app length_fmap.
         iDestruct "Hp" as "[Hp $]". iIntros "Htail". iApply "Hclose". by iFrame.
   Qed.
+
+  Lemma scan_view_app R p bs tail :
+    scan_view R p (bs ++ tail) -∗
+    scan_view R p bs ∗ scan_view R (p +ₗ scan_size bs) tail.
+  Proof. exact (scan_view_app_at 1%Qp R p bs tail). Qed.
 
   (* The native guard computes cursor + 8 before comparing with end.
      Demand a bound only at aligned positions through the ASCII prefix.

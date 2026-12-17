@@ -38,8 +38,8 @@ Section Step.
     iIntros (Ha) "Ha". by iApply ("Hnext" with "[$Ha]").
   Qed.
 
-  Lemma wps_native_step a width target group p d q s next Q Φ :
-    units_widen width target ->
+  Lemma wps_native_step_fit a width target group p d q s next Q Φ :
+    Forall (λ c, c ∈ unit_type target) s ->
     length s = step_units group ->
     has_layout_loc d (it_layout (unit_type width)) -> Forall (λ c, c ∈ unit_type width) s ->
     pointer_word (cv_iter a) d -∗ pointer_word (cv_out a) p -∗
@@ -54,7 +54,7 @@ Section Step.
     iDestruct (native_room_bound with "Hdst") as "#Hout".
     rewrite /native_step. destruct group.
     - change (length s = 4%nat) in Hlen.
-      iPoseProof (wps_native_group a width target p d q 0 s
+      iPoseProof (wps_native_group_fit a width target p d q 0 s
         (ucs_move (cv_iter a) width 4 (ucs_move (cv_out a) target 4 next))
         Q Φ Hw ltac:(lia) Hd Hfit) as "Hgroup".
       iEval (rewrite !source_at_zero Hlen) in "Hgroup".
@@ -63,16 +63,32 @@ Section Step.
       iApply (wps_ucs_move _ _ target 4 _ _ _ ltac:(done) with "Hout Ho"). iIntros "Ho".
       by iApply ("Hnext" with "Hi Ho Hsrc Hdst").
     - destruct s as [|c [|? ?]]; try discriminate.
+      inversion Hw as [|? ? Htarget _]; subst.
       inversion Hfit as [|? ? Hc _]; subst.
       have Hsrc : native_units width [c] = i2v c (unit_type width) by apply app_nil_r.
       have Hdst : native_units target [c] = i2v c (unit_type target) by apply app_nil_r.
       rewrite Hsrc Hdst. iDestruct (native_room_one with "Hdst") as "Hdst".
-      iApply (wps_unit_widen _ _ _ _ _ _ _ _ _ _ _ _ _ Hd Hc (Hw c Hc)
+      iApply (wps_unit_widen _ _ _ _ _ _ _ _ _ _ _ _ _ Hd Hc Htarget
         with "[] [] Hi Ho Hsrc Hdst"); [iApply read_cursor|iApply read_cursor|].
       iIntros "Hi Ho Hsrc Hdst".
       iApply (wps_ucs_move _ _ target 1 _ _ _ ltac:(done) with "Hout Ho"). iIntros "Ho".
       iApply (wps_ucs_move _ _ width 1 _ _ _ ltac:(done) with "Hend Hi"). iIntros "Hi".
       by iApply ("Hnext" with "Hi Ho Hsrc Hdst").
+  Qed.
+
+  Lemma wps_native_step a width target group p d q s next Q Φ :
+    units_widen width target ->
+    length s = step_units group ->
+    has_layout_loc d (it_layout (unit_type width)) -> Forall (λ c, c ∈ unit_type width) s ->
+    pointer_word (cv_iter a) d -∗ pointer_word (cv_out a) p -∗
+    d ↦{q} native_units width s -∗ native_room p target (length s) -∗
+    (pointer_word (cv_iter a) (source_at d width (length s)) -∗
+      pointer_word (cv_out a) (source_at p target (length s)) -∗
+      d ↦{q} native_units width s -∗ p ↦ native_units target s -∗ WPs next {{ Q, Φ }}) -∗
+    WPs native_step a width target group next {{ Q, Φ }}.
+  Proof.
+    intros Hw Hlen Hd Hfit. apply (wps_native_step_fit a width target group p d q s);
+      [exact (units_widen_forall _ _ _ Hw Hfit)|done|done|done].
   Qed.
   Lemma wps_ucs_step a width group p d q s next Q Φ :
     length s = step_units group ->

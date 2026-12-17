@@ -53,9 +53,9 @@ Section Loads.
     rewrite Heq. by iApply ("Hnext" with "Ha HR").
   Qed.
 
-  Lemma wp_scan_octet R a p b Φ :
+  Lemma wp_scan_octet_at q R a p b Φ :
     has_layout_loc a void* ->
-    a ↦ val_of_loc p -∗ scan_view R p [b] -∗ R -∗
+    a ↦ val_of_loc p -∗ scan_view_at q R p [b] -∗ R -∗
     (a ↦ val_of_loc p -∗ R -∗ Φ [MByte b None]) -∗
     WP scan_octet a {{ Φ }}.
   Proof.
@@ -65,9 +65,17 @@ Section Loads.
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
     have Hb : val_to_Z [MByte b None] u8 = Some (byte_val b) by done.
     have Hl : has_layout_loc p (it_layout u8) by apply has_layout_loc_1.
-    iApply (wp_int_local _ _ _ _ _ Hl Hb with "Hp").
-    iIntros "Hp". by iApply ("Hnext" with "Ha (Hclose Hp)").
+    iApply (wp_deref with "Hp"); [by right|apply val_to_of_loc|done|done|].
+    iNext. iIntros (st) "Hp". rewrite (mem_cast_id_int _ _ _ Hb).
+    by iApply ("Hnext" with "Ha (Hclose Hp)").
   Qed.
+
+  Lemma wp_scan_octet R a p b Φ :
+    has_layout_loc a void* ->
+    a ↦ val_of_loc p -∗ scan_view R p [b] -∗ R -∗
+    (a ↦ val_of_loc p -∗ R -∗ Φ [MByte b None]) -∗
+    WP scan_octet a {{ Φ }}.
+  Proof. exact (wp_scan_octet_at 1%Qp R a p b Φ). Qed.
 
   Lemma wp_scan_test R a p b Φ :
     has_layout_loc a void* ->
@@ -89,9 +97,9 @@ Section Loads.
     iApply ("Hnext" with "[] Ha HR"). iPureIntro. by eapply val_to_of_Z.
   Qed.
 
-  Lemma wp_scan_read_word R a p bs Φ :
+  Lemma wp_scan_read_word_at q R a p bs Φ :
     has_layout_loc a void* -> word_aligned p -> length bs = 8%nat ->
-    a ↦ val_of_loc p -∗ scan_view R p bs -∗ R -∗
+    a ↦ val_of_loc p -∗ scan_view_at q R p bs -∗ R -∗
     (a ↦ val_of_loc p -∗ R -∗ Φ (scan_bytes bs)) -∗
     WP scan_read_word a {{ Φ }}.
   Proof.
@@ -100,7 +108,17 @@ Section Loads.
     rewrite /scan_read_word. wp_bind.
     iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
     wp_bind. iApply wp_cast_loc; first apply val_to_of_loc. iNext.
-    iApply (wp_int_local _ _ _ _ _ (word_layout p Hp) (load_octets bs Hlen) with "Hp").
-    iIntros "Hp". by iApply ("Hnext" with "Ha (Hclose Hp)").
+    have Hv := load_octets bs Hlen.
+    iApply (wp_deref with "Hp");
+      [by right|apply val_to_of_loc|by apply word_layout|exact (val_to_Z_length _ _ _ Hv)|].
+    iNext. iIntros (st) "Hp". rewrite (mem_cast_id_int _ _ _ Hv).
+    by iApply ("Hnext" with "Ha (Hclose Hp)").
   Qed.
+
+  Lemma wp_scan_read_word R a p bs Φ :
+    has_layout_loc a void* -> word_aligned p -> length bs = 8%nat ->
+    a ↦ val_of_loc p -∗ scan_view R p bs -∗ R -∗
+    (a ↦ val_of_loc p -∗ R -∗ Φ (scan_bytes bs)) -∗
+    WP scan_read_word a {{ Φ }}.
+  Proof. exact (wp_scan_read_word_at 1%Qp R a p bs Φ). Qed.
 End Loads.

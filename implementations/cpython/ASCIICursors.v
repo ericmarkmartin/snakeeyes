@@ -40,10 +40,10 @@ Section Cursors.
     iIntros (_) "Ha". by iApply "Hnext".
   Qed.
 
-  Lemma wp_scan_compare R a z p bs (eq : bool) Φ :
+  Lemma wp_scan_compare_at q R a z p bs (eq : bool) Φ :
     has_layout_loc a void* -> has_layout_loc z void* ->
     a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗
-    scan_view R p bs -∗ R -∗
+    scan_view_at q R p bs -∗ R -∗
     (a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗ R -∗
       Φ (i2v (bool_to_Z (if eq then bool_decide (scan_size bs = 0)
                          else bool_decide (0 < scan_size bs))) i32)) -∗
@@ -51,7 +51,7 @@ Section Cursors.
       (use{PtrOp} (Val a))%E (use{PtrOp} (Val z))%E {{ Φ }}.
   Proof.
     iIntros (Ha Hz) "Ha Hz #Hview HR Hnext".
-    iDestruct (scan_end_bounds with "Hview HR") as "#Hend".
+    iDestruct (scan_end_bounds_at with "Hview HR") as "#Hend".
     iDestruct "Hview" as "[#Hvalid _]".
     iAssert (loc_in_bounds p 0) as "#Hb"; first by iDestruct ("Hvalid" with "HR") as "[$ _]".
     iApply wp_left_operand. iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
@@ -68,17 +68,28 @@ Section Cursors.
       + iNext. by iApply ("Hnext" with "Ha Hz HR").
   Qed.
 
-  Lemma wp_scan_word_guard R a z p bs Φ :
+  Lemma wp_scan_compare R a z p bs (eq : bool) Φ :
+    has_layout_loc a void* -> has_layout_loc z void* ->
+    a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗
+    scan_view R p bs -∗ R -∗
+    (a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗ R -∗
+      Φ (i2v (bool_to_Z (if eq then bool_decide (scan_size bs = 0)
+                         else bool_decide (0 < scan_size bs))) i32)) -∗
+    WP BinOp (if eq then EqOp i32 else LtOp i32) PtrOp PtrOp
+      (use{PtrOp} (Val a))%E (use{PtrOp} (Val z))%E {{ Φ }}.
+  Proof. exact (wp_scan_compare_at 1%Qp R a z p bs eq Φ). Qed.
+
+  Lemma wp_scan_word_guard_at q R a z p bs Φ :
     has_layout_loc a void* -> has_layout_loc z void* -> word_aligned p ->
     a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗
-    scan_view R p bs -∗ scan_guards p bs -∗ R -∗
+    scan_view_at q R p bs -∗ scan_guards p bs -∗ R -∗
     (a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗ R -∗
       Φ (i2v (bool_to_Z (bool_decide (8 ≤ scan_size bs))) i32)) -∗
     WP BinOp (LeOp i32) PtrOp PtrOp (scan_add a 8) (use{PtrOp} (Val z))%E {{ Φ }}.
   Proof.
     iIntros (Ha Hz Hp) "Ha Hz #Hview #Hguard HR Hnext".
     iDestruct (scan_guard_here _ _ Hp with "Hguard") as "#Hb".
-    iDestruct (scan_end_bounds with "Hview HR") as "#Hend".
+    iDestruct (scan_end_bounds_at with "Hview HR") as "#Hend".
     iDestruct "Hview" as "[#Hvalid _]".
     iApply wp_left_operand. iApply (wp_scan_add _ _ 8 _ Ha with "Ha Hb"); first done.
     iIntros "Ha". iApply wp_right_operand. iApply (wp_ptr_local _ _ _ Hz with "Hz"). iIntros "Hz".
@@ -94,6 +105,15 @@ Section Cursors.
           by iApply (alloc_alive_loc_mono with "Halive").
         * iNext. by iApply ("Hnext" with "Ha Hz HR").
   Qed.
+
+  Lemma wp_scan_word_guard R a z p bs Φ :
+    has_layout_loc a void* -> has_layout_loc z void* -> word_aligned p ->
+    a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗
+    scan_view R p bs -∗ scan_guards p bs -∗ R -∗
+    (a ↦ val_of_loc p -∗ z ↦ val_of_loc (p +ₗ scan_size bs) -∗ R -∗
+      Φ (i2v (bool_to_Z (bool_decide (8 ≤ scan_size bs))) i32)) -∗
+    WP BinOp (LeOp i32) PtrOp PtrOp (scan_add a 8) (use{PtrOp} (Val z))%E {{ Φ }}.
+  Proof. exact (wp_scan_word_guard_at 1%Qp R a z p bs Φ). Qed.
 
   Lemma wp_scan_count R a base p bs it Φ :
     has_layout_loc a void* -> has_layout_loc base void* ->

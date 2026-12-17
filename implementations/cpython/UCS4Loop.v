@@ -36,6 +36,58 @@ Section Native.
   (* A single proof covers the scalar and unrolled loops emitted by
      _PyUnicode_CONVERT_BYTES. The three labels and the cursor cells
      come from the concrete function's control-flow graph. *)
+  Lemma wps_native_loop_fit a width target group test step done_ (Q : gmap string stmt)
+      k d p q s (P : iProp Σ) Φ :
+    Forall (λ c, c ∈ unit_type target) s ->
+    Q !! test = Some (native_test a group step done_) ->
+    Q !! step = Some (native_step a width target group (Goto test)) ->
+    length s = (k * step_units group)%nat ->
+    (P ⊢ alloc_alive_loc (source_at d width (length s))) ->
+    has_layout_loc d (it_layout (unit_type width)) -> Forall (λ c, c ∈ unit_type width) s ->
+    pointer_word (cv_iter a) d -∗ pointer_word (cv_out a) p -∗
+    pointer_word (loop_limit a group) (source_at d width (length s)) -∗
+    d ↦{q} native_units width s -∗ P -∗
+    native_room p target (length s) -∗
+    (pointer_word (cv_iter a) (source_at d width (length s)) -∗
+     pointer_word (cv_out a) (source_at p target (length s)) -∗
+     pointer_word (loop_limit a group) (source_at d width (length s)) -∗
+     d ↦{q} native_units width s -∗ P -∗
+     p ↦ native_units target s -∗ WPs Goto done_ {{ Q, Φ }}) -∗
+    WPs Goto test {{ Q, Φ }}.
+  Proof.
+    intros Hw Htest Hstep.
+    induction k as [|k IH] in d, p, s, Hw |- *.
+    all: iIntros (Hsize Htail Hd Hfit) "Hi Ho Hz Hsrc Htail Hdst Hnext".
+    all: iApply (wps_goto _ _ _ _ Htest); iNext.
+    all: rewrite /native_test; wps_bind.
+    all: iApply (wp_native_compare _ _ _ _ _ _ _ _ Htail with "Hi Hz Hsrc Htail");
+      iIntros "Hi Hz Hsrc Htail".
+    - change (length s = 0%nat) in Hsize. apply nil_length_inv in Hsize. subst s.
+      iApply (wps_if _ _ _ _ _ _ _ 0); first done.
+      change (length ([] : text)) with 0%nat. rewrite !source_at_zero.
+      iApply ("Hnext" with "Hi Ho Hz Hsrc Htail"). by iApply native_room_empty.
+    - have Hpos : 0 < character_count s.
+      { unfold character_count. rewrite Hsize. destruct group; cbn [step_units]; lia. }
+      rewrite (bool_decide_true (0 < character_count s)); last done.
+      iApply (wps_if _ _ _ _ _ _ _ 1); first done.
+      iApply (wps_goto _ _ _ _ Hstep); iNext.
+      destruct (ucs_prefix width group s k Hsize Hfit)
+        as [block [rest [-> [Hblock [Hrest [Hfitblock Hfitrest]]]]]].
+      apply Forall_app in Hw as [Hfront Hback].
+      rewrite length_app -!source_at_add.
+      rewrite length_app -source_at_add in Htail.
+      iEval (rewrite native_split) in "Hsrc". iDestruct "Hsrc" as "[Hpart Hsrc]".
+      iEval (rewrite native_rooms) in "Hdst". iDestruct "Hdst" as "[Hcell Hdst]".
+      iApply (wps_native_step_fit _ _ _ _ _ _ _ _ _ _ _ Hfront Hblock Hd Hfitblock with "Hi Ho Hpart Hcell").
+      iIntros "Hi Ho Hpart Hcell".
+      iApply (IH _ _ _ Hback Hrest Htail (source_at_alignment _ _ _ Hd) Hfitrest
+        with "Hi Ho Hz Hsrc Htail Hdst").
+      iIntros "Hi Ho Hz Hsrc Htail Hdst".
+      iApply ("Hnext" with "Hi Ho Hz [Hpart Hsrc] Htail [Hcell Hdst]").
+      + rewrite native_split. by iFrame.
+      + rewrite native_split. by iFrame.
+  Qed.
+
   Lemma wps_native_loop a width target group test step done_ (Q : gmap string stmt)
       k d p q s (P : iProp Σ) Φ :
     units_widen width target ->
@@ -55,36 +107,9 @@ Section Native.
      p ↦ native_units target s -∗ WPs Goto done_ {{ Q, Φ }}) -∗
     WPs Goto test {{ Q, Φ }}.
   Proof.
-    intros Hw Htest Hstep.
-    induction k as [|k IH] in d, p, s |- *.
-    all: iIntros (Hsize Htail Hd Hfit) "Hi Ho Hz Hsrc Htail Hdst Hnext".
-    all: iApply (wps_goto _ _ _ _ Htest); iNext.
-    all: rewrite /native_test; wps_bind.
-    all: iApply (wp_native_compare _ _ _ _ _ _ _ _ Htail with "Hi Hz Hsrc Htail");
-      iIntros "Hi Hz Hsrc Htail".
-    - change (length s = 0%nat) in Hsize. apply nil_length_inv in Hsize. subst s.
-      iApply (wps_if _ _ _ _ _ _ _ 0); first done.
-      change (length ([] : text)) with 0%nat. rewrite !source_at_zero.
-      iApply ("Hnext" with "Hi Ho Hz Hsrc Htail"). by iApply native_room_empty.
-    - have Hpos : 0 < character_count s.
-      { unfold character_count. rewrite Hsize. destruct group; cbn [step_units]; lia. }
-      rewrite (bool_decide_true (0 < character_count s)); last done.
-      iApply (wps_if _ _ _ _ _ _ _ 1); first done.
-      iApply (wps_goto _ _ _ _ Hstep); iNext.
-      destruct (ucs_prefix width group s k Hsize Hfit)
-        as [block [rest [-> [Hblock [Hrest [Hfitblock Hfitrest]]]]]].
-      rewrite length_app -!source_at_add.
-      rewrite length_app -source_at_add in Htail.
-      iEval (rewrite native_split) in "Hsrc". iDestruct "Hsrc" as "[Hpart Hsrc]".
-      iEval (rewrite native_rooms) in "Hdst". iDestruct "Hdst" as "[Hcell Hdst]".
-      iApply (wps_native_step _ _ _ _ _ _ _ _ _ _ _ Hw Hblock Hd Hfitblock with "Hi Ho Hpart Hcell").
-      iIntros "Hi Ho Hpart Hcell".
-      iApply (IH _ _ _ Hrest Htail (source_at_alignment _ _ _ Hd) Hfitrest
-        with "Hi Ho Hz Hsrc Htail Hdst").
-      iIntros "Hi Ho Hz Hsrc Htail Hdst".
-      iApply ("Hnext" with "Hi Ho Hz [Hpart Hsrc] Htail [Hcell Hdst]").
-      + rewrite native_split. by iFrame.
-      + rewrite native_split. by iFrame.
+    intros Hw Htest Hstep Hsize Htail Hd Hfit.
+    apply (wps_native_loop_fit a width target group test step done_ Q k d p q s);
+      [exact (units_widen_forall _ _ _ Hw Hfit)|done|done|done|done|done|done].
   Qed.
 End Native.
 

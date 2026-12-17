@@ -14,13 +14,18 @@ Definition ucs_group_stmt a width := native_group_stmt a width LongWidth.
 Definition units_widen width target :=
   ∀ c, c ∈ unit_type width -> c ∈ unit_type target.
 
+Lemma units_widen_forall width target s :
+  units_widen width target -> Forall (λ c, c ∈ unit_type width) s ->
+  Forall (λ c, c ∈ unit_type target) s.
+Proof. intros Hw Hfit. eapply Forall_impl; [exact Hfit|exact Hw]. Qed.
+
 Section Group.
   Context `{!refinedcG Σ}.
 
-  (* The unrolled body widens each unit in place at index i relative
-     to the current pair of cursors. Neither cursor advances yet. *)
-  Lemma wps_native_group a width target p d q i s next Q Φ :
-    units_widen width target ->
+  (* At index i both representations must fit. A scanner can
+     establish the target bound even when the cast narrows. *)
+  Lemma wps_native_group_fit a width target p d q i s next Q Φ :
+    Forall (λ c, c ∈ unit_type target) s ->
     (i + length s <= 4)%nat ->
     has_layout_loc d (it_layout (unit_type width)) -> Forall (λ c, c ∈ unit_type width) s ->
     pointer_word (cv_iter a) d -∗ pointer_word (cv_out a) p -∗
@@ -31,10 +36,11 @@ Section Group.
       source_at p target i ↦ native_units target s -∗ WPs next {{ Q, Φ }}) -∗
     WPs native_group_stmt a width target i (length s) next {{ Q, Φ }}.
   Proof.
-    intros Hw. induction s as [|c s IH] in i |- *.
+    intros Hw. induction s as [|c s IH] in i, Hw |- *.
     - iIntros (_ _ _) "Hi Ho Hd Hp Hnext". iApply ("Hnext" with "Hi Ho Hd").
       by iApply native_room_empty.
     - iIntros (Hcount Hd Hfit) "Hi Ho Hsrc Hdst Hnext".
+      inversion Hw as [|? ? Htarget Htail]; subst.
       inversion Hfit as [|? ? Hc Hrest]; subst.
       change (length (c :: s)) with (S (length s)) in Hcount.
       have Hi : Z.of_nat i ∈ i32 by change (-2147483648 ≤ Z.of_nat i ≤ 2147483647); lia.
@@ -51,16 +57,32 @@ Section Group.
       iDestruct (heap_mapsto_loc_in_bounds_0 with "Hc") as "#Hread".
       iAssert (loc_in_bounds (source_at p target i) 0) as "#Hwrite".
       { iDestruct "Hcell" as (v) "(_ & _ & Hv)". by iApply heap_mapsto_loc_in_bounds_0. }
-      iApply (wps_unit_widen _ _ _ _ _ _ _ _ _ c _ _ _ Halign Hc (Hw c Hc)
+      iApply (wps_unit_widen _ _ _ _ _ _ _ _ _ c _ _ _ Halign Hc Htarget
         with "[] [] Hi Ho Hc Hcell").
       + by iApply (read_ucs_at _ _ _ _ Hi with "Hread").
       + by iApply (read_ucs_at _ _ _ _ Hi with "Hwrite").
       + iIntros "Hi Ho Hc Hout".
-        iApply (IH (S i) ltac:(lia) Hd Hrest with "Hi Ho Htail Hroom").
+        iApply (IH (S i) Htail ltac:(lia) Hd Hrest with "Hi Ho Htail Hroom").
         iIntros "Hi Ho Htail Houttail".
         iApply ("Hnext" with "Hi Ho [Hc Htail] [Hout Houttail]").
         * rewrite Hsrc native_split Hone source_at_add Hstep. by iFrame.
         * rewrite Hout native_split Ht source_at_add Hstep. by iFrame.
+  Qed.
+
+  Lemma wps_native_group a width target p d q i s next Q Φ :
+    units_widen width target ->
+    (i + length s <= 4)%nat ->
+    has_layout_loc d (it_layout (unit_type width)) -> Forall (λ c, c ∈ unit_type width) s ->
+    pointer_word (cv_iter a) d -∗ pointer_word (cv_out a) p -∗
+    source_at d width i ↦{q} native_units width s -∗
+    native_room (source_at p target i) target (length s) -∗
+    (pointer_word (cv_iter a) d -∗ pointer_word (cv_out a) p -∗
+      source_at d width i ↦{q} native_units width s -∗
+      source_at p target i ↦ native_units target s -∗ WPs next {{ Q, Φ }}) -∗
+    WPs native_group_stmt a width target i (length s) next {{ Q, Φ }}.
+  Proof.
+    intros Hw Hlen Hd Hfit. apply (wps_native_group_fit a width target p d q i s);
+      [exact (units_widen_forall _ _ _ Hw Hfit)|done|done|done].
   Qed.
   Lemma wps_ucs_group a width p d q i s next Q Φ :
     (i + length s <= 4)%nat ->

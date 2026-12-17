@@ -25,9 +25,9 @@ Section Tests.
     destruct (decide (byte_val b < 128)); by iApply ("Hnext" with "Ha HR").
   Qed.
 
-  Lemma wps_scan_word R a slot p bs join yes no Q Φ :
+  Lemma wps_scan_word_at q R a slot p bs join yes no Q Φ :
     has_layout_loc a void* -> word_aligned p -> length bs = 8%nat ->
-    a ↦ val_of_loc p -∗ slot ↦|it_layout u64| -∗ scan_view R p bs -∗ R -∗
+    a ↦ val_of_loc p -∗ slot ↦|it_layout u64| -∗ scan_view_at q R p bs -∗ R -∗
     (⌜has_layout_loc slot (it_layout u64)⌝ -∗
       a ↦ val_of_loc p -∗ slot ↦ scan_bytes bs -∗ R -∗
       WPs (if decide (Forall (λ b, byte_val b < 128) bs) then no else yes) {{ Q, Φ }}) -∗
@@ -35,7 +35,7 @@ Section Tests.
       if{IntOp u64, join}: (scan_mask_expr slot) then yes else no) {{ Q, Φ }}.
   Proof.
     iIntros (Ha Hp Hlen) "Ha Hslot #Hview HR Hnext". wps_bind.
-    iApply (wp_scan_read_word _ _ _ _ _ Ha Hp Hlen with "Ha Hview HR"). iIntros "Ha HR".
+    iApply (wp_scan_read_word_at _ _ _ _ _ _ Ha Hp Hlen with "Ha Hview HR"). iIntros "Ha HR".
     have Hval := load_octets bs Hlen.
     iApply (wps_store _ _ _ (IntOp u64) with "Hslot"); first exact (val_to_Z_length _ _ _ Hval).
     iIntros (Hslot) "Hslot". wps_bind. rewrite /scan_mask_expr. iApply wp_left_operand.
@@ -50,4 +50,14 @@ Section Tests.
       + by iApply ("Hnext" with "[] Ha Hslot HR").
       + by intros H; apply Hbad, (proj1 (scan_mask bs Hlen)).
   Qed.
+
+  Lemma wps_scan_word R a slot p bs join yes no Q Φ :
+    has_layout_loc a void* -> word_aligned p -> length bs = 8%nat ->
+    a ↦ val_of_loc p -∗ slot ↦|it_layout u64| -∗ scan_view R p bs -∗ R -∗
+    (⌜has_layout_loc slot (it_layout u64)⌝ -∗
+      a ↦ val_of_loc p -∗ slot ↦ scan_bytes bs -∗ R -∗
+      WPs (if decide (Forall (λ b, byte_val b < 128) bs) then no else yes) {{ Q, Φ }}) -∗
+    WPs (Val slot <-{IntOp u64} (scan_read_word a);
+      if{IntOp u64, join}: (scan_mask_expr slot) then yes else no) {{ Q, Φ }}.
+  Proof. exact (wps_scan_word_at 1%Qp R a slot p bs join yes no Q Φ). Qed.
 End Tests.

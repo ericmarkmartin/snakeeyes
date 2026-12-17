@@ -165,7 +165,7 @@ class Stored(Custom):
 
 # Compare all bounds on short examples, including narrowing slices
 # of wider representations. A whole exact input is returned by identity.
-for plain in ("", "a", "a\0bc", "aÿbc", "aÿπbc", "aÿπ🐍bc", "\ud800a\0b"):
+for plain in ("", "a", "a\0bc", "aÿbcdef", "aÿπbc", "aÿπ🐍bc", "\ud800a\0b"):
     n = len(plain)
     bounds = [*range(n + 2), sys.maxsize]
     for source in (plain, Stored(plain)):
@@ -186,3 +186,36 @@ for plain in ("", "a", "a\0bc", "aÿbc", "aÿπbc", "aÿπ🐍bc", "\ud800a\0b")
             else:
                 raise AssertionError((low, high))
         assert sys.getrefcount(source) == before
+
+
+# Latin-1 storage, including the trailing zero, occupies complete
+# eight-byte words. Vary the start modulo eight, the first high byte
+# and the number of words the scanner can consume.
+for high in (0, 7, 8, 15, 16, 30):
+    points = [0 if k % 5 == 1 else 65 + k % 26 for k in range(31)]
+    points[high] = 255
+    plain = "".join(map(chr, points))
+    for source in (plain, Stored(plain)):
+        before = sys.getrefcount(source)
+        for low in range(16):
+            for count in (2, 3, 4, 7, 8, 9, 15, 16, 17, 30):
+                result = substring(source, low, low + count)
+                assert type(result) is str
+                assert list(map(ord, result)) == points[low:low + count]
+                del result
+        assert sys.getrefcount(source) == before
+
+# The UCS2 and UCS4 paths can choose any narrower class. Include
+# every unrolled-loop tail, a surrogate, and the maximum code point.
+for outer in (0xFFFF, 0x10FFFF):
+    for peak in (0x7F, 0x80, 0xFF, 0x100, 0xD800, 0xFFFF, 0x10000, 0x10FFFF):
+        if peak > outer:
+            continue
+        for n in range(1, 17):
+            for position in {0, n // 2, n - 1}:
+                points = [k % 0x20 for k in range(n)]
+                points[position] = peak
+                source = "".join(map(chr, [outer, *points, outer]))
+                result = substring(source, 1, 1 + n)
+                assert type(result) is str and list(map(ord, result)) == points
+                assert read(result, position) == peak

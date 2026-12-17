@@ -3,7 +3,7 @@ From SnakeEyes.Runtime Require Import Result Text.
 From SnakeEyes.CAPI Require Import Reference Unary Text ObjectCall Slices.
 From SnakeEyes.CPython Require Import UnicodeJoinSource UnicodeJoinText UnicodeSliceFrame
   UnicodeSliceBounds UnicodeSliceBranches UnicodeSubstring UnicodeSliceRoute
-  UnicodeSliceSpan UnicodeSliceSource UnicodeSliceLoan.
+  UnicodeSliceSpan UnicodeSliceSource UnicodeSliceLoan UnicodeSliceRanges.
 Require SnakeEyes.CPython.ContainerCode.
 
 Local Open Scope Z_scope.
@@ -25,10 +25,10 @@ Section API.
   (* The original row is restored before a whole-string operation
      or an error setter. A proper slice lends only the selected bytes
      while the constructor runs, then closes the loan in its new world. *)
-  Theorem wp_substring_api e api links :
+  Theorem wp_substring_ranges e api links :
     fntbl_entry api (ul_body e) -∗
     fntbl_entry (ul_length e) ContainerCode.impl_PyUnicode_GET_LENGTH -∗
-    ul_rows model runtime receiver owned e links -∗
+    ul_ranges model runtime receiver owned e links -∗
     from_object_spec model runtime receiver owned (ul_same e) -∗
     ul_errors e -∗ ul_empty_result e -∗
     substring_spec model runtime receiver owned api.
@@ -36,15 +36,15 @@ Section API.
     iIntros "#Hfn #Hlen #Hrows #Hwhole #Hbad #Hempty !>" (p iv jv x s i j w Hi Hj)
       "[Hp %Hview] Hw".
     rewrite -object_resources_equiv (ul_action model x s i j). cbn zeta.
-    iDestruct ("Hrows" $! p x s w with "[] Hp Hw") as (input inner (Htext & Hsize & Ha))
+    iDestruct ("Hrows" $! p x s i j w with "[] Hp Hw") as (input inner (Htext & Hsize & Ha))
       "(Hentries & Hsource & Hw & Hclose & Hbuilder)"; first done.
-    have [Hn [Hfits _]] := Htext.
+    have [Hn _] := Htext.
     have Heq : ui_length input = character_count s by rewrite /ui_length Hn.
     iPoseProof (uj_source_length _ p input with "Hlen") as "#Hread".
     iEval (rewrite Heq) in "Hread".
     iApply (wp_PyUnicode_Substring _ _ _ _ _ _ _ _ _ _ Hi Hj with "Hfn Hread Hsource").
     iIntros "Hsource". rewrite /ul_route.
-    destruct (ul_whole i (Z.min j (character_count s)) (character_count s)).
+    destruct (ul_whole i (Z.min j (character_count s)) (character_count s)) eqn:Hsame.
     { iDestruct ("Hclose" with "Hsource Hw") as "[Hp Hw]".
       iPoseProof ("Hwhole" $! p x s w with "[$Hp] Hw") as "Hcall"; first done.
       by iEval (rewrite -object_resources_equiv) in "Hcall". }
@@ -59,12 +59,22 @@ Section API.
     have [Hlo Hhi] := ul_inside _ _ _ Hneg Hout.
     iApply (ul_load _ _ _ _ _ _ _ _ Htext Hsize Hlo Hhi with "Hentries Hsource").
     iIntros "[Hspan Hback]".
-    iPoseProof ("Hbuilder" $! (ul_start p input i) (ui_share input) (ul_slice s i j) w
-      with "[] [] [] Hspan Hw") as "Hcall".
-    - by iPureIntro; apply ul_fits.
-    - by iPureIntro; apply ul_sized_span.
-    - by iPureIntro; apply ul_aligned_start.
-    - iApply (ul_consume_mono with "Hcall"). iIntros (v) "[Hspan Hpost]".
-      by iApply (ul_return with "Hclose (Hback Hspan) Hpost").
+    iSpecialize ("Hbuilder" with "[] Hspan Hw").
+    { iPureIntro. exact (conj Hlo (conj Hhi Hsame)). }
+    iApply (ul_consume_mono with "Hbuilder"). iIntros (v) "[Hspan Hpost]".
+    by iApply (ul_return with "Hclose (Hback Hspan) Hpost").
+  Qed.
+
+  Theorem wp_substring_api e api links :
+    fntbl_entry api (ul_body e) -∗
+    fntbl_entry (ul_length e) ContainerCode.impl_PyUnicode_GET_LENGTH -∗
+    ul_rows model runtime receiver owned e links -∗
+    from_object_spec model runtime receiver owned (ul_same e) -∗
+    ul_errors e -∗ ul_empty_result e -∗
+    substring_spec model runtime receiver owned api.
+  Proof.
+    iIntros "Hfn Hlen Hrows Hwhole Hbad Hempty".
+    iPoseProof (ul_ranges_of_rows with "Hrows") as "Hranges".
+    by iApply (wp_substring_ranges with "Hfn Hlen Hranges Hwhole Hbad Hempty").
   Qed.
 End API.
