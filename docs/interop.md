@@ -765,3 +765,29 @@ pairs above. The [component proof](../implementations/cpython/CheckCall.v)
 handles physical thread state separately. A native extension that
 violates its return convention would need the diagnostic branches
 and a different contract at the callback boundary.
+
+#### Reading the current thread from TLS
+
+[ThreadInstance.v](../implementations/cpython/ThreadInstance.v)
+installs the generated `_PyThreadState_GET` alongside both vector
+helpers. The translated TLS cell is at 832 and contains the address
+of the current thread. [NativeLend.v](../theories/CAPI/NativeLend.v)
+and [ThreadSupply.v](../implementations/cpython/ThreadSupply.v)
+prove that the cell and its read lock count survive entry to the
+relay and wrapper. Each wrapper reads the pointer before calling
+the dispatcher. This is a sequential model of the TLS slot.
+
+Even a function with no arguments or locals can enter Caesium’s
+`AllocFailed` loop. [NativeSteps.v](../theories/CAPI/NativeSteps.v)
+handles that branch in the safety proof. [NativeRuns.v](../theories/CAPI/NativeRuns.v)
+rules out a finite exit from the loop under any caller context.
+The successful call uses no extra argument or local slots.
+
+[DispatchProfile.v](../implementations/cpython/DispatchProfile.v)
+shares the nested execution and proof transfer across installations.
+Each configuration supplies the installed functions and initial
+storage, a checked run of Echo, and space for suspended frames.
+[ThreadAgreement.v](../implementations/cpython/ThreadAgreement.v)
+proves `install_thread` under the same bound as the result checker,
+transfers the Python caller’s postcondition in `python_to_thread`,
+and checks both outcomes through 1000 alternating calls.

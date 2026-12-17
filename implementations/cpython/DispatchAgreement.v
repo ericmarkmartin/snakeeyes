@@ -5,7 +5,7 @@ From SnakeEyes.Palladium Require Import StackWP StackRuns StackObservation
   StackGraph CallbackFrames NestedCalls NestedGraph NestedFrames.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import NestedAgreement NestedInstance NestedRuns StackAgreement
-  FramedAgreement DispatchHeap DispatchInstance DispatchRealization.
+  FramedAgreement DispatchHeap DispatchInstance DispatchRealization DispatchProfile.
 
 Local Open Scope nat_scope.
 
@@ -16,6 +16,20 @@ Definition fits_linked (checker mask : bool) depth (fails : bool) :=
 
 Definition fits_vector := fits_linked false.
 Definition fits_dispatch := fits_vector false.
+
+Definition linked_profile checker mask : dispatch_profile (linked_table checker mask) :=
+  {| profile_link := linked_installation checker mask;
+     profile_leaf := vector_end checker (linked_table checker mask);
+     profile_steps := linked_leaf checker mask;
+     profile_reserve := λ k, vector_reserve checker (linked_table checker mask) k eq_refl |}.
+
+Lemma linked_fits checker mask depth fails :
+  fits_linked checker mask depth fails ->
+  fits_profile (linked_table checker mask) depth fails.
+Proof.
+  unfold fits_profile, fits_linked. rewrite helper_temporary.
+  unfold call_space. destruct checker, mask, fails; lia.
+Qed.
 
 Section Agreement.
   Variable checker mask : bool.
@@ -31,28 +45,14 @@ Section Agreement.
 
   Theorem linked_projection r u :
     low r u -> source_run depth fails r ∧ u.1 = (tt,log) ∧ observe r (u,pending r).
-  Proof.
-    intros Hrun.
-    have Hobs := stack_observe _ _ _ _ _ _ (linked_safe checker mask depth fails direct log) Hrun.
-    destruct (observable _ _ _ _ _ _ _ _ Hobs) as (Hr & _ & Hlog). by split_and!.
-  Qed.
+  Proof. exact (profile_projection _ (linked_profile checker mask) _ _ _ _ r u). Qed.
 
   Theorem linked_agreement :
     fits_linked checker mask depth fails ->
     ∀ r, source_run depth fails r <-> ∃ τ, low r ((tt,log),τ).
   Proof.
-    intros Hroom r. split.
-    - intros Hr. apply source_exact in Hr as ->.
-      have Hlimit : (8192 + 16 * (helper_space dispatch_sites (linked_table checker mask) +
-          call_space 6 depth fails)%nat ≤ max_alloc_end)%Z.
-      { rewrite helper_temporary. unfold fits_linked in Hroom. unfold call_space.
-        destruct checker, mask, fails; lia. }
-      destruct (reaches_dispatch depth fails handles symbols_here dispatch_sites
-        (slot_choice direct) (linked_table checker mask) 1 nested_tail (linked_installation checker mask direct) log
-        (vector_end checker (linked_table checker mask)) (λ _, linked_leaf checker mask)
-        (vector_reserve checker (linked_table checker mask) _ eq_refl Hlimit)) as (τ & Hrun & _).
-      by exists τ.
-    - intros [τ Hrun]. exact (proj1 (linked_projection _ _ Hrun)).
+    intros H. exact (profile_agreement _ (linked_profile checker mask) _ _ direct _
+      (linked_fits _ _ _ _ H)).
   Qed.
 
   Variable use_python : PythonCallbacks.policy unit nat.
@@ -63,7 +63,7 @@ Section Agreement.
     adequate (Λ:=stack_language target) NotStuck top initial
       (λ r s, P r (tt,s.2) ∧ observe r s).
   Proof.
-    intros H. exact (transfer_framed _ _ _ _ _ _ _ H (linked_safe checker mask depth fails direct log)).
+    exact (profile_replacement _ (linked_profile checker mask) depth fails direct log use_python P).
   Qed.
 
   Theorem linked_exits :

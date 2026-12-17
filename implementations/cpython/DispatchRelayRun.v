@@ -6,7 +6,7 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativePa
   NativeCapacity NativeAvailability.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions.
 From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchStorage
-  DispatchLink DispatchRelayWP MaskService ReplyService.
+  DispatchLink DispatchRelayWP MaskService ReplyService ThreadSupply.
 
 Section Relay.
   Context {W Id Frame A B : Type}.
@@ -67,8 +67,8 @@ Section Relay.
     apply (enter_frame_run choose python ptr launch imports fallback (ret a b)
       (invoke_at syms) (wrapper sites) [object_value ptr x] (entry_state σ hs) [d] [l] ht
       w None r (u,τ) Hwrap Hv (wrapper_storage sites _ _ _ _ _ Hlocals)).
-    apply (thru _ _ _ _ _ _ _ _ (wrapper_prefix imports sites w (ret a b)
-      _ (entry_state σ hs) _ _ _ Hget (current_effect ptr c pick w) Hlocals)).
+    apply (thru _ _ _ _ _ _ _ _ (thread_wrapper ptr c pick w (ret a b)
+      _ _ _ σ a b hs d l ht Hget Hpair Hlocals)).
     apply Hresume.
     apply (run_reduction choose python ptr launch imports fallback (ret a b)
       _ _ _ _ u (pending r) _ _ (close_reduction _ (exit_value ptr r) _ _ Hinner)).

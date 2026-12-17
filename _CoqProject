@@ -5947,6 +5947,7 @@ implementations/cpython/DispatchInstance.v
 implementations/cpython/DispatchRelayRun.v
 implementations/cpython/DispatchSpace.v
 implementations/cpython/DispatchRealization.v
+implementations/cpython/DispatchProfile.v
 implementations/cpython/DispatchAgreement.v
 implementations/cpython/MaskAdequacy.v
 implementations/cpython/MaskArithmetic.v
@@ -5997,3 +5998,5 @@ implementations/cpython/UnicodeSliceUnits.v
 implementations/cpython/UnicodeSliceBounded.v
 implementations/cpython/UnicodeUnitClients.v
 implementations/cpython/ThreadSupply.v
+implementations/cpython/ThreadInstance.v
+implementations/cpython/ThreadAgreement.v

@@ -37,6 +37,16 @@ Proof.
   exact (activated_valid _ _ _ (alloc_new_blocks_invariant _ _ _ _ _ Ha Hbase) Ha').
 Qed.
 
+Lemma awaiting_link ptr syms c pick start n tail σ next :
+  dispatch_installation ptr syms c pick start n tail -> awaiting start σ next ->
+  full_link syms c pick σ.
+Proof.
+  intros Hlink [Htable Hact].
+  have Hinv := awaiting_valid _ _ _ _ _ _ _ _ _ Hlink (awaiting_empty start).
+  exact (full_link_grows _ _ _ _ _ Htable
+    (proj1 (activated_extends _ _ _ Hinv Hact)) (relay_installation _ _ _ _ _ _ _ Hlink)).
+Qed.
+
 Lemma missing_ready ptr syms c pick start n tail σ next :
   dispatch_installation ptr syms c pick start n tail -> awaiting start σ next ->
   test_ready ptr c (Raised 7) σ.

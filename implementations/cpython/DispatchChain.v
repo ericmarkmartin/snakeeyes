@@ -48,9 +48,7 @@ Section Calls.
   Proof.
     intros Hinner σ outer Hsaved. iIntros "Ht Hr".
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ Hlink Hsaved.
-    have Hcode : full_link syms c pick σ.
-    { unfold full_link, dispatch_link, mask_link, reply_link. rewrite (proj1 Hsaved).
-      exact (relay_installation _ _ _ _ _ _ _ Hlink). }
+    have Hcode := awaiting_link _ _ _ _ _ _ _ _ _ Hlink Hsaved.
     iApply (wp_dispatched_relay choose python ptr syms c pick fallback δ 10 x w σ _
       eq_refl Hcode Hvalid with "Ht").
     iIntros (h inner Hnew) "Ht".

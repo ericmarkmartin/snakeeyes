@@ -10,12 +10,23 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativePa
   NativeLocals NativeSteps NativeInitialize NativeLocalsWP NativeWP NativePairWP
   NativeStackStorage NativeActivation NativeAvailability.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions RelayWP.
-From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchLink DispatchWP ReplyService ReplyCall.
+From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchLink DispatchWP ReplyService ReplyCall
+  ThreadSupply MaskService.
 
 Definition full_link {W Id} syms c (pick : W -> Id -> option addr) σ :=
   σ.(st_fntbl) !! relay_at syms = Some (method_body syms Relay) ∧
   σ.(st_fntbl) !! invoke_at syms = Some (wrapper (public_sites c)) ∧
-  σ.(st_fntbl) !! get_at (public_sites c) = None ∧ dispatch_link c pick σ.
+  thread_link (public_sites c) σ ∧ dispatch_link c pick σ.
+
+Lemma full_link_grows {W Id} syms c (pick : W -> Id -> option addr) σ τ :
+  τ.(st_fntbl) = σ.(st_fntbl) -> σ.(st_heap).(hs_heap) ⊆ τ.(st_heap).(hs_heap) ->
+  full_link syms c pick σ -> full_link syms c pick τ.
+Proof.
+  intros Htable Hmore (Hrelay & Hwrap & Hget & Hvector).
+  split; first by rewrite Htable. split; first by rewrite Htable.
+  split; first exact (thread_link_grows _ _ _ Htable Hmore Hget).
+  by unfold dispatch_link, mask_link, reply_link; rewrite Htable.
+Qed.
 
 Definition outer_returns syms c a b d l : return_rule :=
   λ φ, after_release (wrapper_frame (public_sites c) d l)
@@ -89,8 +100,8 @@ Section Relay.
     iIntros (args locals ht Hstorage) "Ht".
     destruct (local_frame (wrapper sites) (entry_state σ hs) args locals (object x) ht
       eq_refl eq_refl Hstorage) as (d & l & -> & -> & Hlocal).
-    iApply (thru _ _ _ _ _ _ _ _ (wrapper_prefix imports sites w (ret a b)
-      _ (entry_state σ hs) _ _ _ Hget (current_effect ptr c pick w) Hlocal) with "Ht").
+    iApply (thru _ _ _ _ _ _ _ _ (thread_wrapper ptr c pick w (ret a b)
+      _ _ _ σ a b hs d l ht Hget Hpair Hlocal) with "Ht").
     iIntros "Ht".
     pose (mid := entry_state σ (initialized sites ht l)).
     pose (outer := outer_returns syms c a b d l).

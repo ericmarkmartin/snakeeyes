@@ -100,9 +100,7 @@ Section Realization.
     intros Hinner σ next Hsaved Hspace.
     pose (arg := address_of ptr x).
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ link Hsaved.
-    have Hcode : full_link syms c pick σ.
-    { unfold full_link, dispatch_link, mask_link, reply_link. rewrite (proj1 Hsaved).
-      exact (relay_installation _ _ _ _ _ _ _ link). }
+    have Hcode := awaiting_link _ _ _ _ _ _ _ _ _ link Hsaved.
     have Hfit : reserve start target.(st_heap) σ (6+(pad+k)).
     { replace (6+(pad+k)) with (pad+(6+k)) by lia. exact Hspace. }
     destruct (reserve_arguments _ _ code NULL_loc arg _ (5+(pad+k)) eq_refl Hfit)
