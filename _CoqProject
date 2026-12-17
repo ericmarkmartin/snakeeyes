@@ -2063,6 +2063,7 @@ theories/Palladium/ConditionalPath.v
 theories/Palladium/ConditionalPlan.v
 theories/Palladium/ConditionalSlots.v
 theories/Palladium/ConditionalTruth.v
+theories/Palladium/ContextAgreement.v
 theories/Palladium/Correspondence.v
 theories/Palladium/Counterexamples.v
 theories/Palladium/Decision.v
@@ -2139,6 +2140,8 @@ theories/Palladium/ExpressionBoundary.v
 theories/Palladium/ExpressionCallWP.v
 theories/Palladium/ExpressionCalls.v
 theories/Palladium/ExpressionCompiler.v
+theories/Palladium/ExpressionContext.v
+theories/Palladium/ExpressionDepth.v
 theories/Palladium/ExpressionDispatch.v
 theories/Palladium/ExpressionEcho.v
 theories/Palladium/ExpressionEffects.v
@@ -2164,9 +2167,11 @@ theories/Palladium/ExpressionLower.v
 theories/Palladium/ExpressionMachine.v
 theories/Palladium/ExpressionNest.v
 theories/Palladium/ExpressionObservations.v
+theories/Palladium/ExpressionOperandFrame.v
 theories/Palladium/ExpressionOwnership.v
 theories/Palladium/ExpressionProduct.v
 theories/Palladium/ExpressionProgress.v
+theories/Palladium/ExpressionReach.v
 theories/Palladium/ExpressionRebinding.v
 theories/Palladium/ExpressionRefinement.v
 theories/Palladium/ExpressionRelay.v
@@ -2288,11 +2293,15 @@ theories/Palladium/FutureProof.v
 theories/Palladium/FutureRuns.v
 theories/Palladium/FutureStack.v
 theories/Palladium/GetattrCases.v
+theories/Palladium/GetattrContext.v
 theories/Palladium/GetattrDefault.v
 theories/Palladium/GetattrFallback.v
 theories/Palladium/GetattrFallbackSafety.v
 theories/Palladium/GetattrGuard.v
 theories/Palladium/GetattrModel.v
+theories/Palladium/GetattrNested.v
+theories/Palladium/GetattrNestedResults.v
+theories/Palladium/GetattrNestedSafety.v
 theories/Palladium/GetattrSafety.v
 theories/Palladium/GetattrSource.v
 theories/Palladium/GetattrSuppressed.v

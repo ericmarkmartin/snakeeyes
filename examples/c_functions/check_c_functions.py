@@ -1858,6 +1858,14 @@ def read_default(x, make_default, key):
     return target(x, key, make_default())
 
 
+def read_nested(x, fetch):
+    return target(target(x, fetch()), target(x, fetch()))
+
+
+def read_both_as_builtin(x, fetch):
+    return target(getattr(x, fetch()), getattr(x, fetch()))
+
+
 def read_alias(x, key):
     return target(x, key, x)
 
@@ -1907,6 +1915,27 @@ def check_getattr():
         assert read_dynamic(x, fetch) is answer
         assert events == ["getter", "shadow"]
 
+        target = getattr
+        events.clear()
+        if answer is trigger:
+            assert read_nested(x, fetch) is x
+            assert events == ["getter", "getter", "getter", "shadow", "getter"]
+            target = getattr
+            events.clear()
+            try:
+                read_both_as_builtin(x, fetch)
+            except TypeError:
+                assert events == ["getter"] * 4
+            else:
+                raise AssertionError("the second call must see the new target")
+        else:
+            try:
+                read_nested(x, fetch)
+            except TypeError:
+                assert events == ["getter"]
+            else:
+                raise AssertionError("an invalid inner name did not abort the call")
+
         for key in (trigger, "target", x):
             target = getattr
             events.clear()
@@ -1924,6 +1953,7 @@ def check_getattr():
     # for suppression. Evaluating the default can raise the same error.
     for failure in (AttributeError(), ValueError()):
         for client, args in [(read_dynamic, (x, fetch)),
+                             (read_nested, (x, fetch)),
                              (read_default, (x, fetch, "target")),
                              (read_alias, (x, trigger))]:
             target = getattr

@@ -31,7 +31,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Follow a bound method through argument evaluation | [Holding a bound method through a class edit](#holding-a-bound-method-through-a-class-edit) |
 | Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call), [global rebinding](#rebinding-a-global-during-argument-evaluation) and [saving a call result](#saving-a-call-result-in-a-local) |
 | Retry a call after the callback changes a global | [Native reentry](#changing-a-global-during-native-reentry) and [the one-shot handler](#clearing-an-exception-and-retrying-a-call) |
-| Check a saved builtin before reading an attribute | [Calling getattr through an alias](#calling-getattr-through-an-alias) |
+| Check a saved builtin before reading an attribute | [Calling getattr through an alias](#calling-getattr-through-an-alias) and [reusing a proof inside another call](#reusing-a-proof-inside-another-call) |
 | Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
 | Compare `with x` to `with x.field` | [Checking the manager expression](#checking-the-manager-expression) |
@@ -1862,6 +1862,52 @@ These expression proofs treat each invocation as an abstract runtime
 operation. The [CPython tests](../examples/c_functions/check_c_functions.py)
 exercise the same cases with a native Echo. They also check that
 `ValueError` from a descriptor propagates through the default form.
+
+### Reusing a proof inside another call
+
+```python
+def nested(x, fetch):
+    return target(target(x, fetch()), target(x, fetch()))
+```
+
+With the same module as above, two calls with identical source text
+need different proofs. The outer call and the first argument save
+object 5 before the first `fetch()` runs. That call changes `target`
+to object 8. The first argument still uses the builtin and yields
+`x`. The second argument looks up object 8 and returns the string
+`"trigger"`. The saved outer builtin therefore reads `x.trigger`.
+[Replacing both inner calls](../theories/Palladium/GetattrNestedResults.v)
+would pass `x` as the name and raise `TypeError`.
+
+[ExpressionContext.v](../theories/Palladium/ExpressionContext.v)
+describes a single position in an expression. Its `Site.reaches`
+predicate follows the [successful prefix](../theories/Palladium/ExpressionReach.v)
+to that position. For a positional argument this includes the callee
+and every previous argument. If a prefix raises, the skipped position
+needs no guard evidence. `Site.substitute` lifts an equivalence at
+the reachable worlds through the surrounding expression, preserving
+possible executions and universal safety.
+
+The [getattr rule](../theories/Palladium/GetattrContext.v) uses a
+callee with a known identity and no visible lookup effects. It checks
+the guard in the world after both argument expressions run.
+[GetattrNested.v](../theories/Palladium/GetattrNested.v) uses this
+rule twice to derive a summary for the example. The
+[machine theorem](../theories/Palladium/ContextAgreement.v) applies
+the summary to the original guarded instructions, which still evaluate
+and retain every callable. It gives no permission to drop a hidden
+reference early.
+
+[ExpressionOperandFrame.v](../theories/Palladium/ExpressionOperandFrame.v)
+gives the corresponding Iris rule for a private root ledger.
+`subexpression_frame` applies an ordinary expression proof above
+arbitrary earlier operands. The [depth theorem](../theories/Palladium/ExpressionDepth.v)
+shows that lowered code can only consume operands it produced.
+On success the continuation receives the new result above the saved
+operands. A pending exception skips the continuation.
+[GetattrNestedSafety.v](../theories/Palladium/GetattrNestedSafety.v)
+applies the existing two-argument proof at both sites, with different
+saved operands, and proves safety from the initialized graph.
 
 ### Why recursive calls require two checks
 
