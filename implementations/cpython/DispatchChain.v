@@ -9,7 +9,7 @@ From SnakeEyes.Palladium Require Import Language Execution Binding StackWP Calle
 From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativeActivation NativeContinuation.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection NestedExecution.
 From SnakeEyes.CPython Require Import VectorServices DispatchLink DispatchRelayWP
-  NestedStack DispatchBinding.
+  NestedStack DispatchBinding MaskService.
 
 Local Open Scope nat_scope.
 
@@ -49,7 +49,7 @@ Section Calls.
     intros Hinner σ outer Hsaved. iIntros "Ht Hr".
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ Hlink Hsaved.
     have Hcode : full_link syms c pick σ.
-    { unfold full_link, dispatch_link. rewrite (proj1 Hsaved).
+    { unfold full_link, dispatch_link, mask_link. rewrite (proj1 Hsaved).
       exact (relay_installation _ _ _ _ _ _ _ Hlink). }
     iApply (wp_dispatched_relay choose python ptr syms c pick fallback δ 10 x w σ _
       eq_refl Hcode Hvalid with "Ht").

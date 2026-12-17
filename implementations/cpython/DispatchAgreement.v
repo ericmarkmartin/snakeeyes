@@ -5,83 +5,114 @@ From SnakeEyes.Palladium Require Import StackWP StackRuns StackObservation
   StackGraph CallbackFrames NestedCalls NestedGraph NestedFrames.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import NestedAgreement NestedInstance NestedRuns StackAgreement
-  FramedAgreement DispatchInstance DispatchRealization.
+  FramedAgreement MaskService DispatchInstance DispatchRealization.
 
 Local Open Scope nat_scope.
 
 (* Space above the separately checked Echo leaf. Each relay uses
    96 bytes. On failure the last relay invokes the missing callable. *)
-Definition fits_dispatch depth (fails : bool) :=
-  (8192 + 96 * (if fails then S (S depth) else S depth) ≤ max_alloc_end)%Z.
+Definition fits_vector (mask : bool) depth (fails : bool) :=
+  ((if mask then 8208 else 8192) + 96 * (if fails then S (S depth) else S depth) ≤ max_alloc_end)%Z.
+
+Definition fits_dispatch := fits_vector false.
 
 Section Agreement.
+  Variable mask : bool.
   Variable depth : nat.
   Variable fails : bool.
   Variable direct : routes.
   Variable log : list nat.
   Local Notation target := (routed_program depth fails direct).
   Local Notation top := (Dispatching 13 [10;thunk_id depth] []).
-  Local Notation initial := (((tt,log),routed_start),None).
+  Local Notation initial := (((tt,log),vector_table mask),None).
   Local Notation low := (stack_terminates target top initial).
   Local Notation observe := (observation depth fails handles 1 nested_tail log).
 
-  Theorem routed_projection r u :
+  Theorem vector_projection r u :
     low r u -> source_run depth fails r ∧ u.1 = (tt,log) ∧ observe r (u,pending r).
   Proof.
     intros Hrun.
-    have Hobs := stack_observe _ _ _ _ _ _ (routed_safe depth fails direct log) Hrun.
+    have Hobs := stack_observe _ _ _ _ _ _ (vector_safe mask depth fails direct log) Hrun.
     destruct (observable _ _ _ _ _ _ _ _ Hobs) as (Hr & _ & Hlog). by split_and!.
   Qed.
 
-  Theorem routed_agreement :
-    fits_dispatch depth fails ->
+  Theorem vector_agreement :
+    fits_vector mask depth fails ->
     ∀ r, source_run depth fails r <-> ∃ τ, low r ((tt,log),τ).
   Proof.
     intros Hroom r. split.
     - intros Hr. apply source_exact in Hr as ->.
-      have Hlimit : (8192 + 16 * call_space 6 depth fails ≤ max_alloc_end)%Z.
-      { unfold fits_dispatch in Hroom. unfold call_space. destruct fails; lia. }
+      have Hlimit : (8192 + 16 * (mask_space dispatch_sites (vector_table mask) +
+          call_space 6 depth fails)%nat ≤ max_alloc_end)%Z.
+      { rewrite vector_temporary. unfold fits_vector in Hroom. unfold call_space.
+        destruct mask, fails; lia. }
       destruct (reaches_dispatch depth fails handles symbols_here dispatch_sites
-        (slot_choice direct) routed_start 1 nested_tail (routed_link direct) log
-        (leaf_end routed_start) (λ _, routed_leaf)
-        (reserve_at_start routed_start _ eq_refl Hlimit)) as (τ & Hrun & _).
+        (slot_choice direct) (vector_table mask) 1 nested_tail (vector_link mask direct) log
+        (leaf_end (vector_table mask)) (λ _, vector_leaf mask)
+        (reserve_at_start (vector_table mask) _ eq_refl Hlimit)) as (τ & Hrun & _).
       by exists τ.
-    - intros [τ Hrun]. exact (proj1 (routed_projection _ _ Hrun)).
+    - intros [τ Hrun]. exact (proj1 (vector_projection _ _ Hrun)).
   Qed.
 
   Variable use_python : PythonCallbacks.policy unit nat.
   Local Notation source := (framed_program depth fails use_python).
 
-  Theorem routed_replacement P :
+  Theorem vector_replacement P :
     adequate (Λ:=stack_language source) NotStuck top (tt,None) P ->
     adequate (Λ:=stack_language target) NotStuck top initial
       (λ r s, P r (tt,s.2) ∧ observe r s).
   Proof.
-    intros H. exact (transfer_framed _ _ _ _ _ _ _ H (routed_safe depth fails direct log)).
+    intros H. exact (transfer_framed _ _ _ _ _ _ _ H (vector_safe mask depth fails direct log)).
   Qed.
 
-  Theorem routed_exits :
-    fits_dispatch depth fails ->
+  Theorem vector_exits :
+    fits_vector mask depth fails ->
     ∀ r, stack_terminates source top (tt,None) r tt <-> ∃ τ, low r ((tt,log),τ).
   Proof.
-    intros Hroom r. rewrite -(routed_agreement Hroom r) source_exact. apply framed_returns.
+    intros Hroom r. rewrite -(vector_agreement Hroom r) source_exact. apply framed_returns.
   Qed.
 End Agreement.
 
-Corollary python_to_vector depth fails direct :
+Definition routed_projection := vector_projection false.
+Definition routed_agreement := vector_agreement false.
+Definition routed_replacement := vector_replacement false.
+Definition routed_exits := vector_exits false.
+
+Corollary python_to_table mask depth fails direct :
   adequate (Λ:=stack_language (routed_program depth fails direct)) NotStuck
-    (Dispatching 13 [10;thunk_id depth] []) (((tt,[]),routed_start),None)
+    (Dispatching 13 [10;thunk_id depth] []) (((tt,[]),vector_table mask),None)
     (λ r s, (r = nested_result fails ∧ s.2 = pending r ∧
         stack_graph_exit (stack_semantics (framed_program depth fails PythonCallbacks.all))
           (nest_heap depth) 13 [10;thunk_id depth] tt r tt) ∧
       observation depth fails handles 1 nested_tail [] r s).
-Proof. exact (routed_replacement _ _ _ _ _ _ (framed_safe depth fails PythonCallbacks.all)). Qed.
+Proof. exact (vector_replacement mask _ _ _ _ _ _ (framed_safe depth fails PythonCallbacks.all)). Qed.
+
+Definition python_to_vector := python_to_table false.
+
+(* The concrete histories can differ. The helper adds one retired
+   allocation for each fallback. Only the result and visible world
+   are compared here. *)
+Theorem install_mask depth fails direct log :
+  fits_vector true depth fails ->
+  let p := routed_program depth fails direct in
+  let top := Dispatching 13 [10;thunk_id depth] [] in
+  ∀ r, (∃ τ, stack_terminates p top (((tt,log),routed_start),None) r ((tt,log),τ)) <->
+       (∃ τ, stack_terminates p top (((tt,log),masked_start),None) r ((tt,log),τ)).
+Proof.
+  intros Hbound p top r.
+  have Hroom : fits_vector false depth fails.
+  { unfold fits_vector in Hbound |- *. destruct fails; lia. }
+  exact (iff_trans (iff_sym (vector_agreement false depth fails direct log Hroom r))
+    (vector_agreement true depth fails direct log Hbound r)).
+Qed.
 
 (* Adjacent thunk identifiers have opposite parity. The same chain
    therefore uses direct calls and the slower fallback route. *)
-Example alternating_exits (fails : bool) r :
+Example alternating_tables (mask fails : bool) r :
   stack_terminates (framed_program 1000 fails PythonCallbacks.all)
     (Dispatching 13 [10;thunk_id 1000] []) (tt,None) r tt <->
   ∃ τ, stack_terminates (routed_program 1000 fails (λ _ x, Nat.even x))
-    (Dispatching 13 [10;thunk_id 1000] []) (((tt,[]),routed_start),None) r ((tt,[]),τ).
-Proof. apply routed_exits. by destruct fails; vm_compute. Qed.
+    (Dispatching 13 [10;thunk_id 1000] []) (((tt,[]),vector_table mask),None) r ((tt,[]),τ).
+Proof. apply vector_exits. by destruct mask, fails; vm_compute. Qed.
+
+Definition alternating_exits := alternating_tables false.

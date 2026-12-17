@@ -9,7 +9,7 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativePair NativeIn
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection.
 From SnakeEyes.CPython Require Import EchoAdequacy NoArgsSteps VectorServices DispatchStorage
   DispatchReserve DispatchLink DispatchRelayWP DispatchRelayRun DispatchSpace DispatchBinding
-  NestedRuns.
+  NestedRuns MaskService MaskCall.
 
 Local Open Scope nat_scope.
 
@@ -39,7 +39,8 @@ Section Realization.
   Local Notation object := (address_of ptr 11).
 
   Variable target : state.
-  Local Notation enough := (reserve start target.(st_heap)).
+  Local Notation pad := (mask_space c start).
+  Local Notation enough := (λ σ k, reserve start target.(st_heap) σ (pad + k)).
   Local Notation echo := (invoke_c (echo_at syms) (pair_values NULL_loc object)).
   Hypothesis leaf :
     fails = false -> advances echo start (of_val (val_of_loc object)) target.
@@ -84,28 +85,39 @@ Section Realization.
     pose (arg := address_of ptr x).
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ link Hsaved.
     have Hcode : full_link syms c pick σ.
-    { unfold full_link, dispatch_link. rewrite (proj1 Hsaved).
+    { unfold full_link, dispatch_link, mask_link. rewrite (proj1 Hsaved).
       exact (relay_installation _ _ _ _ _ _ _ link). }
-    destruct (reserve_arguments _ _ code NULL_loc arg _ (5+k) eq_refl Hspace)
+    have Hfit : reserve start target.(st_heap) σ (6+(pad+k)).
+    { replace (6+(pad+k)) with (pad+(6+k)) by lia. exact Hspace. }
+    destruct (reserve_arguments _ _ code NULL_loc arg _ (5+(pad+k)) eq_refl Hfit)
       as (a & b & hs & Hpair & Hmore).
-    destruct (reserve_local _ _ _ (4+k) (dispatch_thread c) arg Hmore)
+    destruct (reserve_local _ _ _ (4+(pad+k)) (dispatch_thread c) arg Hmore)
       as (d & l & ht & Hlocals & Havailable).
     have Hwritten := local_written _ _ _ _ (dispatch_thread c) _ Hlocals.
     have Houter := wrapper_activation syms c σ a b hs d l arg _ Hpair Hwritten.
     have Hv := activated_valid _ _ _ Hvalid Houter.
     pose (inner := entry_state σ (initialized (public_sites c) ht l)).
-    destruct (reserve_dispatch _ _ c arg (pick w x) inner k Havailable)
+    destruct (reserve_dispatch _ _ c arg (pick w x) inner (pad+k) Havailable)
       as (cells & h & Hl & Hframe & Hroom).
-    have [_ Hactivate] := protect_dispatch c arg cells (pick w x) inner h Hv Hl Hframe.
-    have Hfull : awaiting start (entry_state inner (dispatcher_heap cells (pick w x) h))
+    have Hmask : mask_link c inner.
+    { by destruct Hcode as (_ & _ & _ & _ & _ & Hmask & _). }
+    have Hpad : mask_space c inner = pad.
+    { unfold mask_space, inner. cbn [entry_state st_fntbl]. by rewrite (proj1 Hsaved). }
+    rewrite -Hpad in Hroom.
+    destruct (prepare_mask _ _ c inner cells (pick w x) h k Hmask Hroom)
+      as (current & Hreceipt & Hremaining).
+    rewrite Hpad in Hremaining.
+    have [_ Hactivate] := masked_frame c inner arg cells (pick w x) h current
+      Hmask Hreceipt Hv Hl Hframe.
+    have Hfull : awaiting start (entry_state inner (callback_heap cells (pick w x) current))
       (λ φ, dispatch_reply c arg cells (pick w x) (outer_returns syms c a b d l (next φ))).
     { split; first exact (proj1 Hsaved).
       exact (compose_activation _ _ _ _ _ (proj2 Hsaved)
         (compose_activation _ _ _ _ _ Houter Hactivate)). }
-    destruct (Hinner _ _ Hfull Hroom) as (mid & Hrun & Hmid & Hreturn).
+    destruct (Hinner _ _ Hfull Hremaining) as (mid & Hrun & Hmid & Hreturn).
     destruct (run_dispatched_relay choose python ptr syms c pick fallback
-      10 x w σ a b hs d l ht cells h result w mid (next leaf_post) (exit_value ptr result)
-      eq_refl Hcode Hpair Hlocals Hv Hl Hframe Hrun (eq_trans Hmid (eq_sym (proj1 Hsaved)))
+      10 x w σ a b hs d l ht cells h current result w mid (next leaf_post) (exit_value ptr result)
+      eq_refl Hcode Hpair Hlocals Hv Hl Hframe Hreceipt Hrun (eq_trans Hmid (eq_sym (proj1 Hsaved)))
       Hreturn) as (τ & Hcall & Hτ & Hpost).
     exists τ. split; first done. split; last done. by rewrite Hτ (proj1 Hsaved).
   Qed.

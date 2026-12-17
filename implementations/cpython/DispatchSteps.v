@@ -21,6 +21,15 @@ Definition ds_destination c (slot : option addr) := default (fallback_at c) slot
 Definition ds_values_at c p (slot : option addr) :=
   match slot with Some _ => fast_values p | None => slow_values c p end.
 
+Definition ds_mask c d K := ds_assign c d (IntOp i64) (ds_count d) (ds_tail c d) K.
+Definition ds_invoke c p d K slot :=
+  plug (ds_resume c d K slot) (invoke_c (ds_destination c slot) (ds_values_at c p slot)).
+Definition ds_cut c p d K (slot : option addr) :=
+  match slot with
+  | Some _ => ds_invoke c p d K slot
+  | None => plug (ds_mask c d K) (invoke_c (mask_at c) [i2v 0 u64])
+  end.
+
 Section Steps.
   Context {W Id : Type}.
   Variable ptr : pointers Id.
@@ -69,18 +78,17 @@ Section Steps.
     by destruct (slot_empty slot).
   Qed.
 
-  (* Stop immediately before the external call. In particular no
-     result, indicator or final heap is assumed in these steps. *)
-  Theorem dispatcher_steps σ h :
-    σ.(st_fntbl) !! lookup_at c = None -> σ.(st_fntbl) !! mask_at c = None ->
+  (* On the fallback branch stop before masking the count. The
+     helper may run in the current table and leave new records. *)
+  Theorem dispatcher_cut σ h :
+    σ.(st_fntbl) !! lookup_at c = None ->
     dispatch_layout d -> dispatch_inputs c p d slot h ->
     steps (plug K (start rf)) (entry_state σ h)
-      (plug (ds_resume c d K slot) (invoke_c (ds_destination c slot) (ds_values_at c p slot)))
-      (entry_state σ (dispatcher_heap d slot h)).
+      (ds_cut c p d K slot) (entry_state σ (function_saved d slot h)).
   Proof.
-    intros Hlookup Hmask Hl Hinputs.
+    intros Hlookup Hl Hinputs.
     apply (select_steps _ _ _ _ Hlookup Hl Hinputs).
-    destruct Hinputs as (_ & _ & Ha & Hfn & Hcount & Hslow).
+    destruct Hinputs as (_ & _ & Ha & Hfn & _).
     destruct slot as [a|] eqn:Hslot.
     - pose (mid := entry_state σ (function_saved d (Some a) h)).
       refine (DoStep _ _ _ K _ _ _ _ _ _ (ds_skip c d mid) _).
@@ -99,12 +107,21 @@ Section Steps.
       refine (read_value_in _ _ _ (call_argument (mask_at c) store) (IntOp u64)
         (ds_flags d) (i2v 0 u64) 0 mid _ _ eq_refl Hflags
         (mem_cast_id_int _ _ _ (i2v_bool_Some false u64)) Hraw _).
-      refine (DoImport _ _ _ store _ _ mid _ _ _ Hmask (mask_effect ptr c lookup_slot w) _).
-      refine (write_in _ _ _ K rf (IntOp i64) (ds_count d) poison_ptr (i2v 0 i64)
-        (ds_tail c d) mid _ _ Hc eq_refl eq_refl Hcount _).
-      destruct (Hslow eq_refl) as [Hargs Hn].
-      refine (load_arguments _ _ _ (ds_return c d K) (fallback_at c)
-        (entry_state σ (count_saved d first)) _ _ _ _ (slow_arguments _ _ _ _ Hl Hargs Hn) _).
       apply AtRest.
+  Qed.
+
+  Lemma dispatcher_tail σ h current :
+    dispatch_layout d -> dispatch_snapshot c p d None h current ->
+    steps (plug (ds_mask c d K) (of_val (i2v 0 i64))) (entry_state σ current)
+      (ds_invoke c p d K None) (entry_state σ (count_saved d current)).
+  Proof.
+    intros Hl (_ & _ & _ & _ & _ & Hslow).
+    destruct (Hslow eq_refl) as (Hcount & Hargs & Hn).
+    have Hlayout := Hl. destruct Hlayout as (_ & _ & _ & _ & _ & _ & Hc & _).
+    refine (write_in _ _ _ K rf (IntOp i64) (ds_count d) poison_ptr (i2v 0 i64)
+      (ds_tail c d) (entry_state σ current) _ _ Hc eq_refl eq_refl Hcount _).
+    refine (load_arguments _ _ _ (ds_return c d K) (fallback_at c)
+      (entry_state σ (count_saved d current)) _ _ _ _ (slow_arguments _ _ _ _ Hl Hargs Hn) _).
+    apply AtRest.
   Qed.
 End Steps.

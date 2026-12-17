@@ -8,7 +8,7 @@ From SnakeEyes.Palladium Require Import Language Execution Binding StackWP Parti
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeSteps NativeStart NativeLocals
   NativeLocalsWP NativeActivation NativeWP.
 From SnakeEyes.CPython Require Import NoArgsSteps VectorServices DispatchStorage DispatchReserve
-  DispatchLabels DispatchSteps DispatchResume DispatchLink.
+  DispatchLabels DispatchSteps DispatchResume DispatchLink MaskWP.
 
 From SnakeEyes.CAPI Require Export NativeContinuation.
 
@@ -55,15 +55,18 @@ Section Dispatch.
     iIntros (ls locals hs Hframe) "Ht".
     destruct (dispatch_allocated _ _ _ _ _ _ Hframe) as (d & -> & -> & Hl).
     destruct (protect_dispatch c (object x) d (lookup_slot w x) _ _ Hinv Hl Hframe)
-      as [Hpre Hsaved].
-    iApply (thru _ _ _ _ _ _ _ _ (dispatcher_steps ptr c lookup_slot w x d K σ hs
-      Hlookup Hmask Hl Hpre) with "Ht"). iIntros "Ht".
+      as [Hpre _].
+    iApply (thru _ _ _ _ _ _ _ _ (dispatcher_cut ptr c lookup_slot w x d K σ hs
+      Hlookup Hl Hpre) with "Ht"). iIntros "Ht".
+    iApply (wp_to_callback choose python ptr launch c lookup_slot fallback δ
+      K w x _ d σ hs ks Φ Hmask Hinv Hl Hframe with "Ht").
+    iIntros (h Hsaved) "Ht".
     iApply (wp_import choose python ptr launch imports fallback δ
       (ds_resume c d K (lookup_slot w x)) _ _
-      (entry_state σ (dispatcher_heap d (lookup_slot w x) hs))
+      (entry_state σ h)
       _ _ _ _ _ _ Haddr Hservice with "Ht").
     iIntros "Ht". iModIntro.
-    iPoseProof ("Hcall" $! (dispatcher_heap d (lookup_slot w x) hs)
+    iPoseProof ("Hcall" $! h
       (dispatch_reply c (object x) d (lookup_slot w x)) with "[//] Ht") as "Hinvoke".
     iApply "Hinvoke". iIntros (r) "H". iDestruct "H" as ([u mid]) "[Ht H]".
     iDestruct "H" as (φ v [Htable Hreturn]) "Hpost".

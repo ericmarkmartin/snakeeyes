@@ -640,8 +640,8 @@ readable after this write. [DispatchReserve.v](../implementations/cpython/Dispat
 uses the stronger rule only on the direct path.
 
 The [import contracts](../implementations/cpython/VectorServices.v)
-supply the current slot, masking of zero and the checker on consistent
-replies. The two external call sites request an object call on the
+supply the current slot and the checker on consistent replies.
+The first configuration also imports the mask operation on zero. The two external call sites request an object call on the
 shared stack. The [separate component proofs](cpython-vectorcall.md)
 cover the field reads and checks with their physical resources.
 
@@ -694,3 +694,25 @@ as the other bindings. The `alternating_exits` example takes depth
 1000 and selects a route by the parity of the callable identity.
 These bounds guarantee a finite witness. Caesium also permits
 allocation failure, so they do not imply termination of every run.
+
+#### Installing the vector count helper
+
+`vector_table true` installs the generated [count helper](cpython-vectorcall.md#a-count-helper-with-a-live-caller)
+at address 208. The direct branch never visits that address. On the
+fallback branch, [MaskService.v](../implementations/cpython/MaskService.v)
+reserves a temporary word and [MaskCall.v](../implementations/cpython/MaskCall.v)
+plugs the execution into the assignment to the dispatcher's count local.
+Python receives control only after the helper has returned.
+
+[MaskWP.v](../implementations/cpython/MaskWP.v) uses the helper's
+safety proof under the caller's evaluation context. The next invocation
+sees the actual heap after the helper returns. A single extra 16-byte
+pair added to the bounds above covers the helper at every depth. Its
+argument uses eight bytes and no two such arguments are live at once.
+
+[DispatchAgreement.v](../implementations/cpython/DispatchAgreement.v)
+proves `install_mask` for every route policy. Under this bound the two
+tables have exactly the same reachable returns and exceptions, even
+when the chain alternates between direct and fallback dispatch.
+`python_to_table` also transports the graph proof for the Python caller
+to either configuration, independently of the bound.

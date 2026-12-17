@@ -5,7 +5,7 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativePa
   NativeLocals NativeSteps NativeInitialize NativeLocalsWP NativePairWP NativeActivation.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions.
 From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchStorage
-  DispatchLink DispatchRelayWP.
+  DispatchLink DispatchRelayWP MaskService.
 
 Section Relay.
   Context {W Id Frame A B : Type}.
@@ -30,7 +30,7 @@ Section Relay.
   (* The three pending C returns may need additional computation.
      Unwind in the actual callback heap, preserving the caller's
      continuation for the next outer invocation. *)
-  Theorem run_dispatched_relay f x w σ a b hs d l ht cells h r u mid φ v :
+  Theorem run_dispatched_relay f x w σ a b hs d l ht cells h current r u mid φ v :
     let inner := entry_state σ (initialized sites ht l) in
     choose f [x] (w,σ) = NativeEntry Relay -> full_link syms c pick σ ->
     pair_storage relay NULL_loc (object x) σ a b hs ->
@@ -39,16 +39,17 @@ Section Relay.
     dispatch_layout cells ->
     frame_storage (dispatch_body c) (vector_values sites (object x))
       inner (ds_parameters cells) (ds_locals cells) h ->
-    call m x [] (w,entry_state inner (dispatcher_heap cells (pick w x) h)) r (u,mid) ->
+    mask_run c inner (pick w x) (function_saved cells (pick w x) h) current ->
+    call m x [] (w,entry_state inner (callback_heap cells (pick w x) current)) r (u,mid) ->
     mid.(st_fntbl) = σ.(st_fntbl) ->
     dispatch_reply c (object x) cells (pick w x) (outer_returns syms c a b d l φ) v mid ->
     ∃ τ, call m f [x] (w,σ) r (u,τ) ∧ τ.(st_fntbl) = σ.(st_fntbl) ∧ φ v τ.
   Proof.
     intros inner Hsel (Hfn & Hwrap & Hget & Hdispatch) Hpair Hlocals Hvalid
-      Hlayout Hframe Hcall Htable Hpost.
+      Hlayout Hframe Hmask Hcall Htable Hpost.
     destruct (run_dispatch choose python ptr launch c pick fallback
-      (return_to sites d l (ret a b)) x w inner cells h r u mid
-      (outer_returns syms c a b d l φ) v Hdispatch Hvalid Hlayout Hframe Hcall Htable Hpost)
+      (return_to sites d l (ret a b)) x w inner cells h current r u mid
+      (outer_returns syms c a b d l φ) v Hdispatch Hvalid Hlayout Hframe Hmask Hcall Htable Hpost)
       as (after & Hafter & (back & Hinner & τ & Houter & Hτ) & Hresume).
     exists τ. split; last first.
     { split; last done. by rewrite (proj2 Houter) (proj2 Hinner) Hafter. }

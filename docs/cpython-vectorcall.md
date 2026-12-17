@@ -42,8 +42,8 @@ outside that theorem.
 
 The [mixed execution proof](interop.md#suspending-inside-the-vectorcall-dispatcher)
 runs the generated dispatcher inside a nested Python and C call chain.
-It uses contracts for slot lookup, argument counting and result checking.
-The proofs above treat the C implementations of those helpers separately.
+The mixed program uses contracts for slot lookup and result checking.
+It can install the generated count helper or use its contract.
 
 ### A count helper with a live caller
 
@@ -64,6 +64,11 @@ builds an actual zero-count execution. The checked evaluator handles
 the arithmetic between the argument load and return.
 [NativeTemporary.v](../theories/CAPI/NativeTemporary.v) shows how to
 reuse the argument slot's address while retaining its retired identity.
+[MaskWP.v](../implementations/cpython/MaskWP.v) and
+[MaskCall.v](../implementations/cpython/MaskCall.v) put the helper back
+into the dispatcher before the call to `_PyObject_MakeTpCall`.
+[The comparison theorem](interop.md#installing-the-vector-count-helper)
+uses the same stack of Python and native callbacks for both tables.
 
 ## Method arguments
 

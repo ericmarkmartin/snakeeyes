@@ -49,20 +49,23 @@ Definition function_saved d slot h :=
   local_update h (ds_function d) poison_ptr (val_of_loc (selected_slot slot)).
 Definition count_saved d h :=
   local_update h (ds_count d) poison_ptr (i2v 0 i64).
-Definition dispatcher_heap d slot h :=
-  let first := function_saved d slot h in
-  match slot with Some _ => first | None => count_saved d first end.
+Definition callback_heap d (slot : option addr) current :=
+  match slot with Some _ => current | None => count_saved d current end.
+Definition dispatcher_heap d slot h := callback_heap d slot (function_saved d slot h).
 
 Definition vector_readable c p d h := readable (ds_parameters d) (vector_values (public_sites c) p) h.
-Definition dispatch_inputs c p d slot h :=
+Definition dispatch_snapshot c p d slot h current :=
   let first := function_saved d slot h in
   vector_readable c p d h ∧ stack_bytes (ds_function d) poison_ptr 0 h.(hs_heap) ∧
   vector_readable c p d first ∧
   stack_bytes (ds_function d) (val_of_loc (selected_slot slot)) 0 first.(hs_heap) ∧
-  stack_bytes (ds_count d) poison_ptr 0 first.(hs_heap) ∧
+  heap_state_invariant first ∧
   (slot = None ->
-    vector_readable c p d (count_saved d first) ∧
-    stack_bytes (ds_count d) (i2v 0 i64) 0 (count_saved d first).(hs_heap)).
+    stack_bytes (ds_count d) poison_ptr 0 current.(hs_heap) ∧
+    vector_readable c p d (count_saved d current) ∧
+    stack_bytes (ds_count d) (i2v 0 i64) 0 (count_saved d current).(hs_heap)).
+Definition dispatch_inputs c p d slot h :=
+  dispatch_snapshot c p d slot h (function_saved d slot h).
 
 Definition dispatch_reply c p d (slot : option addr) : return_rule :=
   match slot with
