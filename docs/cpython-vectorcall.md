@@ -40,6 +40,11 @@ The complete return proof requires a callback obeying the result
 protocol. The two inconsistent combinations reach diagnostic code
 outside that theorem.
 
+The [mixed execution proof](interop.md#suspending-inside-the-vectorcall-dispatcher)
+runs the generated dispatcher inside a nested Python and C call chain.
+It uses contracts for slot lookup, argument counting and result checking.
+The proofs above treat the C implementations of those helpers separately.
+
 ## Method arguments
 
 [VectorMethod](../implementations/cpython/VectorMethod.v) reads the

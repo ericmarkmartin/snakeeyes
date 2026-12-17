@@ -1,0 +1,126 @@
+From caesium Require Import notation.
+From SnakeEyes.Runtime Require Import Result Effects Interop NativeExamples CallStack
+  Participants CallExecution.
+From SnakeEyes.Palladium Require Import ExpressionProduct FrameControl StackProgram
+  StackRuns NestedCalls.
+From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativePair NativeInitialize
+  NativeFallback NativeClosed NativeSegment NativeExtension NativeAdequacy NativeActivation
+  NativeUnchanged NativeReserve.
+From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection.
+From SnakeEyes.CPython Require Import EchoAdequacy NoArgsSteps VectorServices DispatchStorage
+  DispatchReserve DispatchLink DispatchRelayWP DispatchRelayRun DispatchSpace DispatchBinding
+  NestedRuns.
+
+Local Open Scope nat_scope.
+
+Section Realization.
+  Variable depth : nat.
+  Variable fails : bool.
+  Variable ptr : pointers nat.
+  Variable syms : symbols.
+  Variable c : vector_sites.
+  Variable pick : slot_policy.
+  Variable start : state.
+  Variable n : Z.
+  Variable tail : val.
+  Hypothesis link : dispatch_installation ptr syms c pick start n tail.
+  Variable log : list nat.
+  Local Notation imports := (vector_service ptr c pick).
+  Local Notation p := (dispatched_program depth fails ptr syms c pick).
+  Local Notation bodies := (nested_bodies depth fails).
+  Local Notation fail := (reject_call (W:=unit) 7).
+  Local Notation api := (extended_api (Aux:=list nat) nested_api).
+  Local Notation fallback := (extended_fallback (Aux:=list nat) fail).
+  Local Notation choose := (method_select (Aux:=list nat) (route_at depth)).
+  Local Notation python := (frame_participant api bodies).
+  Local Notation code := (method_body syms Relay).
+  Local Notation result := (nested_result fails).
+  Local Notation w := (tt,log).
+  Local Notation object := (address_of ptr 11).
+
+  Variable target : state.
+  Local Notation enough := (reserve start target.(st_heap)).
+  Local Notation echo := (invoke_c (echo_at syms) (pair_values NULL_loc object)).
+  Hypothesis leaf :
+    fails = false -> advances echo start (of_val (val_of_loc object)) target.
+
+  Definition leaf_post : observation_rule :=
+    if fails then (λ _, bytes_at object (ref_data n tail)) else counted_result object n tail.
+
+  Definition resumes (next : return_rule) τ :=
+    τ.(st_fntbl) = start.(st_fntbl) ∧ next leaf_post (exit_value ptr result) τ.
+
+  Definition realizes := run_below depth fails ptr syms imports log (awaiting start) enough resumes.
+
+  Lemma reached_echo : fails = false -> realizes 15 [11] 0.
+  Proof.
+    intros H σ next Hsaved (extra & a & -> & Hsep & _).
+    have Hpath := replay_path _ _ _ _ _ (leaf H) Hsep.
+    have Hsafe := dispatched_echo _ _ _ _ _ _ _ _ _ link Hsaved.
+    have Hpost := native_path_result _ _ _ _ _ Hsafe Hpath.
+    exists (with_caller target extra). split.
+    - have Heq : result = Returned 11 by rewrite /nested_result H.
+      rewrite Heq. exact (path_run choose python ptr (method_entry ptr syms)
+        imports fallback echo (with_caller start extra)
+        w (Returned 11) (with_caller target extra) Hpath).
+    - split; first exact (proj1 Hpost). rewrite /leaf_post /nested_result H.
+      exact (proj2 (proj2 Hpost)).
+  Qed.
+
+  Lemma reached_error : fails = true -> realizes 8 [] 0.
+  Proof.
+    intros H σ next Hsaved _. exists σ. split.
+    - rewrite (call_selected (stack_semantics p) 8 [] (w,σ) OtherEntry eq_refl)
+        (unavailable_run choose python ptr (method_entry ptr syms) imports fallback).
+      by rewrite /nested_result H.
+    - split; first exact (proj1 Hsaved). rewrite /leaf_post H.
+      destruct link as [_ _ (base & kind & Hbase & Ha) _ _ _].
+      exact (activation_unchanged _ _ _ _ _ _ _ _ Hbase Ha (proj2 Hsaved)).
+  Qed.
+
+  Lemma reached_relay x k : realizes x [] k -> realizes 10 [x] (6+k).
+  Proof.
+    intros Hinner σ next Hsaved Hspace.
+    pose (arg := address_of ptr x).
+    have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ link Hsaved.
+    have Hcode : full_link syms c pick σ.
+    { unfold full_link, dispatch_link. rewrite (proj1 Hsaved).
+      exact (relay_installation _ _ _ _ _ _ _ link). }
+    destruct (reserve_arguments _ _ code NULL_loc arg _ (5+k) eq_refl Hspace)
+      as (a & b & hs & Hpair & Hmore).
+    destruct (reserve_local _ _ _ (4+k) (dispatch_thread c) arg Hmore)
+      as (d & l & ht & Hlocals & Havailable).
+    have Hwritten := local_written _ _ _ _ (dispatch_thread c) _ Hlocals.
+    have Houter := wrapper_activation syms c σ a b hs d l arg _ Hpair Hwritten.
+    have Hv := activated_valid _ _ _ Hvalid Houter.
+    pose (inner := entry_state σ (initialized (public_sites c) ht l)).
+    destruct (reserve_dispatch _ _ c arg (pick w x) inner k Havailable)
+      as (cells & h & Hl & Hframe & Hroom).
+    have [_ Hactivate] := protect_dispatch c arg cells (pick w x) inner h Hv Hl Hframe.
+    have Hfull : awaiting start (entry_state inner (dispatcher_heap cells (pick w x) h))
+      (λ φ, dispatch_reply c arg cells (pick w x) (outer_returns syms c a b d l (next φ))).
+    { split; first exact (proj1 Hsaved).
+      exact (compose_activation _ _ _ _ _ (proj2 Hsaved)
+        (compose_activation _ _ _ _ _ Houter Hactivate)). }
+    destruct (Hinner _ _ Hfull Hroom) as (mid & Hrun & Hmid & Hreturn).
+    destruct (run_dispatched_relay choose python ptr syms c pick fallback
+      10 x w σ a b hs d l ht cells h result w mid (next leaf_post) (exit_value ptr result)
+      eq_refl Hcode Hpair Hlocals Hv Hl Hframe Hrun (eq_trans Hmid (eq_sym (proj1 Hsaved)))
+      Hreturn) as (τ & Hcall & Hτ & Hpost).
+    exists τ. split; first done. split; last done. by rewrite Hτ (proj1 Hsaved).
+  Qed.
+
+  (* Pairs of eight-byte slots pay for the two relay arguments, the
+     wrapper's two slots, and the dispatcher's eight slots. *)
+  Theorem reaches_dispatch :
+    enough start (call_space 6 depth fails) ->
+    ∃ τ, stack_terminates p (Dispatching 13 [10;thunk_id depth] []) ((w,start),None)
+      result (w,τ) ∧ τ.(st_fntbl) = start.(st_fntbl) ∧ leaf_post (exit_value ptr result) τ.
+  Proof.
+    intros Hspace.
+    have Hrun := run_chain depth fails ptr syms imports log (awaiting start) enough resumes
+      6 reached_relay reached_echo reached_error.
+    destruct (Hrun start _ (awaiting_empty start) Hspace) as (τ & Hcall & Hpost).
+    exists τ. split; last done. by apply call_termination.
+  Qed.
+End Realization.

@@ -3101,6 +3101,7 @@ theories/CAPI/NativeThreads.v
 theories/CAPI/NativeUnchanged.v
 theories/CAPI/NativeWP.v
 theories/CAPI/NativeWitness.v
+theories/CAPI/NativeWords.v
 theories/CAPI/NativeWrite.v
 theories/CAPI/NextTemporary.v
 theories/CAPI/NullOutput.v
@@ -5797,6 +5798,7 @@ implementations/cpython/UnicodeSliceApi.v
 implementations/cpython/UnicodeSliceWhole.v
 implementations/cpython/UnicodeSliceIdentity.v
 implementations/cpython/UnicodeSliceClients.v
+implementations/cpython/NestedRuns.v
 implementations/cpython/NestedRealization.v
 implementations/cpython/StackAgreement.v
 implementations/cpython/UnicodeKindFrame.v
@@ -5826,3 +5828,7 @@ implementations/cpython/DispatchBinding.v
 implementations/cpython/DispatchChain.v
 implementations/cpython/DispatchSafety.v
 implementations/cpython/DispatchInstance.v
+implementations/cpython/DispatchRelayRun.v
+implementations/cpython/DispatchSpace.v
+implementations/cpython/DispatchRealization.v
+implementations/cpython/DispatchAgreement.v

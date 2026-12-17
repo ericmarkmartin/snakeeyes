@@ -8,7 +8,7 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativePair NativeRe
   NativeStackStorage NativeUnchanged NativeReserve.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackExecution
   CallbackProjection NestedExecution.
-From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay NestedBinding EchoAdequacy.
+From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay NestedBinding EchoAdequacy NestedRuns.
 
 Local Open Scope nat_scope.
 
@@ -18,7 +18,7 @@ Definition pairs_per_relay (site : option noargs_sites) :=
   match site with Some _ => 2 | None => 1 end.
 
 Definition stack_pairs site (depth : nat) (fails : bool) :=
-  pairs_per_relay site * (if fails then S (S depth) else S depth).
+  call_space (pairs_per_relay site) depth fails.
 
 Section Realization.
   Variable depth : nat.
@@ -39,7 +39,6 @@ Section Realization.
   Local Notation fallback := (extended_fallback (Aux:=list nat) fail).
   Local Notation choose := (method_select (Aux:=list nat) (route_at depth)).
   Local Notation python := (frame_participant api bodies).
-  Local Notation native := (chain_native ptr syms site).
   Local Notation code := (method_body syms Relay).
   Local Notation frame a b := (pair_frame code a b).
   Local Notation result := (nested_result fails).
@@ -56,9 +55,8 @@ Section Realization.
     if fails then unwinds slots (λ _, bytes_at object (ref_data n tail)) VOID σ
     else unwinds slots (counted_result object n tail) (val_of_loc object) σ.
 
-  Definition realizes f xs k :=
-    ∀ σ slots, suspended start σ slots -> enough σ k ->
-    ∃ τ, call m f xs (w,σ) result (w,τ) ∧ returns_after slots τ.
+  Definition realizes := run_below depth fails ptr syms (chain_imports ptr syms site)
+    log (suspended start) enough returns_after.
 
   Lemma pop_return rf slots σ :
     returns_after (rf_locs rf ++ slots) σ ->
@@ -126,50 +124,15 @@ Section Realization.
       exists a,b,hs,mid. by split; last split.
   Qed.
 
-  Lemma realizes_redirect f xs g ys k :
-    (∀ σ r τ, call m f xs σ r τ <-> call m g ys σ r τ) ->
-    realizes g ys k -> realizes f xs k.
-  Proof.
-    intros Hsub Hrun σ slots Hstack Hspace.
-    destruct (Hrun σ slots Hstack Hspace) as (τ & Hr & Hpost).
-    exists τ. by rewrite Hsub.
-  Qed.
-
-  Definition remaining i := pairs_per_relay site * (if fails then S i else i).
-
-  Lemma realizes_last f (H : fails = f) :
-    realizes (next_method f 0).1 [(next_method f 0).2]
-      (pairs_per_relay site * (if f then 1 else 0)).
-  Proof.
-    destruct f.
-    - rewrite Nat.mul_1_r -[pairs_per_relay site]Nat.add_0_r.
-      exact (realizes_relay 8 0 (realizes_error H)).
-    - rewrite Nat.mul_0_r. by apply realizes_echo.
-  Qed.
-
-  Lemma realizes_thunk i : i ≤ depth -> realizes (thunk_id i) [] (remaining i).
-  Proof.
-    induction i as [|i IH]; intros Hi.
-    - exact (realizes_redirect _ _ _ _ _ (λ σ r τ, nested_thunk depth fails api native 0 σ r τ Hi)
-        (realizes_last fails eq_refl)).
-    - have -> : remaining (S i) = pairs_per_relay site + remaining i.
-      { unfold remaining. destruct fails; rewrite Nat.mul_succ_r; lia. }
-      exact (realizes_redirect _ _ _ _ _
-        (λ σ r τ, nested_thunk depth fails api native (S i) σ r τ Hi)
-        (realizes_relay _ _ (IH ltac:(lia)))).
-  Qed.
-
   Theorem realizes_chain :
     enough start (stack_pairs site depth fails) ->
     ∃ τ, stack_terminates p (Dispatching 13 [10;thunk_id depth] []) ((w,start),None)
       result (w,τ) ∧ returns_after [] τ.
   Proof.
     intros Hroom.
-    have Hrun := realizes_redirect _ _ _ _ _ (nested_outer depth fails api native)
-      (realizes_relay _ _ (realizes_thunk depth (Nat.le_refl depth))).
-    have Heq : stack_pairs site depth fails = pairs_per_relay site + remaining depth.
-    { unfold stack_pairs, remaining. destruct fails; rewrite Nat.mul_succ_r; lia. }
-    rewrite Heq in Hroom.
+    have Hrun := run_chain depth fails ptr syms (chain_imports ptr syms site) log
+      (suspended start) enough returns_after (pairs_per_relay site)
+      realizes_relay realizes_echo realizes_error.
     destruct (Hrun start [] (suspend_empty start) Hroom) as (τ & Hcall & Hpost).
     exists τ. split; last done. by apply call_termination.
   Qed.

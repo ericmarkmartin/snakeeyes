@@ -9,6 +9,28 @@ From SnakeEyes.CPython Require Import NestedAgreement NestedInstance WrappedInst
 
 Local Open Scope nat_scope.
 
+(* A target proving the physical observation can reuse a proof for
+   any choice of Python and abstract native entries in the source. *)
+Theorem transfer_framed {Frame Native C K : Type} depth fails use_python
+    (target : procedures ((unit * list nat) * state) nat nat Frame Native C K)
+    start log P :
+  let top := Dispatching 13 [10;thunk_id depth] [] in
+  let initial := (((tt,log),start),None) in
+  let observe := observation depth fails handles 1 nested_tail log in
+  adequate (Λ:=stack_language (framed_program depth fails use_python)) NotStuck
+    (Dispatching 13 [10;thunk_id depth] []) (tt,None) P ->
+  adequate (Λ:=stack_language target) NotStuck top initial observe ->
+  adequate (Λ:=stack_language target) NotStuck top initial
+    (λ r s, P r (tt,s.2) ∧ observe r s).
+Proof.
+  intros top initial observe Hclient [Hpost Hsafe].
+  constructor; last done. intros threads s r Hrun.
+  have Hobs := Hpost threads s r Hrun. split; last done.
+  destruct (observable _ _ _ _ _ _ _ _ Hobs) as [Hr [Hpending _]].
+  rewrite Hpending. apply (stack_observe _ _ _ _ _ tt Hclient).
+  apply framed_returns. exact (proj1 (source_exact _ _ _) Hr).
+Qed.
+
 (* A client may verify either entry with an ordinary Python body,
    even at just some of its call sites. Its proof can be used when
    both entries are instead the generated C functions, with the
@@ -28,12 +50,7 @@ Section Replacement.
     adequate (Λ:=stack_language target) NotStuck top initial
       (λ r s, P r (tt,s.2) ∧ observe r s).
   Proof.
-    intros Hclient. destruct (wrapper_safe depth fails) as [Hpost Hsafe].
-    constructor; last done. intros threads s r Hrun.
-    have Hobs := Hpost threads s r Hrun. split; last done.
-    destruct (observable _ _ _ _ _ _ _ _ Hobs) as [Hr [Hpending _]].
-    rewrite Hpending. apply (stack_observe _ _ _ _ _ tt Hclient).
-    apply framed_returns. exact (proj1 (source_exact _ _ _) Hr).
+    intros Hclient. exact (transfer_framed _ _ _ _ _ _ _ Hclient (wrapper_safe depth fails)).
   Qed.
 
   Theorem replacement_exits log :

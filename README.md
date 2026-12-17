@@ -16,6 +16,10 @@ is verified at arbitrary nesting depth for two generated extensions.
 [The reference count proof](docs/interop.md#nested-calls-with-a-physical-reference-count)
 follows CPython's increment through any number of suspended relays
 and reads the result in the object header after they return.
+[The vectorcall proof](docs/interop.md#choosing-a-route-at-each-nested-call)
+installs the public wrapper and internal dispatcher. When the stack
+fits, this program has the same reachable results and exceptions as
+the caller with Python callbacks throughout.
 
 [Compiled callbacks](docs/compiled-callbacks.md) gives a worked example
 of two lookups in the same machine. A descriptor can remove its class

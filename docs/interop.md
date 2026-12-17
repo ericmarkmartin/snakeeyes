@@ -655,3 +655,37 @@ object with one additional root and an incremented count. A missing
 call propagates the same exception through every dispatcher and
 preserves the original object bytes. Both statements hold at every
 finite nesting depth, including when the allocator can diverge.
+
+[DispatchAgreement.v](../implementations/cpython/DispatchAgreement.v)
+connects this installation to the Python caller. `routed_replacement`
+transfers an arbitrary proved postcondition for the source program,
+with any choice of abstract native entries or Python callbacks.
+`python_to_vector` starts with Python bodies throughout.
+`routed_projection` maps each completed target run back to the source
+and retains the physical observations. None of these three results
+depends on a stack bound.
+
+For the other direction, `routed_exits` proves the same exits are
+reachable on both sides when enough address space is available.
+[NativeWords.v](../theories/CAPI/NativeWords.v) reserves aligned words
+above a checked future execution and allows local writes in the new
+interval. [DispatchSpace.v](../implementations/cpython/DispatchSpace.v)
+uses this rule to allocate the three locals and five arguments.
+Each relay, public wrapper and dispatcher together occupy 12 words
+or 96 bytes on this ABI. For a caller of depth `d`, the sufficient
+bound is
+
+| Exit | End of the required region |
+| --- | --- |
+| Return object 11 | `8192 + 96 * (d + 1)` |
+| Raise exception 7 | `8192 + 96 * (d + 2)` |
+
+The Echo computation, including the header update, fits below 8192.
+[DispatchRelayRun.v](../implementations/cpython/DispatchRelayRun.v)
+resumes all three functions in the heap left by the callback.
+[DispatchRealization.v](../implementations/cpython/DispatchRealization.v)
+builds the finite execution using the [same induction](../implementations/cpython/NestedRuns.v)
+as the other bindings. The `alternating_exits` example takes depth
+1000 and selects a route by the parity of the callable identity.
+These bounds guarantee a finite witness. Caesium also permits
+allocation failure, so they do not imply termination of every run.
