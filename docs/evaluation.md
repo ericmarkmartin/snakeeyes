@@ -35,6 +35,41 @@ each object. Zero-length arrays permit null pointers. The `keyword_repacked`
 lemma relates the alternating input to the existing vector argument model,
 including the value offset after all positionals.
 
+## Builtins, functions and activations
+
+[EvalBuiltins](../theories/Runtime/EvalBuiltins.v) reads the result of
+the globals lookup before selecting a module dictionary or falling
+back to the current builtins. Selection sees the state *after* any
+equality callbacks. This reflects `_PyEval_BuiltinsFromGlobals` in
+`Objects/frameobject.c` in the pinned CPython source.
+
+[EvalStages](../theories/Runtime/EvalStages.v) separates ordinary
+`PyEval_EvalCode` into these steps. Its projection is equivalent to
+the existing evaluation relation.
+
+| Result of a step | What the next step receives |
+| --- | --- |
+| Builtins lookup | A borrowed builtins reference |
+| Function construction | A strong reference to the temporary function |
+| Frame preparation | A private activation for the evaluator |
+| Dispatch | An owned result or a pending exception |
+
+The [Iris proof](../theories/Iris/EvalStages.v) lets construction consume
+the builtins loan and lets dispatch consume the activation. Failure
+during lookup or construction requires no function release. Failure
+during preparation or dispatch releases the temporary while preserving
+the pending exception. The same release follows successful dispatch.
+
+[EvalProgram](../theories/Runtime/EvalProgram.v) supplies a deterministic
+implementation with external callback bodies. Its
+[graph binding](../theories/Iris/EvalProgram.v) checks that the builtins
+label is live in the reserved pool, which grants no storage permission.
+It tracks the function and result as distinct root occurrences even
+when they share an identity. An error leaves the ordinary root multiset
+unchanged and occupies the exception indicator. The reference to the
+function is live for the entire activation, including cleanup internal
+to the supplied evaluator.
+
 ## Null without an exception
 
 In the pinned CPython 3.13.15 `Python/ceval.c`, the keyword branch of

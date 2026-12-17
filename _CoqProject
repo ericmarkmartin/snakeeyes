@@ -386,6 +386,9 @@ theories/Runtime/Embedding.v
 theories/Runtime/EncodedPair.v
 theories/Runtime/Errno.v
 theories/Runtime/Errors.v
+theories/Runtime/EvalBuiltins.v
+theories/Runtime/EvalProgram.v
+theories/Runtime/EvalStages.v
 theories/Runtime/Evaluation.v
 theories/Runtime/EvaluationLedger.v
 theories/Runtime/EvaluatorFields.v
@@ -1192,6 +1195,8 @@ theories/Iris/Embedding.v
 theories/Iris/EmbeddingStorage.v
 theories/Iris/Errno.v
 theories/Iris/Errors.v
+theories/Iris/EvalProgram.v
+theories/Iris/EvalStages.v
 theories/Iris/Evaluation.v
 theories/Iris/ExceptionFields.v
 theories/Iris/ExceptionFilter.v
@@ -1659,6 +1664,7 @@ theories/Iris/Recursion.v
 theories/Iris/ReenterLoan.v
 theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
+theories/Iris/RegisteredBorrow.v
 theories/Iris/RegisteredBuilder.v
 theories/Iris/RegisteredCache.v
 theories/Iris/RegisteredCall.v
@@ -1679,6 +1685,7 @@ theories/Iris/RegisteredStorage.v
 theories/Iris/RegisteredTable.v
 theories/Iris/ReleaseAll.v
 theories/Iris/ReleaseRealization.v
+theories/Iris/Relinquish.v
 theories/Iris/ReloadExample.v
 theories/Iris/ReloadRunner.v
 theories/Iris/Remainder.v
