@@ -326,6 +326,11 @@ The proof connects three levels of execution.
    [NativeClosedWP.v](../theories/CAPI/NativeClosedWP.v) lift a safe,
    self-contained Caesium computation into the shared stack. Progress
    excludes an unresolved import at every reachable instruction.
+   The `wp_closed_in` rule works under an arbitrary C evaluation
+   context. [NativeUnder.v](../theories/CAPI/NativeUnder.v) factors
+   each completed run into the helper's C path and the rest of the
+   caller. The caller can reenter Python after receiving the helper's
+   value and final heap.
 3. [CallerWP.v](../theories/Palladium/CallerWP.v) checks the forwarding
    caller. In [MixedEcho.v](../implementations/cpython/MixedEcho.v),
    `mixed_count_path` relates completed stack runs in both directions
