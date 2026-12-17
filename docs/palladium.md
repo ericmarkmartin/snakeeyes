@@ -1863,6 +1863,34 @@ operation. The [CPython tests](../examples/c_functions/check_c_functions.py)
 exercise the same cases with a native Echo. They also check that
 `ValueError` from a descriptor propagates through the default form.
 
+### Positional getattr on the shared stack
+
+[GetattrService.v](../theories/Palladium/GetattrService.v)
+receives a list of evaluated arguments. For a pair or triple it
+requests the receiver and name lookup on the shared stack. The
+suspended continuation stores an optional third identity. A pair
+forwards a missing-attribute exception. A triple clears that exception
+and returns a new reference to the saved object. Other errors pass
+through. Calls with the wrong argument count take a separate error
+transition before requesting lookup.
+
+[GetattrRuns.v](../theories/Palladium/GetattrRuns.v) identifies the
+completed requests. [The contract equivalence](../theories/Palladium/GetattrContract.v)
+uses the two-argument reader's agreement with attribute lookup and
+the slot route of optional lookup. It connects the stack body to
+the same [builtin action](../theories/Runtime/BuiltinGetattr.v) and
+[component contracts](../theories/Iris/BuiltinGetattr.v) used above.
+
+[The Iris proof](../theories/Palladium/GetattrWP.v) lends each
+positional argument separately. [On resumption](../theories/Palladium/GetattrResume.v),
+a matched error must have a cleanup successor. Every such successor
+restores a clear indicator. Only then does the service copy the saved
+default. The [graph instance](../theories/Palladium/GetattrGraph.v)
+covers an acquired reader root and an existing arity exception.
+[GetattrExtension.v](../theories/Palladium/GetattrExtension.v)
+permits a nested lookup to change private implementation state and
+keeps that state unchanged during the service's own transitions.
+
 ### Reusing a proof inside another call
 
 ```python
