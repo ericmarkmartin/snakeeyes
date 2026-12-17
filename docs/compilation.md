@@ -141,3 +141,30 @@ the caller's buffer after compilation and check the code's retained
 filename. They also check which invalid starts reach the audit hook
 and the identity of a raised hook exception. Allocation failures are
 exercised in the logical model.
+
+## Matching the public compiler
+
+[CompilerSurface](../theories/Runtime/CompilerSurface.v) constructs an
+ordinary compiler model from deterministic services, a filename view
+and an evaluator. The source recovered from a private tree must suffice
+for both code generation and signature rejection. Decoding must expose
+a valid string, and the evaluator must use the same reference release.
+Together with the code certificate these conditions give both directions
+of the behavior relation for every start, including an unknown one.
+The [Iris equivalence](../theories/Iris/CompilerSurface.v) preserves the
+original resources in both directions.
+
+[CompilerFixture](../theories/Runtime/CompilerFixture.v) proves these
+conditions for the trace services. In particular the code record
+stores its own spelling when emitted. Both arena cleanup and filename
+retirement preserve this record. [EvaluatorFields](../theories/Runtime/EvaluatorFields.v)
+provides the shape and release operations while leaving the rest of
+the evaluator parameterized.
+
+In [Fixture](../examples/compilation/Fixture.v), `wp_trace` recovers
+the exact result and state of each case from the ordinary public
+compiler contract. `graph_service` establishes that contract for a
+realizable graph implementation with logical string and object handles.
+The C client still requires a C service meeting the contract. This
+instance covers the single-compile schedules and their private state,
+with external choices for decoding, parsing and generation.

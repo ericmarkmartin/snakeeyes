@@ -309,11 +309,13 @@ theories/Runtime/Comparison.v
 theories/Runtime/ComparisonTrace.v
 theories/Runtime/Compilation.v
 theories/Runtime/CompilerAgreement.v
+theories/Runtime/CompilerFixture.v
 theories/Runtime/CompilerLedger.v
 theories/Runtime/CompilerModes.v
 theories/Runtime/CompilerProgram.v
 theories/Runtime/CompilerScene.v
 theories/Runtime/CompilerStages.v
+theories/Runtime/CompilerSurface.v
 theories/Runtime/CompilerTrace.v
 theories/Runtime/ComplexAccess.v
 theories/Runtime/ComplexCases.v
@@ -386,6 +388,7 @@ theories/Runtime/Errno.v
 theories/Runtime/Errors.v
 theories/Runtime/Evaluation.v
 theories/Runtime/EvaluationLedger.v
+theories/Runtime/EvaluatorFields.v
 theories/Runtime/Exception.v
 theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionFilter.v
@@ -1088,6 +1091,7 @@ theories/Iris/CompilerExample.v
 theories/Iris/CompilerModes.v
 theories/Iris/CompilerProgram.v
 theories/Iris/CompilerStages.v
+theories/Iris/CompilerSurface.v
 theories/Iris/ComplexCases.v
 theories/Iris/ComplexGraph.v
 theories/Iris/ComplexMethods.v
@@ -3509,6 +3513,7 @@ examples/collections/Snapshot.v
 examples/collections/TupleSet.v
 examples/compilation/Cases.v
 examples/compilation/Code.v
+examples/compilation/Fixture.v
 examples/compilation/Modes.v
 examples/compilation/Proof.v
 examples/constants/Code.v
