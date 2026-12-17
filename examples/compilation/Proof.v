@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import FrameScopes Evaluation Compilation.
-From SnakeEyes.CAPI Require Import Unary Stack Forward Reference AsciiConversion Evaluation Compilation.
+From SnakeEyes.CAPI Require Import Unary Stack Forward Reference AsciiConversion Evaluation Compilation CompilerModes.
 From SnakeEyes.Examples.Compilation Require Import Code.
 
 Section Clients.
@@ -11,17 +11,23 @@ Section Clients.
   Variable runtime : W -> option E -> iProp Σ.
   Variable receiver owned : loc -> O -> iProp Σ.
 
-  Lemma wp_compile client api :
+  Lemma wp_compile_modes f client api :
     fntbl_entry client (impl_client_compile api) -∗
-    compile_api m runtime owned api -∗ compile_api m runtime owned client.
+    compact f runtime owned api -∗ compact f runtime owned client.
   Proof.
-    iIntros "#Hfn #Hapi !>" (p q v source filename kind w Hv) "Hp Hq Hw".
-    iPoseProof ("Hapi" $! p q v source filename kind w with "[//] Hp Hq Hw") as "Hcall".
+    iIntros "#Hfn #Hapi !>" (v kind Hv) "!>". iIntros ([p q] a w) "Ha Hw".
+    iPoseProof ("Hapi" $! v kind with "[//]") as "#Hmode".
+    iPoseProof ("Hmode" $! (p,q) a w with "Ha Hw") as "Hcall".
     destruct Hv as (n & Hn & _).
     iApply (wp_forward [("source", PtrOp); ("filename", PtrOp); ("start", IntOp i32)]
       client api [val_of_loc p.1; val_of_loc q.1; v] with "Hfn Hcall");
       [check_forwarder|check_arguments].
   Qed.
+
+  Lemma wp_compile client api :
+    fntbl_entry client (impl_client_compile api) -∗
+    compile_api m runtime owned api -∗ compile_api m runtime owned client.
+  Proof. rewrite !compile_equiv. apply wp_compile_modes. Qed.
 
   Local Notation post := (completed m runtime receiver owned).
 

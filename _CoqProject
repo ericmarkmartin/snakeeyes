@@ -294,6 +294,7 @@ theories/Runtime/CheckOverride.v
 theories/Runtime/CheckedMethod.v
 theories/Runtime/ClassOrder.v
 theories/Runtime/CleanupTrace.v
+theories/Runtime/CodeCertificate.v
 theories/Runtime/CodeNames.v
 theories/Runtime/CodecErrors.v
 theories/Runtime/CodecRegistry.v
@@ -306,7 +307,9 @@ theories/Runtime/CollisionTrace.v
 theories/Runtime/Comparison.v
 theories/Runtime/ComparisonTrace.v
 theories/Runtime/Compilation.v
+theories/Runtime/CompilerAgreement.v
 theories/Runtime/CompilerLedger.v
+theories/Runtime/CompilerModes.v
 theories/Runtime/CompilerProgram.v
 theories/Runtime/CompilerStages.v
 theories/Runtime/ComplexAccess.v
@@ -1076,6 +1079,8 @@ theories/Iris/ComparisonResult.v
 theories/Iris/Compilation.v
 theories/Iris/CompileAt.v
 theories/Iris/CompileExport.v
+theories/Iris/CompilerAgreement.v
+theories/Iris/CompilerModes.v
 theories/Iris/CompilerProgram.v
 theories/Iris/CompilerStages.v
 theories/Iris/ComplexCases.v
@@ -2956,6 +2961,7 @@ theories/CAPI/CollectionCall.v
 theories/CAPI/Collections.v
 theories/CAPI/Comparison.v
 theories/CAPI/Compilation.v
+theories/CAPI/CompilerModes.v
 theories/CAPI/ComplexMethods.v
 theories/CAPI/Constants.v
 theories/CAPI/Construction.v
@@ -3484,6 +3490,7 @@ examples/collections/SetMembership.v
 examples/collections/Snapshot.v
 examples/collections/TupleSet.v
 examples/compilation/Code.v
+examples/compilation/Modes.v
 examples/compilation/Proof.v
 examples/constants/Code.v
 examples/constants/Proof.v

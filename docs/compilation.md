@@ -80,3 +80,33 @@ code shape and connects the filename after both cleanups to the string
 observed immediately after decoding. The proofs cover composition,
 ownership and cleanup. They leave correctness of parsing and code
 generation to the supplied runtime.
+
+## One implementation for all starts
+
+[CompilerModes](../theories/Runtime/CompilerModes.v) selects a set of
+services for each start value. The reservation step first checks the
+start. An unknown value therefore still decodes the filename and
+can fail during decoding. A successful decode followed by an invalid
+start releases the name without allocating an arena or invoking the
+audit hook. A signature uses the normal parser, then calls a dedicated
+error handler if parsing succeeds. Neither route can return code.
+
+The [Iris dispatcher](../theories/Iris/CompilerModes.v) uses a pure
+selector and a separate binding for each mode. The
+[graph instance](../theories/Iris/CompilerAgreement.v) publishes handles
+through the [two-input binding](../theories/Iris/PairExport.v), preserving
+the independent loans on source and filename. [CompilerAgreement](../theories/Runtime/CompilerAgreement.v)
+requires implementation evidence for every stage and the rejected
+start error. [CodeCertificate](../theories/Runtime/CodeCertificate.v)
+lets an implementation prove the shape and filename at successful
+emission, then show that both cleanup steps preserve that evidence.
+
+The [C adapter](../theories/CAPI/CompilerModes.v) accepts the same
+start values as the original specification. The generated
+[client](../examples/compilation/Modes.v) proves exact callback outcomes
+and reference balances given services satisfying the counted profile.
+Its `wp_rejected` theorem applies with no success hypothesis on decoding,
+audit or parsing. For a signature or unknown start it returns a null
+pointer, the actual pending exception and the complete original
+ordinary root multiset. The logical dispatcher also accepts Caesium
+integer selectors while leaving pointers and memory to the C binding.
