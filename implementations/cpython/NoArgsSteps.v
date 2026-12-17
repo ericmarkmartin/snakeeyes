@@ -78,17 +78,15 @@ Definition initialized c hs l := local_update hs l poison_ptr (val_of_loc (threa
 (* Read the thread pointer back from its local, load the callable
    from the argument slot and cast the argument count to size_t. The
    caller's context K is still present at the dispatch point. *)
-Lemma wrapper_prefix {W Id : Type} (imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop)
+Lemma wrapper_loaded {W Id : Type} (imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop)
     c (w : W) K p σ a l hs :
-  σ.(st_fntbl) !! get_at c = None ->
-  serves imports (get_at c) [] w None (Immediate (val_of_loc (thread_ptr c)) None) w ->
   local_pair σ a l p poison_ptr hs ->
   proceeds imports w None
-    (plug K (start (wrapper_frame c a l))) (entry_state σ hs)
+    (plug (save_thread c a l :: K) (of_val (val_of_loc (thread_ptr c)))) (entry_state σ hs)
     (plug (return_to c a l K) (invoke_c (vector_at c) (vector_values c p)))
     (entry_state σ (initialized c hs l)).
 Proof.
-  intros Hget Heffect Hslots.
+  intros Hslots.
   pose proof (local_written _ _ _ _ (thread_ptr c) _ Hslots) as Hwrite.
   destruct Hslots as (Ha & Hl & Hslots).
   destruct (allocated_pair _ _ _ _ _ _ Hslots) as [Hold _].
@@ -97,9 +95,6 @@ Proof.
   pose (ret := return_to c a l K).
   pose (t := val_of_loc (thread_ptr c)).
   pose (mid := entry_state σ (initialized c hs l)).
-  refine (DoStep _ _ _ K _ _ _ _ _ _ (wrapper_start c a l (entry_state σ hs)) _).
-  refine (DoImport _ _ _ (save_thread c a l :: K) _ _ (entry_state σ hs) _ _ _ Hget
-    Heffect _).
   refine (write_in _ _ _ K rf PtrOp l poison_ptr t (vector_return c a l)
     (entry_state σ hs) _ _ Hl _ (val_of_loc_n_length _ _) Hold _).
   { unfold poison_ptr, has_layout_val. by rewrite length_replicate. }
@@ -111,6 +106,23 @@ Proof.
       [Val (val_of_loc NULL_loc)] :: ret) _ _ _ _ _ _
     (cast_integer i32 u64 (i2v 0 i32) 0 (i2v 0 u64) mid eq_refl eq_refl) _).
   apply AtRest.
+Qed.
+
+Lemma wrapper_prefix {W Id : Type} (imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop)
+    c (w : W) K p σ a l hs :
+  σ.(st_fntbl) !! get_at c = None ->
+  serves imports (get_at c) [] w None (Immediate (val_of_loc (thread_ptr c)) None) w ->
+  local_pair σ a l p poison_ptr hs ->
+  proceeds imports w None
+    (plug K (start (wrapper_frame c a l))) (entry_state σ hs)
+    (plug (return_to c a l K) (invoke_c (vector_at c) (vector_values c p)))
+    (entry_state σ (initialized c hs l)).
+Proof.
+  intros Hget Heffect Hslots.
+  refine (DoStep _ _ _ K _ _ _ _ _ _ (wrapper_start c a l (entry_state σ hs)) _).
+  refine (DoImport _ _ _ (save_thread c a l :: K) _ _ (entry_state σ hs) _ _ _ Hget
+    Heffect _).
+  exact (wrapper_loaded _ _ _ _ _ _ _ _ _ Hslots).
 Qed.
 
 Lemma wrapper_steps {W Id : Type} (ptr : pointers Id) c (w : W) K p σ a l hs :

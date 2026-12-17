@@ -5,12 +5,13 @@ From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participants CallExecution.
 From SnakeEyes.Palladium Require Import Language Execution StackWP.
 From SnakeEyes.CAPI Require Import NativeMachine NativeActions NativeRuns NativeWP NativeCells
-  NativeRead NativeReturn.
+  NativeRead NativeReturn NativeStart.
 
-(* A deterministic stretch between two calls. Record each actual state,
-   including transient locks. A service in this stretch must return
-   immediately and preserve the shared world and exception indicator.
-   Requests to run another frame use the ordinary stack rules. *)
+(* A stretch with a unique successful continuation. Record actual
+   states, including transient locks. An immediate service preserves
+   the shared world and exception indicator. A function without
+   arguments or locals has a unique frame on successful entry, but
+   Caesium still permits the non-returning AllocFailed branch. *)
 Section Steps.
   Context {W Id : Type}.
   Variable imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop.
@@ -27,7 +28,11 @@ Section Steps.
       σ.(st_fntbl) !! a = None ->
       serves imports a vs w err (Immediate v err) w ->
       proceeds (plug K (of_val v)) σ next υ ->
-      proceeds (plug K (invoke_c a vs)) σ next υ.
+      proceeds (plug K (invoke_c a vs)) σ next υ
+  | DoEmpty K a fn σ next υ :
+      σ.(st_fntbl) !! a = Some fn -> fn.(f_args) = [] -> fn.(f_local_vars) = [] ->
+      proceeds (plug K (entry_code fn [])) σ next υ ->
+      proceeds (plug K (invoke_c a [])) σ next υ.
 
   Lemma read_value_in K ot l v n σ q τ :
     has_layout_val v (ot_layout ot) -> has_layout_loc l (ot_layout ot) -> mem_cast_id v ot ->
@@ -78,13 +83,22 @@ Section Calls.
     run e ks Φ.
   Proof.
     intros H. induction H as [|K e σ u ρ next υ Hred Hrest IH|
-      K a vs σ v next υ Haddr Hs Hrest IH].
+      K a vs σ v next υ Haddr Hs Hrest IH|
+      K a fn σ next υ Hfn Ha Hl Hrest IH].
     - iIntros "Ht Hk". by iApply "Hk".
     - iIntros "Ht Hk". iApply (wp_reduction choose python ptr launch imports fallback δ K
         _ _ _ _ _ _ _ _ Hred with "Ht"). iIntros "Ht". by iApply (IH with "Ht Hk").
     - iIntros "Ht Hk". iApply (wp_import choose python ptr launch imports fallback δ K
         _ _ _ _ _ _ _ _ _ Haddr Hs with "Ht").
       iIntros "Ht". iModIntro. by iApply (IH with "Ht Hk").
+    - iIntros "Ht Hk".
+      have Hv : Forall2 has_layout_val [] fn.(f_args).*2 by rewrite Ha.
+      iApply (wp_instruction_later choose python ptr launch imports fallback δ K
+        _ _ _ _ _ _ _ _ (failure_step _ _ _ _ Hfn Hv) with "Ht").
+      iNext. iIntros (q τ Hstep) "Ht".
+      destruct (enter_inv _ _ _ _ _ _ Hfn Hl Hstep) as [[-> ->]|(ls & hs & [_ Halloc] & -> & ->)].
+      + iModIntro. by iApply (wp_failed_in with "Ht").
+      + inversion Halloc; subst. destruct σ. iModIntro. by iApply (IH with "Ht Hk").
   Qed.
 
   Local Notation body e := (body_run p (inr (Running e))).
@@ -94,10 +108,22 @@ Section Calls.
     body e ((w,σ),err) out after <-> body q ((w,τ),err) out after.
   Proof.
     induction 1 as [|K e σ u ρ next υ Hred Hrest IH|
-      K a vs σ v next υ Haddr Hs Hrest IH]; first done.
+      K a vs σ v next υ Haddr Hs Hrest IH|
+      K a fn σ next υ Hfn Ha Hl Hrest IH]; first done.
     - by rewrite (run_reduction choose python ptr launch imports fallback K
         _ _ _ _ _ _ _ _ Hred).
     - by rewrite (run_service choose python ptr launch imports fallback K
         _ _ _ _ _ _ _ _ _ Haddr Hs).
+    - have Hv : Forall2 has_layout_val [] fn.(f_args).*2 by rewrite Ha.
+      rewrite (run_instruction choose python ptr launch imports fallback K _ _ _ _ _ _ _ _
+        (failure_step _ _ _ _ Hfn Hv)).
+      rewrite -IH. split.
+      + intros (q & τ & Hstep & Hrun).
+        destruct (enter_inv _ _ _ _ _ _ Hfn Hl Hstep) as [[-> ->]|(ls & hs & [_ Halloc] & -> & ->)].
+        * exfalso. by eapply allocation_failed_in.
+        * inversion Halloc; subst. by destruct σ.
+      + intros Hrun. eexists (entry_code fn []), (entry_state σ σ.(st_heap)).
+        split; last by destruct σ.
+        apply (enter_step _ _ _ _ _ _ Hfn Hl Hv). split; [by rewrite Ha|constructor].
   Qed.
 End Calls.

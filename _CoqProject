@@ -3150,6 +3150,7 @@ theories/CAPI/NativeGrowth.v
 theories/CAPI/NativeHistory.v
 theories/CAPI/NativeInitialize.v
 theories/CAPI/NativeInspect.v
+theories/CAPI/NativeLend.v
 theories/CAPI/NativeLocals.v
 theories/CAPI/NativeLocalsWP.v
 theories/CAPI/NativeMachine.v
@@ -5982,3 +5983,4 @@ implementations/cpython/UnicodeUnitBindings.v
 implementations/cpython/UnicodeSliceUnits.v
 implementations/cpython/UnicodeSliceBounded.v
 implementations/cpython/UnicodeUnitClients.v
+implementations/cpython/ThreadSupply.v

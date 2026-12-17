@@ -78,21 +78,25 @@ Section Runs.
   Qed.
   (* Caesium can always refuse a stack allocation. This is its
      non-returning AllocFailed loop, never a Python exception. *)
-  Lemma allocation_failed w σ err out after :
-    ¬ run AllocFailed ((w,σ),err) out after.
+  Lemma allocation_failed_in K w σ err out after :
+    ¬ run (plug K AllocFailed) ((w,σ),err) out after.
   Proof.
-    intros Hrun. remember (inr (Running AllocFailed)) as c.
+    intros Hrun. remember (inr (Running (plug K AllocFailed))) as c.
     remember ((w,σ),err) as s. revert Heqc Heqs.
     induction Hrun as [a s r u H|a s b u e r t H Hnext IH|
       a s f xs k u v mid r last H Hcall IHcall Hresume IH]; intros -> ->;
       destruct H as (act & Hmove & Heq);
-      apply (internal_action ptr imports fallback AllocFailed σ AllocFailed σ w err act u
-        (under_context [] _ _ _ _ (AllocFailedStep σ))) in Hmove
+      apply (internal_action ptr imports fallback (plug K AllocFailed) σ (plug K AllocFailed) σ w err act u
+        (under_context K _ _ _ _ (AllocFailedStep σ))) in Hmove
         as (q & z & Hstep & -> & ->); try discriminate.
     injection Heq as -> ->. apply IH.
-    all: destruct (focus_step [] AllocFailed σ q z
+    all: destruct (focus_step K AllocFailed σ q z
       ltac:(exists σ,AllocFailed,σ; constructor) Hstep) as (b' & -> & Hred).
     all: inversion Hred; subst; try reflexivity.
     all: match goal with H : to_rtexpr ?x = AllocFailed |- _ => destruct x; discriminate end.
   Qed.
+
+  Lemma allocation_failed w σ err out after :
+    ¬ run AllocFailed ((w,σ),err) out after.
+  Proof. exact (allocation_failed_in [] w σ err out after). Qed.
 End Runs.
