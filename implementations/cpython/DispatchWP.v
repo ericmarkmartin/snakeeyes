@@ -6,11 +6,15 @@ From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participa
 From SnakeEyes.Iris Require Import Contract.
 From SnakeEyes.Palladium Require Import Language Execution Binding StackWP ParticipantWP CallerWP.
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeSteps NativeStart NativeLocals
-  NativeLocalsWP NativeActivation NativeWP.
+  NativeLocalsWP NativeActivation NativeWP NativePairWP NativeAvailability.
 From SnakeEyes.CPython Require Import NoArgsSteps VectorServices DispatchStorage DispatchReserve
-  DispatchLabels DispatchSteps DispatchResume DispatchLink MaskWP.
+  DispatchLabels DispatchSteps DispatchResume DispatchLink MaskWP ReplyService ReplyCall.
 
 From SnakeEyes.CAPI Require Export NativeContinuation.
+
+Definition with_test {W Id Σ} (ptr : pointers Id) c
+    (post : api_result Id Id -> W * state -> iProp Σ) r (u : W * state) :=
+  (⌜test_ready ptr c r u.2⌝ ∗ post r u)%I.
 
 Section Dispatch.
   Context {W Id Frame Native A B : Type}.
@@ -36,13 +40,41 @@ Section Dispatch.
   Local Notation entry := (stack_call p δ).
   Implicit Types (Φ : api_result Id Id -> iProp Σ).
 
+  Lemma wp_dispatch_return d x K slot w r σ φ v ks Φ :
+    dispatch_layout d -> reply_link c σ -> (∀ y, lookup_slot w y ≠ Some (check_at c)) ->
+    test_ready ptr c r σ -> dispatch_reply c (object x) d slot φ v σ ->
+    token ((w,σ),pending r) -∗
+    (∀ τ, ⌜return_change σ τ⌝ -∗ ⌜φ v τ⌝ -∗ token ((w,τ),pending r) -∗
+      code (plug K (of_val (exit_value ptr r))) ks Φ) -∗
+    code (plug (ds_resume c d K slot) (of_val (exit_value ptr r))) ks Φ.
+  Proof.
+    iIntros (Hl Hlink Hsep Htest Hreturn) "Ht Hk". destruct slot as [a|].
+    - destruct (dispatcher_saved ptr c lookup_slot d x K a w r σ _ _ Hl Hreturn)
+        as (mid & Hchange & Hvalid & Hprefix & Hresume).
+      have Htable := return_table _ _ Hchange. unfold reply_link in Hlink. rewrite -Htable in Hlink.
+      iApply (thru _ _ _ _ _ _ _ _ Hprefix with "Ht"). iIntros "Ht".
+      iApply (wp_check choose python ptr launch c lookup_slot fallback δ (ds_return c d K)
+        x r w mid ks Φ Hlink Hsep Hvalid (test_after _ _ _ _ _ Hchange Htest) with "Ht").
+      iIntros (h Hmore Hsame) "Ht".
+      destruct (Hresume _ Hmore) as (τ & Hfree & Hpost).
+      iApply (wp_reduction choose python ptr launch imports fallback δ K _ _ _ _ _ _ _ _
+        (close_reduction _ (exit_value ptr r) _ _ Hfree) with "Ht").
+      iIntros "Ht". iApply ("Hk" with "[%] [//] Ht").
+      exact (return_trans _ _ _ Hchange
+        (return_trans _ _ _ (helper_change _ _ Hmore Hsame) (release_change _ _ _ Hfree))).
+    - destruct Hreturn as (τ & Hfree & Hpost).
+      iApply (wp_reduction choose python ptr launch imports fallback δ K _ _ _ _ _ _ _ _
+        (close_reduction _ (exit_value ptr r) _ _ Hfree) with "Ht").
+      iIntros "Ht". iApply ("Hk" with "[%] [//] Ht"). by eapply release_change.
+  Qed.
+
   Theorem wp_dispatcher K x w σ post ks Φ :
     dispatch_link c lookup_slot σ -> heap_state_invariant σ.(st_heap) ->
     token ((w,σ),None) -∗
     (∀ h next, ⌜activation σ.(st_heap) h next⌝ -∗
        token ((w,entry_state σ h),None) -∗
-       run entry (x,[]) (frame_reply δ (via_activation σ next post))) -∗
-    (∀ r u τ, token ((u,τ),pending r) -∗ post r (u,τ) -∗
+       run entry (x,[]) (frame_reply δ (with_test ptr c (via_activation σ next post)))) -∗
+    (∀ r u τ, ⌜test_ready ptr c r τ⌝ -∗ token ((u,τ),pending r) -∗ post r (u,τ) -∗
        code (plug K (of_val (exit_value ptr r))) ks Φ) -∗
     code (plug K (invoke_c address (args x))) ks Φ.
   Proof.
@@ -69,12 +101,14 @@ Section Dispatch.
     iPoseProof ("Hcall" $! h
       (dispatch_reply c (object x) d (lookup_slot w x)) with "[//] Ht") as "Hinvoke".
     iApply "Hinvoke". iIntros (r) "H". iDestruct "H" as ([u mid]) "[Ht H]".
-    iDestruct "H" as (φ v [Htable Hreturn]) "Hpost".
-    change (st_fntbl mid = st_fntbl σ) in Htable. rewrite -Htable in Hcheck.
-    destruct (dispatcher_return ptr c lookup_slot d x K _ u r mid _ _
-      Hl Hcheck (Hsep u) Hreturn) as (τ & Hsteps & Hft & Hφ).
+    iDestruct "H" as "[%Htest H]". iDestruct "H" as (φ v [Htable Hreturn]) "Hpost".
+    change (st_fntbl mid = st_fntbl σ) in Htable.
+    unfold reply_link in Hcheck. rewrite -Htable in Hcheck.
     iApply (wp_resume p δ _ _ (u,mid) with "Ht"). iIntros "Ht".
-    iApply (thru _ _ _ _ _ _ _ _ Hsteps with "Ht"). iIntros "Ht".
-    iApply ("Hk" with "Ht"). iApply ("Hpost" with "[%] [//]"). congruence.
+    iApply (wp_dispatch_return d x K (lookup_slot w x) u r mid φ v ks Φ
+      Hl Hcheck (Hsep u) Htest Hreturn with "Ht").
+    iIntros (τ Hchange Hφ) "Ht".
+    iApply ("Hk" with "[%] Ht"); first exact (test_after _ _ _ _ _ Hchange Htest).
+    iApply ("Hpost" with "[%] [//]"). by rewrite (return_table _ _ Hchange).
   Qed.
 End Dispatch.

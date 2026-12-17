@@ -56,8 +56,9 @@ Section Safety.
     iApply (run_wand with "H").
     iIntros (r) "H". iDestruct "H" as ([u mid]) "[Ht H]".
     iDestruct "H" as "((%Hr & %Hu & %Hobs & %Hcount) & Hs & Hx & Hnew)".
-    destruct Hobs as [Htable [_ Hresume]].
-    iExists (u,mid). iFrame "Ht". iExists (counted_result object n tail),(val_of_loc object).
+    destruct Hobs as [Htable [_ [Hresume Htest]]].
+    iExists (u,mid). iFrame "Ht". iSplitR; first by iPureIntro; subst r.
+    iExists (counted_result object n tail),(val_of_loc object).
     iSplitR.
     { iPureIntro. split; last done. exact (eq_trans Htable (proj1 Hsaved)). }
     iIntros (τ _ Hword). rewrite /after_retain. iFrame "Hs Hx Hnew".
@@ -81,7 +82,8 @@ Section Safety.
       by split; [intros [[-> ->] ->]|intros [-> [= -> ->]]]. }
     iApply (wp_missing_call choose (python true) ptr (method_entry ptr syms) imports
       fallback δ 8 [] w σ _ _ _ eq_refl Hfallback with "Ht").
-    destruct Hlink as [_ _ (base & kind & Hbase & Ha) _ _ _].
+    iSplitR; first (iPureIntro; exact (missing_ready _ _ _ _ _ _ _ _ _ Hlink Hsaved)).
+    destruct Hlink as [_ _ (base & kind & Hbase & Ha) _ _ _ _].
     iExists (λ _, bytes_at object (ref_data n tail)),(val_of_loc NULL_loc).
     iSplitR.
     { iPureIntro. split; first exact (proj1 Hsaved).

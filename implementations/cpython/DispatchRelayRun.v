@@ -2,10 +2,11 @@ From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Result Effects Interop NativeExamples CallStack
   Participants CallExecution.
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativePair NativeReturn
-  NativeLocals NativeSteps NativeInitialize NativeLocalsWP NativePairWP NativeActivation.
+  NativeLocals NativeSteps NativeInitialize NativeLocalsWP NativePairWP NativeActivation
+  NativeCapacity NativeAvailability.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions.
 From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchStorage
-  DispatchLink DispatchRelayWP MaskService.
+  DispatchLink DispatchRelayWP MaskService ReplyService.
 
 Section Relay.
   Context {W Id Frame A B : Type}.
@@ -42,17 +43,20 @@ Section Relay.
     mask_run c inner (pick w x) (function_saved cells (pick w x) h) current ->
     call m x [] (w,entry_state inner (callback_heap cells (pick w x) current)) r (u,mid) ->
     mid.(st_fntbl) = σ.(st_fntbl) ->
+    test_ready ptr c r mid -> capacity mid (checker_space c mid) ->
     dispatch_reply c (object x) cells (pick w x) (outer_returns syms c a b d l φ) v mid ->
-    ∃ τ, call m f [x] (w,σ) r (u,τ) ∧ τ.(st_fntbl) = σ.(st_fntbl) ∧ φ v τ.
+    ∃ τ, call m f [x] (w,σ) r (u,τ) ∧ return_change mid τ ∧ φ v τ.
   Proof.
     intros inner Hsel (Hfn & Hwrap & Hget & Hdispatch) Hpair Hlocals Hvalid
-      Hlayout Hframe Hmask Hcall Htable Hpost.
+      Hlayout Hframe Hmask Hcall Htable Htest Hroom Hpost.
     destruct (run_dispatch choose python ptr launch c pick fallback
       (return_to sites d l (ret a b)) x w inner cells h current r u mid
-      (outer_returns syms c a b d l φ) v Hdispatch Hvalid Hlayout Hframe Hmask Hcall Htable Hpost)
+      (outer_returns syms c a b d l φ) v Hdispatch Hvalid Hlayout Hframe Hmask Hcall Htable Htest Hroom Hpost)
       as (after & Hafter & (back & Hinner & τ & Houter & Hτ) & Hresume).
     exists τ. split; last first.
-    { split; last done. by rewrite (proj2 Houter) (proj2 Hinner) Hafter. }
+    { split; last done.
+      exact (return_trans _ _ _ Hafter
+        (return_trans _ _ _ (release_change _ _ _ Hinner) (release_change _ _ _ Houter))). }
     rewrite (call_selected m f [x] (w,σ) (NativeEntry Relay) Hsel).
     apply (run_pair choose python ptr launch imports fallback (relay_at syms)
       relay NULL_loc (object x) σ w r (u,τ) Hfn eq_refl eq_refl).

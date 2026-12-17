@@ -1,27 +1,58 @@
 From iris.program_logic Require Import adequacy.
 From caesium Require Import notation.
-From SnakeEyes.Runtime Require Import Result CallStack.
-From SnakeEyes.Palladium Require Import StackWP NestedCalls.
+From SnakeEyes.Runtime Require Import Result CallStack Objects.
+From SnakeEyes.Palladium Require Import StackWP NestedCalls NestedGraph.
 From SnakeEyes.CAPI Require Import NativeMachine NativeSegment NativeStackStorage.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge MixedPrograms.
 From SnakeEyes.CPython Require Import ReferenceCounts EchoAdequacy EchoInstance EchoPath
   NoArgsSteps NestedBinding NestedAgreement NestedInstance WrappedInstance StackAgreement
-  VectorCountCode VectorServices MaskService DispatchLink DispatchRelayWP DispatchBinding DispatchSafety.
+  VectorCountCode VectorServices MaskService DispatchLink DispatchRelayWP DispatchBinding DispatchSafety
+  DispatchHeap CheckCallFrame ReplyService DispatchRealization.
 
 Local Open Scope Z_scope.
 
-Definition dispatch_sites := VectorSites sites_here 192 208 224 240.
-Definition vector_table (mask : bool) :=
-  let fns := <[176 := dispatch_body dispatch_sites]> wrapped_start.(st_fntbl) in
-  {| st_heap := wrapped_start.(st_heap);
-     st_fntbl := if mask then <[208 := impl__PyVectorcall_NARGS]> fns else fns |}.
+Definition dispatch_sites :=
+  VectorSites sites_here 192 208 224 240 272 (handle 0) ltac:(discriminate).
 
+(* Diagnostic functions and strings are never used on either
+   well-formed branch. Only the indicator read is an active import. *)
+Definition checker_symbols : check_symbols :=
+  {| ck_system := handle 100; ck_missing_fn := handle 101; ck_missing_text := handle 102;
+     ck_unexpected_fn := handle 103; ck_unexpected_text := handle 104;
+     ck_drop := fn_loc 288; ck_occurred := fn_loc 272;
+     ck_report_missing_fn := fn_loc 304; ck_report_missing_text := fn_loc 320;
+     ck_report_unexpected_fn := fn_loc 336; ck_report_unexpected_text := fn_loc 352 |}.
+
+Definition linked_table (checker mask : bool) :=
+  let fns := <[176 := dispatch_body dispatch_sites]> wrapped_start.(st_fntbl) in
+  let counted := if mask then <[208 := impl__PyVectorcall_NARGS]> fns else fns in
+  {| st_heap := vector_heap checker 1;
+     st_fntbl := if checker then <[240 := check_body checker_symbols]> counted else counted |}.
+
+Definition vector_table := linked_table false.
 Definition routed_start := vector_table false.
 Definition masked_start := vector_table true.
+Definition checked_start := linked_table true true.
+
+Lemma nested_indicator depth w e info :
+  object_at (nest_heap depth w) e info ->
+  current_type dispatch_sites (Some e) = handle (class_id info) ∧
+  valid_ptr (handle (class_id info)) checked_start.(st_heap).
+Proof.
+  intros H. have Hd : info = nest_meta ∨ info = nest_object.
+  { rewrite /object_at /nest_heap lookup_insert_Some lookup_gset_to_gmap_Some in H.
+    naive_solver. }
+  destruct Hd as [->| ->]; split; [done|apply class_present|done|apply class_present].
+Qed.
 
 Lemma vector_temporary mask :
   mask_space dispatch_sites (vector_table mask) = (if mask then 1 else 0)%nat.
 Proof. by destruct mask; vm_compute. Qed.
+
+Lemma helper_temporary checker mask :
+  helper_space dispatch_sites (linked_table checker mask) =
+    (if checker then 2 else if mask then 1 else 0)%nat.
+Proof. by destruct checker, mask; vm_compute. Qed.
 
 (* Slot availability may vary between calls. Direct callbacks use
    the same imported entry and pass the callable as their first argument. *)
@@ -29,46 +60,62 @@ Definition routes := (unit * list nat -> nat -> bool)%type.
 Definition slot_choice (direct : routes) : slot_policy :=
   λ w x, if direct w x then Some 256 else None.
 
-Lemma vector_link mask direct :
+Lemma installed_checker checker mask :
+  reply_link dispatch_sites (linked_table checker mask).
+Proof.
+  destruct checker.
+  - right. exists checker_symbols. destruct mask; repeat split.
+  - left. by destruct mask.
+Qed.
+
+Lemma linked_installation checker mask direct :
   dispatch_installation handles symbols_here dispatch_sites (slot_choice direct)
-    (vector_table mask) 1 nested_tail.
+    (linked_table checker mask) 1 nested_tail.
 Proof.
   destruct wrapped_link as [Hrelay Hwrapper _ Ha Hv Hl Hsize]. constructor.
-  - unfold full_link, dispatch_link, mask_link, vector_table, wrapped_start, dispatch_sites, sites_here,
-      echo_table. cbn [st_fntbl symbols_here relay_at invoke_at public_sites vector_at
-        get_at lookup_at mask_at check_at fallback_at].
-    destruct mask; repeat split; try by simplify_map_eq.
-    all: try by left; simplify_map_eq.
-    all: try by right; simplify_map_eq.
-    all: unfold slot_choice in *; repeat case_match; simplify_eq; by simplify_map_eq.
-  - exists 128,144. unfold echo_link, vector_table, wrapped_start, echo_table.
-    cbn [st_fntbl symbols_here echo_at increment_at]. by destruct mask; simplify_map_eq.
-  - exact Ha.
+  - have Hcheck := installed_checker checker mask.
+    unfold full_link, dispatch_link. repeat split; try exact Hcheck.
+    all: destruct checker, mask; try reflexivity.
+    all: try by left.
+    all: try by right.
+    all: unfold slot_choice in *; repeat case_match; simplify_eq; done.
+  - exists 128,144. destruct checker, mask; repeat split.
+  - exists (class_base checker),HeapAlloc. split; [apply class_valid|apply vector_allocation].
   - exact Hv.
   - exact Hl.
   - exact Hsize.
+  - destruct checker.
+    + right. exact (proj2 class_present).
+    + left. by destruct mask.
 Qed.
 
-Lemma vector_leaf mask :
-  advances (to_rtexpr echo_expr) (vector_table mask) (of_val (val_of_loc (handle 11)))
-    (leaf_end (vector_table mask)).
-Proof. apply checked_leaf. destruct mask; vm_compute; repeat split. Qed.
+Lemma linked_leaf checker mask :
+  let σ := linked_table checker mask in
+  advances (to_rtexpr echo_expr) σ (of_val (val_of_loc (handle 11))) (vector_end checker σ).
+Proof.
+  intros σ. refine (exact_segment _ _ (echo_trial 20 σ) _ (vector_end checker σ) _ eq_refl).
+  unfold σ. destruct checker, mask; vm_compute; repeat split.
+Qed.
+
+Definition vector_link := linked_installation false.
+Definition vector_leaf := linked_leaf false.
 
 Local Open Scope nat_scope.
 
 Definition routed_program depth fails direct :=
   dispatched_program depth fails handles symbols_here dispatch_sites (slot_choice direct).
 
-Theorem vector_safe mask depth fails direct log :
+Theorem linked_safe checker mask depth fails direct log :
   adequate (Λ:=stack_language (routed_program depth fails direct)) NotStuck
-    (Dispatching 13 [10;thunk_id depth] []) (((tt,log),vector_table mask),None)
+    (Dispatching 13 [10;thunk_id depth] []) (((tt,log),linked_table checker mask),None)
     (NestedAgreement.observation depth fails handles 1 nested_tail log).
 Proof.
   unfold routed_program, observation. destruct fails.
-  - apply dispatch_error; first apply vector_link. split; first done. by left.
-  - apply dispatch_success; first apply vector_link. split; first done. by left.
+  - apply dispatch_error; first apply linked_installation. split; first done. by left.
+  - apply dispatch_success; first apply linked_installation. split; first done. by left.
 Qed.
 
+Definition vector_safe := linked_safe false.
 Definition routed_link := vector_link false.
 Definition routed_leaf := vector_leaf false.
 Definition routed_safe := vector_safe false.

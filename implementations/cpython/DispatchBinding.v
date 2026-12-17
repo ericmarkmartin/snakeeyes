@@ -1,8 +1,10 @@
 From iris.program_logic Require Import adequacy.
 From caesium Require Import proofmode.
-From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeAdequacy NativeActivation NativeTable.
+From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeAdequacy NativeActivation NativeTable
+  NativeReclaim NativeValidity.
+From SnakeEyes.Runtime Require Import Result.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge.
-From SnakeEyes.CPython Require Import EchoAdequacy VectorServices DispatchRelayWP NestedStack.
+From SnakeEyes.CPython Require Import EchoAdequacy VectorServices DispatchRelayWP NestedStack ReplyService.
 
 Local Open Scope nat_scope.
 
@@ -17,7 +19,8 @@ Record dispatch_installation ptr syms c (pick : slot_policy) (start : state) n t
     alloc_new_blocks base kind [address_of ptr 11] [ref_data n tail] start.(st_heap);
   positive_count : (0 < n)%Z ∧ n ∈ u32;
   header_layout : has_layout_loc (address_of ptr 11) (it_layout u32);
-  header_length : 12 ≤ length tail
+  header_length : 12 ≤ length tail;
+  exception_testable : test_ready ptr c (Raised 7) start
 }.
 
 Definition awaiting (start σ : state) next :=
@@ -30,8 +33,19 @@ Lemma awaiting_valid ptr syms c pick start n tail σ next :
   dispatch_installation ptr syms c pick start n tail -> awaiting start σ next ->
   heap_state_invariant σ.(st_heap).
 Proof.
-  intros [_ _ (base & kind & Hbase & Ha) _ _ _] [_ Ha'].
+  intros [_ _ (base & kind & Hbase & Ha) _ _ _ _] [_ Ha'].
   exact (activated_valid _ _ _ (alloc_new_blocks_invariant _ _ _ _ _ Ha Hbase) Ha').
+Qed.
+
+Lemma missing_ready ptr syms c pick start n tail σ next :
+  dispatch_installation ptr syms c pick start n tail -> awaiting start σ next ->
+  test_ready ptr c (Raised 7) σ.
+Proof.
+  intros Hlink [Htable Hact].
+  have Hinv := awaiting_valid _ _ _ _ _ _ _ _ _ Hlink (awaiting_empty start).
+  destruct (exception_testable _ _ _ _ _ _ _ Hlink) as [Ha|Hb].
+  - left. by rewrite Htable.
+  - right. exact (growing_bounds _ _ _ _ (activated_extends _ _ _ Hinv Hact) Hb).
 Qed.
 
 (* Observe the immediate result at Echo's exit, then use the same
@@ -41,12 +55,25 @@ Lemma dispatched_echo ptr syms c pick start n tail σ next :
   let arg := address_of ptr 11 in
   let result := counted_result arg n tail in
   adequate (Λ:=c_lang) NotStuck (invoke_c (echo_at syms) (pair_values NULL_loc arg)) σ
-    (λ v τ, τ.(st_fntbl) = σ.(st_fntbl) ∧ result v τ ∧ next result v τ).
+    (λ v τ, τ.(st_fntbl) = σ.(st_fntbl) ∧ result v τ ∧ next result v τ ∧
+      test_ready ptr c (Returned 11) τ).
 Proof.
-  intros [_ (xinc & inc & Hlink) (base & kind & Hbase & Ha) [Hpos Hn] Hl Hlen]
+  intros Hinstall Hwaiting.
+  have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ Hinstall Hwaiting.
+  revert Hinstall Hwaiting.
+  intros [_ (xinc & inc & Hlink) (base & kind & Hbase & Ha) [Hpos Hn] Hl Hlen _]
     [Hfn Hsaved] arg result.
   have Hcode : echo_link syms xinc inc σ by rewrite /echo_link Hfn.
   apply adequate_table.
+  suff H : adequate (Λ:=c_lang) NotStuck (invoke_c (echo_at syms) (pair_values NULL_loc arg)) σ
+      (λ v τ, result v τ ∧ next result v τ).
+  { destruct (adequate_valid _ _ _ Hvalid H) as [Hpost Hsafe].
+    constructor; last done. intros rest τ v Hsteps.
+    destruct (Hpost _ _ _ Hsteps) as (Hinv & Hres & Hafter).
+    split; first done. split; first done. right.
+    destruct Hres as (_ & (data & Hd & Hb) & _).
+    have Hne : data ≠ [] by intros ->; discriminate.
+    exact (proj2 (readable_pointer _ _ _ Hinv Hb Hne)). }
   eapply (activation_observations nativeΣ); [exact Hbase|exact Ha|exact Hsaved|].
   intros G. iIntros "[(Hbytes & _) _] Htable".
   by iApply (wp_echo_observe _ _ _ _ _ _ _ Hcode Hpos Hn (object_non_null ptr 11) Hl Hlen

@@ -5,88 +5,95 @@ From SnakeEyes.Palladium Require Import StackWP StackRuns StackObservation
   StackGraph CallbackFrames NestedCalls NestedGraph NestedFrames.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import NestedAgreement NestedInstance NestedRuns StackAgreement
-  FramedAgreement MaskService DispatchInstance DispatchRealization.
+  FramedAgreement DispatchHeap DispatchInstance DispatchRealization.
 
 Local Open Scope nat_scope.
 
 (* Space above the separately checked Echo leaf. Each relay uses
    96 bytes. On failure the last relay invokes the missing callable. *)
-Definition fits_vector (mask : bool) depth (fails : bool) :=
-  ((if mask then 8208 else 8192) + 96 * (if fails then S (S depth) else S depth) ≤ max_alloc_end)%Z.
+Definition fits_linked (checker mask : bool) depth (fails : bool) :=
+  ((if checker then 8224 else if mask then 8208 else 8192) + 96 * (if fails then S (S depth) else S depth) ≤ max_alloc_end)%Z.
 
+Definition fits_vector := fits_linked false.
 Definition fits_dispatch := fits_vector false.
 
 Section Agreement.
-  Variable mask : bool.
+  Variable checker mask : bool.
   Variable depth : nat.
   Variable fails : bool.
   Variable direct : routes.
   Variable log : list nat.
   Local Notation target := (routed_program depth fails direct).
   Local Notation top := (Dispatching 13 [10;thunk_id depth] []).
-  Local Notation initial := (((tt,log),vector_table mask),None).
+  Local Notation initial := (((tt,log),linked_table checker mask),None).
   Local Notation low := (stack_terminates target top initial).
   Local Notation observe := (observation depth fails handles 1 nested_tail log).
 
-  Theorem vector_projection r u :
+  Theorem linked_projection r u :
     low r u -> source_run depth fails r ∧ u.1 = (tt,log) ∧ observe r (u,pending r).
   Proof.
     intros Hrun.
-    have Hobs := stack_observe _ _ _ _ _ _ (vector_safe mask depth fails direct log) Hrun.
+    have Hobs := stack_observe _ _ _ _ _ _ (linked_safe checker mask depth fails direct log) Hrun.
     destruct (observable _ _ _ _ _ _ _ _ Hobs) as (Hr & _ & Hlog). by split_and!.
   Qed.
 
-  Theorem vector_agreement :
-    fits_vector mask depth fails ->
+  Theorem linked_agreement :
+    fits_linked checker mask depth fails ->
     ∀ r, source_run depth fails r <-> ∃ τ, low r ((tt,log),τ).
   Proof.
     intros Hroom r. split.
     - intros Hr. apply source_exact in Hr as ->.
-      have Hlimit : (8192 + 16 * (mask_space dispatch_sites (vector_table mask) +
+      have Hlimit : (8192 + 16 * (helper_space dispatch_sites (linked_table checker mask) +
           call_space 6 depth fails)%nat ≤ max_alloc_end)%Z.
-      { rewrite vector_temporary. unfold fits_vector in Hroom. unfold call_space.
-        destruct mask, fails; lia. }
+      { rewrite helper_temporary. unfold fits_linked in Hroom. unfold call_space.
+        destruct checker, mask, fails; lia. }
       destruct (reaches_dispatch depth fails handles symbols_here dispatch_sites
-        (slot_choice direct) (vector_table mask) 1 nested_tail (vector_link mask direct) log
-        (leaf_end (vector_table mask)) (λ _, vector_leaf mask)
-        (reserve_at_start (vector_table mask) _ eq_refl Hlimit)) as (τ & Hrun & _).
+        (slot_choice direct) (linked_table checker mask) 1 nested_tail (linked_installation checker mask direct) log
+        (vector_end checker (linked_table checker mask)) (λ _, linked_leaf checker mask)
+        (vector_reserve checker (linked_table checker mask) _ eq_refl Hlimit)) as (τ & Hrun & _).
       by exists τ.
-    - intros [τ Hrun]. exact (proj1 (vector_projection _ _ Hrun)).
+    - intros [τ Hrun]. exact (proj1 (linked_projection _ _ Hrun)).
   Qed.
 
   Variable use_python : PythonCallbacks.policy unit nat.
   Local Notation source := (framed_program depth fails use_python).
 
-  Theorem vector_replacement P :
+  Theorem linked_replacement P :
     adequate (Λ:=stack_language source) NotStuck top (tt,None) P ->
     adequate (Λ:=stack_language target) NotStuck top initial
       (λ r s, P r (tt,s.2) ∧ observe r s).
   Proof.
-    intros H. exact (transfer_framed _ _ _ _ _ _ _ H (vector_safe mask depth fails direct log)).
+    intros H. exact (transfer_framed _ _ _ _ _ _ _ H (linked_safe checker mask depth fails direct log)).
   Qed.
 
-  Theorem vector_exits :
-    fits_vector mask depth fails ->
+  Theorem linked_exits :
+    fits_linked checker mask depth fails ->
     ∀ r, stack_terminates source top (tt,None) r tt <-> ∃ τ, low r ((tt,log),τ).
   Proof.
-    intros Hroom r. rewrite -(vector_agreement Hroom r) source_exact. apply framed_returns.
+    intros Hroom r. rewrite -(linked_agreement Hroom r) source_exact. apply framed_returns.
   Qed.
 End Agreement.
+
+Definition vector_projection := linked_projection false.
+Definition vector_agreement := linked_agreement false.
+Definition vector_replacement := linked_replacement false.
+Definition vector_exits := linked_exits false.
 
 Definition routed_projection := vector_projection false.
 Definition routed_agreement := vector_agreement false.
 Definition routed_replacement := vector_replacement false.
 Definition routed_exits := vector_exits false.
 
-Corollary python_to_table mask depth fails direct :
+Corollary python_to_linked checker mask depth fails direct :
   adequate (Λ:=stack_language (routed_program depth fails direct)) NotStuck
-    (Dispatching 13 [10;thunk_id depth] []) (((tt,[]),vector_table mask),None)
+    (Dispatching 13 [10;thunk_id depth] []) (((tt,[]),linked_table checker mask),None)
     (λ r s, (r = nested_result fails ∧ s.2 = pending r ∧
         stack_graph_exit (stack_semantics (framed_program depth fails PythonCallbacks.all))
           (nest_heap depth) 13 [10;thunk_id depth] tt r tt) ∧
       observation depth fails handles 1 nested_tail [] r s).
-Proof. exact (vector_replacement mask _ _ _ _ _ _ (framed_safe depth fails PythonCallbacks.all)). Qed.
+Proof. exact (linked_replacement checker mask _ _ _ _ _ _ (framed_safe depth fails PythonCallbacks.all)). Qed.
 
+Definition python_to_table := python_to_linked false.
 Definition python_to_vector := python_to_table false.
 
 (* The concrete histories can differ. The helper adds one retired
@@ -101,18 +108,36 @@ Theorem install_mask depth fails direct log :
 Proof.
   intros Hbound p top r.
   have Hroom : fits_vector false depth fails.
-  { unfold fits_vector in Hbound |- *. destruct fails; lia. }
+  { unfold fits_vector, fits_linked in Hbound |- *. destruct fails; lia. }
   exact (iff_trans (iff_sym (vector_agreement false depth fails direct log Hroom r))
     (vector_agreement true depth fails direct log Hbound r)).
 Qed.
 
+(* The read-only checker can leave retired stack identifiers and a
+   different class header in the initial heap. Both tables still
+   have exactly the same observable exits. *)
+Theorem install_checker mask depth fails direct log :
+  fits_linked true mask depth fails ->
+  let p := routed_program depth fails direct in
+  let top := Dispatching 13 [10;thunk_id depth] [] in
+  ∀ r, (∃ τ, stack_terminates p top (((tt,log),vector_table mask),None) r ((tt,log),τ)) <->
+       (∃ τ, stack_terminates p top (((tt,log),linked_table true mask),None) r ((tt,log),τ)).
+Proof.
+  intros Hbound p top r.
+  have Hroom : fits_vector mask depth fails.
+  { unfold fits_vector, fits_linked in Hbound |- *. destruct mask, fails; lia. }
+  exact (iff_trans (iff_sym (vector_agreement mask depth fails direct log Hroom r))
+    (linked_agreement true mask depth fails direct log Hbound r)).
+Qed.
+
 (* Adjacent thunk identifiers have opposite parity. The same chain
    therefore uses direct calls and the slower fallback route. *)
-Example alternating_tables (mask fails : bool) r :
+Example alternating_helpers (checker mask fails : bool) r :
   stack_terminates (framed_program 1000 fails PythonCallbacks.all)
     (Dispatching 13 [10;thunk_id 1000] []) (tt,None) r tt <->
   ∃ τ, stack_terminates (routed_program 1000 fails (λ _ x, Nat.even x))
-    (Dispatching 13 [10;thunk_id 1000] []) (((tt,[]),vector_table mask),None) r ((tt,[]),τ).
-Proof. apply vector_exits. by destruct mask, fails; vm_compute. Qed.
+    (Dispatching 13 [10;thunk_id 1000] []) (((tt,[]),linked_table checker mask),None) r ((tt,[]),τ).
+Proof. apply linked_exits. by destruct checker, mask, fails; vm_compute. Qed.
 
+Definition alternating_tables := alternating_helpers false.
 Definition alternating_exits := alternating_tables false.

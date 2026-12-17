@@ -3123,6 +3123,7 @@ theories/CAPI/NativeActions.v
 theories/CAPI/NativeActivation.v
 theories/CAPI/NativeAdequacy.v
 theories/CAPI/NativeArguments.v
+theories/CAPI/NativeAvailability.v
 theories/CAPI/NativeBlocks.v
 theories/CAPI/NativeCapacity.v
 theories/CAPI/NativeCells.v
@@ -3149,6 +3150,7 @@ theories/CAPI/NativeOperators.v
 theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
 theories/CAPI/NativeRead.v
+theories/CAPI/NativeReclaim.v
 theories/CAPI/NativeReplayBlocks.v
 theories/CAPI/NativeReply.v
 theories/CAPI/NativeReserve.v
@@ -3168,6 +3170,7 @@ theories/CAPI/NativeTemporary.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/NativeUnchanged.v
 theories/CAPI/NativeUnder.v
+theories/CAPI/NativeValidity.v
 theories/CAPI/NativeWP.v
 theories/CAPI/NativeWitness.v
 theories/CAPI/NativeWords.v
@@ -5897,6 +5900,10 @@ implementations/cpython/DispatchStorage.v
 implementations/cpython/DispatchLabels.v
 implementations/cpython/DispatchArguments.v
 implementations/cpython/DispatchReserve.v
+implementations/cpython/ReplyLabels.v
+implementations/cpython/ReplySteps.v
+implementations/cpython/ReplyService.v
+implementations/cpython/ReplyCall.v
 implementations/cpython/DispatchResume.v
 implementations/cpython/DispatchSteps.v
 implementations/cpython/MaskService.v
@@ -5908,6 +5915,7 @@ implementations/cpython/DispatchRelayWP.v
 implementations/cpython/DispatchBinding.v
 implementations/cpython/DispatchChain.v
 implementations/cpython/DispatchSafety.v
+implementations/cpython/DispatchHeap.v
 implementations/cpython/DispatchInstance.v
 implementations/cpython/DispatchRelayRun.v
 implementations/cpython/DispatchSpace.v

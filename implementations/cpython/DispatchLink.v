@@ -1,9 +1,9 @@
 From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participants CallExecution.
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeSteps NativeStart NativeLocals
-  NativeLocalsWP NativeActivation.
+  NativeLocalsWP NativeActivation NativeCapacity NativeAvailability.
 From SnakeEyes.CPython Require Import NoArgsSteps VectorServices DispatchStorage DispatchReserve
-  DispatchLabels DispatchSteps DispatchResume MaskService MaskCall.
+  DispatchLabels DispatchSteps DispatchResume ReplyService MaskService MaskCall.
 
 (* The import policy may choose a target in the current world.
    A completed Python callback may change this choice. The C code
@@ -11,7 +11,7 @@ From SnakeEyes.CPython Require Import NoArgsSteps VectorServices DispatchStorage
 Definition dispatch_link {W Id} c (lookup_slot : W -> Id -> option addr) (σ : state) :=
   σ.(st_fntbl) !! vector_at (public_sites c) = Some (dispatch_body c) ∧
   σ.(st_fntbl) !! lookup_at c = None ∧ mask_link c σ ∧
-  σ.(st_fntbl) !! check_at c = None ∧ σ.(st_fntbl) !! fallback_at c = None ∧
+  reply_link c σ ∧ σ.(st_fntbl) !! fallback_at c = None ∧
   ∀ w x a, lookup_slot w x = Some a ->
     σ.(st_fntbl) !! a = None ∧ a ≠ check_at c.
 
@@ -61,20 +61,21 @@ Section Invocation.
     call (stack_semantics p) x []
       (w,entry_state σ (callback_heap d (lookup_slot w x) current)) r (u,mid) ->
     mid.(st_fntbl) = σ.(st_fntbl) ->
+    test_ready ptr c r mid -> capacity mid (checker_space c mid) ->
     dispatch_reply c (object x) d (lookup_slot w x) φ v mid ->
-    ∃ τ, τ.(st_fntbl) = σ.(st_fntbl) ∧ φ v τ ∧
+    ∃ τ, return_change mid τ ∧ φ v τ ∧
       ∀ out after, body (plug K (of_val (exit_value ptr r))) ((u,τ),pending r) out after ->
       body (plug K (invoke_c address (args x))) ((w,σ),None) out after.
   Proof.
-    intros Hlink Hinv Hl Hframe HmaskRun Hcall Htable Hreturn.
+    intros Hlink Hinv Hl Hframe HmaskRun Hcall Htable Htest Hroom Hreturn.
     have [Haddr Hservice] := routed_effect ptr c lookup_slot σ w x Hlink.
     have Hsep := dispatch_checked c lookup_slot σ u Hlink.
     destruct Hlink as (Hfn & Hlookup & Hmask & Hcheck & _).
-    rewrite -Htable in Hcheck.
-    destruct (dispatcher_return ptr c lookup_slot d x K _ u r mid _ _ Hl Hcheck Hsep Hreturn)
-      as (τ & Hresume & Hτ & Hpost).
-    exists τ. split; first congruence. split; first done.
-    intros out after Hafter.
+    unfold reply_link in Hcheck. rewrite -Htable in Hcheck.
+    destruct (run_dispatch_return choose python ptr launch c lookup_slot fallback
+      d x K (lookup_slot w x) u r mid φ v Hl Hcheck Hsep Htest Hroom Hreturn)
+      as (τ & Hτ & Hpost & Hresume).
+    exists τ. split; first done. split; first done. intros out after Hafter.
     destruct (protect_dispatch c (object x) d (lookup_slot w x) _ _ Hinv Hl Hframe) as [Hpre _].
     have [Hdone _] := masked_frame c σ (object x) d (lookup_slot w x) hs current
       Hmask HmaskRun Hinv Hl Hframe.
@@ -88,6 +89,6 @@ Section Invocation.
       (ds_resume c d K (lookup_slot w x)) _ _
       (entry_state σ (callback_heap d (lookup_slot w x) current))
       _ _ _ _ _ _ Haddr Hservice).
-    exists r,(u,mid). split; first done. by apply (thru _ _ _ _ _ _ _ _ Hresume).
+    exists r,(u,mid). split; first done. by apply Hresume.
   Qed.
 End Invocation.

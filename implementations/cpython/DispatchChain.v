@@ -8,8 +8,8 @@ From SnakeEyes.Palladium Require Import Language Execution Binding StackWP Calle
   ExpressionProduct FrameControl StackProgram NestedCalls.
 From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativeActivation NativeContinuation.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection NestedExecution.
-From SnakeEyes.CPython Require Import VectorServices DispatchLink DispatchRelayWP
-  NestedStack DispatchBinding MaskService.
+From SnakeEyes.CPython Require Import VectorServices DispatchLink DispatchWP DispatchRelayWP
+  NestedStack DispatchBinding MaskService ReplyService.
 
 Local Open Scope nat_scope.
 
@@ -42,14 +42,14 @@ Section Calls.
   Variable post : api_result nat nat -> (unit * list nat) * state -> iProp Σ.
 
   Definition dispatch_passes := passes depth fails ptr syms imports δ log
-    (awaiting start) ready (λ next, via_activation start next post).
+    (awaiting start) ready (λ next, with_test ptr c (via_activation start next post)).
 
   Lemma passing_relay x : dispatch_passes x [] -> dispatch_passes 10 [x].
   Proof.
     intros Hinner σ outer Hsaved. iIntros "Ht Hr".
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ Hlink Hsaved.
     have Hcode : full_link syms c pick σ.
-    { unfold full_link, dispatch_link, mask_link. rewrite (proj1 Hsaved).
+    { unfold full_link, dispatch_link, mask_link, reply_link. rewrite (proj1 Hsaved).
       exact (relay_installation _ _ _ _ _ _ _ Hlink). }
     iApply (wp_dispatched_relay choose python ptr syms c pick fallback δ 10 x w σ _
       eq_refl Hcode Hvalid with "Ht").
@@ -58,7 +58,8 @@ Section Calls.
     { split; first exact (proj1 Hsaved). exact (compose_activation _ _ _ _ _ (proj2 Hsaved) Hnew). }
     iPoseProof (Hinner _ _ Hfull with "Ht Hr") as "H".
     iApply (run_wand with "H"). iIntros (r) "H". iDestruct "H" as (u) "[Ht Hu]".
-    iExists u. iFrame. by iApply (activation_split _ _ _ _ _ _ _ (proj1 Hsaved) with "Hu").
+    iDestruct "Hu" as "[Htest Hu]". iExists u. iFrame "Ht". iSplitL "Htest"; first done.
+    by iApply (activation_split _ _ _ _ _ _ _ (proj1 Hsaved) with "Hu").
   Qed.
 
   (* The same Python proof is used for either kind of leaf. The C
@@ -70,10 +71,10 @@ Section Calls.
   Proof.
     intros Hleaf.
     have Hchain := through_chain depth fails ptr syms imports δ log
-      (awaiting start) ready (λ next, via_activation start next post) passing_relay Hleaf.
+      (awaiting start) ready (λ next, with_test ptr c (via_activation start next post)) passing_relay Hleaf.
     iIntros "Ht Hr".
     iPoseProof (Hchain _ _ (awaiting_empty start) with "Ht Hr") as "H".
     iApply (run_wand with "H"). iIntros (r) "H". iDestruct "H" as (u) "[Ht Hu]".
-    iExists u. iFrame. by iApply (activation_done with "Hu").
+    iDestruct "Hu" as "[_ Hu]". iExists u. iFrame. by iApply (activation_done with "Hu").
   Qed.
 End Calls.

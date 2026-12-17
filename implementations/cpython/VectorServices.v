@@ -11,7 +11,10 @@ Record vector_sites := VectorSites {
   lookup_at : addr;
   mask_at : addr;
   fallback_at : addr;
-  check_at : addr
+  check_at : addr;
+  occurred_at : addr;
+  exception_class : loc;
+  different_reads : lookup_at ≠ occurred_at
 }.
 
 Definition dispatch_body c :=
@@ -26,6 +29,12 @@ Definition slow_values c p :=
     val_of_loc NULL_loc].
 Definition check_values c p v :=
   [val_of_loc (dispatch_thread c); val_of_loc p; v; val_of_loc NULL_loc].
+
+(* This profile has one exception class. Reading the indicator
+   reports its type, never the exception value itself. The original
+   exception identity remains on the mixed stack. *)
+Definition current_type {Id} c (err : option Id) :=
+  match err with None => NULL_loc | Some _ => exception_class c end.
 
 Section Imports.
   Context {W Id : Type}.
@@ -49,6 +58,9 @@ Section Imports.
   | SlowCall w x :
       lookup_slot w x = None ->
       vector_service (fallback_at c) (slow_values c (object x)) w None (Invoke x []) w
+  | ReadIndicator w err :
+      vector_service (occurred_at c) [val_of_loc (dispatch_thread c)] w err
+        (Immediate (val_of_loc (current_type c err)) err) w
   | CheckReply w x r :
       vector_service (check_at c) (check_values c (object x) (exit_value ptr r))
         w (pending r) (Immediate (exit_value ptr r) (pending r)) w.
@@ -66,9 +78,17 @@ Section Imports.
       (Immediate (val_of_loc (selected_slot (lookup_slot w x))) None) w.
   Proof.
     intros s u. split; last by intros [-> ->]; constructor.
-    intros H. inversion H; subst; try congruence.
+    intros H. have Hsep := different_reads c. inversion H; subst; try congruence.
     match goal with Heq : address_of ptr _ = address_of ptr _ |- _ =>
       by apply (different_objects ptr) in Heq; subst end.
+  Qed.
+
+  Lemma occurred_effect w err :
+    serves vector_service (occurred_at c) [val_of_loc (dispatch_thread c)] w err
+      (Immediate (val_of_loc (current_type c err)) err) w.
+  Proof.
+    intros s u. split; last by intros [-> ->]; apply ReadIndicator.
+    intros H. have Hsep := different_reads c. inversion H; subst; [congruence|done].
   Qed.
 
   Lemma mask_effect w :

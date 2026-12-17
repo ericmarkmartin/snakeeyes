@@ -8,9 +8,9 @@ From SnakeEyes.Runtime Require Import Result Effects Interop NativeExamples Call
   Participants CallExecution.
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativePair NativeReturn
   NativeLocals NativeSteps NativeInitialize NativeLocalsWP NativeWP NativePairWP
-  NativeStackStorage NativeActivation.
+  NativeStackStorage NativeActivation NativeAvailability.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions RelayWP.
-From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchLink DispatchWP.
+From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchLink DispatchWP ReplyService ReplyCall.
 
 Definition full_link {W Id} syms c (pick : W -> Id -> option addr) σ :=
   σ.(st_fntbl) !! relay_at syms = Some (method_body syms Relay) ∧
@@ -60,17 +60,17 @@ Section Relay.
   Local Notation thru := (wp_proceeds choose python ptr launch imports fallback δ).
   Local Notation entry := (stack_call p δ).
 
-  (* The Python callback owns no caller stack slots. Its only
-     obligation on return is the composed resumption for all three
-     pending C frames, in whatever heap the callback leaves. *)
+  (* The Python callback owns no caller stack slots. Its
+     obligations on return are the composed resumption for all three
+     pending C frames and the bounds needed by an installed checker. *)
   Theorem wp_dispatched_relay f x w σ post :
     choose f [x] (w,σ) = NativeEntry Relay -> full_link syms c pick σ ->
     heap_state_invariant σ.(st_heap) ->
     token ((w,σ),None) -∗
     (∀ h next, ⌜activation σ.(st_heap) h next⌝ -∗
        token ((w,entry_state σ h),None) -∗
-       run entry (x,[]) (frame_reply δ (via_activation σ next post))) -∗
-    run entry (f,[x]) (frame_reply δ post).
+       run entry (x,[]) (frame_reply δ (with_test ptr c (via_activation σ next post)))) -∗
+    run entry (f,[x]) (frame_reply δ (with_test ptr c post)).
   Proof.
     iIntros (Hsel (Hfn & Hwrap & Hget & Hdispatch) Hvalid) "Ht Hcall".
     iIntros (ks Φ) "Hk".
@@ -106,19 +106,21 @@ Section Relay.
       { exact (compose_activation _ _ _ _ _ Hsaved Hnext). }
       iApply (run_wand with "Hinner").
       iIntros (r) "H". iDestruct "H" as ([u s]) "[Ht H]".
-      iDestruct "H" as (φ v [Heq Hret]) "Hpost".
-      iExists (u,s). iFrame "Ht". iExists (outer φ),v. iSplitR; first done.
+      iDestruct "H" as "[%Htest H]". iDestruct "H" as (φ v [Heq Hret]) "Hpost".
+      iExists (u,s). iFrame "Ht". iSplitR; first done. iExists (outer φ),v. iSplitR; first done.
       iIntros (back Hback (t & Hinner & τ & Houter & Hφ)).
       iExists t. iSplitR; first done. iExists τ. iSplitR; first done.
       iApply ("Hpost" with "[%] [//]").
       rewrite (proj2 Houter) (proj2 Hinner). exact Hback.
-    - iIntros (r u back) "Ht H".
+    - iIntros (r u back Htest) "Ht H".
       iDestruct "H" as (t Hinner) "H". iDestruct "H" as (τ Houter) "Hpost".
       iApply (wp_reduction choose python ptr launch imports fallback δ (ret a b)
         _ _ _ _ u (pending r) _ _ (close_reduction _ (exit_value ptr r) _ _ Hinner) with "Ht").
       iIntros "Ht".
       iApply (wp_free_frame choose python ptr launch imports fallback δ (frame a b)
         r t τ u _ _ Houter with "Ht").
-      iIntros "Ht". iApply "Hk". iExists (u,τ). by iFrame.
+      iIntros "Ht". iApply "Hk". iExists (u,τ). iFrame. iPureIntro.
+      exact (test_after _ _ _ _ _
+        (return_trans _ _ _ (release_change _ _ _ Hinner) (release_change _ _ _ Houter)) Htest).
   Qed.
 End Relay.

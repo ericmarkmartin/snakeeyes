@@ -640,9 +640,10 @@ readable after this write. [DispatchReserve.v](../implementations/cpython/Dispat
 uses the stronger rule only on the direct path.
 
 The [import contracts](../implementations/cpython/VectorServices.v)
-supply the current slot and the checker on consistent replies.
-The first configuration also imports the mask operation on zero. The two external call sites request an object call on the
-shared stack. The [separate component proofs](cpython-vectorcall.md)
+supply the current slot. The first configuration also imports the
+checker on consistent replies and the mask operation on zero.
+The two external call sites request an object call on the shared
+stack. The [separate component proofs](cpython-vectorcall.md)
 cover the field reads and checks with their physical resources.
 
 #### Choosing a route at each nested call
@@ -716,3 +717,51 @@ tables have exactly the same reachable returns and exceptions, even
 when the chain alternates between direct and fallback dispatch.
 `python_to_table` also transports the graph proof for the Python caller
 to either configuration, independently of the bound.
+
+#### Installing the result checker
+
+`linked_table true mask` installs CPython's generated
+`_Py_CheckFunctionResult` at address 240.
+[ReplyLabels.v](../implementations/cpython/ReplyLabels.v) resolves the
+branches in that body. [ReplySteps.v](../implementations/cpython/ReplySteps.v)
+executes both pointer tests, the read of the thread argument and
+the return in the original C context.
+
+| Callback result | Pending exception | Value read from `_PyErr_Occurred` | Result after checking |
+| --- | --- | --- | --- |
+| Object 11 | None | `NULL` | Same object 11 |
+| `NULL` | Exception 7 | Class 0 | `NULL` with exception 7 still pending |
+
+The import at address 272 reads the indicator from the mixed stack.
+`nested_indicator` proves that the class pointer agrees with the
+[registry](../theories/Palladium/NestedGraph.v).
+[DispatchHeap.v](../implementations/cpython/DispatchHeap.v) allocates
+a live header for that class. [NativeValidity.v](../theories/CAPI/NativeValidity.v)
+derives the returned object's pointer validity from its observed count
+bytes and the actual heap invariant. These facts justify the comparisons
+against `NULL` in Caesium.
+
+[ReplyService.v](../implementations/cpython/ReplyService.v) allows
+arbitrary legal argument slots. [NativeReclaim.v](../theories/CAPI/NativeReclaim.v)
+proves that releasing a read-only argument frame restores its caller's
+bytes. Retired allocation identifiers stay in the history.
+[NativeAvailability.v](../theories/CAPI/NativeAvailability.v) accounts
+for the result write, helper call and releases as the stack unwinds.
+[ReplyCall.v](../implementations/cpython/ReplyCall.v) uses these facts
+for safety and for a finite witness.
+
+The checker needs four pointer slots. Its call comes after reentry.
+The count helper runs before reentry. The extra 32 bytes in
+`fits_linked true mask` cover **both** helpers at any depth.
+[DispatchAgreement.v](../implementations/cpython/DispatchAgreement.v)
+proves `install_checker` and `linked_exits` under this bound.
+`linked_replacement` and `python_to_linked` transfer safety and the
+source postcondition without a capacity assumption.
+`alternating_helpers` instantiates all four combinations of the two
+helpers at depth 1000.
+
+This mixed example admits the two consistent result and indicator
+pairs above. The [component proof](../implementations/cpython/CheckCall.v)
+handles physical thread state separately. A native extension that
+violates its return convention would need the diagnostic branches
+and a different contract at the callback boundary.

@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import NativeStart NativeLocals NativeCells NativeWrite
-  NativeAdequacy NativeStackStorage NativeInspect NativeActivation.
+  NativeAdequacy NativeStackStorage NativeInspect NativeActivation NativeFraming NativeGrowth.
 
 (* Turn an arbitrary allocation choice at function entry into a
    suspended frame. Before the call the body may have written some
@@ -31,13 +31,16 @@ Definition readable (ls : list loc) vs h :=
 
 (* The first local receives the callback result. The proof works
    for every bit pattern of the required width. The running machine
-   chooses the value based on the callback's actual exit. *)
+   chooses the value based on the callback's actual exit. A helper
+   may run before release. Only an extension of the saved heap can
+   be substituted for the post-store state. *)
 Definition save_reply rf args vs l ly old (φ : observation_rule) v σ :=
   stack_bytes l old 0 σ.(st_heap).(hs_heap) ∧
   ∀ value, has_layout_val value ly ->
     let τ := updated l old value σ in
     readable args vs τ.(st_heap) ∧
-    stack_bytes l value 0 τ.(st_heap).(hs_heap) ∧ after_release rf φ v τ.
+    stack_bytes l value 0 τ.(st_heap).(hs_heap) ∧ heap_state_invariant τ.(st_heap) ∧
+    ∀ h, extends_heap τ.(st_heap) h -> after_release rf φ v (entry_state τ h).
 
 Lemma observe_save `{!heapG Σ} rf args vs types l ly old rest :
   rf.(rf_locs) = zip args types ++ (l,ly) :: rest ->
@@ -61,6 +64,12 @@ Proof.
     iSplitL "Hargs"; first by iApply (protect_slots _ _ _ Ha Hv with "Hargs").
     iFrame "Hrest". rewrite Ho. iFrame "Hfree". iExists value. by iFrame. }
   iDestruct (observe_release with "Hslots Hobs") as "Hrelease".
-  iDestruct ("Hrelease" $! (updated l old value σ) with "[$Hheap $Hfn]") as %Hr.
-  iModIntro. iPureIntro. by split; last split.
+  iAssert (⌜heap_state_invariant (updated l old value σ).(st_heap)⌝)%I as %Hinv.
+  { by iDestruct "Hheap" as "(% & _)". }
+  iModIntro. rewrite !bi.pure_and bi.pure_forall.
+  iSplit; first done. iSplit; first done. iSplit; first done.
+  iIntros (h). rewrite bi.pure_impl. iIntros (Hmore).
+  iApply bupd_elim.
+  iMod (activates_growth _ _ Hmore _ _ with "Hheap") as "[Hheap _]".
+  iModIntro. by iApply ("Hrelease" $! (entry_state σ h) with "[$Hheap $Hfn]").
 Qed.
