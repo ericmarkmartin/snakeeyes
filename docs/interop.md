@@ -803,3 +803,24 @@ storage, a checked run of Echo, and space for suspended frames.
 proves `install_thread` under the same bound as the result checker,
 transfers the Python caller’s postcondition in `python_to_thread`,
 and checks both outcomes through 1000 alternating calls.
+
+#### Carrying the exception through suspended returns
+
+The stronger `profile_observed` theorem also records the final
+function table and the evidence needed to check the reply again.
+[PendingFields.v](../implementations/cpython/PendingFields.v)
+distinguishes a logical indicator service from an installed reader.
+For an installed reader, the thread field must contain either
+`NULL` or the address of the pending exception. In the latter
+case the exception's type field must also contain the expected
+class address.
+
+[NativeFields.v](../theories/CAPI/NativeFields.v) uses the allocation
+kind and byte provenance to keep these cells separate from stack
+slots. The proof covers storing a result and releasing any number
+of frames. [NativeFieldUpdate.v](../theories/CAPI/NativeFieldUpdate.v)
+allows a runtime service to replace one field under an active stack
+while preserving a borrowed object's bytes through all resumptions.
+[NativeActivation.v](../theories/CAPI/NativeActivation.v) also lets the
+Echo proof frame the thread storage across a real count increment.
+These facts apply to all admissible stack allocations.

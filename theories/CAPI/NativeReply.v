@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import NativeStart NativeLocals NativeCells NativeWrite
-  NativeAdequacy NativeStackStorage NativeInspect NativeActivation NativeFraming NativeGrowth.
+  NativeAdequacy NativeStackStorage NativeInspect NativeActivation NativeFraming NativeGrowth NativeFields.
 
 (* Turn an arbitrary allocation choice at function entry into a
    suspended frame. Before the call the body may have written some
@@ -35,7 +35,7 @@ Definition readable (ls : list loc) vs h :=
    may run before release. Only an extension of the saved heap can
    be substituted for the post-store state. *)
 Definition save_reply rf args vs l ly old (φ : observation_rule) v σ :=
-  stack_bytes l old 0 σ.(st_heap).(hs_heap) ∧
+  stack_bytes l old 0 σ.(st_heap).(hs_heap) ∧ block_kind σ.(st_heap) l StackAlloc ∧
   ∀ value, has_layout_val value ly ->
     let τ := updated l old value σ in
     readable args vs τ.(st_heap) ∧
@@ -52,7 +52,9 @@ Proof.
   iIntros (Hlocs Ha Hv Hl Ho) "Hargs Hl Hfree Hrest". iIntros (φ v) "Hobs".
   iIntros (σ) "[Hheap Hfn]".
   iDestruct (inspect_private with "Hheap Hl") as %Hbefore.
-  rewrite /save_reply bi.pure_and bi.pure_forall. iSplit; first done.
+  iDestruct (inspect_kind with "Hheap Hfree") as %Hkind.
+  rewrite /save_reply !bi.pure_and bi.pure_forall.
+  iSplit; first done. iSplit; first done.
   iIntros (value). rewrite bi.pure_impl. iIntros (Hvalue).
   iApply bupd_elim.
   have Hlen : length value = length old by rewrite Hvalue Ho.

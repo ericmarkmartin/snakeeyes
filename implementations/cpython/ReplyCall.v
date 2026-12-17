@@ -6,12 +6,13 @@ From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participa
 From SnakeEyes.Palladium Require Import Language Execution StackWP.
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativeSteps NativeLocals
   NativeLocalsWP NativeCapacity NativeWords NativeFraming NativeReclaim NativeAvailability.
-From SnakeEyes.CPython Require Import CheckCallFrame VectorServices ReplySteps ReplyService.
+From SnakeEyes.CPython Require Import CheckCallFrame VectorServices ReplySteps ReplyService PendingFields.
 
 Lemma test_after {Id} (ptr : pointers Id) c r σ τ :
   return_change σ τ -> test_ready ptr c r σ -> test_ready ptr c r τ.
 Proof.
-  intros [Htable Hbound _] [H|H].
+  intros Hchange [[H|H] Hview]; split; try exact (pending_after _ _ _ _ _ Hchange Hview);
+    destruct Hchange as [Htable Hbound _ _].
   - left. by rewrite Htable.
   - right. by apply Hbound.
 Qed.
@@ -51,7 +52,7 @@ Section Nested.
       apply (proceeds_run choose python ptr launch imports fallback _ _ _ _ _ _ _ _
         (DoImport _ _ _ K _ _ σ _ _ _ Hfn (checked_effect ptr c pick w x r Hsep) (AtRest _ _ _ _ _))).
       by destruct σ.
-    - destruct Htest as [H|Hb]; first congruence.
+    - destruct Htest as [[H|Hb] Hview]; first congruence.
       unfold checker_space in Hspace. rewrite Hfn in Hspace.
       pose (args := check_values c (address_of ptr x) (exit_value ptr r)).
       destruct (reserve_word_frame _ _ _ 2 0 (check_body env) args eq_refl eq_refl
@@ -87,7 +88,7 @@ Section Nested.
         Hfn (checked_effect ptr c pick w x r Hsep) (AtRest _ _ _ _ _)) with "Ht").
       iIntros "Ht". destruct σ as [h ft]. iApply ("Hk" $! h with "[%] [//] Ht").
       by apply helper_unchanged.
-    - destruct Htest as [H|Hb]; first congruence.
+    - destruct Htest as [[H|Hb] Hview]; first congruence.
       iApply (wp_enter_frame choose python ptr launch imports fallback δ K
         _ _ _ _ _ _ _ _ Hfn (check_layout ptr c (address_of ptr x) r env) with "Ht").
       iIntros (ls locals hs Hs) "Ht".

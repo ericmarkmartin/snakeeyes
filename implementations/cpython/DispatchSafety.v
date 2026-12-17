@@ -39,11 +39,11 @@ Section Safety.
   Local Notation top := (Dispatching 13 [10;thunk_id depth] []).
   Local Notation initial := ((w,start),None).
 
-  Theorem dispatch_success_with :
+  Theorem dispatch_success_observed :
     adequate (Λ:=stack_language (dispatch_with depth false ptr syms c pick reject)) NotStuck
-      top initial (nested_observation depth ptr n tail log).
+      top initial (λ r s, checked_exit ptr c start r s.1.2 ∧ nested_observation depth ptr n tail log r s).
   Proof.
-    apply (counted_entry_safe imports reject). intros G O M δ γ.
+    apply (counted_entry_observed imports reject). intros G O M δ γ.
     apply (passing_chain depth false ptr syms c pick reject start n tail Hlink).
     intros σ next Hsaved. iIntros "Ht [Hs Hx]".
     have Hsafe := dispatched_echo _ _ _ _ _ _ _ _ _ Hlink Hsaved.
@@ -68,12 +68,12 @@ Section Safety.
   (* The missing-call branch reaches one more vector dispatcher.
      Every direct frame checks the same pending exception. None of
      the three functions changes the original object's header. *)
-  Theorem dispatch_error_with :
+  Theorem dispatch_error_observed :
     rejection_rule ptr c start n tail reject ->
     adequate (Λ:=stack_language (dispatch_with depth true ptr syms c pick reject)) NotStuck
-      top initial (error_observation depth ptr n tail log).
+      top initial (λ r s, checked_exit ptr c start r s.1.2 ∧ error_observation depth ptr n tail log r s).
   Proof.
-    intros Hreject. apply (error_entry_safe imports reject); first done. intros G O M δ γ.
+    intros Hreject. apply (error_entry_observed imports reject); first done. intros G O M δ γ.
     apply (passing_chain depth true ptr syms c pick reject start n tail Hlink).
     apply (passing_relay depth true ptr syms c pick reject start n tail Hlink δ log _ _ 8).
     intros σ next Hsaved. iIntros "Ht Hready".
@@ -87,6 +87,21 @@ Section Safety.
     iIntros (τ _ Hbytes). rewrite /failed. iFrame. iPureIntro.
     split; first done. split; first done. by apply unwinds_nil.
   Qed.
+
+  Theorem dispatch_success_with :
+    adequate (Λ:=stack_language (dispatch_with depth false ptr syms c pick reject)) NotStuck
+      top initial (nested_observation depth ptr n tail log).
+  Proof.
+    eapply adequate_project. apply dispatch_success_observed.
+  Qed.
+
+  Theorem dispatch_error_with :
+    rejection_rule ptr c start n tail reject ->
+    adequate (Λ:=stack_language (dispatch_with depth true ptr syms c pick reject)) NotStuck
+      top initial (error_observation depth ptr n tail log).
+  Proof.
+    intros Hreject. eapply adequate_project. by apply dispatch_error_observed.
+  Qed.
 End Safety.
 
 Theorem dispatch_success depth ptr syms c pick start n tail log :
@@ -98,10 +113,11 @@ Proof. apply dispatch_success_with. Qed.
 
 Theorem dispatch_error depth ptr syms c pick start n tail log :
   dispatch_installation ptr syms c pick start n tail -> count_matches 1 n ->
+  start.(st_fntbl) !! occurred_at c = None ->
   adequate (Λ:=stack_language (dispatched_program depth true ptr syms c pick)) NotStuck
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
     (error_observation depth ptr n tail log).
 Proof.
-  intros Hlink Hn. apply dispatch_error_with; [done|done|].
-  exact (default_rejection _ _ _ _ _ _ _ Hlink).
+  intros Hlink Hn Habsent. apply dispatch_error_with; [done|done|].
+  exact (default_rejection _ _ _ _ _ _ _ Hlink Habsent).
 Qed.

@@ -6,7 +6,7 @@ From SnakeEyes.Palladium Require Import StackWP StackRuns StackObservation
 From SnakeEyes.CAPI Require Import NativeReserve NativeSegment.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import EchoPath NestedAgreement NestedInstance NestedRuns
-  FramedAgreement NestedStack DispatchBinding DispatchInstance DispatchRealization DispatchSafety.
+  FramedAgreement NestedStack DispatchBinding DispatchInstance DispatchRealization DispatchSafety DispatchChain NestedCountSafety.
 
 Local Open Scope nat_scope.
 
@@ -47,16 +47,21 @@ Section Profile.
   Local Notation low := (stack_terminates target top start).
   Local Notation observe := (observation depth fails handles 1 nested_tail log).
 
-  Lemma profile_safe :
-    adequate (Λ:=stack_language target) NotStuck top start observe.
+  Lemma profile_observed :
+    adequate (Λ:=stack_language target) NotStuck top start
+      (λ r s, checked_exit handles dispatch_sites initial r s.1.2 ∧ observe r s).
   Proof.
     unfold profile_program, observation. destruct fails.
-    - apply dispatch_error_with; first exact (profile_link _ installed direct).
+    - apply dispatch_error_observed; first exact (profile_link _ installed direct).
       + split; first done. by left.
       + exact (profile_failure _ installed).
-    - apply dispatch_success_with; first exact (profile_link _ installed direct).
+    - apply dispatch_success_observed; first exact (profile_link _ installed direct).
       split; first done. by left.
   Qed.
+
+  Lemma profile_safe :
+    adequate (Λ:=stack_language target) NotStuck top start observe.
+  Proof. eapply adequate_project. exact profile_observed. Qed.
 
   Theorem profile_projection r u :
     low r u -> source_run depth fails r ∧ u.1 = (tt,log) ∧ observe r (u,pending r).

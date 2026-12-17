@@ -2,7 +2,7 @@ From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Result Effects.
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeSteps NativeStart
   NativeLocals NativeStackStorage NativeActivation NativeReply NativeFraming NativeReclaim.
-From SnakeEyes.CPython Require Import CheckCallFrame VectorServices ReplyLabels ReplySteps.
+From SnakeEyes.CPython Require Import CheckCallFrame VectorServices ReplyLabels ReplySteps PendingFields.
 
 (* Independently choose whether to link the checker or import its
    contract. Its only live dependency for well-formed results is
@@ -12,9 +12,12 @@ Definition reply_link c σ :=
   ∃ env, σ.(st_fntbl) !! check_at c = Some (check_body env) ∧
     ck_occurred env = fn_loc (occurred_at c) ∧ σ.(st_fntbl) !! occurred_at c = None.
 
-Definition test_ready {Id} (ptr : pointers Id) c r σ :=
+Definition test_bounds {Id} (ptr : pointers Id) c r σ :=
   σ.(st_fntbl) !! check_at c = None ∨
   heap_state_loc_in_bounds (tested_address ptr c r) 0 σ.(st_heap).
+
+Definition test_ready {Id} (ptr : pointers Id) c r σ :=
+  test_bounds ptr c r σ ∧ pending_ready ptr c (pending r) σ.(st_fntbl) σ.(st_heap).
 
 Definition checker_space c σ :=
   if σ.(st_fntbl) !! check_at c is Some _ then 2%nat else 0%nat.

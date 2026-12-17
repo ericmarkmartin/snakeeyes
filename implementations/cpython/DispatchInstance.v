@@ -68,6 +68,10 @@ Proof.
   - left. by destruct mask.
 Qed.
 
+Lemma linked_occurrence checker mask :
+  (linked_table checker mask).(st_fntbl) !! occurred_at dispatch_sites = None.
+Proof. by destruct checker, mask. Qed.
+
 Lemma linked_installation checker mask direct :
   dispatch_installation handles symbols_here dispatch_sites (slot_choice direct)
     (linked_table checker mask) 1 nested_tail.
@@ -80,7 +84,8 @@ Proof.
     all: try by right.
     all: unfold slot_choice in *; repeat case_match; simplify_eq; done.
   - exists 128,144. destruct checker, mask; repeat split.
-  - exists (class_base checker),HeapAlloc. split; [apply class_valid|apply vector_allocation].
+  - exists (class_base checker),HeapAlloc. split; first apply class_valid.
+    split; [left; apply linked_occurrence|apply vector_allocation].
   - exact Hv.
   - exact Hl.
   - exact Hsize.
@@ -111,7 +116,7 @@ Theorem linked_safe checker mask depth fails direct log :
     (NestedAgreement.observation depth fails handles 1 nested_tail log).
 Proof.
   unfold routed_program, observation. destruct fails.
-  - apply dispatch_error; first apply linked_installation. split; first done. by left.
+  - apply dispatch_error; [apply linked_installation| |apply linked_occurrence]. split; first done. by left.
   - apply dispatch_success; first apply linked_installation. split; first done. by left.
 Qed.
 

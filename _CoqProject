@@ -3187,6 +3187,8 @@ theories/CAPI/NativeContinuation.v
 theories/CAPI/NativeExecute.v
 theories/CAPI/NativeExtension.v
 theories/CAPI/NativeFallback.v
+theories/CAPI/NativeFieldUpdate.v
+theories/CAPI/NativeFields.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeFrameCheck.v
 theories/CAPI/NativeFraming.v
@@ -5973,6 +5975,7 @@ implementations/cpython/DispatchArguments.v
 implementations/cpython/DispatchReserve.v
 implementations/cpython/ReplyLabels.v
 implementations/cpython/ReplySteps.v
+implementations/cpython/PendingFields.v
 implementations/cpython/ReplyService.v
 implementations/cpython/ReplyCall.v
 implementations/cpython/DispatchResume.v

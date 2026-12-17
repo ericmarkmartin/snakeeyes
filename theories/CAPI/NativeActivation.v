@@ -1,7 +1,7 @@
 From iris.program_logic Require Import adequacy.
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import NativeStart NativeReturn NativeLocals NativeAdequacy
-  NativeStackStorage NativeInspect.
+  NativeStackStorage NativeInspect NativeFraming.
 
 (* A suspension can include work after reentry, such as saving the
    reply and checking its exception indicator. The callee's theorem
@@ -56,9 +56,36 @@ Proof.
   iModIntro. by iApply observe_release.
 Qed.
 
-(* The two observations apply to the same completed instruction
+(* The base below the callee's private blocks stays framed. The two
+   observations apply to the same completed instruction
    path. One sees the callee's state before any outstanding return.
    The second accounts for the continuations the callers will run. *)
+Theorem framed_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+    base kind ls vs start next φ :
+  heap_state_invariant base ->
+  alloc_new_blocks base kind ls vs start ->
+  activation start (st_heap σ) next ->
+  (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
+    WP e {{ observe_state φ }}) ->
+  adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next φ v τ ∧ extends_heap base τ.(st_heap)).
+Proof.
+  intros Hbase Ha Hact Hwp.
+  eapply (native_adequacy_with Σ e σ (λ H, (@native_blocks Σ H kind ls vs ∗
+    @native_functions_at Σ H (st_fntbl σ) ∗ @resumption Σ H next ∗ @frozen_cells Σ H base)%I)).
+  - iMod (initialize_frozen Σ (entry_state σ base) Hbase)
+      as (H) "([Hheap Hfn] & Hprev & Htable)".
+    iMod (heap_alloc_new_blocks_upd _ _ _ _ _ Ha with "Hheap") as "[Hheap Hblocks]".
+    iMod (Hact _ H with "Hheap") as "[Hheap Hresume]".
+    iExists H. by iFrame.
+  - intros G. iIntros "(Hblocks & Htable & Hresume & Hprev)".
+    iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
+    iApply (wp_wand with "Hwp"). iIntros (v) "Hobs".
+    iIntros (τ) "Hτ". rewrite bi.pure_and.
+    iSplit; first by iApply "Hobs". rewrite bi.pure_and.
+    iSplit; first by iApply ("Hresume" with "Hobs Hτ").
+    iDestruct "Hτ" as "[Hheap _]". by iApply (observe_frozen with "Hheap Hprev").
+Qed.
+
 Theorem activation_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
     base kind ls vs start next φ :
   heap_state_invariant base ->
@@ -69,17 +96,9 @@ Theorem activation_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : st
   adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next φ v τ).
 Proof.
   intros Hbase Ha Hact Hwp.
-  eapply (native_adequacy_with Σ e σ (λ H, (@native_blocks Σ H kind ls vs ∗
-    @native_functions_at Σ H (st_fntbl σ) ∗ @resumption Σ H next)%I)).
-  - iMod (initialize_from base (entry_state σ start) kind ls vs Hbase Ha)
-      as (H) "([Hheap Hfn] & Hblocks & Htable)".
-    iMod (Hact _ H with "Hheap") as "[Hheap Hresume]".
-    iExists H. by iFrame.
-  - intros G. iIntros "(Hblocks & Htable & Hresume)".
-    iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
-    iApply (wp_wand with "Hwp"). iIntros (v) "Hobs".
-    iIntros (τ) "Hτ". rewrite bi.pure_and. iSplit; first by iApply "Hobs".
-    by iApply ("Hresume" with "Hobs Hτ").
+  destruct (framed_observations Σ e σ base kind ls vs start next φ Hbase Ha Hact Hwp)
+    as [Hpost Hsafe]. constructor; last done.
+  intros rest τ v Hsteps. destruct (Hpost rest τ v Hsteps) as [Hφ [Hnext _]]. done.
 Qed.
 
 Theorem activation_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)

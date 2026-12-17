@@ -63,7 +63,8 @@ Proof.
     all: try by right.
     all: unfold slot_choice in *; repeat case_match; simplify_eq; done.
   - exists 128,144. repeat split.
-  - exists tls_base,HeapAlloc. split; [apply tls_prior|apply argument_allocation, tls_prior].
+  - exists tls_base,HeapAlloc. split; first apply tls_prior.
+    split; [by left|apply argument_allocation, tls_prior].
   - exact Hv.
   - exact Hl.
   - exact Hsize.
@@ -83,7 +84,7 @@ Qed.
 Definition thread_profile : dispatch_profile thread_table :=
   {| profile_link := thread_installation;
      profile_reject := chain_default;
-     profile_failure := default_rejection _ _ _ _ _ _ _ (thread_installation (λ _ _,false));
+     profile_failure := default_rejection _ _ _ _ _ _ _ (thread_installation (λ _ _,false)) eq_refl;
      profile_leaf := thread_end;
      profile_steps := thread_leaf;
      profile_reserve := λ k, argument_reserve _ thread_table k tls_prior eq_refl |}.

@@ -45,18 +45,19 @@ Definition error_observation depth ptr n tail log (r : api_result nat nat)
     multiplicity 11 (failure_pins depth)) n ∧
   live (nest_heap depth tt) 7.
 
-Theorem error_entry_safe imports reject depth ptr syms start n tail log :
+Theorem error_entry_observed imports reject depth ptr syms start n tail log
+    (check : api_result nat nat -> state -> Prop) :
   count_matches 1 n ->
   (∀ `{!invGS counted_Σ, !objectsG counted_Σ nat,
         !ghost_varG counted_Σ (machine_state ((unit * list nat) * state) nat)} δ γ,
     machine_token (Id:=nat) δ (((tt,log),start),None) -∗
     failure_resources γ (nest_heap depth tt) (failure_pins depth) -∗
     run (stack_call (open_chain_with depth true ptr syms imports reject) δ)
-      (13,[10;thunk_id depth]) (frame_reply δ (failed ptr n tail γ
-        (nest_heap depth tt) (failure_pins depth) log []))) ->
+      (13,[10;thunk_id depth]) (frame_reply δ (on_reply check (failed ptr n tail γ
+        (nest_heap depth tt) (failure_pins depth) log [])))) ->
   adequate (Λ:=stack_language (open_chain_with depth true ptr syms imports reject)) NotStuck
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
-    (error_observation depth ptr n tail log).
+    (λ r s, check r s.1.2 ∧ error_observation depth ptr n tail log r s).
 Proof.
   intros Hn Hentry.
   pose (p := open_chain_with depth true ptr syms imports reject).
@@ -70,12 +71,33 @@ Proof.
   iDestruct "Hroots" as "(He & Hrelay & Hbad & Hx & Hothers)".
   iPoseProof (Hentry _ _ _ δ γ with "Ht [$Hs $Hx $He]") as "Hrun".
   iModIntro. iApply "Hrun". iIntros (r) "H".
-  iDestruct "H" as (u) "[Ht H]". iDestruct "H" as "(%H & Hs & Hx & He)".
+  iDestruct "H" as (u) "(Ht & %Hcheck & H)". iDestruct "H" as "(%H & Hs & Hx & He)".
   destruct H as (-> & Hu & Hword). rewrite unwinds_nil in Hword.
   iDestruct (root_live with "Hs He") as %Hlive.
   iApply (wp_finish p δ u with "Ht"). iIntros "Ht".
-  iExists (u,Some 7). iFrame "Ht". iPureIntro.
+  iExists (u,Some 7). iFrame "Ht". iPureIntro. split; first exact Hcheck.
   unfold error_observation. rewrite failure_count. by split_and!.
+Qed.
+
+Theorem error_entry_safe imports reject depth ptr syms start n tail log :
+  count_matches 1 n ->
+  (∀ `{!invGS counted_Σ, !objectsG counted_Σ nat,
+        !ghost_varG counted_Σ (machine_state ((unit * list nat) * state) nat)} δ γ,
+    machine_token (Id:=nat) δ (((tt,log),start),None) -∗
+    failure_resources γ (nest_heap depth tt) (failure_pins depth) -∗
+    run (stack_call (open_chain_with depth true ptr syms imports reject) δ)
+      (13,[10;thunk_id depth]) (frame_reply δ (failed ptr n tail γ
+        (nest_heap depth tt) (failure_pins depth) log []))) ->
+  adequate (Λ:=stack_language (open_chain_with depth true ptr syms imports reject)) NotStuck
+    (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
+    (error_observation depth ptr n tail log).
+Proof.
+  intros Hn Hentry. eapply (adequate_project _ _ (λ _ _, True)).
+  apply (error_entry_observed imports reject depth ptr syms start n tail log (λ _ _, True)); first done.
+  intros G O M δ γ. iIntros "Ht Hready".
+  iPoseProof (Hentry G O M δ γ with "Ht Hready") as "H".
+  iApply (run_wand with "H"). iIntros (r) "H".
+  iDestruct "H" as (u) "[Ht H]". iExists u. rewrite /on_reply. by iFrame.
 Qed.
 
 Theorem counted_chain_error site depth ptr syms start n tail log :

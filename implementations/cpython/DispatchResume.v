@@ -30,11 +30,11 @@ Section Return.
       ∀ h, extends_heap mid.(st_heap) h ->
         after_release (dispatch_frame c d) φ v (entry_state mid h).
   Proof.
-    intros Hl [Hpoison Hstore].
+    intros Hl [Hpoison [Hkind Hstore]].
     have Hv : has_layout_val (exit_value ptr r) void* by destruct r; apply val_of_loc_n_length.
     destruct (Hstore _ Hv) as (Ha & Hreply & Hinv & Hresume).
     pose (mid := updated (ds_reply d) poison_ptr (exit_value ptr r) σ).
-    exists mid. split; first by apply store_change; [rewrite Hv|].
+    exists mid. split; first by apply store_change; [rewrite Hv|done|done].
     split; first done. split; last done.
     have Hlayout := Hl. destruct Hlayout as (_ & _ & _ & _ & _ & Hr & _).
     refine (write_in _ _ _ K (dispatch_frame c d) PtrOp (ds_reply d) poison_ptr

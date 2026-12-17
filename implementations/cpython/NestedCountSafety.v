@@ -28,18 +28,34 @@ Definition nested_observation depth ptr n tail log (r : api_result nat nat)
    nested call. Its return frees exactly one frame. At the outermost
    exit no pending frees remain between the observed count and the
    physical heap. *)
-Theorem counted_entry_safe imports reject depth ptr syms start n tail log :
+(* Clients of the chain lemma may carry an extra observation of the
+   final C state through the same Iris proof of object ownership. *)
+Definition on_reply {Σ} (check : api_result nat nat -> state -> Prop)
+    (post : api_result nat nat -> (unit * list nat) * state -> iProp Σ)
+    r (u : (unit * list nat) * state) :=
+  (⌜check r u.2⌝ ∗ post r u)%I.
+
+Lemma adequate_project {Λ} e σ P Q :
+  adequate (Λ:=Λ) NotStuck e σ (λ r s, P r s ∧ Q r s) ->
+  adequate (Λ:=Λ) NotStuck e σ Q.
+Proof.
+  intros [Hres Hsafe]. constructor; last done.
+  intros rest τ v Hrun. exact (proj2 (Hres _ _ _ Hrun)).
+Qed.
+
+Theorem counted_entry_observed imports reject depth ptr syms start n tail log
+    (check : api_result nat nat -> state -> Prop) :
   (∀ `{!invGS counted_Σ, !objectsG counted_Σ nat,
         !ghost_varG counted_Σ (machine_state ((unit * list nat) * state) nat)} δ γ,
     machine_token (Id:=nat) δ (((tt,log),start),None) -∗
     object_store γ (nest_heap depth tt) (nested_pins depth) ∗ root γ 11 -∗
     run (stack_call (open_chain_with depth false ptr syms imports reject) δ)
-      (13,[10;thunk_id depth]) (frame_reply δ (after_retain ptr γ (nest_heap depth tt)
+      (13,[10;thunk_id depth]) (frame_reply δ (on_reply check (after_retain ptr γ (nest_heap depth tt)
         (nested_pins depth) (λ _ _, 0) 11 n (tt,log)
-        (unwinds [] (counted_result (address_of ptr 11) n tail))))) ->
+        (unwinds [] (counted_result (address_of ptr 11) n tail)))))) ->
   adequate (Λ:=stack_language (open_chain_with depth false ptr syms imports reject)) NotStuck
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
-    (nested_observation depth ptr n tail log).
+    (λ r s, check r s.1.2 ∧ nested_observation depth ptr n tail log r s).
 Proof.
   intros Hentry.
   pose (p := open_chain_with depth false ptr syms imports reject).
@@ -53,16 +69,37 @@ Proof.
   iDestruct "Hroots" as "[Hx Hothers]".
   iPoseProof (Hentry _ _ _ δ γ with "Ht [$Hs $Hx]") as "Hrun".
   iModIntro. iApply "Hrun". iIntros (r) "H".
-  iDestruct "H" as (u) "[Ht H]". iDestruct "H" as "(%H & Hs & Hx & Hnew)".
+  iDestruct "H" as (u) "(Ht & %Hcheck & H)". iDestruct "H" as "(%H & Hs & Hx & Hnew)".
   destruct H as (-> & Hu & Hword & Hcount).
   rewrite unwinds_nil in Hword.
   iDestruct (aliases_count with "Hs Hx Hnew") as %Htwice.
   iApply (wp_finish p δ u with "Ht"). iIntros "Ht".
-  iExists (u,None). iFrame "Ht". iPureIntro.
+  iExists (u,None). iFrame "Ht". iPureIntro. split; first exact Hcheck.
   rewrite multiplicity_disj_union multiplicity_singleton_eq Nat.add_1_r Nat.add_succ_r
     /graph /roots initial_nested_count in Hcount.
   split; first done. split; first done. split; first exact Hu. split; first exact Hword.
   split; [exact Hcount|exact Htwice].
+Qed.
+
+Theorem counted_entry_safe imports reject depth ptr syms start n tail log :
+  (∀ `{!invGS counted_Σ, !objectsG counted_Σ nat,
+        !ghost_varG counted_Σ (machine_state ((unit * list nat) * state) nat)} δ γ,
+    machine_token (Id:=nat) δ (((tt,log),start),None) -∗
+    object_store γ (nest_heap depth tt) (nested_pins depth) ∗ root γ 11 -∗
+    run (stack_call (open_chain_with depth false ptr syms imports reject) δ)
+      (13,[10;thunk_id depth]) (frame_reply δ (after_retain ptr γ (nest_heap depth tt)
+        (nested_pins depth) (λ _ _, 0) 11 n (tt,log)
+        (unwinds [] (counted_result (address_of ptr 11) n tail))))) ->
+  adequate (Λ:=stack_language (open_chain_with depth false ptr syms imports reject)) NotStuck
+    (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
+    (nested_observation depth ptr n tail log).
+Proof.
+  intros Hentry. eapply (adequate_project _ _ (λ _ _, True)).
+  apply (counted_entry_observed imports reject depth ptr syms start n tail log (λ _ _, True)).
+  intros G O M δ γ. iIntros "Ht Hready".
+  iPoseProof (Hentry G O M δ γ with "Ht Hready") as "H".
+  iApply (run_wand with "H"). iIntros (r) "H".
+  iDestruct "H" as (u) "[Ht H]". iExists u. rewrite /on_reply. by iFrame.
 Qed.
 
 Theorem counted_chain_safe site depth ptr syms start n tail log :

@@ -1,10 +1,10 @@
 From iris.program_logic Require Import adequacy.
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeAdequacy NativeActivation NativeTable
-  NativeReclaim NativeValidity NativeCapacity NativeUnchanged.
+  NativeReclaim NativeValidity NativeCapacity NativeUnchanged NativeFraming.
 From SnakeEyes.Runtime Require Import Result.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge.
-From SnakeEyes.CPython Require Import EchoAdequacy VectorServices DispatchRelayWP NestedStack ReplyService.
+From SnakeEyes.CPython Require Import EchoAdequacy VectorServices DispatchRelayWP NestedStack ReplyService PendingFields.
 
 Local Open Scope nat_scope.
 
@@ -18,11 +18,12 @@ Record dispatch_installation ptr syms c (pick : slot_policy) (start : state) n t
   relay_installation : full_link syms c pick start;
   echo_installation : ∃ xinc inc, echo_link syms xinc inc start;
   initial_header : ∃ base kind, heap_state_invariant base ∧
+    pending_ready ptr c None start.(st_fntbl) base ∧
     alloc_new_blocks base kind [address_of ptr 11] [ref_data n tail] start.(st_heap);
   positive_count : (0 < n)%Z ∧ n ∈ u32;
   header_layout : has_layout_loc (address_of ptr 11) (it_layout u32);
   header_length : 12 ≤ length tail;
-  exception_testable : test_ready ptr c (Raised 7) start
+  exception_testable : test_bounds ptr c (Raised 7) start
 }.
 
 Definition awaiting (start σ : state) next :=
@@ -35,7 +36,7 @@ Lemma awaiting_valid ptr syms c pick start n tail σ next :
   dispatch_installation ptr syms c pick start n tail -> awaiting start σ next ->
   heap_state_invariant σ.(st_heap).
 Proof.
-  intros [_ _ (base & kind & Hbase & Ha) _ _ _ _] [_ Ha'].
+  intros [_ _ (base & kind & Hbase & Hclear & Ha) _ _ _ _] [_ Ha'].
   exact (activated_valid _ _ _ (alloc_new_blocks_invariant _ _ _ _ _ Ha Hbase) Ha').
 Qed.
 
@@ -51,7 +52,7 @@ Qed.
 
 Lemma missing_ready ptr syms c pick start n tail σ next :
   dispatch_installation ptr syms c pick start n tail -> awaiting start σ next ->
-  test_ready ptr c (Raised 7) σ.
+  test_bounds ptr c (Raised 7) σ.
 Proof.
   intros Hlink [Htable Hact].
   have Hinv := awaiting_valid _ _ _ _ _ _ _ _ _ Hlink (awaiting_empty start).
@@ -72,17 +73,20 @@ Definition rejection_rule (ptr : pointers nat) c start n tail (reject : chain_fa
 
 Lemma default_rejection ptr syms c pick start n tail :
   dispatch_installation ptr syms c pick start n tail ->
+  start.(st_fntbl) !! occurred_at c = None ->
   rejection_rule ptr c start n tail chain_default.
 Proof.
-  intros Hlink σ next log Hsaved. exists σ.
+  intros Hlink Habsent σ next log Hsaved. exists σ.
   split.
   { intros r [[s xs] τ].
     change (((r = Raised 7 ∧ s = tt) ∧ xs = log) ∧ τ = σ <->
       r = Raised 7 ∧ (s,xs,τ) = (tt,log,σ)).
     by split; [intros [[[-> ->] ->] ->]|intros [-> [= -> -> ->]]]. }
   split; first done. split; first done.
-  split; first exact (missing_ready _ _ _ _ _ _ _ _ _ Hlink Hsaved).
-  destruct Hlink as [_ _ (base & kind & Hbase & Ha) _ _ _ _].
+  split.
+  { split; first exact (missing_ready _ _ _ _ _ _ _ _ _ Hlink Hsaved).
+    left. by rewrite (proj1 Hsaved). }
+  destruct Hlink as [_ _ (base & kind & Hbase & Hclear & Ha) _ _ _ _].
   exact (activation_unchanged _ _ _ _ _ _ _ _ Hbase Ha (proj2 Hsaved)).
 Qed.
 
@@ -99,20 +103,23 @@ Proof.
   intros Hinstall Hwaiting.
   have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ Hinstall Hwaiting.
   revert Hinstall Hwaiting.
-  intros [_ (xinc & inc & Hlink) (base & kind & Hbase & Ha) [Hpos Hn] Hl Hlen _]
+  intros [_ (xinc & inc & Hlink) (base & kind & Hbase & Hclear & Ha) [Hpos Hn] Hl Hlen _]
     [Hfn Hsaved] arg result.
   have Hcode : echo_link syms xinc inc σ by rewrite /echo_link Hfn.
   apply adequate_table.
   suff H : adequate (Λ:=c_lang) NotStuck (invoke_c (echo_at syms) (pair_values NULL_loc arg)) σ
-      (λ v τ, result v τ ∧ next result v τ).
+      (λ v τ, result v τ ∧ next result v τ ∧ extends_heap base τ.(st_heap)).
   { destruct (adequate_valid _ _ _ Hvalid H) as [Hpost Hsafe].
     constructor; last done. intros rest τ v Hsteps.
-    destruct (Hpost _ _ _ Hsteps) as (Hinv & Hres & Hafter).
-    split; first done. split; first done. right.
-    destruct Hres as (_ & (data & Hd & Hb) & _).
-    have Hne : data ≠ [] by intros ->; discriminate.
-    exact (proj2 (readable_pointer _ _ _ Hinv Hb Hne)). }
-  eapply (activation_observations nativeΣ); [exact Hbase|exact Ha|exact Hsaved|].
+    destruct (Hpost _ _ _ Hsteps) as (Hinv & Hres & Hafter & Hgrow).
+    split; first done. split; first done. split.
+    - right.
+      destruct Hres as (_ & (data & Hd & Hb) & _).
+      have Hne : data ≠ [] by intros ->; discriminate.
+      exact (proj2 (readable_pointer _ _ _ Hinv Hb Hne)).
+    - have Htable : τ.(st_fntbl) = σ.(st_fntbl) := execution_table _ _ Hsteps.
+      rewrite Htable Hfn. exact (pending_grows _ _ _ _ _ _ Hgrow Hclear). }
+  eapply (framed_observations nativeΣ); [exact Hbase|exact Ha|exact Hsaved|].
   intros G. iIntros "[(Hbytes & _) _] Htable".
   by iApply (wp_echo_observe _ _ _ _ _ _ _ Hcode Hpos Hn (object_non_null ptr 11) Hl Hlen
     with "Htable Hbytes").

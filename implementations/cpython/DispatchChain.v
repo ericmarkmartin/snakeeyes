@@ -9,9 +9,12 @@ From SnakeEyes.Palladium Require Import Language Execution Binding StackWP Calle
 From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativeActivation NativeContinuation.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection NestedExecution.
 From SnakeEyes.CPython Require Import VectorServices DispatchLink DispatchWP DispatchRelayWP
-  NestedStack DispatchBinding MaskService ReplyService.
+  NestedStack NestedCountSafety DispatchBinding MaskService ReplyService.
 
 Local Open Scope nat_scope.
+
+Definition checked_exit ptr c start r σ :=
+  σ.(st_fntbl) = start.(st_fntbl) ∧ test_ready (Id:=nat) ptr c r σ.
 
 Section Calls.
   Variable depth : nat.
@@ -64,7 +67,7 @@ Section Calls.
   Theorem passing_chain :
     dispatch_passes (next_method fails 0).1 [(next_method fails 0).2] ->
     token ((w,start),None) -∗ ready -∗
-    run entry (13,[10;thunk_id depth]) (frame_reply δ post).
+    run entry (13,[10;thunk_id depth]) (frame_reply δ (on_reply (checked_exit ptr c start) post)).
   Proof.
     intros Hleaf.
     have Hchain := through_chain depth fails ptr syms imports reject δ log
@@ -72,6 +75,9 @@ Section Calls.
     iIntros "Ht Hr".
     iPoseProof (Hchain _ _ (awaiting_empty start) with "Ht Hr") as "H".
     iApply (run_wand with "H"). iIntros (r) "H". iDestruct "H" as (u) "[Ht Hu]".
-    iDestruct "Hu" as "[_ Hu]". iExists u. iFrame. by iApply (activation_done with "Hu").
+    iDestruct "Hu" as "[%Htest Hu]". destruct u as [w' τ].
+    iDestruct "Hu" as (φ v [Htable Hpost]) "Hk". iExists (w',τ). iFrame "Ht".
+    iSplitR; first by iPureIntro; split.
+    by iApply ("Hk" $! τ with "[//] [//]").
   Qed.
 End Calls.
