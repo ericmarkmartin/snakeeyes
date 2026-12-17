@@ -70,6 +70,69 @@ unchanged and occupies the exception indicator. The reference to the
 function is live for the entire activation, including cleanup internal
 to the supplied evaluator.
 
+[EvalBinding](../theories/Iris/EvalBinding.v) proves that the ordinary
+Iris contract and the staged version agree under the same argument
+conditions. The [C projection](../theories/CAPI/EvalBinding.v) preserves
+the original pointer arguments. The generated [client](../examples/evaluation/Stages.v)
+can recover the exact state and root balance from the counted profile.
+An independent graph run starts with just the
+[input references](../theories/Iris/EvalInputs.v). Null locals needs
+no extra root. Explicitly passing globals a second time requires the
+additional loan even though it names the same object.
+
+[EvalSurface](../theories/Runtime/EvalSurface.v) builds a partial
+evaluator for ordinary calls from deterministic callbacks and the
+surrounding frame services. Its `eval_code` outcomes are exactly the
+callback outcomes. It accepts empty argument setup, fresh dispatch
+with flag zero and a clear indicator. It supplies no extended calls
+or resumptions of existing frames.
+
+[EvalExport](../theories/Iris/EvalExport.v) binds code, globals and
+optional locals as independent loans and publishes a new result
+reference. Together these give a
+[realizable graph implementation](../theories/Iris/EvalSurface.v)
+of the public Iris contract. The
+[C proof](../examples/evaluation/Surface.v) obtains the same result
+and state from a C service meeting the public contract. Its graph
+run is independent of the C service's representation of objects.
+
+## Callback and lifetime examples
+
+[EvalScene](../theories/Runtime/EvalScene.v) and
+[EvalTrace](../theories/Runtime/EvalTrace.v) give thirteen executable
+schedules with independent predictions of the returned object or
+exception, final state and ordered events. An equality callback installs a
+module while looking up `__builtins__`. Projecting the module's dictionary
+before this callback would choose the old marker. The temporary function
+keeps the new selection when the body removes the module from globals.
+The native test uses a key with the same hash as `"__builtins__"`, a
+fresh module and a weak reference to its marker. It checks that the marker
+reaches the caller, then disappears after the caller drops the result.
+
+The [Iris instance](../theories/Iris/EvalExample.v) covers all inputs of
+these services. They use a fixed set of reserved identities and abstract
+callbacks for the body, lookup and activation. The case returning the
+temporary function exercises alias accounting within this model. It
+does not claim a direct Python expression for finding that function.
+
+[RegisteredSweep](../theories/Iris/RegisteredSweep.v) uses the caller's
+reference multiset and the indicator to trace a complete graph at a
+service boundary. [EvalSweep](../theories/Iris/EvalSweep.v) instantiates
+it after evaluation. There are no external edges to the marker at this
+point. Reclaiming the temporary function and the selected dictionary
+leaves the result alive. Returning the marker root permits a second sweep
+to reclaim it. If the reply is an exception, the indicator retains it.
+If the reply aliases the code input, the caller's original reference
+survives. This proof concerns the graph at return. It neither sweeps
+during activation nor fixes a CPython collection schedule.
+
+[Cases](../examples/evaluation/Cases.v) applies the public C contract to
+the generated `client_eval`. It proves the selected marker is owned,
+the globals alias yields another reference, and failure to bind an
+argument releases the function with the original exception pending.
+The graph run is independent and carries its own marker root through
+the first sweep. Its release rule consumes only that logical root.
+
 ## Null without an exception
 
 In the pinned CPython 3.13.15 `Python/ceval.c`, the keyword branch of

@@ -54,3 +54,34 @@ Section Arguments.
     iApply (run_effect_wand with "Hrun"). by iIntros (out after _) "Hx"; iApply "Hrestore".
   Qed.
 End Arguments.
+
+Section Refinement.
+  Context {Σ : gFunctors} {W H O R E : Type}.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable receiver : H -> O -> iProp Σ.
+  Implicit Types (source target : O -> effect W R E)
+    (valid required : W -> O -> Prop) (entry : binding Σ H (api_result R E)).
+
+  (* Both the precondition and inclusion of effects concern only
+     inputs admitted by the caller's contract. *)
+  Lemma refine valid required source target entry :
+    (∀ w x,required w x -> valid w x) ->
+    (∀ w x,required w x -> ∀ out t,source x w out t -> target x w out t) ->
+    guarded_unary runtime receiver valid source entry -∗
+    guarded_unary runtime receiver required target entry.
+  Proof.
+    intros Hvalid Hstep. iIntros "#H !>" (p x w Hr) "Hx Hw".
+    iPoseProof ("H" $! p x w with "[] Hx Hw") as "Hrun"; first by iPureIntro; apply Hvalid.
+    iApply (run_wand with "Hrun"). iIntros (out) "Hr".
+    iDestruct "Hr" as (t Ho) "[Hx Hw]".
+    iExists t. iFrame. iPureIntro. by apply (Hstep w x Hr).
+  Qed.
+
+  Lemma equiv valid source target entry :
+    (∀ w x,valid w x -> ∀ out t,source x w out t ↔ target x w out t) ->
+    guarded_unary runtime receiver valid source entry ⊣⊢
+    guarded_unary runtime receiver valid target entry.
+  Proof.
+    intros Hstep. iSplit; iApply refine; try done; intros w x Hv out t; by apply Hstep.
+  Qed.
+End Refinement.

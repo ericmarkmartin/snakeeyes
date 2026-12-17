@@ -2,7 +2,10 @@
 
 import builtins
 import ctypes as c
+import gc
 import sys
+import types
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 
@@ -101,3 +104,54 @@ for keywords in [[("a", 2)], [(123, 4)], [("c", 1), ("c", 2)], []]:
         pass
     else:
         raise AssertionError("invalid arguments accepted")
+
+
+# A colliding key installs a module during builtins lookup. The freshly
+# constructed function retains the selected dictionary across eviction.
+class Marker:
+    pass
+
+
+class InstallBuiltins:
+    def __hash__(self):
+        return hash("__builtins__")
+
+    def __eq__(self, other):
+        if other != "__builtins__":
+            return False
+        del namespace[self]
+        module = types.ModuleType("injected")
+        module.marker = Marker()
+        observers.append(weakref.ref(module.marker))
+        namespace["__builtins__"] = module
+        return False
+
+
+def evict():
+    del namespace["__builtins__"]
+
+
+observers = []
+namespace = {InstallBuiltins(): 0, "evict": evict}
+select = compile("(evict(), marker)[1]", "<replacement>", "eval")
+selected = evaluate(select, namespace, None)
+assert "__builtins__" not in namespace
+assert len(observers) == 1 and observers[0]() is selected
+del selected
+gc.collect()
+assert observers[0]() is None
+
+# Null locals, explicit globals and a distinct mapping all give the
+# caller a fresh reference, independent of any temporary function.
+get_locals = compile("locals()", "<locals>", "eval")
+namespace, local = {}, {}
+assert evaluate(get_locals, namespace, None) is namespace
+assert evaluate(get_locals, namespace, id(namespace)) is namespace
+assert evaluate(get_locals, namespace, id(local)) is local
+
+try:
+    evaluate((lambda required: required).__code__, namespace, None)
+except TypeError as error:
+    assert "required" in str(error)
+else:
+    raise AssertionError("missing positional argument accepted")

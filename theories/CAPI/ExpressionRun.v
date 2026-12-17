@@ -61,8 +61,9 @@ Section Projection.
     eval_api ev runtime receiver owned api -∗
     evaluate_api p (valid_defaults ev) runtime receiver owned api.
   Proof.
-    apply (at_defaults ev runtime receiver (live_argument receiver) NULL_loc
-      (object_binding owned (call_eval api))). by iPureIntro.
+    have Hnull : ⊢ live_argument receiver NULL_loc None by iPureIntro.
+    exact (at_defaults ev runtime receiver (live_argument receiver) NULL_loc
+      (object_binding owned (call_eval api)) Hnull).
   Qed.
 
   Lemma post_exact s q h source file g w v :

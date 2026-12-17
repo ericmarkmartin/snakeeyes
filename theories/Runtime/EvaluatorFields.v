@@ -2,6 +2,28 @@ From Stdlib Require Import ssreflect.
 From stdpp Require Import base.
 From SnakeEyes.Runtime Require Import FrameScopes Evaluation.
 
+(* Keep the other frame operations when installing an interpreter's
+   choice of builtins and reference release. *)
+Definition with_services {W A O E} (sc : scopes W A O E)
+    (ambient : W -> option A -> O) (close : O -> option E -> W -> W -> Prop) : scopes W A O E := {|
+  traces := traces sc;
+  current := current sc;
+  info := info sc;
+  visible := visible sc;
+  materialize := materialize sc;
+  clear := clear sc;
+  builtins := ambient;
+  globals := globals sc;
+  no_frame := no_frame sc;
+  indirect := indirect sc;
+  make_proxy := make_proxy sc;
+  is_proxy := is_proxy sc;
+  stored := stored sc;
+  install := install sc;
+  dicts := dicts sc;
+  release := close
+|}.
+
 (* Supply an evaluator's code layout and reference service separately
    from its execution machinery. Only fields touched by compilation
    and its cleanup need adapting to a particular representation. *)
@@ -12,24 +34,7 @@ Section Fields.
   Variable close : O -> option E -> W -> W -> Prop.
   Local Notation sc := (frames ev).
 
-  Definition frame_services : scopes W A O E := {|
-    traces := traces sc;
-    current := current sc;
-    info := info sc;
-    visible := visible sc;
-    materialize := materialize sc;
-    clear := clear sc;
-    builtins := builtins sc;
-    globals := globals sc;
-    no_frame := no_frame sc;
-    indirect := indirect sc;
-    make_proxy := make_proxy sc;
-    is_proxy := is_proxy sc;
-    stored := stored sc;
-    install := install sc;
-    dicts := dicts sc;
-    release := close
-  |}.
+  Definition frame_services := with_services sc (builtins sc) close.
 
   Definition adapt : evaluator W A O E := {|
     frames := frame_services;

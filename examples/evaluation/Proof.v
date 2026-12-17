@@ -1,7 +1,8 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Evaluation.
+Require SnakeEyes.Runtime.EvalStages.
 From SnakeEyes.Iris Require Import Contract Effects Evaluation.
-From SnakeEyes.CAPI Require Import Unary Binary Stack Forward Reference Exception ObjectCall Evaluation.
+From SnakeEyes.CAPI Require Import Unary Binary Stack Forward Reference Exception ObjectCall Evaluation EvalBinding.
 From SnakeEyes.Examples.Evaluation Require Import Code.
 
 Section Clients.
@@ -11,15 +12,24 @@ Section Clients.
   Variable runtime : W -> option E -> iProp Σ.
   Variable receiver owned : loc -> O -> iProp Σ.
 
-  Lemma wp_eval client api :
+  Lemma wp_eval_dispatch model condition client api :
     fntbl_entry client (impl_client_eval api) -∗
-    eval_api m runtime receiver owned api -∗ eval_api m runtime receiver owned client.
+    compact runtime receiver owned (model : EvalStages.profile W A O E) condition api -∗
+    compact runtime receiver owned model condition client.
   Proof.
     iIntros "#Hfn #Hapi !>" ([[co g] l] env w Hv) "Harg Hw".
     iPoseProof ("Hapi" $! (co,g,l) env w with "[//] Harg Hw") as "Hcall".
     iApply (wp_forward [("code", PtrOp); ("globals", PtrOp); ("locals", PtrOp)] client api
       [val_of_loc co; val_of_loc g; val_of_loc l] with "Hfn Hcall");
       [check_forwarder|check_arguments].
+  Qed.
+
+  Lemma wp_eval client api :
+    fntbl_entry client (impl_client_eval api) -∗
+    eval_api m runtime receiver owned api -∗ eval_api m runtime receiver owned client.
+  Proof.
+    rewrite !eval_equiv. exact (wp_eval_dispatch (EvalStages.project m)
+      (λ w env,valid m w env Evaluation.empty) client api).
   Qed.
 
   Lemma wp_extended client api :
