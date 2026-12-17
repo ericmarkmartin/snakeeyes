@@ -91,4 +91,19 @@ Section Modes.
       with "Hservices Hp Hq Hw") as "H".
     iApply (wp_wand with "H"). iIntros (v) "($ & $ & $)". by iFrame.
   Qed.
+
+  (* The graph can also relinquish its returned root. The C caller's
+     result is independent and retains its ordinary ownership. *)
+  Corollary wp_graph_closed flag kind p q (a : inputs) s rs other out t :
+    mode flag kind -> supported c pool -> callback kind a s = (out,t) ->
+    services -∗ name p a.1 -∗ name q a.2 -∗ runtime (s,rs) None -∗ store s other None -∗
+    WP call_compile client (p,q,flag) {{ v,name p a.1 ∗ name q a.2 ∗ reply rs out t v ∗
+      store (close_with (CompilerModes.drop c) out t) other (pending out) }}.
+  Proof.
+    iIntros (Hv Hsafe Hrun) "Hservices Hp Hq Hw Hg".
+    iPoseProof (wp_both flag kind p q a s rs other out t Hv Hsafe Hrun
+      with "Hservices Hp Hq Hw Hg") as "H".
+    iApply wp_fupd. iApply (wp_wand with "H"). iIntros (v) "($ & $ & $ & Hr)".
+    by iApply (release_with γ pool η (CompilerModes.drop c) other out t with "Hr").
+  Qed.
 End Modes.

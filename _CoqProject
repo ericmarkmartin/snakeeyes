@@ -311,7 +311,9 @@ theories/Runtime/CompilerAgreement.v
 theories/Runtime/CompilerLedger.v
 theories/Runtime/CompilerModes.v
 theories/Runtime/CompilerProgram.v
+theories/Runtime/CompilerScene.v
 theories/Runtime/CompilerStages.v
+theories/Runtime/CompilerTrace.v
 theories/Runtime/ComplexAccess.v
 theories/Runtime/ComplexCases.v
 theories/Runtime/ComplexGraph.v
@@ -1080,6 +1082,7 @@ theories/Iris/Compilation.v
 theories/Iris/CompileAt.v
 theories/Iris/CompileExport.v
 theories/Iris/CompilerAgreement.v
+theories/Iris/CompilerExample.v
 theories/Iris/CompilerModes.v
 theories/Iris/CompilerProgram.v
 theories/Iris/CompilerStages.v
@@ -3490,6 +3493,7 @@ examples/collections/SetFactory.v
 examples/collections/SetMembership.v
 examples/collections/Snapshot.v
 examples/collections/TupleSet.v
+examples/compilation/Cases.v
 examples/compilation/Code.v
 examples/compilation/Modes.v
 examples/compilation/Proof.v

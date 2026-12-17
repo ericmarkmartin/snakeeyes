@@ -110,3 +110,34 @@ audit or parsing. For a signature or unknown start it returns a null
 pointer, the actual pending exception and the complete original
 ordinary root multiset. The logical dispatcher also accepts Caesium
 integer selectors while leaving pointers and memory to the C binding.
+
+## Compiler traces and ownership
+
+[CompilerScene](../theories/Runtime/CompilerScene.v) supplies a small
+deterministic service fixture. Its filename table handles ASCII and
+a standalone byte 0xff by surrogateescape. A private tree token
+carries the source. An explicit fault setting determines whether an
+external stage raises. The [trace table](../theories/Runtime/CompilerTrace.v)
+checks thirteen schedules covering all starts, a shared input buffer,
+distinct failure stages and exact cleanup order. Each successful
+schedule checks the decoded spelling still attached to the code after
+retirement of the filename.
+
+The [Iris execution](../theories/Iris/CompilerExample.v) starts with a
+closed graph of reserved logical identities and no ordinary roots.
+On success, `retained` gives a separate code root. The `closed` proof
+consumes that occurrence. Both resolutions end with no outstanding
+temporary roots, and an error keeps the pending exception. Closing
+a root models a release callback without requiring physical memory
+to have been reclaimed.
+
+The [generated C cases](../examples/compilation/Cases.v) combine this
+independent graph run with a C service satisfying the same schedule.
+The graph closes its copy while the C caller keeps its own returned
+reference. `wp_shared` splits a single fractional string permission
+for the two arguments and reassembles it on return. The
+[native cases](../examples/compilation/check_compilation.py) overwrite
+the caller's buffer after compilation and check the code's retained
+filename. They also check which invalid starts reach the audit hook
+and the identity of a raised hook exception. Allocation failures are
+exercised in the logical model.

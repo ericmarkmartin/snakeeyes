@@ -61,13 +61,14 @@ gc.collect()
 assert reference() is None
 
 events = []
+deny_signature = False
 rejected = RuntimeError("audit rejected compilation")
 
 
 def hook(event, args):
     if event == "compile" and args[1] == "audit-test":
         events.append(args[0])
-        if args[0] == b"denied()":
+        if args[0] == b"denied()" or (deny_signature and args[0] == b"(int) -> str"):
             raise rejected
 
 
@@ -80,3 +81,39 @@ except RuntimeError as e:
 else:
     raise AssertionError("audit rejection was lost")
 assert events == [b"21 * 2", b"denied()"]
+
+# The same bytes supply source and filename. The code keeps the decoded name.
+shared = c.create_string_buffer(b"1")
+code = compile_string(shared, shared, expression)
+assert shared.raw == b"1\x00"
+shared.value = b"2"
+assert code.co_filename == "1" and eval(code, {}) == 1
+assert compile_string(b"1", b"\xff", expression).co_filename == os.fsdecode(b"\xff")
+
+# An invalid start bypasses audit. Signature parsing can fail before
+# the unsupported-mode error, and an audit rejection preempts both.
+events.clear()
+for mode, source, expected in [
+    (-1, b"1", ValueError),
+    (signature, b"(int) -> ", SyntaxError),
+    (signature, b"(int) -> str", RuntimeError),
+    (module, b"return", SyntaxError),
+    (expression, b"x =", SyntaxError),
+]:
+    try:
+        compile_string(source, b"audit-test", mode)
+    except expected as error:
+        assert error is not rejected
+    else:
+        raise AssertionError("expected a compilation exception")
+assert events == [b"(int) -> ", b"(int) -> str", b"return", b"x ="]
+deny_signature = True
+try:
+    compile_string(b"(int) -> str", b"audit-test", signature)
+except RuntimeError as error:
+    assert error is rejected
+else:
+    raise AssertionError("expected the audit hook's exception")
+finally:
+    deny_signature = False
+assert events[-1] == b"(int) -> str"
