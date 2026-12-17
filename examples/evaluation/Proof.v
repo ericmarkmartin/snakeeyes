@@ -1,8 +1,8 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Result Evaluation.
-Require SnakeEyes.Runtime.EvalStages.
+Require SnakeEyes.Runtime.EvalStages SnakeEyes.Runtime.ExtendedStages SnakeEyes.Iris.ExtendedBinding.
 From SnakeEyes.Iris Require Import Contract Effects Evaluation.
-From SnakeEyes.CAPI Require Import Unary Binary Stack Forward Reference Exception ObjectCall Evaluation EvalBinding.
+From SnakeEyes.CAPI Require Import Unary Binary Stack Forward Reference Exception ObjectCall Evaluation EvalBinding ExtendedBinding.
 From SnakeEyes.Examples.Evaluation Require Import Code.
 
 Section Clients.
@@ -32,18 +32,28 @@ Section Clients.
       (λ w env,valid m w env Evaluation.empty) client api).
   Qed.
 
-  Lemma wp_extended client api :
+  Lemma wp_extended_dispatch model condition client api :
     fntbl_entry client (impl_client_extended api) -∗
-    extended_api m runtime receiver owned api -∗ extended_api m runtime receiver owned client.
+    compact_extended runtime receiver owned (model : ExtendedStages.profile W A O E)
+      condition api -∗
+    compact_extended runtime receiver owned model condition client.
   Proof.
-    iIntros "#Hfn #Hapi !>" (arg env p w Hv) "Harg Hw".
+    iIntros "#Hfn #Hapi !>" (arg [env p] w Hv) "Harg Hw".
     iDestruct "Harg" as "(%Hcounts & Harg)". destruct Hcounts as [Hargs [Hkws Hdefs]].
-    iPoseProof ("Hapi" $! arg env p w with "[//] [Harg] Hw") as "Hcall"; first by iFrame.
+    iPoseProof ("Hapi" $! arg (env,p) w with "[//] [Harg] Hw") as "Hcall"; first by iFrame.
     iApply (wp_forward [("code", PtrOp); ("globals", PtrOp); ("locals", PtrOp);
       ("args", PtrOp); ("nargs", IntOp i32); ("kws", PtrOp); ("nkws", IntOp i32);
       ("defs", PtrOp); ("ndefs", IntOp i32); ("kwdefs", PtrOp); ("closure", PtrOp)]
       client api (extended_values arg) with "Hfn Hcall");
       [check_forwarder|unfold extended_values; check_arguments].
+  Qed.
+
+  Lemma wp_extended client api :
+    fntbl_entry client (impl_client_extended api) -∗
+    extended_api m runtime receiver owned api -∗ extended_api m runtime receiver owned client.
+  Proof.
+    rewrite !extended_equiv. exact (wp_extended_dispatch (ExtendedStages.project m)
+      (ExtendedBinding.condition m (max_int i32)) client api).
   Qed.
 
   Lemma wp_frame client api :

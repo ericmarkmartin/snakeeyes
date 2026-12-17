@@ -389,6 +389,7 @@ theories/Runtime/EncodedPair.v
 theories/Runtime/Errno.v
 theories/Runtime/Errors.v
 theories/Runtime/EvalBuiltins.v
+theories/Runtime/EvalInvocation.v
 theories/Runtime/EvalProgram.v
 theories/Runtime/EvalScene.v
 theories/Runtime/EvalStages.v
@@ -417,6 +418,11 @@ theories/Runtime/ExpressionSurface.v
 theories/Runtime/ExpressionTrace.v
 theories/Runtime/ExtendLaw.v
 theories/Runtime/ExtendLoan.v
+theories/Runtime/ExtendedLedger.v
+theories/Runtime/ExtendedStages.v
+theories/Runtime/ExtendedVector.v
+theories/Runtime/ExtendedVectorLedger.v
+theories/Runtime/ExtendedVectorProgram.v
 theories/Runtime/ExtensionDef.v
 theories/Runtime/FactoryCount.v
 theories/Runtime/FactoryMeasure.v
@@ -801,6 +807,7 @@ theories/Runtime/SavedIndicator.v
 theories/Runtime/SavedRetry.v
 theories/Runtime/ScalarOrder.v
 theories/Runtime/SchedulePrefix.v
+theories/Runtime/ScopedAgreement.v
 theories/Runtime/ScopedCall.v
 theories/Runtime/ScopedOutcome.v
 theories/Runtime/Search.v
@@ -1206,12 +1213,14 @@ theories/Iris/EffectLoop.v
 theories/Iris/Effects.v
 theories/Iris/Embedding.v
 theories/Iris/EmbeddingStorage.v
+theories/Iris/EncodedResult.v
 theories/Iris/Errno.v
 theories/Iris/Errors.v
 theories/Iris/EvalBinding.v
 theories/Iris/EvalExample.v
 theories/Iris/EvalExport.v
 theories/Iris/EvalInputs.v
+theories/Iris/EvalInvocation.v
 theories/Iris/EvalProgram.v
 theories/Iris/EvalStages.v
 theories/Iris/EvalSurface.v
@@ -1236,6 +1245,10 @@ theories/Iris/ExpressionRun.v
 theories/Iris/ExpressionStages.v
 theories/Iris/ExpressionSurface.v
 theories/Iris/ExtendLoan.v
+theories/Iris/ExtendedBinding.v
+theories/Iris/ExtendedStages.v
+theories/Iris/ExtendedVector.v
+theories/Iris/ExtendedVectorProgram.v
 theories/Iris/FactoryCount.v
 theories/Iris/FactoryExample.v
 theories/Iris/FactoryFamily.v
@@ -1563,6 +1576,7 @@ theories/Iris/ObjectTable.v
 theories/Iris/ObjectVector.v
 theories/Iris/Observation.v
 theories/Iris/ObservedFill.v
+theories/Iris/ObservedRun.v
 theories/Iris/ObserverAccess.v
 theories/Iris/OccupiedTuple.v
 theories/Iris/OnError.v
@@ -3089,6 +3103,7 @@ theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExportResize.v
 theories/CAPI/ExpressionClient.v
 theories/CAPI/ExpressionRun.v
+theories/CAPI/ExtendedBinding.v
 theories/CAPI/ExtensionDef.v
 theories/CAPI/FallibleBuild.v
 theories/CAPI/FileObjects.v
@@ -3672,6 +3687,7 @@ examples/errors/Code.v
 examples/errors/Proof.v
 examples/evaluation/Cases.v
 examples/evaluation/Code.v
+examples/evaluation/Extended.v
 examples/evaluation/Proof.v
 examples/evaluation/Stages.v
 examples/evaluation/Surface.v

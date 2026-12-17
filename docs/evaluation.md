@@ -133,6 +133,82 @@ argument releases the function with the original exception pending.
 The graph run is independent and carries its own marker root through
 the first sweep. Its release rule consumes only that logical root.
 
+## Extended argument setup
+
+[ExtendedStages](../theories/Runtime/ExtendedStages.v) splits the extended
+operation into defaults conversion, builtins lookup, optional keyword setup,
+and [invocation](../theories/Runtime/EvalInvocation.v). The defaults tuple
+exists even with zero defaults. A lookup error drops it immediately. Calls
+without keywords pass the original positional arguments to invocation and
+skip names allocation. Both branches use the same function constructor,
+activation preparation and dispatch. The ordinary entry uses this invocation
+protocol with no defaults tuple.
+
+The [Iris services](../theories/Iris/ExtendedStages.v) share the same
+release operation for all three temporary references. The builtins loan
+supplies what the function constructor needs after keyword setup. A runtime
+that can re-enter during allocation must justify that use in the new world.
+The caller retains each input loan. Activation ownership transfers to the
+evaluator on dispatch. After dispatch or a preparation error, cleanup
+releases the function first, the optional names tuple next, then any
+temporary vector, then the defaults tuple.
+
+`ExtendedStages.agrees` proves both directions against `eval_extended`.
+`ExtendedStages.silent_failure` characterizes a null result with a clear
+indicator through the exact lookup, allocation and cleanup steps. The
+[counted proof](../theories/Runtime/ExtendedLedger.v) works for arbitrary
+callback relations respecting the stage contracts. It covers aliases
+among the caller, the temporaries and the result.
+
+## Keyword vector lifetime
+
+[ExtendedVector](../theories/Runtime/ExtendedVector.v) separates creating
+the names tuple, reserving the combined vector and installing its contents.
+Its `agrees` theorem recovers exactly the keyword branch of
+`Evaluation.extended_body`. Tuples are owned objects. The temporary
+vector carries borrowed values, with each positional entry before every
+keyword value. Filling the names tuple must account for the new references
+to its keys inside the runtime. The external ledger counts the tuple once
+and counts none of its internal edges as caller roots.
+
+[The Iris binding](../theories/Iris/ExtendedVector.v) gives the evaluator
+the tuple reference and a separate storage resource indexed by the vector
+length. A failed reserve skips both filling and evaluation. Cleanup then
+releases the unfilled tuple and has no storage resource to surrender.
+After a successful reserve the evaluator can return or raise. Either
+way the tuple is released **before** freeing the vector, with the same
+pending exception throughout. Effects of that release are visible to the
+free operation. The pinned implementation also calls `PyMem_Free(NULL)`
+when no buffer exists. This profile assumes no observable effect in that
+case.
+
+[ExtendedVectorProgram](../theories/Runtime/ExtendedVectorProgram.v)
+implements these stages with supplied callbacks. Its
+[registered binding](../theories/Iris/ExtendedVectorProgram.v)
+records allocator and tuple effects in the callback state and supplies
+no C byte permissions. It checks object labels against a reserved pool.
+`exact_counted` preserves the caller's exact multiset, adding only a
+returned object occurrence. An exception occupies the separate indicator.
+
+## Checked extended clients
+
+[EncodedResult](../theories/Iris/EncodedResult.v) packages the evidence
+linking a logical outcome to a returned value. The evidence can include
+a fresh ownership obligation. Multiple logical outcomes can share one
+representation. For ordinary object returns, `owned_run` recovers the
+existing ownership rule.
+
+[ExtendedBinding](../theories/Iris/ExtendedBinding.v) proves equivalence
+between the extended Iris contract and the staged rule under its original
+shape and count checks. The [C projection](../theories/CAPI/ExtendedBinding.v)
+keeps all eleven arguments. The [generated forwarder](../examples/evaluation/Proof.v)
+has a proof for arbitrary compatible stages plus its original specialized
+theorem. [The counted client](../examples/evaluation/Extended.v) recovers
+the borrowed argument resources on all exits. Its result tracks the
+actual callback outcome, even when the caller cannot predict whether an
+evaluator hook will succeed. Only a non-null return needs a new object
+reference.
+
 ## Null without an exception
 
 In the pinned CPython 3.13.15 `Python/ceval.c`, the keyword branch of
