@@ -219,3 +219,37 @@ for outer in (0xFFFF, 0x10FFFF):
                 result = substring(source, 1, 1 + n)
                 assert type(result) is str and list(map(ord, result)) == points
                 assert read(result, position) == peak
+
+
+class Ends(Stored):
+    def startswith(self, *args):
+        raise AssertionError("tailmatch should read the stored prefix")
+
+    def endswith(self, *args):
+        raise AssertionError("tailmatch should read the stored suffix")
+
+
+# Cover all pairs of storage widths, including matches inside a wider
+# input and inner mismatches whose first and last characters agree.
+markers = ("q", "ÿ", "π", "\ud800", "\U0010ffff")
+for marker in markers:
+    plain = marker + "a\0qa" + marker
+    for source in (plain, Ends(plain)):
+        for low, high in ((1, -1), (-5, 5), (1, 5), (4, 2), (7, 8), (0, 6),
+                          (-sys.maxsize - 1, sys.maxsize), (sys.maxsize, -sys.maxsize - 1)):
+            for needle in (source, "", "a\0qa", "b\0qa", "a\0qb", "a", marker,
+                           *("a\0" + m + "a" for m in markers)):
+                before = sys.getrefcount(source), sys.getrefcount(needle)
+                for direction in (-2**31, -1, 0, 1, 2**31 - 1):
+                    method = str.endswith if direction > 0 else str.startswith
+                    expected = method(plain, needle, low, high)
+                    assert tail(source, needle, low, high, direction) == expected
+                assert (sys.getrefcount(source), sys.getrefcount(needle)) == before
+
+for invalid in ((None, "a"), ("a", None), (1, [])):
+    try:
+        tail(*invalid, 0, 1, 1)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError(invalid)

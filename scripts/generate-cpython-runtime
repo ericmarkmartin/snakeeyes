@@ -39,6 +39,7 @@ case "$module" in
     widechar|WideCharCode.v) module=widechar; files=(unicodeobject.c); target=WideCharCode.v ;;
     ucs4|UCS4Code.v) module=ucs4; files=(unicodeobject.c); target=UCS4Code.v ;;
     unicodecopy|UnicodeCopyCode.v) module=unicodecopy; files=(unicodeobject.c); target=UnicodeCopyCode.v ;;
+    unicodetail|UnicodeTailCode.v) module=unicodetail; files=(unicodeobject.c); target=UnicodeTailCode.v ;;
     unicodeunits|UnicodeUnitsCode.v) module=unicodeunits; files=(unicodeobject.c); target=UnicodeUnitsCode.v ;;
     unicodeslice|UnicodeSliceCode.v) module=unicodeslice; files=(unicodeobject.c); target=UnicodeSliceCode.v ;;
     unicodedrop|UnicodeDropCode.v) module=unicodedrop; files=(unicodeobject.c); target=UnicodeDropCode.v ;;
@@ -1723,7 +1724,7 @@ _Static_assert(__CHAR_BIT__ == 8 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "
 LAYOUT(size_t, 8);
 LAYOUT(uintptr_t, 8);
 """
-if module in ("unicodeworker", "unicodechar", "fromwide", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "unicodeappend", "unicodecopy", "unicodeslice", "unicodemove", "unicodedrop", "ucs4", "widechar", "utf8view", "utf8fill"):
+if module in ("unicodeworker", "unicodechar", "fromwide", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "unicodeappend", "unicodecopy", "unicodeslice", "unicodetail", "unicodemove", "unicodedrop", "ucs4", "widechar", "utf8view", "utf8fill"):
     declarations += """
 typedef unsigned char Py_UCS1;
 typedef unsigned short Py_UCS2;
@@ -1970,7 +1971,16 @@ extern void PyUnicode_WRITE(int, void *, Py_ssize_t, Py_UCS4);
 extern void *memcpy(void *, const void *, size_t);
 extern void __builtin_unreachable(void);
 """
-if module in ("ucs4", "unicodecopy"):
+if module == "unicodetail":
+    declarations += """
+typedef unsigned long size_t;
+extern Py_ssize_t PyUnicode_GET_LENGTH(PyObject *);
+extern void *PyUnicode_DATA(PyObject *);
+extern Py_UCS4 PyUnicode_READ(int, const void *, Py_ssize_t);
+extern int ensure_unicode(PyObject *);
+extern int memcmp(const void *, const void *, size_t);
+"""
+if module in ("ucs4", "unicodecopy", "unicodetail"):
     checks += """
 _Static_assert(_Generic((Py_UCS1)0, unsigned char: 1, default: 0), "Py_UCS1");
 _Static_assert(_Generic((Py_UCS2)0, unsigned short: 1, default: 0), "Py_UCS2");
@@ -2922,6 +2932,9 @@ def extract(texts):
         inline = []
         exports = {"unicodeobject.c": [r"static int\n_copy_characters",
                                         r"void\n_PyUnicode_FastCopyCharacters"]}
+    elif module == "unicodetail":
+        inline = []
+        exports = {"unicodeobject.c": [r"static int\ntailmatch", r"Py_ssize_t\nPyUnicode_Tailmatch"]}
     elif module == "unicodeunits":
         inline = []
         exports = {"unicodeobject.c": [r"static inline Py_UCS4\nucs1lib_find_max_char",
@@ -3143,7 +3156,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodedrop", "unicodecopy", "unicodeslice", "unicodeunits"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodedrop", "unicodecopy", "unicodeslice", "unicodeunits", "unicodetail"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -5150,6 +5163,40 @@ CHECK_UNITS(_PyUnicode_FromUCS4, PyObject *, const Py_UCS4 *, Py_ssize_t);
         raise SystemExit("expanding Unicode input cursors changed native code")
     unit.write_text(adapted)
 
+if module == "unicodetail":
+    types = """
+#define CHECK_TAIL(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_TAIL(PyUnicode_GET_LENGTH, Py_ssize_t, PyObject *);
+CHECK_TAIL(PyUnicode_DATA, void *, PyObject *);
+CHECK_TAIL(PyUnicode_READ, Py_UCS4, int, const void *, Py_ssize_t);
+CHECK_TAIL(ensure_unicode, int, PyObject *);
+CHECK_TAIL(memcmp, int, const void *, const void *, size_t);
+CHECK_TAIL(tailmatch, int, PyObject *, PyObject *, Py_ssize_t, Py_ssize_t, int);
+CHECK_TAIL(PyUnicode_Tailmatch, Py_ssize_t, PyObject *, PyObject *, Py_ssize_t, Py_ssize_t, int);
+"""
+    for header in [sources["unicodeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+    # Each PyUnicode_KIND field is promoted to int in the source.
+    original = unit.read_text()
+    access = "((void)0, ((((void) (0)), ((PyASCIIObject*)(({}))))->state.kind))"
+    anchor = "static int\ntailmatch"
+    if original.count(anchor) != 1 or original.count("->state") != 4 or "snakeeyes_unicode_kind" in original:
+        raise SystemExit("unexpected Unicode tail match kind access")
+    adapted = original
+    for name, uses in [("self", 1), ("substring", 3)]:
+        if original.count(access.format(name)) != uses:
+            raise SystemExit(f"unexpected Unicode tail match kind source {name}")
+        adapted = adapted.replace(access.format(name), f"snakeeyes_unicode_kind({name})")
+    helper = "static inline int snakeeyes_unicode_kind(PyObject *op) { return " + access.format("op") + "; }\n"
+    if object_code(original) != object_code(adapted.replace(anchor, helper + anchor)):
+        raise SystemExit("projecting Unicode tail match kind changed native code")
+    adapted = adapted.replace(anchor, "extern int snakeeyes_unicode_kind(PyObject *);\n" + anchor)
+    adapted, seen = re.subn(r"    struct \{[^{}]*\} state;", "    unsigned int state;", adapted)
+    if seen != 1 or "->state" in adapted:
+        raise SystemExit("unexpected unused tail match state declaration")
+    subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=adapted + checks + types,
+                   text=True, check=True)
+    unit.write_text(adapted)
 if module == "unicodeslice":
     types = """
 #define CHECK_SLICE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
@@ -7272,7 +7319,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodedrop || $module == unicodecopy || $module == unicodeslice || $module == unicodeunits ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodedrop || $module == unicodecopy || $module == unicodeslice || $module == unicodeunits || $module == unicodetail ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then

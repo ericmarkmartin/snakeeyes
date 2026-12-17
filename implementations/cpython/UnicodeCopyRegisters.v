@@ -1,17 +1,15 @@
 From caesium Require Import proofmode.
-From SnakeEyes.CAPI Require Import Unary Stack.
-From SnakeEyes.CPython Require Import Fields IntegerCell ReserveCells Payload PayloadCall UCS4Widen
-  UnicodeJoinProbe UnicodeCopyFrame.
+From SnakeEyes.CPython Require Import ReserveCells Payload UnicodeCopyFrame.
+From SnakeEyes.CPython Require Export UnicodeRegisters.
 
-Definition cc_read_kind e (a : loc) :=
-  Call (Val (cc_kind e)) [(use{PtrOp} (Val a))%E].
+Definition cc_read_kind e (a : loc) := unicode_kind_expr (cc_kind e) a.
 
 Section Registers.
   Context `{!refinedcG Σ}.
   Implicit Types (P : iProp Σ).
 
-  Definition cc_side k d := (k ↦|it_layout i32| ∗ d ↦|void*|)%I.
-  Definition cc_side_at k d width data := (integer_field k i32 width ∗ pointer_word d data)%I.
+  Definition cc_side k d := unicode_registers k d.
+  Definition cc_side_at k d width data := unicode_registers_at k d width data.
   Definition cc_registers s :=
     (cc_side (cc_from_kind s) (cc_from_data s) ∗ cc_side (cc_to_kind s) (cc_to_data s))%I.
 
@@ -34,13 +32,9 @@ Section Registers.
 
   Lemma cc_side_release k d width data :
     cc_side_at k d width data -∗ cc_side k d.
-  Proof.
-    iIntros "[Hk Hd]". iSplitL "Hk"; [by iApply forget_integer|by iApply forget_word].
-  Qed.
+  Proof. exact (unicode_release_registers k d width data). Qed.
 
-  Definition cc_view e p width data P :=
-    (uj_value P (call_ptr (cc_kind e) p) i32 width ∗
-      reads_ptr P (call_ptr (cc_data e) p) data)%I.
+  Definition cc_view e p width data P := unicode_access (cc_kind e) (cc_data e) p width data P.
 
   Lemma wps_cc_side e a k d p width data P tail Q Φ :
     cc_view e p width data P -∗ pointer_word a p -∗ cc_side k d -∗ P -∗
@@ -48,14 +42,6 @@ Section Registers.
     WPs (Val k <-{IntOp i32} cc_read_kind e a;
       Val d <-{PtrOp} size_call_expr (cc_data e) a; tail) {{ Q, Φ }}.
   Proof.
-    iIntros "[#Hkind Hdata] Ha [Hk Hd] HP Hnext".
-    wps_bind. rewrite /cc_read_kind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (read_cursor with "Ha"). iIntros "Ha".
-    iApply ("Hkind" with "HP"). iIntros (v Hv) "HP".
-    iApply (wps_set_integer _ _ _ _ _ _ _ Hv with "Hk"). iIntros "Hk".
-    iPoseProof (read_payload_word a with "Hdata") as "#Hread".
-    wps_bind. iApply ("Hread" with "[$Ha $HP]"). iIntros "[Ha HP]".
-    iApply (wps_store _ _ _ PtrOp with "Hd"); first apply val_of_loc_n_length.
-    iIntros (Hd) "Hd". by iApply ("Hnext" with "Ha [$Hk $Hd] HP").
+    exact (wps_unicode_side (cc_kind e) (cc_data e) a k d p width data P tail Q Φ).
   Qed.
 End Registers.
