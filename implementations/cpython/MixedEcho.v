@@ -44,14 +44,14 @@ Section Physical.
       (body_run p (inr (Running (body x))) (((w,log),σ),None) out ((u,next),τ)).
     split.
     - intros H. destruct (closed_run choose_entry python ptr (method_entry ptr syms)
-        (method_import ptr syms record_retain) (reject_call 7)
+        (method_import ptr syms record_retain) (keep_c (reject_call 7))
         _ _ _ _ _ _ _ Hsafe H) as (υ & [= -> -> ->] & Herr & Hpath & Hresult).
       have Hout : out = Returned x.
       { apply (exit_value_inj ptr); first done. exact (proj1 Hresult). }
       subst out. split; first done. split; first done. by split.
     - intros [[-> ->] [-> [Hpath _]]].
       exact (path_run choose_entry python ptr (method_entry ptr syms)
-        (method_import ptr syms record_retain) (reject_call 7) (body x) σ (w,log) (Returned x) τ Hpath).
+        (method_import ptr syms record_retain) (keep_c (reject_call 7)) (body x) σ (w,log) (Returned x) τ Hpath).
   Qed.
 
   Context `{!invGS Σ, !objectsG Σ nat, !ghost_varG Σ (machine_state (observed * state) nat)}.
@@ -75,7 +75,7 @@ Section Physical.
   Proof.
     intros Hmatch.
     exact (wp_closed_retain choose_entry python ptr syms (method_import ptr syms record_retain)
-      (reject_call 7)
+      (keep_c (reject_call 7))
       δ γ (field_heap w) roots outside x n 15 (w,log) σ _ [] tail eq_refl Hsafe
       (λ v τ H, proj2 (unwinds_nil _ v τ) H) Hmatch).
   Qed.

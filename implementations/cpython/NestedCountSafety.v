@@ -28,21 +28,21 @@ Definition nested_observation depth ptr n tail log (r : api_result nat nat)
    nested call. Its return frees exactly one frame. At the outermost
    exit no pending frees remain between the observed count and the
    physical heap. *)
-Theorem counted_entry_safe imports depth ptr syms start n tail log :
+Theorem counted_entry_safe imports reject depth ptr syms start n tail log :
   (∀ `{!invGS counted_Σ, !objectsG counted_Σ nat,
         !ghost_varG counted_Σ (machine_state ((unit * list nat) * state) nat)} δ γ,
     machine_token (Id:=nat) δ (((tt,log),start),None) -∗
     object_store γ (nest_heap depth tt) (nested_pins depth) ∗ root γ 11 -∗
-    run (stack_call (open_chain depth false ptr syms imports) δ)
+    run (stack_call (open_chain_with depth false ptr syms imports reject) δ)
       (13,[10;thunk_id depth]) (frame_reply δ (after_retain ptr γ (nest_heap depth tt)
         (nested_pins depth) (λ _ _, 0) 11 n (tt,log)
         (unwinds [] (counted_result (address_of ptr 11) n tail))))) ->
-  adequate (Λ:=stack_language (open_chain depth false ptr syms imports)) NotStuck
+  adequate (Λ:=stack_language (open_chain_with depth false ptr syms imports reject)) NotStuck
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
     (nested_observation depth ptr n tail log).
 Proof.
   intros Hentry.
-  pose (p := open_chain depth false ptr syms imports).
+  pose (p := open_chain_with depth false ptr syms imports reject).
   pose (graph := nest_heap depth tt).
   pose (roots := nested_pins depth).
   apply (token_adequacy (stack_language p) counted_Σ).
@@ -71,7 +71,7 @@ Theorem counted_chain_safe site depth ptr syms start n tail log :
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
     (nested_observation depth ptr n tail log).
 Proof.
-  intros Hlink Hn. apply (counted_entry_safe (chain_imports ptr syms site)).
+  intros Hlink Hn. apply (counted_entry_safe (chain_imports ptr syms site) chain_default).
   intros G O M δ γ.
   refine (invoke_chain depth ptr syms start n tail site Hlink δ γ (nest_heap depth tt)
     (nested_pins depth) (λ _ _, 0) log _ _ _ (suspend_empty start)).

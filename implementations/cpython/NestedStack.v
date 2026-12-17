@@ -16,13 +16,20 @@ Local Open Scope nat_scope.
    native implementation or its stack representation. *)
 Definition chain_services :=
   (addr -> list val -> unit * list nat -> option nat -> service nat -> unit * list nat -> Prop)%type.
-Definition native_chain ptr syms (imports : chain_services) :=
-  caesium_participant ptr (method_entry ptr syms) imports
-    (extended_fallback (Aux:=list nat) (reject_call (W:=unit) 7)).
-Definition open_chain depth fails ptr syms imports :=
+Definition chain_fallback := positional (unit * list nat * state) nat nat.
+Definition chain_default : chain_fallback :=
+  keep_c (extended_fallback (Aux:=list nat) (reject_call (W:=unit) 7)).
+
+Definition native_chain_with ptr syms (imports : chain_services) (reject : chain_fallback) :=
+  native_with_fallback ptr (method_entry ptr syms) imports reject.
+Definition open_chain_with depth fails ptr syms imports reject :=
   mixed (method_select (Aux:=list nat) (route_at depth))
     (frame_participant (extended_api (Aux:=list nat) nested_api) (nested_bodies depth fails))
-    (native_chain ptr syms imports).
+    (native_chain_with ptr syms imports reject).
+
+Definition native_chain ptr syms imports := native_chain_with ptr syms imports chain_default.
+Definition open_chain depth fails ptr syms imports :=
+  open_chain_with depth fails ptr syms imports chain_default.
 
 Section Relay.
   Context {B : Type}.
@@ -31,11 +38,12 @@ Section Relay.
   Variable ptr : pointers nat.
   Variable syms : symbols.
   Variable imports : chain_services.
-  Local Notation p := (open_chain depth fails ptr syms imports).
+  Variable reject : chain_fallback.
+  Local Notation p := (open_chain_with depth fails ptr syms imports reject).
   Local Notation bodies := (nested_bodies depth fails).
   Local Notation api := (extended_api (Aux:=list nat) nested_api).
   Local Notation choose := (method_select (Aux:=list nat) (route_at depth)).
-  Local Notation native := (native_chain ptr syms imports).
+  Local Notation native := (native_chain_with ptr syms imports reject).
   Context `{!invGS Σ, !ghost_varG Σ (machine_state ((unit * list nat) * state) nat)}.
   Variable δ : gname.
   Variable log : list nat.

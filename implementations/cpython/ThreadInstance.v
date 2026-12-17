@@ -4,7 +4,8 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeCells NativeLend NativeAd
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge MixedPrograms.
 From SnakeEyes.CPython Require Import EchoAdequacy EchoPath NestedInstance WrappedInstance
   ExceptionCode NoArgsSteps VectorServices MaskService ReplyService ThreadSupply
-  DispatchHeap DispatchBinding DispatchLink DispatchRelayWP DispatchInstance DispatchProfile.
+  DispatchHeap DispatchBinding DispatchLink DispatchRelayWP DispatchInstance DispatchProfile
+  NestedStack.
 
 Local Open Scope Z_scope.
 
@@ -81,6 +82,8 @@ Qed.
 
 Definition thread_profile : dispatch_profile thread_table :=
   {| profile_link := thread_installation;
+     profile_reject := chain_default;
+     profile_failure := default_rejection _ _ _ _ _ _ _ (thread_installation (λ _ _,false));
      profile_leaf := thread_end;
      profile_steps := thread_leaf;
      profile_reserve := λ k, argument_reserve _ thread_table k tls_prior eq_refl |}.

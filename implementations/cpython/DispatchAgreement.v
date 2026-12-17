@@ -5,7 +5,7 @@ From SnakeEyes.Palladium Require Import StackWP StackRuns StackObservation
   StackGraph CallbackFrames NestedCalls NestedGraph NestedFrames.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import NestedAgreement NestedInstance NestedRuns StackAgreement
-  FramedAgreement DispatchHeap DispatchInstance DispatchRealization DispatchProfile.
+  FramedAgreement DispatchHeap DispatchInstance DispatchRealization DispatchProfile NestedStack DispatchBinding.
 
 Local Open Scope nat_scope.
 
@@ -19,6 +19,8 @@ Definition fits_dispatch := fits_vector false.
 
 Definition linked_profile checker mask : dispatch_profile (linked_table checker mask) :=
   {| profile_link := linked_installation checker mask;
+     profile_reject := chain_default;
+     profile_failure := default_rejection _ _ _ _ _ _ _ (linked_installation checker mask (λ _ _,false));
      profile_leaf := vector_end checker (linked_table checker mask);
      profile_steps := linked_leaf checker mask;
      profile_reserve := λ k, vector_reserve checker (linked_table checker mask) k eq_refl |}.

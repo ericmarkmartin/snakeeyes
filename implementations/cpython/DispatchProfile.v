@@ -6,7 +6,7 @@ From SnakeEyes.Palladium Require Import StackWP StackRuns StackObservation
 From SnakeEyes.CAPI Require Import NativeReserve NativeSegment.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import EchoPath NestedAgreement NestedInstance NestedRuns
-  FramedAgreement DispatchBinding DispatchInstance DispatchRealization DispatchSafety.
+  FramedAgreement NestedStack DispatchBinding DispatchInstance DispatchRealization DispatchSafety.
 
 Local Open Scope nat_scope.
 
@@ -17,6 +17,8 @@ Record dispatch_profile (initial : state) := {
   profile_link : ∀ direct,
     dispatch_installation handles symbols_here dispatch_sites (slot_choice direct)
       initial 1 nested_tail;
+  profile_reject : chain_fallback;
+  profile_failure : rejection_rule handles dispatch_sites initial 1 nested_tail profile_reject;
   profile_leaf : state;
   profile_steps : advances (to_rtexpr echo_expr) initial (of_val (val_of_loc (handle 11)))
     profile_leaf;
@@ -28,6 +30,10 @@ Definition fits_profile initial depth fails :=
   (8192 + 16 * (helper_space dispatch_sites initial + call_space 6 depth fails)%nat
     ≤ max_alloc_end)%Z.
 
+Definition profile_program initial (installed : dispatch_profile initial) depth fails direct :=
+  dispatch_with depth fails handles symbols_here dispatch_sites (slot_choice direct)
+    (profile_reject _ installed).
+
 Section Profile.
   Variable initial : state.
   Variable installed : dispatch_profile initial.
@@ -35,7 +41,7 @@ Section Profile.
   Variable fails : bool.
   Variable direct : routes.
   Variable log : list nat.
-  Local Notation target := (routed_program depth fails direct).
+  Local Notation target := (profile_program initial installed depth fails direct).
   Local Notation top := (Dispatching 13 [10;thunk_id depth] []).
   Local Notation start := (((tt,log),initial),None).
   Local Notation low := (stack_terminates target top start).
@@ -44,10 +50,11 @@ Section Profile.
   Lemma profile_safe :
     adequate (Λ:=stack_language target) NotStuck top start observe.
   Proof.
-    unfold routed_program, observation. destruct fails.
-    - apply dispatch_error; first exact (profile_link _ installed direct).
-      split; first done. by left.
-    - apply dispatch_success; first exact (profile_link _ installed direct).
+    unfold profile_program, observation. destruct fails.
+    - apply dispatch_error_with; first exact (profile_link _ installed direct).
+      + split; first done. by left.
+      + exact (profile_failure _ installed).
+    - apply dispatch_success_with; first exact (profile_link _ installed direct).
       split; first done. by left.
   Qed.
 
@@ -66,7 +73,8 @@ Section Profile.
     intros Hroom r. split.
     - intros Hr. apply source_exact in Hr as ->.
       destruct (reaches_dispatch depth fails handles symbols_here dispatch_sites
-        (slot_choice direct) initial 1 nested_tail (profile_link _ installed direct) log
+        (slot_choice direct) (profile_reject _ installed) initial 1 nested_tail
+        (profile_link _ installed direct) (profile_failure _ installed) log
         (profile_leaf _ installed) (λ _, profile_steps _ installed)
         (profile_reserve _ installed _ Hroom)) as (τ & Hrun & _).
       by exists τ.

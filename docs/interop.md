@@ -416,6 +416,18 @@ exception for an unknown callable or unsupported arity. The checker
 handles locals, constants, name literals and nested calls. Effectful
 operations such as field reads need additional frame evidence.
 
+[NativeMachine.v](../theories/CAPI/NativeMachine.v) also lets a
+runtime handle a missing call in the current C state. The
+`native_with_fallback` rule passes both the world and that state
+to the runtime. The original `caesium_participant` uses `keep_c`,
+which requires an identical C state on either exit.
+[DispatchBinding.v](../implementations/cpython/DispatchBinding.v)
+specifies what a handler must establish in the nested example. It
+can write the thread's exception slot, provided the result agrees
+with the logical exception, the code and reserved space survive,
+and every suspended caller can still return with the expected bytes
+at the borrowed object's address.
+
 [NativeCapacity.v](../theories/CAPI/NativeCapacity.v) reserves 16
 aligned bytes per simultaneously active method on the target ABI.
 Sequential calls can reuse the same bytes with fresh allocation

@@ -31,11 +31,11 @@ Section Methods.
   Local Notation shared := (physical δ runtime).
   Local Notation spec := (call_spec m shared hold (stack_call p δ)).
   Local Notation body k := (body_spec m shared hold k (stack_body p δ k)).
-  Local Notation enter_pair := (wp_enter_pair choose python ptr launch imports fallback δ).
-  Local Notation reduce := (wp_reduction choose python ptr launch imports fallback δ []).
-  Local Notation load := (wp_pointer_load choose python ptr launch imports fallback δ).
-  Local Notation service := (wp_import choose python ptr launch imports fallback δ).
-  Local Notation finish := (wp_free_frame choose python ptr launch imports fallback δ).
+  Local Notation enter_pair := (wp_enter_pair choose python ptr launch imports (keep_c fallback) δ).
+  Local Notation reduce := (wp_reduction choose python ptr launch imports (keep_c fallback) δ []).
+  Local Notation load := (wp_pointer_load choose python ptr launch imports (keep_c fallback) δ).
+  Local Notation service := (wp_import choose python ptr launch imports (keep_c fallback) δ).
+  Local Notation finish := (wp_free_frame choose python ptr launch imports (keep_c fallback) δ).
   Hypothesis Hunary : ∀ f xs w k, choose f xs w = NativeEntry k -> ∃ x, xs = [x].
 
   (* This proof uses the native heap for stack storage only. Runtime

@@ -16,11 +16,11 @@ Section Relay.
   Variable syms : symbols.
   Variable c : vector_sites.
   Variable pick : W -> Id -> option addr.
-  Variable fallback : positional W Id Id.
+  Variable fallback : positional (W * state) Id Id.
   Local Notation sites := (public_sites c).
   Local Notation launch := (method_entry ptr syms).
   Local Notation imports := (vector_service ptr c pick).
-  Local Notation native := (caesium_participant ptr launch imports fallback).
+  Local Notation native := (native_with_fallback ptr launch imports fallback).
   Local Notation m := (stack_semantics (mixed choose python native)).
   Local Notation relay := (method_body syms Relay).
   Local Notation object x := (address_of ptr x).

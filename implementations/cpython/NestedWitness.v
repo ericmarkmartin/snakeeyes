@@ -60,7 +60,7 @@ Section Walk.
     have Heq : nested_result fails = Returned 11 by rewrite /nested_result H.
     rewrite Heq.
     exact (path_run choose python ptr (method_entry ptr syms)
-      (chain_imports ptr syms site) fallback (to_rtexpr e) σ w (Returned 11) r.(final) Hpath).
+      (chain_imports ptr syms site) (keep_c fallback) (to_rtexpr e) σ w (Returned 11) r.(final) Hpath).
   Defined.
 
   Definition close_error (H : fails = true) : plan 8 [].

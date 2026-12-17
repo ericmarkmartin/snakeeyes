@@ -31,7 +31,7 @@ Section Relay.
   Variable δ : gname.
   Local Notation token := (machine_token (W:=W*state) (Id:=Id) δ).
   Local Notation wp := (stack_wp p δ).
-  Local Notation thru := (wp_proceeds choose python ptr launch imports fallback δ).
+  Local Notation thru := (wp_proceeds choose python ptr launch imports (keep_c fallback) δ).
   Local Notation entry := (stack_call p δ).
 
   (* On reentry the suspended context holds two C return statements.
@@ -49,14 +49,14 @@ Section Relay.
     iIntros (Hsel (Hfn & Hwrap & Hget & Hvector)) "Ht Hcall". iIntros (ks Φ) "Hk".
     iApply (wp_dispatch_one p δ _ _ (w,σ) with "Ht"). iIntros "Ht".
     cbn [mixed select begin_body]. rewrite Hsel.
-    iApply (wp_enter_pair choose python ptr launch imports fallback δ (relay_at syms)
+    iApply (wp_enter_pair choose python ptr launch imports (keep_c fallback) δ (relay_at syms)
       relay NULL_loc (object x) σ w ks Φ Hfn eq_refl eq_refl with "Ht").
     iIntros (a b hs Hpair) "Ht".
     iApply (thru _ _ _ _ _ _ _ _ (relay_steps ptr syms c x σ a b hs w Hpair) with "Ht").
     iIntros "Ht".
     have Hv : Forall2 has_layout_val [object_value ptr x] (f_args (wrapper c)).*2.
     { constructor; [apply val_of_loc_n_length|done]. }
-    iApply (wp_enter_frame choose python ptr launch imports fallback δ (ret a b)
+    iApply (wp_enter_frame choose python ptr launch imports (keep_c fallback) δ (ret a b)
       (invoke_at syms) (wrapper c) [object_value ptr x] (entry_state σ hs)
       _ _ _ _ Hwrap Hv with "Ht").
     iIntros (args locals ht Hstorage) "Ht".
@@ -65,7 +65,7 @@ Section Relay.
     iApply (thru _ _ _ _ _ _ _ _ (wrapper_steps ptr c w (ret a b)
       _ (entry_state σ hs) _ _ _ Hget Hlocal) with "Ht").
     iIntros "Ht".
-    iApply (wp_import choose python ptr launch imports fallback δ (return_to c d l (ret a b))
+    iApply (wp_import choose python ptr launch imports (keep_c fallback) δ (return_to c d l (ret a b))
       (vector_at c) _ (entry_state σ (initialized c ht l))
       _ _ _ _ _ _ Hvector (vector_effect ptr c w x) with "Ht").
     iIntros "Ht". iModIntro.
@@ -74,10 +74,10 @@ Section Relay.
     iApply "Hgo". iIntros (r) "H". iDestruct "H" as ([u mid]) "[Ht H]".
     iDestruct "H" as (back Hinner) "H". iDestruct "H" as (τ Houter) "Hpost".
     iApply (wp_resume p δ _ _ (u,mid) with "Ht"). iIntros "Ht".
-    iApply (wp_reduction choose python ptr launch imports fallback δ (ret a b)
+    iApply (wp_reduction choose python ptr launch imports (keep_c fallback) δ (ret a b)
       _ _ _ _ u (pending r) _ _ (close_reduction _ (exit_value ptr r) _ _ Hinner) with "Ht").
     iIntros "Ht".
-    iApply (wp_free_frame choose python ptr launch imports fallback δ (frame a b)
+    iApply (wp_free_frame choose python ptr launch imports (keep_c fallback) δ (frame a b)
       r back τ u _ _ Houter with "Ht").
     iIntros "Ht". iApply "Hk". iExists (u,τ). by iFrame.
   Qed.

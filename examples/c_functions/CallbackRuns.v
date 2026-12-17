@@ -21,10 +21,10 @@ Section Callbacks.
   Local Notation echo := (method_body syms Echo).
   Local Notation relay := (method_body syms Relay).
   Local Notation slots fn x σ := (pair_storage fn NULL_loc (address_of ptr x) σ).
-  Local Notation reduce := (run_reduction choose python ptr launch imports fallback []).
-  Local Notation load := (run_load_pointer choose python ptr launch imports fallback).
-  Local Notation service_run := (run_service choose python ptr launch imports fallback).
-  Local Notation ret := (run_closing choose python ptr launch imports fallback).
+  Local Notation reduce := (run_reduction choose python ptr launch imports (keep_c fallback) []).
+  Local Notation load := (run_load_pointer choose python ptr launch imports (keep_c fallback)).
+  Local Notation service_run := (run_service choose python ptr launch imports (keep_c fallback)).
+  Local Notation ret := (run_closing choose python ptr launch imports (keep_c fallback)).
 
   Lemma run_method_at key f x σ w out after :
     σ.(st_fntbl) !! method_address syms key = Some (method_body syms key) ->
@@ -32,7 +32,7 @@ Section Callbacks.
     ∃ a b hs, slots (method_body syms key) x σ a b hs ∧
       run (entry_code (method_body syms key) [a;b]) ((w,entry_state σ hs),None) out after.
   Proof.
-    intros Hfn. apply (run_pair choose python ptr launch imports fallback
+    intros Hfn. apply (run_pair choose python ptr launch imports (keep_c fallback)
       (method_address syms key) (method_body syms key) NULL_loc (address_of ptr x)
       σ w out after Hfn); by destruct key.
   Qed.

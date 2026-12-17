@@ -87,13 +87,13 @@ Section Relay.
 
   Lemma forward_thunk i : i ≤ depth -> forwards (thunk_id i) [].
   Proof.
-    exact (chain_thunk depth fails ptr syms (chain_imports ptr syms site) δ log
+    exact (chain_thunk depth fails ptr syms (chain_imports ptr syms site) chain_default δ log
       (suspended start) ready post forward_relay leaf i).
   Qed.
 
   Theorem forward_chain : forwards 13 [10;thunk_id depth].
   Proof.
-    exact (through_chain depth fails ptr syms (chain_imports ptr syms site) δ log
+    exact (through_chain depth fails ptr syms (chain_imports ptr syms site) chain_default δ log
       (suspended start) ready post forward_relay leaf).
   Qed.
 End Relay.

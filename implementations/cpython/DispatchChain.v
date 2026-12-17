@@ -20,16 +20,15 @@ Section Calls.
   Variable syms : symbols.
   Variable c : vector_sites.
   Variable pick : slot_policy.
+  Variable reject : chain_fallback.
   Variable start : state.
   Variable n : Z.
   Variable tail : val.
   Hypothesis Hlink : dispatch_installation ptr syms c pick start n tail.
   Local Notation imports := (vector_service ptr c pick).
-  Local Notation p := (dispatched_program depth fails ptr syms c pick).
+  Local Notation p := (dispatch_with depth fails ptr syms c pick reject).
   Local Notation bodies := (nested_bodies depth fails).
-  Local Notation fail := (reject_call (W:=unit) 7).
   Local Notation api := (extended_api (Aux:=list nat) nested_api).
-  Local Notation fallback := (extended_fallback (Aux:=list nat) fail).
   Local Notation choose := (method_select (Aux:=list nat) (route_at depth)).
   Local Notation python := (frame_participant api bodies).
   Context `{!invGS Σ, !ghost_varG Σ (machine_state ((unit * list nat) * state) nat)}.
@@ -41,7 +40,7 @@ Section Calls.
   Variable ready : iProp Σ.
   Variable post : api_result nat nat -> (unit * list nat) * state -> iProp Σ.
 
-  Definition dispatch_passes := passes depth fails ptr syms imports δ log
+  Definition dispatch_passes := passes depth fails ptr syms imports reject δ log
     (awaiting start) ready (λ next, with_test ptr c (via_activation start next post)).
 
   Lemma passing_relay x : dispatch_passes x [] -> dispatch_passes 10 [x].
@@ -49,7 +48,7 @@ Section Calls.
     intros Hinner σ outer Hsaved. iIntros "Ht Hr".
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ Hlink Hsaved.
     have Hcode := awaiting_link _ _ _ _ _ _ _ _ _ Hlink Hsaved.
-    iApply (wp_dispatched_relay choose python ptr syms c pick fallback δ 10 x w σ _
+    iApply (wp_dispatched_relay choose python ptr syms c pick reject δ 10 x w σ _
       eq_refl Hcode Hvalid with "Ht").
     iIntros (h inner Hnew) "Ht".
     have Hfull : awaiting start (entry_state σ h) (λ φ, inner (outer φ)).
@@ -68,7 +67,7 @@ Section Calls.
     run entry (13,[10;thunk_id depth]) (frame_reply δ post).
   Proof.
     intros Hleaf.
-    have Hchain := through_chain depth fails ptr syms imports δ log
+    have Hchain := through_chain depth fails ptr syms imports reject δ log
       (awaiting start) ready (λ next, with_test ptr c (via_activation start next post)) passing_relay Hleaf.
     iIntros "Ht Hr".
     iPoseProof (Hchain _ _ (awaiting_empty start) with "Ht Hr") as "H".

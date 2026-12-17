@@ -28,11 +28,11 @@ Section Relay.
   Local Notation code := (method_body syms Relay).
   Local Notation frame a b := (pair_frame code a b).
   Local Notation slots x σ := (pair_storage code NULL_loc (address_of ptr x) σ).
-  Local Notation enter_pair := (wp_enter_pair choose python ptr launch imports fallback δ).
-  Local Notation reduce := (wp_reduction choose python ptr launch imports fallback δ []).
-  Local Notation load := (wp_pointer_load choose python ptr launch imports fallback δ).
-  Local Notation service := (wp_import choose python ptr launch imports fallback δ).
-  Local Notation finish := (wp_free_frame choose python ptr launch imports fallback δ).
+  Local Notation enter_pair := (wp_enter_pair choose python ptr launch imports (keep_c fallback) δ).
+  Local Notation reduce := (wp_reduction choose python ptr launch imports (keep_c fallback) δ []).
+  Local Notation load := (wp_pointer_load choose python ptr launch imports (keep_c fallback) δ).
+  Local Notation service := (wp_import choose python ptr launch imports (keep_c fallback) δ).
+  Local Notation finish := (wp_free_frame choose python ptr launch imports (keep_c fallback) δ).
 
   (* This relay only needs its own body and the nullary call service.
      In particular the increment address may have an implementation. *)

@@ -8,7 +8,7 @@ From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativePair NativeRe
   NativeStackStorage NativeUnchanged NativeReserve.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackExecution
   CallbackProjection NestedExecution.
-From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay NestedBinding EchoAdequacy NestedRuns.
+From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay NestedBinding EchoAdequacy NestedRuns NestedStack.
 
 Local Open Scope nat_scope.
 
@@ -55,7 +55,7 @@ Section Realization.
     if fails then unwinds slots (λ _, bytes_at object (ref_data n tail)) VOID σ
     else unwinds slots (counted_result object n tail) (val_of_loc object) σ.
 
-  Definition realizes := run_below depth fails ptr syms (chain_imports ptr syms site)
+  Definition realizes := run_below depth fails ptr syms (chain_imports ptr syms site) chain_default
     log (suspended start) enough returns_after.
 
   Lemma pop_return rf slots σ :
@@ -71,7 +71,7 @@ Section Realization.
     exists (with_caller target extra). split.
     - have Heq : nested_result fails = Returned 11 by rewrite /nested_result H.
       rewrite Heq. exact (path_run choose python ptr (method_entry ptr syms)
-        (chain_imports ptr syms site) fallback echo (with_caller start extra)
+        (chain_imports ptr syms site) (keep_c fallback) echo (with_caller start extra)
         w (Returned 11) (with_caller target extra) Hpath).
     - rewrite /returns_after H. exact (native_path_result _ _ _ _ _ Hsafe Hpath).
   Qed.
@@ -130,7 +130,7 @@ Section Realization.
       result (w,τ) ∧ returns_after [] τ.
   Proof.
     intros Hroom.
-    have Hrun := run_chain depth fails ptr syms (chain_imports ptr syms site) log
+    have Hrun := run_chain depth fails ptr syms (chain_imports ptr syms site) chain_default log
       (suspended start) enough returns_after (pairs_per_relay site)
       realizes_relay realizes_echo realizes_error.
     destruct (Hrun start [] (suspend_empty start) Hroom) as (τ & Hcall & Hpost).

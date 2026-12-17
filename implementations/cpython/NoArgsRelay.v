@@ -39,7 +39,7 @@ Section Relay.
   Local Notation object x := (address_of ptr x).
   Local Notation frame a b := (pair_frame relay a b).
   Local Notation ret a b := (returning (frame a b)).
-  Local Notation thru := (proceeds_run choose python ptr launch imports fallback).
+  Local Notation thru := (proceeds_run choose python ptr launch imports (keep_c fallback)).
 
   Lemma relay_load (services : addr -> list val -> W -> option Id -> service Id -> W -> Prop)
       x σ a b hs (w : W) :
@@ -75,23 +75,23 @@ Section Relay.
   Proof.
     intros Hsel (Hfn & Hwrap & Hget & Hvector) Hpair Hlocals Hcall Hinner Houter.
     rewrite (call_selected m f [x] (w,σ) (NativeEntry Relay) Hsel).
-    apply (run_pair choose python ptr launch imports fallback (relay_at syms)
+    apply (run_pair choose python ptr launch imports (keep_c fallback) (relay_at syms)
       relay NULL_loc (object x) σ w r (u,τ) Hfn eq_refl eq_refl).
     exists a,b,hs. split; first done.
     apply (thru _ _ _ _ _ _ _ _ (relay_steps _ _ _ _ _ w Hpair)).
     have Hv : Forall2 has_layout_val [object_value ptr x] (f_args (wrapper c)).*2.
     { constructor; [apply val_of_loc_n_length|done]. }
-    apply (enter_frame_run choose python ptr launch imports fallback (ret a b)
+    apply (enter_frame_run choose python ptr launch imports (keep_c fallback) (ret a b)
       (invoke_at syms) (wrapper c) [object_value ptr x] (entry_state σ hs) [d] [l] ht
       w None r (u,τ) Hwrap Hv (wrapper_storage c _ _ _ _ _ Hlocals)).
     apply (thru _ _ _ _ _ _ _ _ (wrapper_steps ptr c w (ret a b)
       _ (entry_state σ hs) _ _ _ Hget Hlocals)).
-    apply (run_service choose python ptr launch imports fallback
+    apply (run_service choose python ptr launch imports (keep_c fallback)
       (return_to c d l (ret a b)) (vector_at c) _ (entry_state σ (initialized c ht l))
       _ _ _ _ _ _ Hvector (vector_effect ptr c w x)).
     exists r,(u,mid). split; first done.
-    apply (run_reduction choose python ptr launch imports fallback (ret a b)
+    apply (run_reduction choose python ptr launch imports (keep_c fallback) (ret a b)
       _ _ _ _ u (pending r) _ _ (close_reduction _ (exit_value ptr r) _ _ Hinner)).
-    by apply (run_closing choose python ptr launch imports fallback (frame a b) r back u).
+    by apply (run_closing choose python ptr launch imports (keep_c fallback) (frame a b) r back u).
   Qed.
 End Relay.

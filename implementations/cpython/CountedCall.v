@@ -20,8 +20,8 @@ Section Retain.
   Variable ptr : pointers nat.
   Variable syms : symbols.
   Variable imports : addr -> list val -> W -> option nat -> service nat -> W -> Prop.
-  Variable fallback : positional W nat nat.
-  Local Notation native := (caesium_participant ptr (method_entry ptr syms) imports fallback).
+  Variable fallback : positional (W * state) nat nat.
+  Local Notation native := (native_with_fallback ptr (method_entry ptr syms) imports fallback).
   Local Notation p := (mixed choose python native).
   Context `{!invGS Σ, !objectsG Σ nat, !ghost_varG Σ (machine_state (W * state) nat)}.
   Variable δ : gname.

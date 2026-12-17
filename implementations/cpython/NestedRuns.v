@@ -21,10 +21,11 @@ Section Runs.
   Variable ptr : pointers nat.
   Variable syms : symbols.
   Variable imports : chain_services.
+  Variable reject : chain_fallback.
   Variable log : list nat.
-  Local Notation m := (stack_semantics (open_chain depth fails ptr syms imports)).
+  Local Notation m := (stack_semantics (open_chain_with depth fails ptr syms imports reject)).
   Local Notation api := (extended_api (Aux:=list nat) nested_api).
-  Local Notation native := (native_chain ptr syms imports).
+  Local Notation native := (native_chain_with ptr syms imports reject).
   Local Notation w := (tt,log).
   Variable active : state -> B -> Prop.
   Variable enough : state -> nat -> Prop.

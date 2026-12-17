@@ -64,7 +64,9 @@ Section Participant.
   Variable ptr : pointers Id.
   Variable launch_c : Native -> Id -> list Id -> option runtime_expr.
   Variable imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop.
-  Variable fallback : Id -> list Id -> effect W Id Id.
+  (* A missing call is handled by the runtime. The binding may
+     synchronize its private exception slot with the logical exit. *)
+  Variable fallback : positional (W * state) Id Id.
 
   Definition begin_c (key : option Native) f xs : task Id :=
     match key ≫= (λ label, launch_c label f xs) with
@@ -94,8 +96,19 @@ Section Participant.
       move_c (Running (of_val (exit_value ptr out))) ((w,σ),pending out)
         (Respond out) (w,σ)
   | Unavailable σ w f xs out after :
-      fallback f xs w out after ->
-      move_c (Missing f xs) ((w,σ),None) (Respond out) (after,σ).
+      fallback f xs (w,σ) out after ->
+      move_c (Missing f xs) ((w,σ),None) (Respond out) after.
 
-  Definition caesium_participant := Participant begin_c move_c resume_c.
+  Definition native_with_fallback := Participant begin_c move_c resume_c.
 End Participant.
+
+(* Keep the original binding for clients whose runtime effects are
+   entirely described by W. A successful or failed fallback leaves
+   every physical byte and function-table entry unchanged. *)
+Definition keep_c {W Id} (fallback : positional W Id Id) : positional (W * state) Id Id :=
+  λ f xs w r u, fallback f xs w.1 r u.1 ∧ u.2 = w.2.
+
+Definition caesium_participant {W Id Native} (ptr : pointers Id)
+    (launch : Native -> Id -> list Id -> option runtime_expr) imports
+    (fallback : positional W Id Id) :=
+  native_with_fallback ptr launch imports (keep_c fallback).

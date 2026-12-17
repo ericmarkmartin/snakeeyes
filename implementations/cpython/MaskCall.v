@@ -38,9 +38,9 @@ Section Early.
   Variable launch : Native -> Id -> list Id -> option runtime_expr.
   Variable c : vector_sites.
   Variable pick : W -> Id -> option addr.
-  Variable fallback : positional W Id Id.
+  Variable fallback : positional (W * state) Id Id.
   Local Notation imports := (vector_service ptr c pick).
-  Local Notation native := (caesium_participant ptr launch imports fallback).
+  Local Notation native := (native_with_fallback ptr launch imports fallback).
   Local Notation prog := (mixed choose python native).
   Local Notation run e := (body_run prog (inr (Running e))).
   Local Notation thru := (proceeds_run choose python ptr launch imports fallback).

@@ -16,7 +16,7 @@ Section Actions.
   Context {W Id : Type}.
   Variable ptr : pointers Id.
   Variable imports : addr -> list val -> W -> option Id -> service Id -> W -> Prop.
-  Variable fallback : positional W Id Id.
+  Variable fallback : positional (W * state) Id Id.
   Local Notation step := (move_c ptr imports fallback).
 
   Definition service_command K (s : service Id) : command Id Id (task Id) context :=

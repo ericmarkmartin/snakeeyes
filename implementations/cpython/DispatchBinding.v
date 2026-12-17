@@ -1,7 +1,7 @@
 From iris.program_logic Require Import adequacy.
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeAdequacy NativeActivation NativeTable
-  NativeReclaim NativeValidity.
+  NativeReclaim NativeValidity NativeCapacity NativeUnchanged.
 From SnakeEyes.Runtime Require Import Result.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge.
 From SnakeEyes.CPython Require Import EchoAdequacy VectorServices DispatchRelayWP NestedStack ReplyService.
@@ -9,8 +9,10 @@ From SnakeEyes.CPython Require Import EchoAdequacy VectorServices DispatchRelayW
 Local Open Scope nat_scope.
 
 Definition slot_policy := (unit * list nat -> nat -> option addr)%type.
-Definition dispatched_program depth fails ptr syms c (pick : slot_policy) :=
-  open_chain depth fails ptr syms (vector_service ptr c pick).
+Definition dispatch_with depth fails ptr syms c (pick : slot_policy) reject :=
+  open_chain_with depth fails ptr syms (vector_service ptr c pick) reject.
+Definition dispatched_program depth fails ptr syms c pick :=
+  dispatch_with depth fails ptr syms c pick chain_default.
 
 Record dispatch_installation ptr syms c (pick : slot_policy) (start : state) n tail := {
   relay_installation : full_link syms c pick start;
@@ -56,6 +58,32 @@ Proof.
   destruct (exception_testable _ _ _ _ _ _ _ Hlink) as [Ha|Hb].
   - left. by rewrite Htable.
   - right. exact (growing_bounds _ _ _ _ (activated_extends _ _ _ Hinv Hact) Hb).
+Qed.
+
+(* The runtime resolves the unsupported call in the live heap.
+   Its exception update must leave every suspended caller able to
+   resume and must account for the original reference count bytes. *)
+Definition rejection_rule (ptr : pointers nat) c start n tail (reject : chain_fallback) :=
+  ∀ σ next log, awaiting start σ next ->
+  ∃ τ, (∀ r u, reject 8 [] ((tt,log),σ) r u <-> r = Raised 7 ∧ u = ((tt,log),τ)) ∧
+    τ.(st_fntbl) = σ.(st_fntbl) ∧
+    (∀ k, capacity σ k -> capacity τ k) ∧ test_ready ptr c (Raised 7) τ ∧
+    next (λ _, bytes_at (address_of ptr 11) (ref_data n tail)) (val_of_loc NULL_loc) τ.
+
+Lemma default_rejection ptr syms c pick start n tail :
+  dispatch_installation ptr syms c pick start n tail ->
+  rejection_rule ptr c start n tail chain_default.
+Proof.
+  intros Hlink σ next log Hsaved. exists σ.
+  split.
+  { intros r [[s xs] τ].
+    change (((r = Raised 7 ∧ s = tt) ∧ xs = log) ∧ τ = σ <->
+      r = Raised 7 ∧ (s,xs,τ) = (tt,log,σ)).
+    by split; [intros [[[-> ->] ->] ->]|intros [-> [= -> -> ->]]]. }
+  split; first done. split; first done.
+  split; first exact (missing_ready _ _ _ _ _ _ _ _ _ Hlink Hsaved).
+  destruct Hlink as [_ _ (base & kind & Hbase & Ha) _ _ _ _].
+  exact (activation_unchanged _ _ _ _ _ _ _ _ Hbase Ha (proj2 Hsaved)).
 Qed.
 
 (* Observe the immediate result at Echo's exit, then use the same

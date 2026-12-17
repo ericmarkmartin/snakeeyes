@@ -53,7 +53,7 @@ Section Methods.
   Proof.
     intros σ slots Hstack. iIntros "Ht [Hs Hx]".
     by iApply (wp_closed_retain choose python ptr syms (chain_imports ptr syms site)
-      fallback δ γ graph roots outside 11 n 15 w σ _ slots tail eq_refl
+      (keep_c fallback) δ γ graph roots outside 11 n 15 w σ _ slots tail eq_refl
       (inner_safe _ _ _ _ _ _ _ Hlink Hstack) (λ _ _ H, H) Hmatch with "Ht Hs Hx").
   Qed.
 

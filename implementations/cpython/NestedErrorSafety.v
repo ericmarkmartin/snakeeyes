@@ -45,21 +45,21 @@ Definition error_observation depth ptr n tail log (r : api_result nat nat)
     multiplicity 11 (failure_pins depth)) n ∧
   live (nest_heap depth tt) 7.
 
-Theorem error_entry_safe imports depth ptr syms start n tail log :
+Theorem error_entry_safe imports reject depth ptr syms start n tail log :
   count_matches 1 n ->
   (∀ `{!invGS counted_Σ, !objectsG counted_Σ nat,
         !ghost_varG counted_Σ (machine_state ((unit * list nat) * state) nat)} δ γ,
     machine_token (Id:=nat) δ (((tt,log),start),None) -∗
     failure_resources γ (nest_heap depth tt) (failure_pins depth) -∗
-    run (stack_call (open_chain depth true ptr syms imports) δ)
+    run (stack_call (open_chain_with depth true ptr syms imports reject) δ)
       (13,[10;thunk_id depth]) (frame_reply δ (failed ptr n tail γ
         (nest_heap depth tt) (failure_pins depth) log []))) ->
-  adequate (Λ:=stack_language (open_chain depth true ptr syms imports)) NotStuck
+  adequate (Λ:=stack_language (open_chain_with depth true ptr syms imports reject)) NotStuck
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
     (error_observation depth ptr n tail log).
 Proof.
   intros Hn Hentry.
-  pose (p := open_chain depth true ptr syms imports).
+  pose (p := open_chain_with depth true ptr syms imports reject).
   pose (graph := nest_heap depth tt).
   pose (roots := failure_pins depth).
   apply (token_adequacy (stack_language p) counted_Σ).
@@ -84,7 +84,7 @@ Theorem counted_chain_error site depth ptr syms start n tail log :
     (Dispatching 13 [10;thunk_id depth] []) (((tt,log),start),None)
     (error_observation depth ptr n tail log).
 Proof.
-  intros Hlink Hn. apply (error_entry_safe (chain_imports ptr syms site)); first done.
+  intros Hlink Hn. apply (error_entry_safe (chain_imports ptr syms site) chain_default); first done.
   intros G O M δ γ. exact (error_chain depth ptr syms site start n tail Hlink δ γ
     (nest_heap depth tt) (failure_pins depth) log _ _ (suspend_empty start)).
 Qed.
