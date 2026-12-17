@@ -1846,3 +1846,97 @@ for getter in [sys.exception] + ([read_handled] if len(sys.argv) > 2 else []):
         for decision in (False, True, "active", "raise", None):
             check_probe_manager(getter, decision, False, via_relay)
         check_probe_manager(getter, None, True, via_relay)
+
+
+# Calling a global alias of getattr must keep the original callable
+# alive while computing the name or the eager default argument.
+def read_dynamic(x, fetch):
+    return target(x, fetch())
+
+
+def read_default(x, make_default, key):
+    return target(x, key, make_default())
+
+
+def read_alias(x, key):
+    return target(x, key, x)
+
+
+def check_getattr():
+    global target
+    events = []
+    trigger = "".join(["trig", "ger"])
+    failure = None
+
+    def shadow(receiver, name):
+        assert receiver is x
+        events.append("shadow")
+        return echo_fn(name)
+
+    class Subject:
+        @property
+        def trigger(self):
+            global target
+            events.append("getter")
+            target = shadow
+            if failure is not None:
+                raise failure
+            return echo_fn(self)
+
+    x = Subject()
+
+    def fetch():
+        assert x.trigger is x
+        return echo_fn(answer)
+
+    for answer in (trigger, x):
+        target = getattr
+        events.clear()
+        if answer is trigger:
+            assert read_dynamic(x, fetch) is x
+            assert events == ["getter", "getter"]
+        else:
+            try:
+                read_dynamic(x, fetch)
+            except TypeError:
+                assert events == ["getter"]
+            else:
+                raise AssertionError("getattr accepted a non-string name")
+        assert target is shadow
+        events.clear()
+        assert read_dynamic(x, fetch) is answer
+        assert events == ["getter", "shadow"]
+
+        for key in (trigger, "target", x):
+            target = getattr
+            events.clear()
+            try:
+                result = read_default(x, fetch, key)
+            except TypeError:
+                assert key is x
+            else:
+                assert key is not x
+                assert result is (x if key is trigger else answer)
+            assert target is shadow
+            assert events == ["getter"] * (2 if key is trigger else 1)
+
+    # Only errors produced by attribute lookup itself are candidates
+    # for suppression. Evaluating the default can raise the same error.
+    for failure in (AttributeError(), ValueError()):
+        for client, args in [(read_dynamic, (x, fetch)),
+                             (read_default, (x, fetch, "target")),
+                             (read_alias, (x, trigger))]:
+            target = getattr
+            events.clear()
+            suppressed = client is read_alias and isinstance(failure, AttributeError)
+            try:
+                result = client(*args)
+            except Exception as error:
+                assert not suppressed and error is failure
+            else:
+                assert suppressed and result is x
+            assert target is shadow and events == ["getter"]
+    del target
+
+
+check_getattr()

@@ -31,6 +31,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Follow a bound method through argument evaluation | [Holding a bound method through a class edit](#holding-a-bound-method-through-a-class-edit) |
 | Verify nested calls with duplicate arguments | [Checking a named call](#checking-a-named-call), [global rebinding](#rebinding-a-global-during-argument-evaluation) and [saving a call result](#saving-a-call-result-in-a-local) |
 | Retry a call after the callback changes a global | [Native reentry](#changing-a-global-during-native-reentry) and [the one-shot handler](#clearing-an-exception-and-retrying-a-call) |
+| Check a saved builtin before reading an attribute | [Calling getattr through an alias](#calling-getattr-through-an-alias) |
 | Keep global lookup effects while specializing nested calls | [Checking a callable at invocation](#checking-a-callable-at-invocation) and [the recursive condition](#why-recursive-calls-require-two-checks) |
 | Return the exception itself through a callback | [Passing a caught exception to a callback](#passing-a-caught-exception-to-a-callback) |
 | Compare `with x` to `with x.field` | [Checking the manager expression](#checking-the-manager-expression) |
@@ -1798,6 +1799,69 @@ rules for the original call.
 on the checked stack. [LateCases.v](../theories/Palladium/LateCases.v)
 combines these results and disproves a guard that assumes the old
 implementation survives the argument.
+
+### Calling getattr through an alias
+
+```python
+target = getattr
+
+def read(x, fetch):
+    return target(x, fetch())
+
+def read_default(x, make_default, key):
+    return target(x, key, make_default())
+```
+
+Both [callers](../theories/Palladium/GetattrCases.v) resolve `target`
+through the module using a rooted name in the code table. The
+[model](../theories/Palladium/GetattrModel.v) starts with object 5 as
+the builtin. A call to `fetch` reads `x.trigger`. Its data descriptor
+installs a different function at `target` before returning or raising.
+The outer invocation still receives the callable saved before that read.
+
+[GetattrGuard.v](../theories/Palladium/GetattrGuard.v) checks the saved
+identity and the name's text payload in the world at invocation. The
+proof must establish that the identified callable implements
+[positional getattr](../theories/Runtime/BuiltinGetattr.v) and that the
+field service agrees with its getter for recognized names. The guard
+can then serve a two-argument call directly. Every other shape takes
+the ordinary call path. [GetattrSource.v](../theories/Palladium/GetattrSource.v)
+gives the source-level rule with explicit callee effects, including a
+failed lookup or an argument that prevents invocation.
+
+| Situation | Result in the example |
+| --- | --- |
+| The saved builtin receives the string `"trigger"` | The getter runs again and returns the receiver |
+| Resolution happens after the replacement | The replacement returns the name object |
+| The builtin receives the receiver as its name | The checked getter raises the modeled `TypeError` |
+| The descriptor raises while computing the name | The new binding stays installed and there is no outer invocation |
+
+The last two arguments of `read_default` have different roles. The
+[default call](../theories/Palladium/GetattrFallback.v) always runs
+before a successful invocation, even on an eventual hit. An exception
+there escapes immediately. During [optional lookup](../theories/Palladium/GetattrDefault.v)
+the runtime may clear an `AttributeError` and return the saved default.
+[GetattrSuppressed.v](../theories/Palladium/GetattrSuppressed.v)
+proves that `target(x, key, x)` can return an owned alias of `x`
+while preserving the descriptor's mutation. A non-string key still
+raises with a default.
+
+The [Iris entry proof](../theories/Iris/BuiltinGetattr.v) derives a
+selected body contract from ordinary and optional lookup services,
+a reference operation and an arity error service. On a miss, it takes
+a separate reference to the default after cleanup. A hit already
+supplies the result root. All input loans survive either path.
+
+[CallAgreement.v](../theories/Palladium/CallAgreement.v) transfers
+individual steps, finite traces, typing and safety under equality of
+the invocation relations. The [typing derivation](../theories/Palladium/GetattrTyping.v)
+keeps the earlier operands rooted and yields safety for the
+[pair](../theories/Palladium/GetattrSafety.v) and the
+[three-argument caller](../theories/Palladium/GetattrFallbackSafety.v).
+These expression proofs treat each invocation as an abstract runtime
+operation. The [CPython tests](../examples/c_functions/check_c_functions.py)
+exercise the same cases with a native Echo. They also check that
+`ValueError` from a descriptor propagates through the default form.
 
 ### Why recursive calls require two checks
 
@@ -3571,8 +3635,8 @@ Expr.Return
 
 The [caller](../theories/Palladium/DynamicName.v) saves `obj` before
 computing the name. This uses the runtime's dynamic attribute operation.
-Lowering a Python call spelled `getattr(...)` to that operation would
-also require evidence about the callable that name resolves to.
+The [positional call proof](#calling-getattr-through-an-alias) shows
+which evidence lets an ordinary call use the same operation.
 
 The native relay calls a Python frame that reads `obj.field`. That
 first lookup changes the class's fallback method. The caller keeps the

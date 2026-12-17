@@ -230,6 +230,7 @@ theories/Runtime/BuilderArray.v
 theories/Runtime/BuilderOutcome.v
 theories/Runtime/BuilderProfile.v
 theories/Runtime/BuilderSuccess.v
+theories/Runtime/BuiltinGetattr.v
 theories/Runtime/BuiltinTable.v
 theories/Runtime/ByteAgreement.v
 theories/Runtime/ByteArrayExports.v
@@ -1009,6 +1010,7 @@ theories/Iris/BuilderFill.v
 theories/Iris/BuilderNew.v
 theories/Iris/BuilderSingleton.v
 theories/Iris/BuilderState.v
+theories/Iris/BuiltinGetattr.v
 theories/Iris/BuiltinTable.v
 theories/Iris/ByteArrayExports.v
 theories/Iris/ByteBinding.v
@@ -1976,6 +1978,7 @@ theories/Palladium/CacheMiss.v
 theories/Palladium/CacheRuns.v
 theories/Palladium/CacheSafety.v
 theories/Palladium/CacheSites.v
+theories/Palladium/CallAgreement.v
 theories/Palladium/CallbackExamples.v
 theories/Palladium/CallbackFrameSafety.v
 theories/Palladium/CallbackFrames.v
@@ -2276,6 +2279,16 @@ theories/Palladium/FutureProgram.v
 theories/Palladium/FutureProof.v
 theories/Palladium/FutureRuns.v
 theories/Palladium/FutureStack.v
+theories/Palladium/GetattrCases.v
+theories/Palladium/GetattrDefault.v
+theories/Palladium/GetattrFallback.v
+theories/Palladium/GetattrFallbackSafety.v
+theories/Palladium/GetattrGuard.v
+theories/Palladium/GetattrModel.v
+theories/Palladium/GetattrSafety.v
+theories/Palladium/GetattrSource.v
+theories/Palladium/GetattrSuppressed.v
+theories/Palladium/GetattrTyping.v
 theories/Palladium/GetterHeap.v
 theories/Palladium/GetterLink.v
 theories/Palladium/GetterModel.v
