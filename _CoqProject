@@ -5823,3 +5823,6 @@ implementations/cpython/DispatchLink.v
 implementations/cpython/DispatchWP.v
 implementations/cpython/DispatchRelayWP.v
 implementations/cpython/DispatchBinding.v
+implementations/cpython/DispatchChain.v
+implementations/cpython/DispatchSafety.v
+implementations/cpython/DispatchInstance.v

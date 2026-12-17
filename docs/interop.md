@@ -639,3 +639,19 @@ supply the current slot, masking of zero and the checker on consistent
 replies. The two external call sites request an object call on the
 shared stack. The [separate component proofs](cpython-vectorcall.md)
 cover the field reads and checks with their physical resources.
+
+#### Choosing a route at each nested call
+
+[DispatchInstance.v](../implementations/cpython/DispatchInstance.v)
+installs the vector dispatcher in the same function table as the
+public wrapper, generated methods and increment chain. `routed_safe`
+allows slot availability to depend on the world and the callable.
+A single execution can use both paths.
+
+[DispatchChain.v](../implementations/cpython/DispatchChain.v) composes
+one return rule per suspended C function. [DispatchSafety.v](../implementations/cpython/DispatchSafety.v)
+uses those rules after the final callback. Success returns the same
+object with one additional root and an incremented count. A missing
+call propagates the same exception through every dispatcher and
+preserves the original object bytes. Both statements hold at every
+finite nesting depth, including when the allocator can diverge.
