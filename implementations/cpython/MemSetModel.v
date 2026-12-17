@@ -1,4 +1,5 @@
 From caesium Require Import proofmode.
+From SnakeEyes.CPython Require Import ByteFrame.
 From SnakeEyes.CAPI Require Import Stack Branch IntBranch Memory.
 From SnakeEyes.CPython Require Import MemCopyModel GenericZero.
 
@@ -38,14 +39,8 @@ Section Loop.
       {{ memset_blocks a b l k, Φ }}) -∗
     WPs Goto "check" {{ memset_blocks a b l k, Φ }}.
   Proof.
-    iIntros (Hl Hk Hn Hi) "Hl Hk Hnext". copy_jump. wps_bind. iApply wp_left_operand.
-    iApply (wp_int_local _ _ _ _ _ Hk Hi with "Hk"). iIntros "Hk".
-    iApply wp_right_operand.
-    iApply (wp_int_local _ _ _ _ _ Hl Hn with "Hl"). iIntros "Hl".
-    iApply (wp_int_lt _ _ _ i n); [done|done|]. iNext.
-    destruct (bool_decide (i < n)).
-    - iApply (wps_if _ _ _ _ _ _ _ 1); first done. by iApply ("Hnext" with "Hl Hk").
-    - iApply (wps_if _ _ _ _ _ _ _ 0); first done. by iApply ("Hnext" with "Hl Hk").
+    iIntros (Hl Hk Hn Hi) "Hl Hk Hnext". copy_jump.
+    by iApply (wps_byte_bounds _ _ _ _ _ _ _ _ _ _ Hl Hk Hn Hi with "Hl Hk Hnext").
   Qed.
 
   Lemma wps_fill_byte a b k dst cv c iv i byte old s blocks Φ :
@@ -114,31 +109,15 @@ Section Model.
       ⌜r = val_of_loc dst⌝ ∗ dst ↦ replicate (length old) byte }}.
   Proof.
     iIntros (Hc Hbyte Hn) "Hentry Hd".
-    iApply (wp_call (val_of_loc api) [val_of_loc dst; cv; nv] with "Hentry").
-    - apply val_to_of_loc.
-    - constructor; first apply val_of_loc_n_length.
-      constructor; first exact (val_to_Z_length _ _ _ Hc).
-      constructor; [exact (val_to_Z_length _ _ _ Hn)|constructor].
-    - iNext. iIntros (args locals Hlayout) "Hargs Hlocals".
-      inversion Hlayout as [|a ? tail ? Ha Htail]; subst.
-      inversion Htail as [|b ? rest ? Hb Hrest]; subst.
-      inversion Hrest as [|l ? lastarg ? Hl Hend]; subst. inversion Hend; subst.
-      iDestruct (big_sepL2_length with "Hlocals") as %Hsize.
-      destruct locals as [|k [|? ?]]; try discriminate.
-      iDestruct "Hargs" as "(Ha & Hb & Hl & _)". iDestruct "Hlocals" as "[Hk _]".
-      iExists (λ r, (a ↦|void*| ∗ b ↦|it_layout i32| ∗ l ↦|it_layout u64| ∗ k ↦|it_layout u64| ∗
-        ⌜r = val_of_loc dst⌝ ∗ dst ↦ replicate (length old) byte)%I).
-      iSplitL; last first.
-      { iIntros (r) "(Ha & Hb & Hl & Hk & Hpost)". simpl. by iFrame. }
-      copy_jump. iApply (wps_store _ _ _ (IntOp u64) with "Hk"); first done.
-      iIntros (Hk) "Hk".
-      iApply (wps_fill_loop a b l k dst cv c byte nv _ old (i2v 0 u64) 0 _
-        Ha Hb Hl Hk Hc Hbyte Hn ltac:(done) ltac:(lia) with "Ha Hb Hl Hk [Hd]").
-      + by rewrite /byte_address offset_loc_0.
-      + iIntros "Ha Hb Hl Hk Hd". rewrite /byte_address offset_loc_0.
-        iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
-        iPoseProof (forget_int _ _ _ _ Hb Hc with "Hb") as "Hb".
-        iPoseProof (forget_int _ _ _ _ Hl Hn with "Hl") as "Hl". by iFrame.
+    iApply (wp_byte_frame memset_body api "dest" "value" "n" "i" (it_layout i32) dst cv nv
+      (Z.of_nat (length old)) _ with "Hentry"); [done|done|exact (val_to_Z_length _ _ _ Hc)|done|].
+    iIntros (a b l k Ha Hb Hl) "Ha Hb Hl Hk".
+    copy_jump. iApply (wps_store _ _ _ (IntOp u64) with "Hk"); first done.
+    iIntros (Hk) "Hk".
+    iApply (wps_fill_loop a b l k dst cv c byte nv _ old (i2v 0 u64) 0 _
+      Ha Hb Hl Hk Hc Hbyte Hn ltac:(done) ltac:(lia) with "Ha Hb Hl Hk [Hd]").
+    - by rewrite /byte_address offset_loc_0.
+    - iIntros "Ha Hb Hl Hk Hd". rewrite /byte_address offset_loc_0. by iFrame.
   Qed.
 
   Corollary wp_zero_block api : fntbl_entry api memset_body -∗ zero_block api.

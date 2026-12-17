@@ -4634,6 +4634,8 @@ implementations/cpython/RecursionOverflow.v
 implementations/cpython/RecursionEnter.v
 implementations/cpython/RecursionState.v
 implementations/cpython/RecursionBridge.v
+implementations/cpython/ByteFrame.v
+implementations/cpython/ByteLoop.v
 implementations/cpython/MemCopyModel.v
 implementations/cpython/VectorCopyModel.v
 implementations/cpython/BuiltinBudget.v
@@ -6042,3 +6044,7 @@ implementations/cpython/UnicodeTailPublic.v
 implementations/cpython/UnicodeTailStorage.v
 implementations/cpython/UnicodeTailApi.v
 implementations/cpython/UnicodeTailClients.v
+implementations/cpython/MemCompareModel.v
+implementations/cpython/MemCompareLoop.v
+implementations/cpython/MemCompareEntry.v
+implementations/cpython/UnicodeTailModel.v

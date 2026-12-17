@@ -75,6 +75,26 @@ even when native byte order and character order differ.
 The span loan covers exactly the requested window and excludes
 the terminators.
 
+## Library model
+
+`MemCompareEntry.wp_memcmp` discharges the sign contract with a
+Caesium byte loop. Each successful read promotes an unsigned byte to
+an int. A strict inequality returns immediately. On equality the
+loop advances its unsigned index and retains both suffixes, with
+the remaining length exactly equal to the bound minus that index.
+An empty suffix returns zero without computing either byte address.
+The stack frame, address calculation, bound test and index increment
+share lemmas with the copy and fill models in `ByteFrame` and
+`ByteLoop`.
+
+`UnicodeTailModel.wp_client_tailmatch_modeled` links that function
+in place of the library service. `wp_client_tailmatch_self` takes
+one concrete typed object, compares it with itself over its entire
+length and returns one for any direction. Both the original rows
+and the type flags are available afterwards. These theorems concern
+the explicit Caesium implementation of `memcmp`. Relating a host
+libc binary to the sign contract remains a separate step.
+
 The native tests in `examples/text/check_text.py` compare the
 client to the built-in prefix and suffix methods on exact strings
 and subclasses. They cover aliasing, embedded zeroes, surrogates,
