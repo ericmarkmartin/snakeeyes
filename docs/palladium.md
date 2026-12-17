@@ -1952,6 +1952,16 @@ and skips the picker. The graph has no traceback edges. The
 [native test](../examples/c_functions/check_c_functions.py) clears
 the traceback before checking the weak reference.
 
+[ReadProgram.both](../theories/Palladium/DoubleReadProgram.v)
+computes the exact outcome for arbitrary `pick`, `read` and `x`
+in this registry. [The classification](../theories/Palladium/DoubleReadPlan.v)
+uses the actual class and name tables to show that the only pair
+that can request a getter is receiver 2 with name 6. The program
+composes all three applications through [EffectProgram.bind](../theories/Runtime/EffectProgram.v),
+so errors preserve prior changes and skip later requests. The
+[mixed execution theorem](compiled-callbacks.md#every-choice-of-reader-and-picker)
+establishes the same behavior under the generated Echo.
+
 ### Why recursive calls require two checks
 
 The general proof compares the two entries on hits with an explicit

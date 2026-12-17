@@ -117,6 +117,30 @@ The [native regression](../examples/c_functions/check_c_functions.py)
 checks both identities, the order of callbacks, and survival through
 a weak reference after dropping the result.
 
+### Every choice of reader and picker
+
+[all_readers_verified](../examples/c_functions/DoubleReadAgreement.v)
+covers every live choice of `pick`, `read` and `x`, including aliases
+and objects of the wrong arity, in this particular registry. It
+proves safety and constructs a finite execution with the result and
+state predicted by [ReadProgram.both](../theories/Palladium/DoubleReadProgram.v).
+With the methods installed and room for a pair of C scratch slots,
+`guard_equivalence` proves both directions between a completed
+checked frame and a matching generated run. For the recognized
+reader, `generated_read_summary` gives the same equivalence with
+the source expression `pick(x.field, x.field)`.
+
+The bound follows from the single class change in this graph.
+[ProgramBounds.v](../examples/c_functions/ProgramBounds.v)
+composes private logs and takes the maximum scratch requirement
+of sequential operands. [DoubleReadBounds.v](../examples/c_functions/DoubleReadBounds.v)
+shows exactly when Echo runs. For example, the unary Echo supplied
+as the picker rejects two arguments after the getter has retained 14
+and changed the class. Supplying Echo as the reader fails before
+either effect. Passing `getattr` in both positions also commits the
+change before the outer call rejects a non-string name. The abstract
+registry uses the same error identity for arity and name errors.
+
 ## Reinstalling a getter
 
 [The two-call block](palladium.md#a-getter-changes-the-next-call)

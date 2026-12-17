@@ -2118,6 +2118,8 @@ theories/Palladium/DoubleRead.v
 theories/Palladium/DoubleReadGuard.v
 theories/Palladium/DoubleReadLink.v
 theories/Palladium/DoubleReadPaths.v
+theories/Palladium/DoubleReadPlan.v
+theories/Palladium/DoubleReadProgram.v
 theories/Palladium/DoubleReadReady.v
 theories/Palladium/DoubleReadResults.v
 theories/Palladium/DoubleReadRuns.v
@@ -3397,6 +3399,8 @@ examples/c_functions/ContextCapture.v
 examples/c_functions/ContextRemoval.v
 examples/c_functions/DefaultHistory.v
 examples/c_functions/DefaultVerification.v
+examples/c_functions/DoubleReadAgreement.v
+examples/c_functions/DoubleReadBounds.v
 examples/c_functions/DoubleReadHistory.v
 examples/c_functions/DoubleReadVerification.v
 examples/c_functions/EchoBody.v
@@ -3471,6 +3475,7 @@ examples/c_functions/PolicyCost.v
 examples/c_functions/PolicyOpen.v
 examples/c_functions/PolicySafety.v
 examples/c_functions/PolicyTrace.v
+examples/c_functions/ProgramBounds.v
 examples/c_functions/Proof.v
 examples/c_functions/RaiseHistory.v
 examples/c_functions/RaiseVerification.v

@@ -2047,3 +2047,48 @@ for initial_state in ("installed", "raise", "replaced"):
     for returns_first in (True, False):
         for same_callable in (True, False):
             check_read_twice(returns_first, same_callable, initial_state)
+
+
+def check_read_errors():
+    events = []
+    replacement = object()
+
+    class Slot:
+        def __get__(self, receiver, owner):
+            assert receiver is x and owner is Subject
+            Subject.field = replacement
+            result = echo_fn(self)
+            events.append("echo")
+            return result
+
+        def __set__(self, receiver, value):
+            raise AssertionError("only reads expected")
+
+    class Subject:
+        pass
+
+    x = Subject()
+    vars(x)["field"] = object()
+    for pick, read, expected in (
+        (getattr, getattr, ["echo"]),  # The instance value is not a name.
+        (echo_fn, getattr, ["echo"]),   # The picker requires one argument.
+        (getattr, echo_fn, []),         # Wrong arity on the first read.
+    ):
+        Subject.field = Slot()
+        old = weakref.ref(vars(Subject)["field"])
+        events.clear()
+        try:
+            read_twice(pick, read, x)
+        except TypeError as error:
+            error.__traceback__ = None
+        else:
+            raise AssertionError("expected a name or arity error")
+        gc.collect()
+        assert events == expected
+        if expected:
+            assert vars(Subject)["field"] is replacement and old() is None
+        else:
+            assert vars(Subject)["field"] is old()
+
+
+check_read_errors()
