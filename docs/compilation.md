@@ -61,6 +61,40 @@ cookies, C-string truncation, audit rejection and both error branches.
 A weak reference to the executing code object checks that the temporary
 strong reference has been released.
 
+## One contract for the complete client
+
+[ExpressionStages](../theories/Runtime/ExpressionStages.v) joins the
+compiler stages to the evaluator stages. It proves refinement from the
+stage contracts and the code certificate, and accounts for roots across
+both calls. [ExpressionProgram](../theories/Runtime/ExpressionProgram.v)
+executes the resulting profile. An ordinary error preserves the caller's
+root multiset and installs the pending exception. Success adds exactly
+one occurrence, including when the evaluator returns the code itself.
+The validity check can inspect the temporary code occurrence while the
+evaluator is running.
+
+[ExpressionClient](../theories/Iris/ExpressionClient.v) packages the
+argument loans, admission condition, result and final world. This
+contract has two implementations.
+
+* [The C proof](../examples/compilation/Execution.v) checks the generated
+  `client_run` against either the specialized service contracts or the
+  full compiler and evaluator APIs. The
+  [binding equivalence](../theories/CAPI/ExpressionClient.v) recovers the
+  original weakest precondition, including the two string fractions.
+* [The graph proof](../theories/Iris/ExpressionProgram.v) composes
+  realizable [stage bindings](../theories/Iris/ExpressionStages.v).
+  [ExpressionExport](../theories/Iris/ExpressionExport.v) accepts
+  separate string and object handle decoders, loans globals to the
+  evaluator along with the newly produced code, and publishes the
+  answer after the temporary code reference is released.
+
+`wp_both` recovers the same exact result and callback state from the C
+and graph runs. The graph starts with one globals reference. The C
+caller may have additional references, and the proof preserves them.
+The C services are assumed to satisfy their respective contracts. The
+graph proof makes no claim about a concrete CPython allocator or parser.
+
 ## Partial initialization and ownership
 
 [CompilerStages](../theories/Runtime/CompilerStages.v) factors the

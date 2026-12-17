@@ -406,7 +406,9 @@ theories/Runtime/ExecScene.v
 theories/Runtime/ExecTrace.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExportResize.v
+theories/Runtime/ExpressionProgram.v
 theories/Runtime/ExpressionRun.v
+theories/Runtime/ExpressionStages.v
 theories/Runtime/ExtendLaw.v
 theories/Runtime/ExtendLoan.v
 theories/Runtime/ExtensionDef.v
@@ -1218,7 +1220,11 @@ theories/Iris/ExecExport.v
 theories/Iris/ExecProgram.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
+theories/Iris/ExpressionClient.v
+theories/Iris/ExpressionExport.v
+theories/Iris/ExpressionProgram.v
 theories/Iris/ExpressionRun.v
+theories/Iris/ExpressionStages.v
 theories/Iris/ExtendLoan.v
 theories/Iris/FactoryCount.v
 theories/Iris/FactoryExample.v
@@ -3052,6 +3058,7 @@ theories/CAPI/ExceptionSetup.v
 theories/CAPI/ExecBinding.v
 theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExportResize.v
+theories/CAPI/ExpressionClient.v
 theories/CAPI/ExpressionRun.v
 theories/CAPI/ExtensionDef.v
 theories/CAPI/FallibleBuild.v
@@ -3572,6 +3579,7 @@ examples/collections/Snapshot.v
 examples/collections/TupleSet.v
 examples/compilation/Cases.v
 examples/compilation/Code.v
+examples/compilation/Execution.v
 examples/compilation/Fixture.v
 examples/compilation/Modes.v
 examples/compilation/Proof.v
