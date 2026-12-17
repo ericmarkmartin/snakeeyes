@@ -1970,3 +1970,80 @@ def check_getattr():
 
 
 check_getattr()
+
+
+def read_twice(pick, read, x):
+    return pick(read(x, "field"), read(x, "field"))
+
+
+def check_read_twice(first, alias, initial):
+    events = []
+    replacement, shadow, failure = object(), object(), LookupError()
+
+    class Slot:
+        def __get__(self, receiver, owner):
+            assert receiver is x and owner is Subject
+            events.append("getter")
+            Subject.field = replacement
+            if initial == "raise":
+                raise failure
+            return echo_fn(self)
+
+        def __set__(self, receiver, value):
+            raise AssertionError("only reads expected")
+
+    class Subject:
+        field = Slot()
+
+    x = Subject()
+    vars(x)["field"] = shadow
+    old = weakref.ref(vars(Subject)["field"])
+    if initial == "replaced":
+        Subject.field = replacement
+
+    def pick(a, b):
+        if not alias:
+            assert b is shadow
+            assert a is (shadow if initial == "replaced" else old())
+        events.append("pick")
+        return a if first else b
+
+    def observe(frame, event, fn):
+        if event == "c_call" and fn is echo_fn:
+            assert frame.f_code is Slot.__get__.__code__
+            events.append("echo")
+
+    previous = sys.getprofile()
+    try:
+        sys.setprofile(observe)
+        result = read_twice(pick, pick if alias else getattr, x)
+    except LookupError as error:
+        assert not alias and initial == "raise" and error is failure
+        assert events == ["getter"]
+        # The graph models no traceback root.
+        error.__traceback__ = None
+    else:
+        if alias:
+            assert events == ["pick"] * 3
+            name = next(v for v in read_twice.__code__.co_consts if v == "field")
+            assert result is (x if first else name)
+        else:
+            assert initial != "raise"
+            assert events == ([] if initial == "replaced" else ["getter", "echo"]) + ["pick"]
+            assert result is (old() if first and initial == "installed" else shadow)
+        del result
+    finally:
+        sys.setprofile(previous)
+
+    assert vars(x)["field"] is shadow
+    gc.collect()
+    if alias and initial != "replaced":
+        assert old() is vars(Subject)["field"]
+    else:
+        assert vars(Subject)["field"] is replacement and old() is None
+
+
+for initial_state in ("installed", "raise", "replaced"):
+    for returns_first in (True, False):
+        for same_callable in (True, False):
+            check_read_twice(returns_first, same_callable, initial_state)

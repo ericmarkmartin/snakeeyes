@@ -20,7 +20,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
 | Retain the first argument while evaluating the second | [An object on the operand stack](#an-object-on-the-operand-stack) and [the generated C execution](compiled-callbacks.md#holding-an-earlier-argument) |
 | Keep earlier results live when a later call raises | [Planning calls from a lexical block](#planning-calls-from-a-lexical-block) and [the generated C proof](compiled-callbacks.md#checking-the-source-caller) |
-| Run a descriptor getter on the shared call stack | [Calling a descriptor](#calling-a-descriptor) |
+| Run a descriptor getter on the shared call stack | [Calling a descriptor](#calling-a-descriptor) and [reading twice through a suspended caller](#reading-twice-through-a-suspended-caller) |
 | Connect compiled code to a runtime call | [Calling an expression frame](#calling-an-expression-frame) and [guarded callbacks](#guarded-callbacks) |
 | Connect a frame to the runtime evaluation contracts | [Entering a frame or code object](#entering-a-frame-or-code-object) and [passing keywords](#evaluating-code-with-keyword-arguments) |
 | Bind positional defaults and keyword arguments | [Preparing a Python frame](#preparing-a-python-frame) and [changing defaults during a call](#changing-defaults-during-a-call) |
@@ -1908,6 +1908,49 @@ operands. A pending exception skips the continuation.
 [GetattrNestedSafety.v](../theories/Palladium/GetattrNestedSafety.v)
 applies the existing two-argument proof at both sites, with different
 saved operands, and proves safety from the initialized graph.
+
+### Reading twice through a suspended caller
+
+```python
+def read_twice(pick, read, x):
+    return pick(read(x, "field"), read(x, "field"))
+```
+
+[Reads.stack](../theories/Palladium/DoubleRead.v) runs this caller, a
+two-argument picker and a Python descriptor getter. Passing the
+[descriptor service](#calling-a-descriptor) as `read` gives the
+two-argument attribute lookup profile. Each lookup requests its
+own dispatch on the shared stack. The getter replaces the descriptor
+on the class and either raises or forwards itself through native Echo.
+The new class attribute lets the instance attribute win the next
+lookup. Echo here is the abstract native participant. The
+[generated C version](compiled-callbacks.md#choosing-between-two-reads)
+uses the same frame proofs.
+
+[OpenOperandFrame.v](../theories/Palladium/OpenOperandFrame.v)
+keeps earlier operands rooted while a later operand makes a nested
+request and resumes. [DoubleReadTyping.v](../theories/Palladium/DoubleReadTyping.v)
+uses one proof of `read(x, "field")` in both argument positions.
+[double_read_contract](../theories/Palladium/DoubleReadLink.v)
+gives the outer caller its three loans back, with an independent
+result root or a pending exception. This works when both callable
+parameters refer to the same object.
+
+[double_read_summary](../theories/Palladium/DoubleReadGuard.v)
+identifies completed runs of the registered caller with
+`return pick(x.field, x.field)` for the known reader. The proof checks
+each invocation and lets the first getter change the second lookup.
+[Passing the picker itself as the reader](../theories/Palladium/DoubleReadResults.v)
+leaves the class untouched, even with a getter that would have raised.
+
+[double_read_safe](../theories/Palladium/DoubleReadSafety.v) proves
+safety, a terminating execution, the final fields and the precise
+lifetime of the descriptor after tracing from the caller's roots.
+It survives through an unchanged class or through the first result
+when the picker selects it. A raising getter commits the class change
+and skips the picker. The graph has no traceback edges. The
+[native test](../examples/c_functions/check_c_functions.py) clears
+the traceback before checking the weak reference.
 
 ### Why recursive calls require two checks
 

@@ -2114,6 +2114,15 @@ theories/Palladium/DirectManagers.v
 theories/Palladium/DispatchFollow.v
 theories/Palladium/DispatchJoin.v
 theories/Palladium/DispatchPaths.v
+theories/Palladium/DoubleRead.v
+theories/Palladium/DoubleReadGuard.v
+theories/Palladium/DoubleReadLink.v
+theories/Palladium/DoubleReadPaths.v
+theories/Palladium/DoubleReadReady.v
+theories/Palladium/DoubleReadResults.v
+theories/Palladium/DoubleReadRuns.v
+theories/Palladium/DoubleReadSafety.v
+theories/Palladium/DoubleReadTyping.v
 theories/Palladium/DrainCases.v
 theories/Palladium/DrainOwnership.v
 theories/Palladium/DrainProfile.v
@@ -2484,6 +2493,7 @@ theories/Palladium/MeasuredUpdate.v
 theories/Palladium/Measurements.v
 theories/Palladium/MemberInvocation.v
 theories/Palladium/MemberLink.v
+theories/Palladium/MemberPath.v
 theories/Palladium/MemberProjection.v
 theories/Palladium/MemberReadiness.v
 theories/Palladium/MemberRuns.v
@@ -2569,6 +2579,7 @@ theories/Palladium/ObjectMethods.v
 theories/Palladium/ObjectPaths.v
 theories/Palladium/ObjectSound.v
 theories/Palladium/ObservedLength.v
+theories/Palladium/OpenOperandFrame.v
 theories/Palladium/OperandLayout.v
 theories/Palladium/OperandOutcome.v
 theories/Palladium/OperandPair.v
@@ -2640,6 +2651,7 @@ theories/Palladium/PrivateExample.v
 theories/Palladium/PrivateFallback.v
 theories/Palladium/PrivateSafety.v
 theories/Palladium/PrivateTrace.v
+theories/Palladium/ProjectedMember.v
 theories/Palladium/Projection.v
 theories/Palladium/ProjectionCaller.v
 theories/Palladium/ProjectionPair.v
@@ -3382,11 +3394,14 @@ examples/c_functions/ContextCapture.v
 examples/c_functions/ContextRemoval.v
 examples/c_functions/DefaultHistory.v
 examples/c_functions/DefaultVerification.v
+examples/c_functions/DoubleReadHistory.v
+examples/c_functions/DoubleReadVerification.v
 examples/c_functions/EchoBody.v
 examples/c_functions/FinallyHistory.v
 examples/c_functions/FinallyVerification.v
 examples/c_functions/FlowCallbacks.v
 examples/c_functions/FlowTailCallbacks.v
+examples/c_functions/FrameTailCallbacks.v
 examples/c_functions/GeneratedHandler.v
 examples/c_functions/GetterHistory.v
 examples/c_functions/GetterVerification.v
