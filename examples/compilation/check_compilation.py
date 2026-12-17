@@ -117,3 +117,68 @@ else:
 finally:
     deny_signature = False
 assert events[-1] == b"(int) -> str"
+
+# The expression can return the very code object the client releases.
+def current():
+    return sys._getframe(1).f_code
+
+
+result = run(b"current()", b"code-alias", {"current": current})
+alias = weakref.ref(result)
+gc.collect()
+assert alias() is result and result.co_filename == "code-alias"
+del result
+gc.collect()
+assert alias() is None
+
+
+# A traceback keeps the code alive even though the temporary was
+# released under a pending exception. Dropping the error releases it.
+def failed_execution():
+    try:
+        run(b"1/0", b"body-error", {})
+    except ZeroDivisionError as problem:
+        return problem
+    raise AssertionError("expected a body error")
+
+
+problem = failed_execution()
+trace = problem.__traceback__
+while trace.tb_next is not None:
+    trace = trace.tb_next
+assert trace.tb_frame.f_code.co_filename == "body-error"
+observed = weakref.ref(trace.tb_frame.f_code)
+del trace
+gc.collect()
+assert observed() is not None
+del problem
+gc.collect()
+assert observed() is None
+
+
+# An audit hook can replace builtins before the evaluator starts.
+class Marker:
+    pass
+
+
+def evict():
+    del namespace["__builtins__"]
+
+
+def install(event, args):
+    if event == "compile" and args[1] == "inject":
+        builtins = types.ModuleType("installed")
+        builtins.marker = Marker()
+        observations.append(weakref.ref(builtins.marker))
+        namespace["__builtins__"] = builtins
+
+
+observations = []
+namespace = {"evict": evict}
+sys.addaudithook(install)
+answer = run(b"(evict(), marker)[1]", b"inject", namespace)
+assert "__builtins__" not in namespace
+assert len(observations) == 1 and observations[0]() is answer
+del answer
+gc.collect()
+assert observations[0]() is None

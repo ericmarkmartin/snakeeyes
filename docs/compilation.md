@@ -210,6 +210,17 @@ retirement preserve this record. [EvaluatorFields](../theories/Runtime/Evaluator
 provides the shape and release operations while leaving the rest of
 the evaluator parameterized.
 
+The fixture's `certified_metadata` theorem depends only on its compiler
+state. [EffectProjection](../theories/Runtime/EffectProjection.v) and
+[CompilerProjection](../theories/Runtime/CompilerProjection.v) transport
+that certificate when compiling inside a larger world. Each stage must
+agree on the result and the compiler's projected state, including both
+cleanup callbacks. This leaves an audit hook free to update globals.
+[RegisteredProjection](../theories/Iris/RegisteredProjection.v) separately
+checks that every object and exception identity used by these services
+is available in the containing heap. It does not transfer root ownership
+between heaps.
+
 In [Fixture](../examples/compilation/Fixture.v), `wp_trace` recovers
 the exact result and state of each case from the ordinary public
 compiler contract. `graph_service` establishes that contract for a
@@ -217,3 +228,23 @@ realizable graph implementation with logical string and object handles.
 The C client still requires a C service meeting the contract. This
 instance covers the single-compile schedules and their private state,
 with external choices for decoding, parsing and generation.
+
+## Joined compiler and evaluator
+
+[ExpressionSurface](../theories/Runtime/ExpressionSurface.v) uses the
+same evaluator for the code certificate, the actual evaluation and
+reference release. It proves the complete public execution relation
+equivalent to its deterministic runner. Its admission lemma reduces the
+caller obligation to dictionary and mapping evidence in the world after
+successful compilation. The code certificate already provides the layout.
+The [Iris equivalence](../theories/Iris/ExpressionSurface.v) keeps this
+condition and every resource in both directions.
+
+[Surface](../examples/compilation/Surface.v) computes the exact answer
+of the generated C client from these public contracts. Three additional
+native checks exercise the boundaries. A callback returns the running
+code object, which outlives the client's temporary reference until the
+caller drops the result. A raised exception keeps the code alive through
+its traceback until the error is released. A compile audit hook installs
+a builtins module that the body evicts while retaining a selected marker.
+The checks use weak references and a collection at each observation.

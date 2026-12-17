@@ -313,6 +313,7 @@ theories/Runtime/CompilerFixture.v
 theories/Runtime/CompilerLedger.v
 theories/Runtime/CompilerModes.v
 theories/Runtime/CompilerProgram.v
+theories/Runtime/CompilerProjection.v
 theories/Runtime/CompilerScene.v
 theories/Runtime/CompilerStages.v
 theories/Runtime/CompilerSurface.v
@@ -379,6 +380,7 @@ theories/Runtime/EdgeTransfer.v
 theories/Runtime/EffectInvariant.v
 theories/Runtime/EffectLoop.v
 theories/Runtime/EffectProgram.v
+theories/Runtime/EffectProjection.v
 theories/Runtime/EffectRefinement.v
 theories/Runtime/EffectTrace.v
 theories/Runtime/Effects.v
@@ -409,6 +411,7 @@ theories/Runtime/ExportResize.v
 theories/Runtime/ExpressionProgram.v
 theories/Runtime/ExpressionRun.v
 theories/Runtime/ExpressionStages.v
+theories/Runtime/ExpressionSurface.v
 theories/Runtime/ExtendLaw.v
 theories/Runtime/ExtendLoan.v
 theories/Runtime/ExtensionDef.v
@@ -1225,6 +1228,7 @@ theories/Iris/ExpressionExport.v
 theories/Iris/ExpressionProgram.v
 theories/Iris/ExpressionRun.v
 theories/Iris/ExpressionStages.v
+theories/Iris/ExpressionSurface.v
 theories/Iris/ExtendLoan.v
 theories/Iris/FactoryCount.v
 theories/Iris/FactoryExample.v
@@ -1691,6 +1695,7 @@ theories/Iris/RegisteredHandle.v
 theories/Iris/RegisteredHook.v
 theories/Iris/RegisteredInputs.v
 theories/Iris/RegisteredNotice.v
+theories/Iris/RegisteredProjection.v
 theories/Iris/RegisteredReload.v
 theories/Iris/RegisteredRemoval.v
 theories/Iris/RegisteredReply.v
@@ -3591,6 +3596,7 @@ examples/compilation/Execution.v
 examples/compilation/Fixture.v
 examples/compilation/Modes.v
 examples/compilation/Proof.v
+examples/compilation/Surface.v
 examples/constants/Code.v
 examples/constants/Proof.v
 examples/construction/Builder.v

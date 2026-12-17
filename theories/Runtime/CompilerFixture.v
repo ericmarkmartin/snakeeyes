@@ -25,6 +25,48 @@ Proof.
     try discriminate; by intros [= <- <-].
 Qed.
 
+(* This certificate uses only the compiler-visible state. A caller
+   adding an evaluator or embedding the compiler into a larger world
+   can transport it without fabricating an unrelated interpreter. *)
+Local Notation entries k := (CompilerProgram.public (CompilerModes.select services (Some k))).
+Definition metadata u path co t :=
+  layout t co = Some (Shape 0 0) ∧
+  ∃ value,(chars u path = Some value ∧ valid_text value) ∧ name t co = Some value.
+
+(* The name is still the one obtained before reserve and audit,
+   even though those callbacks updated the history. *)
+Lemma emitted_metadata k : k ≠ Signature -> emission (entries k) metadata.
+Proof.
+  intros Hk a s path u opened audited tree parsed co t Hfile Ho Ha Hr He.
+  have Hread : read a.2 s = (Returned path,u).
+  { destruct Hfile as [Hx Hu]. rewrite Hx Hu. apply surjective_pairing. }
+  apply read_name in Hread as (value & -> & Hvalue & Hname).
+  have Hactive : active parsed = Some value.
+  { destruct Ho as [_ ->]. destruct Ha as [_ ->]. destruct Hr as [_ ->].
+    exact Hname. }
+  have Hemit : generate k tree parsed = (Returned co,t).
+  { destruct He as [Hx Ht]. rewrite Hx Ht.
+    destruct k; last done. all: apply surjective_pairing. }
+  apply (generated _ _ _ _ _ _ Hactive) in Hemit as [-> Hcode].
+  split.
+  - change (layout t code_id = Some (Shape 0 0)).
+    by rewrite /layout /stored Hcode.
+  - exists value. split.
+    + split; [exact Hname|exact (decoded_valid _ _ Hvalue)].
+    + change (name t code_id = Some value). by rewrite /name /stored Hcode.
+Qed.
+
+Lemma certified_metadata k : k ≠ Signature -> fields (entries k) metadata.
+Proof.
+  intros Hk. apply fields_after_release; first by apply emitted_metadata.
+  - intros u path co t v Hcert ->. exact Hcert.
+  - intros u path co v w [Hl (value & Hview & Hname)] ->.
+    destruct Hview as [Hx Hv]. change (chars u path = Some value) in Hx.
+    unfold chars in Hx. destruct (Nat.eqb path path_id) eqn:H; last discriminate.
+    apply Nat.eqb_eq in H. subst path.
+    split; first exact Hl. exists value. split; last exact Hname. by split.
+Qed.
+
 Section Fixture.
   Context {A : Type}.
   Variable host : evaluator scene A nat nat.
@@ -40,39 +82,11 @@ Section Fixture.
     exists value. split; [exact Hmem|exact (decoded_valid _ _ Hv)].
   Qed.
 
-  (* The name is still the one obtained before reserve and audit,
-     even though those callbacks updated the history. *)
   Lemma emitted k : k ≠ Signature -> emission (calls k) cert.
-  Proof.
-    intros Hk a s path u opened audited tree parsed co t Hfile Ho Ha Hr He.
-    have Hread : read a.2 s = (Returned path,u).
-    { destruct Hfile as [Hx Hu]. rewrite Hx Hu. apply surjective_pairing. }
-    apply read_name in Hread as (value & -> & Hvalue & Hname).
-    have Hactive : active parsed = Some value.
-    { destruct Ho as [_ ->]. destruct Ha as [_ ->]. destruct Hr as [_ ->].
-      exact Hname. }
-    have Hemit : generate k tree parsed = (Returned co,t).
-    { destruct He as [Hx Ht]. rewrite Hx Ht.
-      destruct k; last done. all: apply surjective_pairing. }
-    apply (generated _ _ _ _ _ _ Hactive) in Hemit as [-> Hcode].
-    split.
-    - change (layout t code_id = Some (Shape 0 0)).
-      by rewrite /layout /stored Hcode.
-    - exists value. split.
-      + split; [exact Hname|exact (decoded_valid _ _ Hvalue)].
-      + change (name t code_id = Some value). by rewrite /name /stored Hcode.
-  Qed.
+  Proof. exact (emitted_metadata k). Qed.
 
   Lemma certified_code : certified services engine chars name id.
-  Proof.
-    intros k Hk. apply fields_after_release; first by apply emitted.
-    - intros u path co t v Hcert ->. exact Hcert.
-    - intros u path co v w [Hl (value & Hview & Hname)] ->.
-      destruct Hview as [Hx Hv]. change (chars u path = Some value) in Hx.
-      unfold chars in Hx. destruct (Nat.eqb path path_id) eqn:H; last discriminate.
-      apply Nat.eqb_eq in H. subst path.
-      split; first exact Hl. exists value. split; last exact Hname. by split.
-  Qed.
+  Proof. exact certified_metadata. Qed.
 
   Theorem stages_ok : stages services interface.
   Proof. exact (agreement _ _ _ _ _ surface certified_code). Qed.
