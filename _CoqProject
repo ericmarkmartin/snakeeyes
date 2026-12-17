@@ -400,6 +400,7 @@ theories/Runtime/ExecScene.v
 theories/Runtime/ExecTrace.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExportResize.v
+theories/Runtime/ExpressionRun.v
 theories/Runtime/ExtendLaw.v
 theories/Runtime/ExtendLoan.v
 theories/Runtime/ExtensionDef.v
@@ -785,6 +786,7 @@ theories/Runtime/SavedRetry.v
 theories/Runtime/ScalarOrder.v
 theories/Runtime/SchedulePrefix.v
 theories/Runtime/ScopedCall.v
+theories/Runtime/ScopedOutcome.v
 theories/Runtime/Search.v
 theories/Runtime/Send.v
 theories/Runtime/Sequence.v
@@ -1202,6 +1204,7 @@ theories/Iris/ExecExport.v
 theories/Iris/ExecProgram.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
+theories/Iris/ExpressionRun.v
 theories/Iris/ExtendLoan.v
 theories/Iris/FactoryCount.v
 theories/Iris/FactoryExample.v
@@ -1309,6 +1312,7 @@ theories/Iris/GroupLifetime.v
 theories/Iris/GroupState.v
 theories/Iris/Guarded.v
 theories/Iris/GuardedLoop.v
+theories/Iris/GuardedUnary.v
 theories/Iris/HandlerFrame.v
 theories/Iris/HashInteger.v
 theories/Iris/HashProbe.v
@@ -3007,6 +3011,7 @@ theories/CAPI/ExceptionSetup.v
 theories/CAPI/ExecBinding.v
 theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExportResize.v
+theories/CAPI/ExpressionRun.v
 theories/CAPI/ExtensionDef.v
 theories/CAPI/FallibleBuild.v
 theories/CAPI/FileObjects.v

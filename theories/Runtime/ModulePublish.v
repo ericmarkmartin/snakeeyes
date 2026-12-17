@@ -1,7 +1,7 @@
 From Stdlib Require Import ssreflect Setoid.
 From stdpp Require Import gmultiset.
 From SnakeEyes.Runtime Require Import Result Effects EffectRefinement FrameScopes Evaluation
-  Compilation CompilerStages ImportExecution ByteExecution ScopedCall ExtendLaw Ledger CacheLedger.
+  Compilation CompilerStages ImportExecution ByteExecution ScopedCall ScopedOutcome ExtendLaw Ledger CacheLedger.
 
 (* The filename is reused as the module name. The compiler interprets
    it through the filesystem codec. Import subsequently uses UTF-8 in
@@ -31,12 +31,7 @@ Section Publish.
     publish a s (Raised e) t ↔ make p a s (Raised e) t ∨
     ∃ co u v,make p a s (Returned co) u ∧ call a co u (Raised e) v ∧
       release_code p co (Some e) v t.
-  Proof.
-    rewrite /publish /scoped chain_raised. split.
-    - intros [H| (co & u & Hc & v & Hrun & Hd)]; [by left|right;by exists co,u,v].
-    - intros [H| (co & u & v & Hc & Hrun & Hd)]; first by left.
-      right. exists co,u. split; first done. by exists v.
-  Qed.
+  Proof. exact (ScopedOutcome.failure (make p a) (call a) (release_code p) s e t). Qed.
 End Publish.
 
 Section Projection.

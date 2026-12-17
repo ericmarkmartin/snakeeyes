@@ -41,6 +41,21 @@ shape required by [evaluation](evaluation.md). The caller must show that
 the globals object remains a valid dictionary mapping across a successful
 compilation. Contents may change during the audit event.
 
+[ExpressionRun](../theories/Runtime/ExpressionRun.v) projects the full
+contracts to the two calls at these fixed arguments. The admission
+condition is checked in the state left by compilation. A failed compile
+never calls the evaluator or consumes a code reference.
+[ScopedOutcome](../theories/Runtime/ScopedOutcome.v) states which releases
+remain in each case and is also used by module publication.
+
+The [Iris rule](../theories/Iris/ExpressionRun.v) combines a compiler
+for expression input with a [conditional operation](../theories/Iris/GuardedUnary.v)
+on the code and globals. The [C adapter](../theories/CAPI/ExpressionRun.v)
+supplies null locals. The [client proof](../examples/compilation/Proof.v)
+uses the same pointer test and result-saving rules as other temporary
+references. Its `wp_run_dispatch` lemma accepts just these specialized
+services. The original `wp_run` follows by projecting the public APIs.
+
 Native checks cover all start modes, filesystem decoding, source encoding
 cookies, C-string truncation, audit rejection and both error branches.
 A weak reference to the executing code object checks that the temporary
