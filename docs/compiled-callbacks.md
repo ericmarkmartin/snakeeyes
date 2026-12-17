@@ -82,6 +82,41 @@ profiling hook check that the old descriptor is alive during the
 second call. The test distinguishes a failing getter from calling
 a non-callable. It clears tracebacks before checking collection.
 
+## Choosing between two reads
+
+[The caller](palladium.md#reading-twice-through-a-suspended-caller)
+evaluates `pick(read(x, "field"), read(x, "field"))`. The installed
+two-argument reader can request a descriptor getter. The getter
+replaces the class entry, then either calls the generated
+`client_echo` on descriptor 14 or raises before entering C.
+The table starts with that descriptor installed.
+
+| Reader | Picker | Outcome | Increment log | Descriptor after tracing |
+| --- | --- | --- | --- | --- |
+| Attribute service | First | Returns 14 | 14 | Retained by result |
+| Attribute service | Second | Returns 13 | 14 | Collected |
+| Attribute service, raising getter | Either | Raises 7 | Empty | Collected |
+| Alias of picker | First | Returns receiver 2 | Empty | Retained by class |
+| Alias of picker | Second | Returns literal 6 | Empty | Retained by class |
+
+[FrameTailCallbacks.v](../examples/c_functions/FrameTailCallbacks.v)
+installs the generated methods alongside Python frames and a service
+that can request another call. [ProjectedMember.v](../theories/Palladium/ProjectedMember.v)
+transfers the original readiness proof through the private native
+state. [compiled_read_trace](../examples/c_functions/DoubleReadHistory.v)
+gives an equivalence to the specific Echo call in the post-edit world
+on the path that enters C. Other paths leave the C state unchanged.
+
+[compiled_read_verified](../examples/c_functions/DoubleReadVerification.v)
+combines the guarded source behavior, the log, the graph facts and
+safety from the initialized machine with a terminating run. The log
+records the argument to the simulated reference increment import.
+It holds no graph root. In particular, Echo retains 14 even when the
+picker returns 13 and the old descriptor becomes collectible.
+The [native regression](../examples/c_functions/check_c_functions.py)
+checks both identities, the order of callbacks, and survival through
+a weak reference after dropping the result.
+
 ## Reinstalling a getter
 
 [The two-call block](palladium.md#a-getter-changes-the-next-call)
