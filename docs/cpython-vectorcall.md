@@ -45,6 +45,26 @@ runs the generated dispatcher inside a nested Python and C call chain.
 It uses contracts for slot lookup, argument counting and result checking.
 The proofs above treat the C implementations of those helpers separately.
 
+### A count helper with a live caller
+
+[VectorCount.v](../implementations/cpython/VectorCount.v) proves the
+exact word returned by `_PyVectorcall_NARGS`. The bitwise operation
+removes any pointer provenance on the input bytes before the cast.
+The public numeric specification follows from the word theorem.
+
+[MaskAdequacy.v](../implementations/cpython/MaskAdequacy.v)
+uses [NativeFraming.v](../theories/CAPI/NativeFraming.v) to keep all
+preexisting cells and allocation records outside the helper's proof.
+This works for any decoded `size_t` and any valid heap.
+[NativeGrowth.v](../theories/CAPI/NativeGrowth.v) permits the allocation
+map to grow while callers are suspended.
+
+[MaskArithmetic.v](../implementations/cpython/MaskArithmetic.v) also
+builds an actual zero-count execution. The checked evaluator handles
+the arithmetic between the argument load and return.
+[NativeTemporary.v](../theories/CAPI/NativeTemporary.v) shows how to
+reuse the argument slot's address while retaining its retired identity.
+
 ## Method arguments
 
 [VectorMethod](../implementations/cpython/VectorMethod.v) reads the

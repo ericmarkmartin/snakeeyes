@@ -34,7 +34,12 @@ Defined.
 Definition unary (op : un_op) (ot : op_type) σ v :
     checked (λ r, ∀ extra, eval_un_op op ot (with_caller σ extra) v r).
 Proof.
-  destruct op as [| | |dst]; [exact Rejected|exact Rejected|exact Rejected|].
+  destruct op as [| | |dst]; [exact Rejected| |exact Rejected|].
+  { destruct ot as [|it| | |]; [exact Rejected| |exact Rejected|exact Rejected|exact Rejected].
+    destruct (val_to_Z v it) as [n|] eqn:H; last exact Rejected.
+    destruct (val_of_Z (if it_signed it then Z.lnot n else Z_lunot (bits_per_int it) n)
+      it None) as [v'|] eqn:Hr; last exact Rejected.
+    exact (Accepted v' (λ extra, NotIntOpI it (with_caller σ extra) v v' n H Hr)). }
   destruct ot as [|it| |sl ots|ly]; [exact Rejected| | |exact Rejected|exact Rejected].
   - destruct dst as [|jt| | |]; [exact Rejected| |exact Rejected|exact Rejected|exact Rejected].
     destruct (val_to_Z v it) as [n|] eqn:H; last exact Rejected.

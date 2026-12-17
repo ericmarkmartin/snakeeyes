@@ -3091,6 +3091,8 @@ theories/CAPI/NativeExtension.v
 theories/CAPI/NativeFallback.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeFrameCheck.v
+theories/CAPI/NativeFraming.v
+theories/CAPI/NativeGrowth.v
 theories/CAPI/NativeHistory.v
 theories/CAPI/NativeInitialize.v
 theories/CAPI/NativeInspect.v
@@ -3116,7 +3118,9 @@ theories/CAPI/NativeStackAdequacy.v
 theories/CAPI/NativeStackStorage.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeSteps.v
+theories/CAPI/NativeSubpath.v
 theories/CAPI/NativeTable.v
+theories/CAPI/NativeTemporary.v
 theories/CAPI/NativeThreads.v
 theories/CAPI/NativeUnchanged.v
 theories/CAPI/NativeUnder.v
@@ -5855,3 +5859,5 @@ implementations/cpython/DispatchRelayRun.v
 implementations/cpython/DispatchSpace.v
 implementations/cpython/DispatchRealization.v
 implementations/cpython/DispatchAgreement.v
+implementations/cpython/MaskAdequacy.v
+implementations/cpython/MaskArithmetic.v
