@@ -408,10 +408,13 @@ theories/Runtime/ExecScene.v
 theories/Runtime/ExecTrace.v
 theories/Runtime/ExitCallbacks.v
 theories/Runtime/ExportResize.v
+theories/Runtime/ExpressionGraph.v
 theories/Runtime/ExpressionProgram.v
 theories/Runtime/ExpressionRun.v
+theories/Runtime/ExpressionScene.v
 theories/Runtime/ExpressionStages.v
 theories/Runtime/ExpressionSurface.v
+theories/Runtime/ExpressionTrace.v
 theories/Runtime/ExtendLaw.v
 theories/Runtime/ExtendLoan.v
 theories/Runtime/ExtensionDef.v
@@ -464,6 +467,7 @@ theories/Runtime/GraphCollectionAPI.v
 theories/Runtime/GraphCollectionExample.v
 theories/Runtime/GraphConvert.v
 theories/Runtime/GraphCopy.v
+theories/Runtime/GraphCoverage.v
 theories/Runtime/GraphCursor.v
 theories/Runtime/GraphEdit.v
 theories/Runtime/GraphExtension.v
@@ -776,6 +780,7 @@ theories/Runtime/RemovalScene.v
 theories/Runtime/RenderASCII.v
 theories/Runtime/RenderOverride.v
 theories/Runtime/RepeatCall.v
+theories/Runtime/ReplyRoots.v
 theories/Runtime/Reporting.v
 theories/Runtime/Representation.v
 theories/Runtime/RequiredItem.v
@@ -1224,6 +1229,7 @@ theories/Iris/ExecProgram.v
 theories/Iris/ExitCallbacks.v
 theories/Iris/ExitStorage.v
 theories/Iris/ExpressionClient.v
+theories/Iris/ExpressionExample.v
 theories/Iris/ExpressionExport.v
 theories/Iris/ExpressionProgram.v
 theories/Iris/ExpressionRun.v
@@ -1704,6 +1710,7 @@ theories/Iris/RegisteredStart.v
 theories/Iris/RegisteredStorage.v
 theories/Iris/RegisteredSweep.v
 theories/Iris/RegisteredTable.v
+theories/Iris/RegisteredTake.v
 theories/Iris/ReleaseAll.v
 theories/Iris/ReleaseRealization.v
 theories/Iris/Relinquish.v
@@ -3592,6 +3599,7 @@ examples/collections/Snapshot.v
 examples/collections/TupleSet.v
 examples/compilation/Cases.v
 examples/compilation/Code.v
+examples/compilation/Examples.v
 examples/compilation/Execution.v
 examples/compilation/Fixture.v
 examples/compilation/Modes.v

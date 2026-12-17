@@ -248,3 +248,39 @@ caller drops the result. A raised exception keeps the code alive through
 its traceback until the error is released. A compile audit hook installs
 a builtins module that the body evicts while retaining a selected marker.
 The checks use weak references and a collection at each observation.
+
+## End-to-end lifetime examples
+
+[ExpressionScene](../theories/Runtime/ExpressionScene.v) combines the
+compiler and evaluator fixtures. It reuses the detached compiler
+certificate while an audit hook writes to the evaluator's globals.
+[ExpressionTrace](../theories/Runtime/ExpressionTrace.v) predicts eleven
+outcomes and their event histories separately from the runner. A failed
+decoder, arena reservation, audit, parse or emit cannot reach evaluation.
+A failed builtins lookup or function allocation drops the code alone.
+A body exception reaches both the function drop and the subsequent code
+drop with the same error pending.
+
+[ExpressionGraph](../theories/Runtime/ExpressionGraph.v) uses a one-shot
+pool of reserved identities. Its edges describe the graph on return.
+The code owns a filename edge. The body error points to a traceback,
+which reaches a frame containing code and globals. A
+[finite coverage check](../theories/Runtime/GraphCoverage.v) validates
+the identities used by the original service proofs. The graph has no
+outside references beyond those stated by the example. No sweep runs
+during activation, and these examples do not implement CPython frame
+allocation, bytecode execution or its garbage collector.
+
+[Examples](../examples/compilation/Examples.v) checks the generated
+client against the public APIs for every schedule. The independent
+[graph run](../theories/Iris/ExpressionExample.v) starts with just
+globals and sweeps on return. In the body-error case the pending
+exception still owns the whole traceback path. A later
+[exception transfer](../theories/Iris/RegisteredTake.v) moves that
+reference to the caller without changing the live roots.
+`close_error` then reclaims the exception, traceback, frame, code and
+filename together. The original globals reference remains. In the
+code-alias case `close_alias` recovers the code and filename only after
+the separate caller reference is returned. In the globals-alias case
+the returned reference duplicates the caller's occurrence, and dropping
+it leaves the same object live.
