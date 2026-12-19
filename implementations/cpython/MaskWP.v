@@ -55,6 +55,29 @@ Section Mask.
       iApply ("Hk" $! h with "[] Ht"). iPureIntro. by right.
   Qed.
 
+  Lemma wp_to_callback_after K w x slot d σ before hs ks Φ :
+    (hs = before ∨ extends_heap before hs) ->
+    mask_link c σ -> heap_state_invariant σ.(st_heap) -> dispatch_layout d ->
+    frame_storage (dispatch_body c) (args x) σ (ds_parameters d) (ds_locals d) before ->
+    token ((w,entry_state σ (function_saved d slot hs)),None) -∗
+    (∀ h, ⌜activation σ.(st_heap) h (dispatch_reply c (object x) d slot)⌝ -∗
+      token ((w,entry_state σ h),None) -∗ code (ds_invoke c (object x) d K slot) ks Φ) -∗
+    code (ds_cut c (object x) d K slot) ks Φ.
+  Proof.
+    iIntros (Hload Hlink Hinv Hl Hframe) "Ht Hk".
+    have [Hpre Hsaved] := dispatch_after_lookup c (object x) d slot σ before hs Hload Hinv Hl Hframe.
+    destruct slot as [a|].
+    - by iApply ("Hk" $! (function_saved d (Some a) hs) with "[//] Ht").
+    - destruct Hpre as (_ & _ & _ & _ & Hfirst & _).
+      iApply (wp_mask (ds_mask c d K) w σ _ _ _ Hlink Hfirst with "Ht").
+      iIntros (current Hmore) "Ht".
+      have [Hdone Hact] := protect_dispatch_after c (object x) d None σ before hs current
+        Hload Hmore Hinv Hl Hframe.
+      iApply (thru _ _ _ _ _ _ _ _ (dispatcher_tail ptr c lookup_slot w x d K σ hs current
+        Hl Hdone) with "Ht"). iIntros "Ht".
+      by iApply ("Hk" $! (count_saved d current) with "[//] Ht").
+  Qed.
+
   Lemma wp_to_callback K w x slot d σ hs ks Φ :
     mask_link c σ -> heap_state_invariant σ.(st_heap) -> dispatch_layout d ->
     frame_storage (dispatch_body c) (args x) σ (ds_parameters d) (ds_locals d) hs ->
@@ -62,18 +85,5 @@ Section Mask.
     (∀ h, ⌜activation σ.(st_heap) h (dispatch_reply c (object x) d slot)⌝ -∗
       token ((w,entry_state σ h),None) -∗ code (ds_invoke c (object x) d K slot) ks Φ) -∗
     code (ds_cut c (object x) d K slot) ks Φ.
-  Proof.
-    iIntros (Hlink Hinv Hl Hframe) "Ht Hk".
-    have [Hpre Hsaved] := protect_dispatch c (object x) d slot _ _ Hinv Hl Hframe.
-    destruct slot as [a|].
-    - by iApply ("Hk" $! (function_saved d (Some a) hs) with "[//] Ht").
-    - destruct Hpre as (_ & _ & _ & _ & Hfirst & _).
-      iApply (wp_mask (ds_mask c d K) w σ _ _ _ Hlink Hfirst with "Ht").
-      iIntros (current Hmore) "Ht".
-      have [Hdone Hact] := protect_dispatch_at c (object x) d None σ hs current
-        Hmore Hinv Hl Hframe.
-      iApply (thru _ _ _ _ _ _ _ _ (dispatcher_tail ptr c lookup_slot w x d K σ hs current
-        Hl Hdone) with "Ht"). iIntros "Ht".
-      by iApply ("Hk" $! (count_saved d current) with "[//] Ht").
-  Qed.
+  Proof. apply (wp_to_callback_after K w x slot d σ hs hs). by left. Qed.
 End Mask.

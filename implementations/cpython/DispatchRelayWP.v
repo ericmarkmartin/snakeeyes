@@ -8,15 +8,32 @@ From SnakeEyes.Runtime Require Import Result Effects Interop NativeExamples Call
   Participants CallExecution.
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativePair NativeReturn
   NativeLocals NativeSteps NativeInitialize NativeLocalsWP NativeWP NativePairWP
-  NativeStackStorage NativeActivation NativeAvailability.
+  NativeStackStorage NativeActivation NativeAvailability NativeFraming NativeReclaim.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackInstructions RelayWP.
 From SnakeEyes.CPython Require Import NoArgsSteps NoArgsRelay VectorServices DispatchLink DispatchWP ReplyService ReplyCall
-  ThreadSupply MaskService.
+  ThreadSupply MaskService DispatchLookup.
 
-Definition full_link {W Id} syms c (pick : W -> Id -> option addr) σ :=
+Definition relay_ready syms c σ (dispatch : Prop) :=
   σ.(st_fntbl) !! relay_at syms = Some (method_body syms Relay) ∧
   σ.(st_fntbl) !! invoke_at syms = Some (wrapper (public_sites c)) ∧
-  thread_link (public_sites c) σ ∧ dispatch_link c pick σ.
+  thread_link (public_sites c) σ ∧ dispatch.
+
+Definition full_link {W Id} syms c (pick : W -> Id -> option addr) σ :=
+  relay_ready syms c σ (dispatch_link c pick σ).
+
+(* An installed slot lookup consumes a condition on the object heap.
+   Carry that condition over the two frames that precede dispatch. *)
+Lemma enter_call_link {W Id} (ptr : pointers Id) c (pick : W -> Id -> option addr) σ w x h :
+  call_link ptr c pick σ w x -> extends_heap σ.(st_heap) h ->
+  call_link ptr c pick (entry_state σ h) w x.
+Proof.
+  intros (Hfn & Hready & Hrest) (Hbytes & Hcells & _).
+  split; first done. split; last done.
+  unfold lookup_ready in *. cbn [entry_state st_heap st_fntbl].
+  case_match; last done. intros k (Hmore & Halloc & Hinv).
+  apply (Hready k). split; [by etransitivity|].
+  split; [by etransitivity|done].
+Qed.
 
 Lemma full_link_grows {W Id} syms c (pick : W -> Id -> option addr) σ τ :
   τ.(st_fntbl) = σ.(st_fntbl) -> σ.(st_heap).(hs_heap) ⊆ τ.(st_heap).(hs_heap) ->
@@ -25,7 +42,7 @@ Proof.
   intros Htable Hmore (Hrelay & Hwrap & Hget & Hvector).
   split; first by rewrite Htable. split; first by rewrite Htable.
   split; first exact (thread_link_grows _ _ _ Htable Hmore Hget).
-  by unfold dispatch_link, mask_link, reply_link; rewrite Htable.
+  by unfold dispatch_link, dispatch_link_with, mask_link, reply_link; rewrite Htable.
 Qed.
 
 Definition outer_returns syms c a b d l : return_rule :=
@@ -74,8 +91,9 @@ Section Relay.
   (* The Python callback owns no caller stack slots. Its
      obligations on return are the composed resumption for all three
      pending C frames and the bounds needed by an installed checker. *)
-  Theorem wp_dispatched_relay f x w σ post :
-    choose f [x] (w,σ) = NativeEntry Relay -> full_link syms c pick σ ->
+  Theorem wp_dispatched_relay_with_lookup f x w σ post :
+    choose f [x] (w,σ) = NativeEntry Relay ->
+    relay_ready syms c σ (call_link ptr c pick σ w x) ->
     heap_state_invariant σ.(st_heap) ->
     token ((w,σ),None) -∗
     (∀ h next, ⌜activation σ.(st_heap) h next⌝ -∗
@@ -108,10 +126,12 @@ Section Relay.
     have Hsaved : activation σ.(st_heap) mid.(st_heap) outer.
     { exact (wrapper_activation syms c _ _ _ _ _ _ _ _ Hpair
         (local_written _ _ _ _ (thread_ptr sites) _ Hlocal)). }
-    iApply (wp_dispatcher choose python ptr launch c pick fallback δ
+    have Hlink := enter_call_link _ _ _ _ _ _ _ Hdispatch
+      (activated_extends _ _ _ Hvalid Hsaved).
+    iApply (wp_dispatcher_with_lookup choose python ptr launch c pick fallback δ
       (return_to sites d l (ret a b)) x w mid
       (via_frame (wrapper_frame sites d l) (via_frame (frame a b) post))
-      ks Φ Hdispatch (activated_valid _ _ _ Hvalid Hsaved) with "Ht [Hcall]").
+      ks Φ Hlink (activated_valid _ _ _ Hvalid Hsaved) with "Ht [Hcall]").
     - iIntros (h next Hnext) "Ht".
       iPoseProof ("Hcall" $! h (λ φ, next (outer φ)) with "[%] Ht") as "Hinner".
       { exact (compose_activation _ _ _ _ _ Hsaved Hnext). }
@@ -133,5 +153,20 @@ Section Relay.
       iIntros "Ht". iApply "Hk". iExists (u,τ). iFrame. iPureIntro.
       exact (test_after _ _ _ _ _
         (return_trans _ _ _ (release_change _ _ _ Hinner) (release_change _ _ _ Houter)) Htest).
+  Qed.
+
+  Theorem wp_dispatched_relay f x w σ post :
+    choose f [x] (w,σ) = NativeEntry Relay -> full_link syms c pick σ ->
+    heap_state_invariant σ.(st_heap) ->
+    token ((w,σ),None) -∗
+    (∀ h next, ⌜activation σ.(st_heap) h next⌝ -∗
+       token ((w,entry_state σ h),None) -∗
+       run entry (x,[]) (frame_reply δ (with_test ptr c (via_activation σ next post)))) -∗
+    run entry (f,[x]) (frame_reply δ (with_test ptr c post)).
+  Proof.
+    intros Hsel (Hfn & Hwrap & Hget & Hlink).
+    apply wp_dispatched_relay_with_lookup; first done.
+    split; first done. split; first done. split; first done.
+    by apply imported_link.
   Qed.
 End Relay.

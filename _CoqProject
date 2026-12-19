@@ -6206,6 +6206,8 @@ implementations/cpython/DispatchResume.v
 implementations/cpython/DispatchSteps.v
 implementations/cpython/MaskService.v
 implementations/cpython/MaskCall.v
+implementations/cpython/DispatchLookup.v
+implementations/cpython/DispatchProbe.v
 implementations/cpython/DispatchLink.v
 implementations/cpython/MaskWP.v
 implementations/cpython/DispatchWP.v
@@ -6538,6 +6540,7 @@ implementations/cpython/PackedCallCode.v
 implementations/cpython/VectorImage.v
 implementations/cpython/VectorProbe.v
 implementations/cpython/VectorProbeInstance.v
+implementations/cpython/ProbeBinding.v
 implementations/cpython/VectorProbePath.v
 implementations/cpython/VectorProbeWitness.v
 implementations/cpython/DictCountCode.v

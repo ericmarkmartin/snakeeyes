@@ -31,7 +31,7 @@ Proof.
     have Hcheck : reply_link dispatch_sites σ.
     { right. exists checker_symbols. split; first by rewrite Hfn.
       split; first done. right. exists 368. split; by rewrite Hfn. }
-    unfold full_link, dispatch_link, mask_link.
+    unfold full_link, relay_ready, dispatch_link, dispatch_link_with, mask_link.
     split; first by rewrite Hfn. split; first by rewrite Hfn. split; first done.
     split; first by rewrite Hfn. split; first by rewrite Hfn.
     split; first by right; rewrite Hfn. split; first done. split; first by rewrite Hfn.

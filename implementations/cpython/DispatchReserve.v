@@ -6,19 +6,23 @@ From SnakeEyes.CPython Require Import NoArgsSteps VectorServices DispatchStorage
 (* The direct route saves a result after the callback, so it needs
    its inputs back even on error. The fallback is a tail call and
    needs only the ability to release the frame. *)
-Lemma protect_dispatch_at c p d slot σ h current :
+Lemma protect_dispatch_after c p d slot σ before h current :
+  (h = before ∨ extends_heap before h) ->
   (current = function_saved d slot h ∨ extends_heap (function_saved d slot h) current) ->
   heap_state_invariant σ.(st_heap) ->
   dispatch_layout d ->
   frame_storage (dispatch_body c) (vector_values (public_sites c) p)
-    σ (ds_parameters d) (ds_locals d) h ->
+    σ (ds_parameters d) (ds_locals d) before ->
   dispatch_snapshot c p d slot h current ∧
   activation σ.(st_heap) (callback_heap d slot current) (dispatch_reply c p d slot).
 Proof.
-  intros Hcurrent Hinv (_ & _ & _ & _ & _ & Hr & Hcount & Hf) Hframe.
+  intros Hload Hcurrent Hinv (_ & _ & _ & _ & _ & Hr & Hcount & Hf) Hframe.
   have Ha := proj1 Hframe. have Hl := proj1 (proj2 Hframe).
   eapply (prepare_activation _ _ _ _ _ _ _ _ _ Hinv Hframe).
   intros Σ G. iIntros "Hh Hargs Hlocals".
+  have Hloaded : activation before h (λ φ, φ).
+  { destruct Hload as [->|?]; [apply no_activation|by apply activates_growth]. }
+  iMod (Hloaded _ G with "Hh") as "[Hh _]".
   change (local_values (dispatch_body c)) with ([poison_ptr;poison_ptr;poison_ptr]).
   iEval (rewrite /native_blocks /ds_locals !big_sepL2_cons) in "Hlocals".
   iDestruct "Hlocals" as "((Hr & Hfr) & (Hn & Hfn) & (Hf & Hff) & _)".
@@ -56,6 +60,27 @@ Proof.
     iApply (protect_slots _ [poison_ptr;i2v 0 i64;val_of_loc NULL_loc] _ Hl).
     + by repeat constructor.
     + rewrite /native_blocks /ds_locals !big_sepL2_cons. by iFrame.
+Qed.
+
+Lemma protect_dispatch_at c p d slot σ h current :
+  (current = function_saved d slot h ∨ extends_heap (function_saved d slot h) current) ->
+  heap_state_invariant σ.(st_heap) ->
+  dispatch_layout d ->
+  frame_storage (dispatch_body c) (vector_values (public_sites c) p)
+    σ (ds_parameters d) (ds_locals d) h ->
+  dispatch_snapshot c p d slot h current ∧
+  activation σ.(st_heap) (callback_heap d slot current) (dispatch_reply c p d slot).
+Proof. apply (protect_dispatch_after c p d slot σ h h current). by left. Qed.
+
+Lemma dispatch_after_lookup c p d slot σ before h :
+  (h = before ∨ extends_heap before h) ->
+  heap_state_invariant σ.(st_heap) -> dispatch_layout d ->
+  frame_storage (dispatch_body c) (vector_values (public_sites c) p)
+    σ (ds_parameters d) (ds_locals d) before ->
+  dispatch_inputs c p d slot h ∧
+  activation σ.(st_heap) (dispatcher_heap d slot h) (dispatch_reply c p d slot).
+Proof.
+  intros Hload. apply (protect_dispatch_after c p d slot σ before h); [done|by left].
 Qed.
 
 Lemma protect_dispatch c p d slot σ h :

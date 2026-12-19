@@ -30,6 +30,9 @@ Definition ds_cut c p d K (slot : option addr) :=
   | None => plug (ds_mask c d K) (invoke_c (mask_at c) [i2v 0 u64])
   end.
 
+Definition ds_lookup c d K :=
+  ds_assign c d PtrOp (ds_function d) (ds_branch d) K.
+
 Section Steps.
   Context {W Id : Type}.
   Variable ptr : pointers Id.
@@ -45,26 +48,31 @@ Section Steps.
   Local Notation slot := (lookup_slot w x).
   Local Notation p := (address_of ptr x).
 
+  Lemma dispatcher_request σ h q τ :
+    dispatch_layout d -> vector_readable c p d h ->
+    steps (plug (ds_lookup c d K) (invoke_c (lookup_at c) [val_of_loc p]))
+      (entry_state σ h) q τ ->
+    steps (plug K (start rf)) (entry_state σ h) q τ.
+  Proof.
+    intros (_ & Hp & _) Hvalues Hnext.
+    destruct (ds_values _ _ _ _ Hvalues) as (_ & Hobj & _).
+    refine (DoStep _ _ _ K _ _ _ _ _ _ (ds_start c d (entry_state σ h)) _).
+    exact (read_in _ _ _ (call_argument (lookup_at c) (ds_lookup c d K))
+      (ds_callable d) p 0 (entry_state σ h) _ _ Hp Hobj Hnext).
+  Qed.
+
   (* Receive the function pointer from lookup and compare its stored
      value to NULL. The choice is made before the Python callback. *)
-  Lemma select_steps σ h q τ :
-    σ.(st_fntbl) !! lookup_at c = None ->
+  Lemma receive_slot σ h q τ :
     dispatch_layout d -> dispatch_inputs c p d slot h ->
     steps (plug K (to_rtstmt rf (if slot_empty slot then Goto "#2" else Goto "#3")))
       (entry_state σ (function_saved d slot h)) q τ ->
-    steps (plug K (start rf)) (entry_state σ h) q τ.
+    steps (plug (ds_lookup c d K) (of_val (val_of_loc (selected_slot slot)))) (entry_state σ h) q τ.
   Proof.
-    intros Hlookup (_ & Hp & _ & _ & _ & _ & _ & Hf)
-      (Hvalues & Hpoison & _ & Hfn & _) Hbranch.
-    destruct (ds_values _ _ _ _ Hvalues) as (_ & Hobj & _).
-    pose (store := ds_assign c d PtrOp (ds_function d) (ds_branch d) K).
+    intros (_ & _ & _ & _ & _ & _ & _ & Hf)
+      (_ & Hpoison & _ & Hfn & _) Hbranch.
     pose (mid := entry_state σ (function_saved d slot h)).
     pose (a := selected_slot slot).
-    refine (DoStep _ _ _ K _ _ _ _ _ _ (ds_start c d (entry_state σ h)) _).
-    refine (read_in _ _ _ (call_argument (lookup_at c) store) (ds_callable d) p 0
-      (entry_state σ h) _ _ Hp Hobj _).
-    refine (DoImport _ _ _ store _ _ (entry_state σ h) _ _ _ Hlookup
-      (lookup_effect ptr c lookup_slot w x) _).
     refine (write_in _ _ _ K rf PtrOp (ds_function d) poison_ptr (val_of_loc a)
       (ds_branch d) (entry_state σ h) _ _ Hf eq_refl (val_of_loc_n_length _ _) Hpoison _).
     refine (read_in _ _ _ (ExprCtx (BinOpLCtx (EqOp i32) PtrOp PtrOp
@@ -80,14 +88,12 @@ Section Steps.
 
   (* On the fallback branch stop before masking the count. The
      helper may run in the current table and leave new records. *)
-  Theorem dispatcher_cut σ h :
-    σ.(st_fntbl) !! lookup_at c = None ->
+  Theorem dispatcher_selected σ h :
     dispatch_layout d -> dispatch_inputs c p d slot h ->
-    steps (plug K (start rf)) (entry_state σ h)
+    steps (plug (ds_lookup c d K) (of_val (val_of_loc (selected_slot slot)))) (entry_state σ h)
       (ds_cut c p d K slot) (entry_state σ (function_saved d slot h)).
   Proof.
-    intros Hlookup Hl Hinputs.
-    apply (select_steps _ _ _ _ Hlookup Hl Hinputs).
+    intros Hl Hinputs. apply (receive_slot _ _ _ _ Hl Hinputs).
     destruct Hinputs as (_ & _ & Ha & Hfn & _).
     destruct slot as [a|] eqn:Hslot.
     - pose (mid := entry_state σ (function_saved d (Some a) h)).
@@ -108,6 +114,33 @@ Section Steps.
         (ds_flags d) (i2v 0 u64) 0 mid _ _ eq_refl Hflags
         (mem_cast_id_int _ _ _ (i2v_bool_Some false u64)) Hraw _).
       apply AtRest.
+  Qed.
+
+  Lemma select_steps σ h q τ :
+    σ.(st_fntbl) !! lookup_at c = None ->
+    dispatch_layout d -> dispatch_inputs c p d slot h ->
+    steps (plug K (to_rtstmt rf (if slot_empty slot then Goto "#2" else Goto "#3")))
+      (entry_state σ (function_saved d slot h)) q τ ->
+    steps (plug K (start rf)) (entry_state σ h) q τ.
+  Proof.
+    intros Hlookup Hl Hinputs Hnext.
+    apply (dispatcher_request _ _ _ _ Hl (proj1 Hinputs)).
+    refine (DoImport _ _ _ (ds_lookup c d K) _ _ (entry_state σ h) _ _ _ Hlookup
+      (lookup_effect ptr c lookup_slot w x) _).
+    exact (receive_slot _ _ _ _ Hl Hinputs Hnext).
+  Qed.
+
+  Theorem dispatcher_cut σ h :
+    σ.(st_fntbl) !! lookup_at c = None ->
+    dispatch_layout d -> dispatch_inputs c p d slot h ->
+    steps (plug K (start rf)) (entry_state σ h)
+      (ds_cut c p d K slot) (entry_state σ (function_saved d slot h)).
+  Proof.
+    intros Hlookup Hl Hinputs.
+    apply (dispatcher_request _ _ _ _ Hl (proj1 Hinputs)).
+    refine (DoImport _ _ _ (ds_lookup c d K) _ _ (entry_state σ h) _ _ _ Hlookup
+      (lookup_effect ptr c lookup_slot w x) _).
+    exact (dispatcher_selected _ _ Hl Hinputs).
   Qed.
 
   Lemma dispatcher_tail σ h current :

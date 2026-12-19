@@ -17,6 +17,21 @@ Proof.
     exact (proj2 (proj2 (native_path_result _ _ _ _ _ Hsafe Hrun))).
 Qed.
 
+Lemma masked_after_lookup c σ p d slot before h current :
+  (h = before ∨ extends_heap before h) ->
+  mask_link c σ -> mask_run c σ slot (function_saved d slot h) current ->
+  heap_state_invariant σ.(st_heap) -> dispatch_layout d ->
+  frame_storage (dispatch_body c) (vector_values (public_sites c) p)
+    σ (ds_parameters d) (ds_locals d) before ->
+  dispatch_snapshot c p d slot h current ∧
+  activation σ.(st_heap) (callback_heap d slot current) (dispatch_reply c p d slot).
+Proof.
+  intros Hload Hlink Hrun Hinv Hl Hframe.
+  apply (protect_dispatch_after c p d slot σ before h current); try done.
+  apply (mask_completion c σ); try done.
+  by destruct (dispatch_after_lookup c p d slot σ before h Hload Hinv Hl Hframe) as [(_ & _ & _ & _ & ? & _) _].
+Qed.
+
 Lemma masked_frame c σ p d slot h current :
   mask_link c σ -> mask_run c σ slot (function_saved d slot h) current ->
   heap_state_invariant σ.(st_heap) -> dispatch_layout d ->
@@ -24,11 +39,7 @@ Lemma masked_frame c σ p d slot h current :
     σ (ds_parameters d) (ds_locals d) h ->
   dispatch_snapshot c p d slot h current ∧
   activation σ.(st_heap) (callback_heap d slot current) (dispatch_reply c p d slot).
-Proof.
-  intros Hlink Hrun Hinv Hl Hframe. apply protect_dispatch_at; try done.
-  apply (mask_completion c σ); try done.
-  by destruct (protect_dispatch c p d slot σ h Hinv Hl Hframe) as [(_ & _ & _ & _ & ? & _) _].
-Qed.
+Proof. apply (masked_after_lookup c σ p d slot h h). by left. Qed.
 
 Section Early.
   Context {W Id Frame Native A B : Type}.

@@ -78,7 +78,7 @@ Lemma linked_installation checker mask direct :
 Proof.
   destruct wrapped_link as [Hrelay Hwrapper _ Ha Hv Hl Hsize]. constructor.
   - have Hcheck := installed_checker checker mask.
-    unfold full_link, dispatch_link. repeat split; try exact Hcheck.
+    unfold full_link, relay_ready, dispatch_link, dispatch_link_with. repeat split; try exact Hcheck.
     all: destruct checker, mask; try reflexivity.
     all: try by left.
     all: try by right.

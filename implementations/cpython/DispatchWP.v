@@ -8,7 +8,7 @@ From SnakeEyes.Palladium Require Import Language Execution Binding StackWP Parti
 From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeSteps NativeStart NativeLocals
   NativeLocalsWP NativeActivation NativeWP NativePairWP NativeAvailability.
 From SnakeEyes.CPython Require Import NoArgsSteps VectorServices DispatchStorage DispatchReserve
-  DispatchLabels DispatchSteps DispatchResume DispatchLink MaskWP ReplyService ReplyCall.
+  DispatchLabels DispatchSteps DispatchResume DispatchLink DispatchLookup DispatchProbe MaskWP ReplyService ReplyCall.
 
 From SnakeEyes.CAPI Require Export NativeContinuation.
 
@@ -68,8 +68,8 @@ Section Dispatch.
       iIntros "Ht". iApply ("Hk" with "[%] [//] Ht"). by eapply release_change.
   Qed.
 
-  Theorem wp_dispatcher K x w σ post ks Φ :
-    dispatch_link c lookup_slot σ -> heap_state_invariant σ.(st_heap) ->
+  Theorem wp_dispatcher_with_lookup K x w σ post ks Φ :
+    call_link ptr c lookup_slot σ w x -> heap_state_invariant σ.(st_heap) ->
     token ((w,σ),None) -∗
     (∀ h next, ⌜activation σ.(st_heap) h next⌝ -∗
        token ((w,entry_state σ h),None) -∗
@@ -88,10 +88,17 @@ Section Dispatch.
     destruct (dispatch_allocated _ _ _ _ _ _ Hframe) as (d & -> & -> & Hl).
     destruct (protect_dispatch c (object x) d (lookup_slot w x) _ _ Hinv Hl Hframe)
       as [Hpre _].
-    iApply (thru _ _ _ _ _ _ _ _ (dispatcher_cut ptr c lookup_slot w x d K σ hs
-      Hlookup Hl Hpre) with "Ht"). iIntros "Ht".
-    iApply (wp_to_callback choose python ptr launch c lookup_slot fallback δ
-      K w x _ d σ hs ks Φ Hmask Hinv Hl Hframe with "Ht").
+    iApply (thru _ _ _ _ _ _ _ _ (dispatcher_request ptr c lookup_slot w x d K σ hs _ _
+      Hl (proj1 Hpre) (AtRest _ _ _ _ _)) with "Ht"). iIntros "Ht".
+    iApply (wp_lookup choose python ptr launch c lookup_slot fallback δ (ds_lookup c d K)
+      w x σ hs ks Φ Hlookup (frame_extends _ _ _ _ _ _ Hinv Hframe) with "Ht").
+    iIntros (loaded Hload) "Ht".
+    have [Hloaded _] := dispatch_after_lookup c (object x) d (lookup_slot w x) σ hs loaded
+      Hload Hinv Hl Hframe.
+    iApply (thru _ _ _ _ _ _ _ _ (dispatcher_selected ptr c lookup_slot w x d K σ loaded
+      Hl Hloaded) with "Ht"). iIntros "Ht".
+    iApply (wp_to_callback_after choose python ptr launch c lookup_slot fallback δ
+      K w x _ d σ hs loaded ks Φ Hload Hmask Hinv Hl Hframe with "Ht").
     iIntros (h Hsaved) "Ht".
     iApply (wp_import choose python ptr launch imports fallback δ
       (ds_resume c d K (lookup_slot w x)) _ _
@@ -110,5 +117,18 @@ Section Dispatch.
     iIntros (τ Hchange Hφ) "Ht".
     iApply ("Hk" with "[%] Ht"); first exact (test_after _ _ _ _ _ Hchange Htest).
     iApply ("Hpost" with "[%] [//]"). by rewrite (return_table _ _ Hchange).
+  Qed.
+
+  Theorem wp_dispatcher K x w σ post ks Φ :
+    dispatch_link c lookup_slot σ -> heap_state_invariant σ.(st_heap) ->
+    token ((w,σ),None) -∗
+    (∀ h next, ⌜activation σ.(st_heap) h next⌝ -∗
+       token ((w,entry_state σ h),None) -∗
+       run entry (x,[]) (frame_reply δ (with_test ptr c (via_activation σ next post)))) -∗
+    (∀ r u τ, ⌜test_ready ptr c r τ⌝ -∗ token ((u,τ),pending r) -∗ post r (u,τ) -∗
+       code (plug K (of_val (exit_value ptr r))) ks Φ) -∗
+    code (plug K (invoke_c address (args x))) ks Φ.
+  Proof.
+    intros Hlink. apply wp_dispatcher_with_lookup. by apply imported_link.
   Qed.
 End Dispatch.

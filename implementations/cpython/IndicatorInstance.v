@@ -37,7 +37,7 @@ Proof.
   constructor.
   - have Hget : thread_link (public_sites dispatch_sites) indicator_table by apply indicator_tls.
     have Hcheck := indicator_check_link.
-    unfold full_link, dispatch_link. repeat split; try done; try reflexivity.
+    unfold full_link, relay_ready, dispatch_link, dispatch_link_with. repeat split; try done; try reflexivity.
     all: try by right.
     all: unfold slot_choice in *; repeat case_match; simplify_eq; done.
   - exists 128,144. repeat split.
