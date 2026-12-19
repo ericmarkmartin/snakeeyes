@@ -7,6 +7,7 @@ module=${4:-size}
 case "$module" in
     finalizer|FinalizerCode.v) module=finalizer; files=(object.c); target=FinalizerCode.v ;;
     exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
+    packedcall|PackedCallCode.v) module=packedcall; files=(call.c); target=PackedCallCode.v ;;
     boundcall|BoundCallCode.v) module=boundcall; files=(call.c); target=BoundCallCode.v ;;
     prepend|PrependCode.v) module=prepend; files=(call.c); target=PrependCode.v ;;
     slottpcall|SlotTpCallCode.v) module=slottpcall; files=(typeobject.c); target=SlotTpCallCode.v ;;
@@ -192,11 +193,11 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview", "bytearrayconcat", "bytesconcat", "unicodeappend", "unicodecompare", "optionalattr", "exceptionfields") else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview", "bytearrayconcat", "bytesconcat", "unicodeappend", "unicodecompare", "optionalattr", "exceptionfields", "packedcall") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
         *([(48, "destructor", "tp_dealloc")] if module in ("objectdrop", "bytearraynew", "tuplefree", "unicodedrop") else []),
-        *([(56, "Py_ssize_t", "tp_vectorcall_offset")] if module == "vectorcall" else []),
+        *([(56, "Py_ssize_t", "tp_vectorcall_offset")] if module in ("vectorcall", "packedcall") else []),
         *([(64, "getattrfunc", "tp_getattr")] if module == "optionalattr" else []),
         (80, "PyAsyncMethods *", "tp_as_async"),
         (96, "PyNumberMethods *", "tp_as_number"),
@@ -280,7 +281,7 @@ _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject 
 """
 if module in ("builtinvector", "cfunction", "cfunctionnew"):
     callbacks.append(("PyCFunction", "PyObject *", "PyObject *, PyObject *"))
-if module in ("builtinvector", "vectorcall", "cfunction", "cfunctionnew", "prepend", "boundcall"):
+if module in ("builtinvector", "vectorcall", "cfunction", "cfunctionnew", "prepend", "boundcall", "packedcall"):
     callbacks.append(("vectorcallfunc", "PyObject *", "PyObject *, PyObject *const *, size_t, PyObject *"))
 if module in ("cfunction", "cfunctionnew"):
     declarations += "typedef unsigned long size_t;\ntypedef struct methoddef PyMethodDef;\n"
@@ -341,7 +342,7 @@ if module in ("gcnew", "gctrack", "gcalloc", "gccontrol", "gcobserve", "gcunlink
 _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
 _Static_assert(_Generic((uintptr_t)0, unsigned long: 1, default: 0) && sizeof(uintptr_t) == 8, "uintptr_t");
 """
-if module in ("vectorcount", "vectorcall", "builtinvector", "prepend", "boundcall"):
+if module in ("vectorcount", "vectorcall", "builtinvector", "prepend", "boundcall", "packedcall"):
     declarations += "typedef unsigned long size_t;\n"
 if module == "release":
     declarations += "typedef int int32_t;\n"
@@ -586,6 +587,21 @@ FIELD(PyBaseExceptionObject, cause, PyObject *, 56);
 _Static_assert(offsetof(PyBaseExceptionObject, suppress_context) == 64 &&
     _Generic(((PyBaseExceptionObject *)0)->suppress_context, char: 1, default: 0) &&
     (char)-1 < 0, "PyBaseExceptionObject.suppress_context");
+"""
+if module == "packedcall":
+    declarations += """
+typedef struct _ts PyThreadState;
+extern PyThreadState *_PyThreadState_GET(void);
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern PyObject *PyExc_TypeError;
+extern PyObject *_PyErr_Format(PyThreadState *, PyObject *, const char *, ...);
+extern void *memcpy(void *, const void *, size_t);
+extern PyObject *_PyVectorcall_Call(PyThreadState *, vectorcallfunc, PyObject *, PyObject *, PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(sizeof(vectorcallfunc) == 8 && _Alignof(vectorcallfunc) == 8, "vectorcall pointer");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
 """
 if module in ("prepend", "boundcall"):
     declarations += """
@@ -2770,6 +2786,9 @@ def extract(texts):
             r"PyObject \*\nPyException_GetArgs", r"void\nPyException_SetArgs",
             r"const char \*\nPyExceptionClass_Name",
         ]}
+    elif module == "packedcall":
+        inline = []
+        exports = {"call.c": [r"PyObject \*\nPyVectorcall_Call"]}
     elif module == "boundcall":
         inline = []
         exports = {"call.c": [r"static PyObject \*\n_PyVectorcall_Call",
@@ -3425,6 +3444,7 @@ noops = {
     "gcalloc": [("    ((void)0);\n", 1)],
     "builtinvector": [("    ((void) (0));\n", 2)],
     "checkcall": [("    ((void) (0));\n", 1)],
+    "packedcall": [("    ((void) (0));\n", 1)],
     "boundcall": [("    ((void) (0));\n", 4), ("    ((void)0);\n", 1),
                   ("(void)0, ", 2), ("((void) (0)), ", 2)],
     "prepend": [("    ((void) (0));\n", 6), ("(void)0, ", 1), ("((void) (0)), ", 1)],
@@ -3514,6 +3534,7 @@ diagnostics = {
         ("trace_delete", '"__traceback__ may not be deleted"', 1),
         ("trace_expected", '"__traceback__ must be a traceback or None"', 1),
     ],
+    "packedcall": [("packed_call_error", '"\'%.200s\' object does not support vectorcall"', 2)],
     "boundcall": [("tp_call_context", '" while calling a Python object"', 1)],
     "maketpcall": [("tp_call_context", '" while calling a Python object"', 1)],
     "optionalattr": [("attribute_name_type", '"attribute name must be string, not \'%.200s\'"', 1)],
@@ -4097,6 +4118,33 @@ CHECK_DIAG(Py_DECREF, void, PyObject *);
                   filename, lineno)""", "snakeeyes_bad_internal_format",
         "PyThreadState *tstate, PyObject *exc, const char *fmt, const char *file, int line",
         "tstate, exc, fmt, file, line")
+
+if module == "packedcall":
+    types = """
+#define CHECK_PACKED_CALL(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_PACKED_CALL(PyVectorcall_Call, PyObject *, PyObject *, PyObject *, PyObject *);
+CHECK_PACKED_CALL(_PyVectorcall_Call, PyObject *, PyThreadState *, vectorcallfunc, PyObject *, PyObject *, PyObject *);
+CHECK_PACKED_CALL(_PyThreadState_GET, PyThreadState *, void);
+CHECK_PACKED_CALL(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_PACKED_CALL(_PyErr_Format, PyObject *, PyThreadState *, PyObject *, const char *, ...);
+CHECK_PACKED_CALL(memcpy, void *, void *, const void *, size_t);
+"""
+    for source in [sources["call.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    # Distinguish the two identical format calls by their following
+    # statement, retaining both sites in the native adapter check.
+    report = """_PyErr_Format(tstate, PyExc_TypeError,
+                      packed_call_error,
+                      Py_TYPE(((PyObject*)((callable))))->tp_name);
+        return ((void *)0);
+    }
+    """
+    fixed_vararg_call(unit, "_PyErr_Format",
+        [report + "vectorcallfunc func;", report + "return _PyVectorcall_Call("],
+        "report_vectorcall_error",
+        "PyThreadState *t, PyObject *e, const char *format, const char *name",
+        "t, e, format, name")
 
 if module in ("prepend", "boundcall"):
     types = """

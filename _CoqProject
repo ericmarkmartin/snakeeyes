@@ -6478,3 +6478,4 @@ implementations/cpython/FinalizerTemporary.v
 implementations/cpython/FinalizerFromDealloc.v
 implementations/cpython/FinalizerRun.v
 implementations/cpython/BoundCallCode.v
+implementations/cpython/PackedCallCode.v
