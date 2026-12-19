@@ -190,6 +190,30 @@ Alternatively, dropping the exception leaves an unreachable pair.
 Exactly those two records are swept. In either case the persistent
 finalization mark prevents a second invocation within the registry.
 
-These proofs model graph updates for the direct callback. The flag
-timing comparison and the native self-cycle case also exercise the
-cyclic entry path.
+### A cycle present before the first callback
+
+In the [self-cycle profile](../theories/Runtime/CyclicArguments.v),
+the old tuple holds one or two occurrences of a payload that also
+points to itself. The tuple dies during the [client
+call](../theories/Iris/CyclicArguments.v). Its reverse release queue
+has no last payload reference. Both getter orders return a new
+reference to the replacement tuple, independently of the caller's
+original reference. The registry still records an uncalled method.
+
+[The collection proof](../theories/Iris/CyclicRescue.v) releases the
+returned reference and starts a pass with the payload unreachable.
+The collector sets the finalized flag, supplies temporary protection,
+and invokes the same nested getter and setter as the direct proof.
+The method publishes a context edge before it releases the temporary.
+Tracing again preserves the newly reachable payload. Clearing the
+context leaves a self-reference. A second pass retires that one
+record without invoking the method again.
+
+[The registered collector rules](../theories/Iris/RegisteredFinalizer.v)
+include any pending exception in the roots traced by the collector and
+preserve its separate ownership. The example uses a clear indicator.
+Its collection counts refer only to the records of this graph.
+The Python test checks observable field identities and callback
+history independently of unrelated garbage. The logical method and
+collection services model the selected steps. No CPython collector
+implementation proof is assumed.

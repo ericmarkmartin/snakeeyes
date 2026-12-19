@@ -360,6 +360,7 @@ theories/Runtime/ConvertIterator.v
 theories/Runtime/ConverterFormat.v
 theories/Runtime/CopyData.v
 theories/Runtime/CountedRecovery.v
+theories/Runtime/CyclicArguments.v
 theories/Runtime/CyclicWeakrefs.v
 theories/Runtime/DecimalChars.v
 theories/Runtime/DecimalSurface.v
@@ -1228,8 +1229,10 @@ theories/Iris/CursorEntry.v
 theories/Iris/CursorExample.v
 theories/Iris/CursorScenario.v
 theories/Iris/CursorState.v
+theories/Iris/CyclicArguments.v
 theories/Iris/CyclicFinalization.v
 theories/Iris/CyclicNotifications.v
+theories/Iris/CyclicRescue.v
 theories/Iris/CyclicWeakrefs.v
 theories/Iris/DecimalSurface.v
 theories/Iris/DecodedLoan.v
@@ -1805,6 +1808,7 @@ theories/Iris/RegisteredDrop.v
 theories/Iris/RegisteredEdge.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
+theories/Iris/RegisteredFinalizer.v
 theories/Iris/RegisteredHandle.v
 theories/Iris/RegisteredHeap.v
 theories/Iris/RegisteredHook.v

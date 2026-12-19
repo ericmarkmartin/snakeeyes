@@ -11,35 +11,94 @@ From SnakeEyes.Runtime Require Import ArgsFinalizer.
 
 Section Callback.
   Context `{!objectsG Σ nat, !ghost_varG Σ (frame nat * option nat)}.
+  (* Replacement only needs a spare edge in the receiver. It can run
+     with arbitrary other records, including a cyclic payload. *)
+  Section Site.
+    Variable metadata : object_record nat.
+    Variable records : object_heap nat.
+    Local Notation where_ := (Site src metadata records).
+    Local Notation state γ η := (storage γ η where_ slot).
+    Local Notation quiet γ η := (ContextRelease.action γ η where_ slot Some release).
+    Local Notation supported := (BaselineSlot.supports where_ (Some spare)).
+
+    (* The nested write displaces the replacement, whose caller and
+       getter roots are both live. Its release is quiet in this run. *)
+    Lemma quiet_release_in γ η :
+      ⊢ ExceptionSlot.release_spec γ η where_ fields Args (quiet γ η).
+    Proof.
+      iIntros "!>" (w roots err x) "Hx Hw".
+      iPoseProof (run_action γ η where_ slot Some release x w roots err eq_refl with "Hx Hw") as "H".
+      iApply (run_wand (quiet γ η) with "H"). iIntros (_) "Hw".
+      iExists (release x err w). iFrame. iPureIntro. by left.
+    Qed.
+
+    Lemma nested_set_in γ η ledger :
+      root γ spare -∗ state γ η seen ledger None ==∗
+      root γ spare ∗ state γ η assigned ledger None.
+    Proof.
+      iIntros "Hx Hw".
+      iPoseProof (ArgsSlot.run_set γ η where_ fields write (quiet γ η)
+        seen ledger None spare (commit_args seen spare) with "[] Hx Hw") as "H".
+      { iApply quiet_release_in. }
+      iMod (ArgsSlot.realize γ η where_ fields write (quiet γ η)
+        (realize_action _ _ _ _ _ _) (src,spare) _ with "H") as (_) "[$ H]".
+      iDestruct "H" as (t Hstep) "Hw". apply nested_exact in Hstep. by subst t.
+    Qed.
+
+    Lemma lookup_in γ η ledger :
+      supported ->
+      state γ η seen ledger None ==∗ root γ spare ∗ state γ η seen (register ledger (Some spare)) None.
+    Proof.
+      iIntros (Hsupport) "Hw".
+      iPoseProof (BaselineSlot.run_read where_ γ η slot (λ _,Some spare)
+        seen ledger None Hsupport with "Hw") as "H".
+      iMod (BaselineSlot.realize_read _ _ _ _ _ _ _ with "H") as (v) "(-> & $ & $)".
+      done.
+    Qed.
+
+    Variable base : gmultiset nat.
+    Local Notation ready := (register base (Some payload)).
+    Local Notation observed := (register ready (Some target)).
+
+    (* The getter reference survives the nested setter. The temporary
+       protecting owner.spare and the getter reference are released
+       separately, followed by the payload itself. *)
+    Theorem replace_in γ η :
+      supported ->
+      whole γ η (heap where_ (slot published)) published ready None ==∗
+        whole γ η (heap where_ (slot disposed)) disposed ready None.
+    Proof.
+      iIntros (Hsupport) "Hw".
+      iDestruct (RegisteredHeap.focus γ η where_ slot published ready None with "Hw")
+        as "[Hw Hrest]".
+      iMod (RegisteredContext.read γ η where_ slot published ready None with "Hw")
+        as "[Hw Hget]".
+      iMod (update γ η where_ slot published seen observed None None eq_refl with "[] Hw")
+        as "Hw"; first done.
+      iMod (lookup_in γ η observed Hsupport with "Hw") as "[Hspare Hw]".
+      iMod (nested_set_in with "Hspare Hw") as "[Hspare Hw]".
+      iMod (update γ η where_ slot assigned returned observed None (Some spare) eq_refl
+        with "Hspare Hw") as "Hw".
+      iMod (update γ η where_ slot returned disposed ready None (Some target) eq_refl
+        with "Hget Hw") as "Hw".
+      iModIntro. iApply (RegisteredHeap.focus γ η where_ slot disposed ready None). by iFrame.
+    Qed.
+  End Site.
+
   Local Notation state γ η := (storage γ η site slot).
   Local Notation saved := (register payload_root (Some target)).
   Local Notation borrowed := (register saved (Some spare)).
   Local Notation quiet γ η := (ContextRelease.action γ η site slot Some release).
   Local Notation whole_state γ η h w := (whole γ η h w rs None).
 
-  (* The nested write displaces the replacement, whose caller and
-     getter roots are both live. Its release is quiet in this run. *)
   Lemma quiet_release γ η :
     ⊢ ExceptionSlot.release_spec γ η site fields Args (quiet γ η).
-  Proof.
-    iIntros "!>" (w roots err x) "Hx Hw".
-    iPoseProof (run_action γ η site slot Some release x w roots err eq_refl with "Hx Hw") as "H".
-    iApply (run_wand (quiet γ η) with "H"). iIntros (_) "Hw".
-    iExists (release x err w). iFrame. iPureIntro. by left.
-  Qed.
+  Proof. apply quiet_release_in. Qed.
 
   Lemma nested_set_at γ η ledger :
     root γ spare -∗ state γ η seen ledger None ==∗
     root γ spare ∗ state γ η assigned ledger None.
-  Proof.
-    iIntros "Hx Hw".
-    iPoseProof (ArgsSlot.run_set γ η site fields write (quiet γ η)
-      seen ledger None spare (commit_args seen spare) with "[] Hx Hw") as "H".
-    { iApply quiet_release. }
-    iMod (ArgsSlot.realize γ η site fields write (quiet γ η)
-      (realize_action _ _ _ _ _ _) (src,spare) _ with "H") as (_) "[$ H]".
-    iDestruct "H" as (t Hstep) "Hw". apply nested_exact in Hstep. by subst t.
-  Qed.
+  Proof. apply nested_set_in. Qed.
 
   Lemma nested_set γ η :
     root γ spare -∗ state γ η seen borrowed None ==∗
@@ -48,14 +107,7 @@ Section Callback.
 
   Lemma lookup_at γ η ledger :
     state γ η seen ledger None ==∗ root γ spare ∗ state γ η seen (register ledger (Some spare)) None.
-  Proof.
-    iIntros "Hw".
-    have Hsupport : BaselineSlot.supports site (Some spare) by left.
-    iPoseProof (BaselineSlot.run_read site γ η slot (λ _,Some spare)
-      seen ledger None Hsupport with "Hw") as "H".
-    iMod (BaselineSlot.realize_read _ _ _ _ _ _ _ with "H") as (v) "(-> & $ & $)".
-    done.
-  Qed.
+  Proof. apply lookup_in. by left. Qed.
 
   Lemma lookup γ η :
     state γ η seen saved None ==∗ root γ spare ∗ state γ η seen borrowed None.
@@ -64,29 +116,9 @@ Section Callback.
   Section Ledger.
     Variable base : gmultiset nat.
     Local Notation ready := (register base (Some payload)).
-    Local Notation observed := (register ready (Some target)).
-
-    (* The getter reference survives the nested setter. The temporary
-       protecting owner.spare and the getter reference are released
-       separately, followed by the payload itself. *)
     Theorem replace_at γ η :
       whole γ η active published ready None ==∗ whole γ η final disposed ready None.
-    Proof.
-      iIntros "Hw".
-      iDestruct (RegisteredHeap.focus γ η site slot published ready None with "Hw")
-        as "[Hw Hrest]".
-      iMod (RegisteredContext.read γ η site slot published ready None with "Hw")
-        as "[Hw Hget]".
-      iMod (update γ η site slot published seen observed None None eq_refl with "[] Hw")
-        as "Hw"; first done.
-      iMod (lookup_at with "Hw") as "[Hspare Hw]".
-      iMod (nested_set_at with "Hspare Hw") as "[Hspare Hw]".
-      iMod (update γ η site slot assigned returned observed None (Some spare) eq_refl
-        with "Hspare Hw") as "Hw".
-      iMod (update γ η site slot returned disposed ready None (Some target) eq_refl
-        with "Hget Hw") as "Hw".
-      iModIntro. iApply (RegisteredHeap.focus γ η site slot disposed ready None). by iFrame.
-    Qed.
+    Proof. apply (replace_in (baseline site) (pool site) base). by left. Qed.
 
     (* The callback can publish an additional edge in another slot
        before it returns its own temporary protection. *)
