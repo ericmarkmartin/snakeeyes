@@ -7,6 +7,7 @@ module=${4:-size}
 case "$module" in
     finalizer|FinalizerCode.v) module=finalizer; files=(object.c); target=FinalizerCode.v ;;
     exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
+    dictcount|DictCountCode.v) module=dictcount; files=(dictobject.c); target=DictCountCode.v ;;
     packedcall|PackedCallCode.v) module=packedcall; files=(call.c); target=PackedCallCode.v ;;
     boundcall|BoundCallCode.v) module=boundcall; files=(call.c); target=BoundCallCode.v ;;
     prepend|PrependCode.v) module=prepend; files=(call.c); target=PrependCode.v ;;
@@ -394,9 +395,10 @@ if module == "listconcat":
     layouts.append(("_PyDictViewObject", "dictview", 24, [(16, "PyDictObject *", "dv_dict")]))
 if module == "indexed":
     layouts.append(("PyListObject", "listobject", 40, [(24, "PyObject **", "ob_item")]))
+if module in ("container", "dictcount"):
+    layouts.append(("PyDictObject", "dictionary", 48, [(16, "Py_ssize_t", "ma_used")]))
 if module == "container":
     layouts.extend([
-        ("PyDictObject", "dictionary", 48, [(16, "Py_ssize_t", "ma_used")]),
         ("PySetObject", "setobject", 200, [(24, "Py_ssize_t", "used")]),
         ("PyASCIIObject", "ascii", 40, [(16, "Py_ssize_t", "length")]),
     ])
@@ -2761,7 +2763,10 @@ for header in [native, declarations]:
 
 def extract(texts):
     inline = [r"static inline PyTypeObject\* Py_TYPE"]
-    if module == "vectorcount":
+    if module == "dictcount":
+        inline = [r"static inline Py_ssize_t PyDict_GET_SIZE"]
+        exports = {}
+    elif module == "vectorcount":
         inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
         exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
     elif module == "memoryerror":
@@ -3444,6 +3449,7 @@ noops = {
     "gcalloc": [("    ((void)0);\n", 1)],
     "builtinvector": [("    ((void) (0));\n", 2)],
     "checkcall": [("    ((void) (0));\n", 1)],
+    "dictcount": [("    ((void) (0));\n", 1)],
     "packedcall": [("    ((void) (0));\n", 1)],
     "boundcall": [("    ((void) (0));\n", 4), ("    ((void)0);\n", 1),
                   ("(void)0, ", 2), ("((void) (0)), ", 2)],
@@ -7571,6 +7577,14 @@ _Static_assert(_Generic(&PyBuffer_FillInfo,
                      Py_TYPE(((PyObject*)((obj))))->tp_name)""",
         "snakeeyes_buffer_type_error", "PyObject *exc, const char *fmt, const char *name",
         "exc, fmt, name")
+
+if module == "dictcount":
+    types = """
+_Static_assert(_Generic(&PyDict_GET_SIZE, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyDict_GET_SIZE");
+"""
+    for header in [native, unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
 
 if module == "vectorcount":
     types = """
