@@ -6573,3 +6573,7 @@ implementations/cpython/ProbeAgreement.v
 implementations/cpython/ProbeRefinement.v
 implementations/cpython/DictCountCode.v
 implementations/cpython/DictCount.v
+implementations/cpython/ExactCounts.v
+implementations/cpython/TupleReleaseCounts.v
+implementations/cpython/ExactCountTransfer.v
+implementations/cpython/ExactCountUpdate.v
