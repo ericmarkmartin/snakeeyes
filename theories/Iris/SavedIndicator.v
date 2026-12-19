@@ -55,3 +55,33 @@ Section Saved.
     iIntros (v) "[$ Hw]". iFrame "Hin". iExists after. by iFrame.
   Qed.
 End Saved.
+
+(* One action with a normal return, possibly under a precondition on
+   the initial world. Its linear postcondition crosses restoration.
+   The logical reference can also justify storing the raw saved value. *)
+Section Cleared.
+  Context {Σ : gFunctors} {W E A B V : Type}.
+  Variable runtime : W -> option E -> iProp Σ.
+  Variable release : option E -> E -> W -> W -> Prop.
+  Variable reference : option E -> V -> iProp Σ.
+  Variable take : binding Σ unit V.
+  Variable put : binding Σ V unit.
+  Variable body : binding Σ A B.
+
+  Lemma run_cleared (valid : V -> Prop) a w saved (post : W -> iProp Σ) :
+    take_spec runtime reference take -∗ replace_spec runtime reference release put -∗
+    (∀ v,reference saved v -∗ ⌜valid v⌝) -∗
+    runtime w saved -∗
+    (runtime w None -∗ run body a (λ _,∃ t,post t ∗ runtime t None)) -∗
+    run take tt (λ v, ⌜valid v⌝ ∗ run body a (λ _,run put v
+      (λ _,∃ t,post t ∗ runtime t saved)))%I.
+  Proof.
+    iIntros "#Htake #Hput Hvalid Hw Hbody".
+    iApply (run_wand take with "(Htake Hw)"). iIntros (v) "[Hv Hw]".
+    iDestruct ("Hvalid" with "Hv") as %Hv. iSplit; first done.
+    iApply (run_wand body with "(Hbody Hw)"). iIntros (_) "H".
+    iDestruct "H" as (t) "[Hpost Hw]".
+    iApply (run_wand put with "(Hput Hv Hw)"). iIntros (_) "H".
+    iDestruct "H" as (u Hu) "Hw". simpl in Hu. subst u. iExists t. by iFrame.
+  Qed.
+End Cleared.

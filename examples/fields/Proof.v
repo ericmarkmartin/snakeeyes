@@ -1,7 +1,9 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Errors ExceptionFields.
-From SnakeEyes.CAPI Require Import Unary Binary Reference Forward ExceptionFields.
+From SnakeEyes.Runtime Require Import Result Errors ExceptionFields LinkCleanup.
+Require SnakeEyes.Iris.LinkCleanup SnakeEyes.Iris.SavedIndicator.
+From SnakeEyes.CAPI Require Import Unary Binary Stack Reference Exception Binding Forward ExceptionFields.
 From SnakeEyes.Examples.Fields Require Import Code.
+From SnakeEyes.Examples.Fields Require Export Protect.
 
 Definition getter f :=
   match f with
@@ -62,8 +64,8 @@ Section Clients.
     iApply ("Hapi" with "[] Hp Hq Hw"). done.
   Qed.
 
-  Local Lemma optional_pointer obj v :
-    optional_ref owned_ref obj v -∗ ⌜is_Some (val_to_loc v)⌝.
+  Local Lemma optional_pointer {T} (owned : loc -> T -> iProp Σ) obj v :
+    optional_ref owned obj v -∗ ⌜is_Some (val_to_loc v)⌝.
   Proof.
     destruct obj.
     - iDestruct 1 as (ptr [Hv _]) "_". eauto.
@@ -87,6 +89,84 @@ Section Clients.
       + apply val_to_loc_length. eauto.
       + intros st. by rewrite /mem_cast /= Hptr.
     - by iApply "Hapi".
+  Qed.
+
+  (* The getter can produce either encoding of NULL. The local slot
+     preserves its bytes through the setter call and into Py_DecRef. *)
+  Lemma wp_client_clear_context_body client get set drop p (Q : iProp Σ) :
+    fntbl_entry client (impl_client_clear_context get set drop) -∗
+    WP call_ptr get p {{ v, ⌜is_Some (val_to_loc v)⌝ ∗
+      WP call_pair set p NULL_loc {{ _, WP Call (Val drop) [Val v] {{ _,Q }} }} }} -∗
+    WP call_ptr client p {{ _,Q }}.
+  Proof.
+    iIntros "Hfn Hget". iApply (wp_one_local "receiver" "held" with "Hfn"); [done|done|done|].
+    iIntros (a r Ha) "Ha Hr". iApply wps_goto.
+    { rewrite /local_blocks lookup_fmap lookup_insert. done. }
+    iNext. rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_call_pointer with "Ha"); first done. iIntros "Ha".
+    iApply (wp_wand with "Hget"). iIntros (v) "[%Hv Hset]".
+    iApply (wps_saved_value _ _ p _ _ _ _ _ Ha Hv with "Hr").
+    iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local with "Ha"); first done. iIntros "Ha". iApply @wp_value.
+    iApply (wp_wand with "Hset"). by iIntros (_) "$".
+  Qed.
+
+  Theorem wp_client_clear_context release client get set drop p x e w err :
+    instance_of (view model) w x = Some e ->
+    fntbl_entry client (impl_client_clear_context get set drop) -∗
+    getter_spec model runtime receiver owned_ref (Link ContextLink) get -∗
+    set_link_spec model runtime receiver owned_ref ContextLink set -∗
+    decref_spec runtime owned_ref release drop -∗ receiver p x -∗ runtime w err -∗
+    WP call_ptr client p {{ _, receiver p x ∗
+      ∃ t,⌜cleanup model release ContextLink e w err t⌝ ∗ runtime t err }}.
+  Proof.
+    iIntros (Hx) "Hfn Hget Hset Hdrop Hp Hw".
+    iApply (wp_client_clear_context_body with "Hfn").
+    iEval (rewrite decref_spec_equiv) in "Hdrop".
+    have Hvalid v h : pointer_value v h -> is_Some (val_to_loc v).
+    { destruct h as [h|]; first by intros [Hv _]; exists h.
+      intros Hv. by exists NULL_loc. }
+    have Hnull : pointer_value (val_of_loc NULL_loc) None by apply val_to_of_loc.
+    iApply (Iris.LinkCleanup.run_cleanup model runtime receiver owned_ref
+      pointer_value release (λ v,is_Some (val_to_loc v)) (val_of_loc NULL_loc) Hvalid Hnull
+      ContextLink (getter_entry get) (link_entry set)
+      (projected_binding (λ v, Call (Val drop) [Val v]) (λ _,tt))
+      p x e w err Hx with "Hget Hset Hdrop Hp Hw").
+  Qed.
+
+  (* The saved occurrence is independent even if it is the context
+     being cleared. The final put sees a clear indicator and hence
+     has no displaced exception to finalize. *)
+  Theorem wp_client_protected_clear (owned : loc -> E -> iProp Σ) replace_exception
+      release client take put clear get set drop p x e w err :
+    instance_of (view model) w x = Some e ->
+    fntbl_entry client (impl_client_protected_clear take put clear) -∗
+    fntbl_entry clear (impl_client_clear_context get set drop) -∗
+    get_raised_spec runtime owned take -∗
+    set_raised_spec runtime owned replace_exception put -∗
+    getter_spec model runtime receiver owned_ref (Link ContextLink) get -∗
+    set_link_spec model runtime receiver owned_ref ContextLink set -∗
+    decref_spec runtime owned_ref release drop -∗ receiver p x -∗ runtime w err -∗
+    WP call_ptr client p {{ _, ∃ t, (receiver p x ∗
+      ⌜cleanup model release ContextLink e w None t⌝) ∗ runtime t err }}.
+  Proof.
+    iIntros (Hx) "Hfn Hclear Htake Hput Hget Hset Hdrop Hp Hw".
+    iApply (wp_client_protected_clear_body with "Hfn").
+    iEval (rewrite get_raised_spec_equiv) in "Htake".
+    iEval (rewrite set_raised_spec_equiv) in "Hput".
+    iApply (Iris.SavedIndicator.run_cleared runtime replace_exception
+      (Iris.Reference.optional_owned pointer_value owned)
+      (projected_binding (λ _ : unit, Call (Val take) []) id)
+      (projected_binding (λ v, Call (Val put) [Val v]) (λ _,tt))
+      (projected_binding (call_ptr clear) (λ _,tt)) (λ v,is_Some (val_to_loc v))
+      p w err (λ t, (receiver p x ∗ ⌜cleanup model release ContextLink e w None t⌝)%I)
+      with "Htake Hput [] Hw").
+    - iIntros (v) "Hv". by iApply (optional_pointer owned err v with "Hv").
+    - iIntros "Hw".
+      iPoseProof (wp_client_clear_context release clear get set drop p x e w None Hx
+        with "Hclear Hget Hset Hdrop Hp Hw") as "H".
+      iApply (wp_wand with "H"). iIntros (_) "[Hp H]".
+      iDestruct "H" as (t Ht) "Hw". iExists t. by iFrame.
   Qed.
 
   Lemma wp_set_link which client api :

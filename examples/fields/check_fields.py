@@ -25,6 +25,8 @@ set_args = bind("set_args", [obj, obj], None)
 set_trace = bind("set_trace", [obj, obj], c.c_int)
 set_cause = bind("set_cause", [obj, address], None)
 set_context = bind("set_context", [obj, address], None)
+clear_context = bind("clear_context", [obj], None)
+protected_clear = bind("protected_clear", [obj], None)
 context_to_cause = bind("context_to_cause", [obj], None)
 lib.inspect_delete_trace.argtypes = [obj]
 lib.inspect_delete_trace.restype = c.c_int
@@ -32,6 +34,8 @@ lib.inspect_pending.argtypes = [obj, obj]
 lib.inspect_pending.restype = c.c_int
 lib.inspect_context_assignment.argtypes = [obj, obj]
 lib.inspect_context_assignment.restype = c.c_int
+lib.inspect_protected_clear.argtypes = [obj, obj]
+lib.inspect_protected_clear.restype = c.c_int
 incref = c.pythonapi.Py_IncRef
 decref = c.pythonapi.Py_DecRef
 for fn in (incref, decref):
@@ -210,6 +214,39 @@ def check_traceback_cycle():
     assert left() is None and right() is None
 
 
+def check_clear_context():
+    owner = Link("owner")
+    pending = Link("pending")
+    replacement = Link("installed by release")
+    events = []
+
+    class Reenter(Exception):
+        def __del__(self):
+            # The getter kept self alive until the setter had returned.
+            events.append(owner.__context__ is None)
+            give(set_context, owner, replacement)
+
+    for clear in (clear_context, protected_clear):
+        clear(owner)
+        give(set_context, owner, Reenter())
+        clear(owner)
+        assert events == [True] and owner.__context__ is replacement
+        events.clear()
+        clear(owner)
+        assert owner.__context__ is None
+
+    count = sys.getrefcount(pending)
+    give(set_context, owner, pending)
+    assert lib.inspect_protected_clear(owner, pending) == 1
+    assert owner.__context__ is None and sys.getrefcount(pending) == count
+    give(set_context, owner, Reenter())
+    assert lib.inspect_protected_clear(owner, pending) == 1
+    assert events == [True] and owner.__context__ is replacement
+    assert sys.getrefcount(pending) == count
+    clear_context(owner)
+
+
+check_clear_context()
 check_context_reentry()
 check_context_cycle()
 check_traceback_cycle()

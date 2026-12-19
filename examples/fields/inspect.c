@@ -4,6 +4,7 @@
 int client_set_trace(PyObject *, PyObject *);
 void client_context_to_cause(PyObject *);
 void client_set_context(PyObject *, PyObject *);
+void client_protected_clear(PyObject *);
 
 /* Keep both the status and exception available before ctypes propagates it. */
 int inspect_delete_trace(PyObject *exc)
@@ -33,5 +34,16 @@ int inspect_context_assignment(PyObject *exc, PyObject *replacement)
     PyObject *after = PyErr_GetRaisedException();
     int same = after == replacement;
     Py_XDECREF(after);
+    return same;
+}
+
+/* The saved exception can be the context consumed by the inner clear. */
+int inspect_protected_clear(PyObject *exc, PyObject *pending)
+{
+    PyErr_SetRaisedException(Py_NewRef(pending));
+    client_protected_clear(exc);
+    PyObject *after = PyErr_GetRaisedException();
+    int same = after == pending;
+    Py_DecRef(after);
     return same;
 }

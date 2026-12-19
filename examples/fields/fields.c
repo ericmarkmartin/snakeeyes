@@ -52,3 +52,19 @@ void client_context_to_cause(PyObject *receiver)
 {
     PyException_SetCause(receiver, PyException_GetContext(receiver));
 }
+
+/* Keep the getter's independent reference until the clear returns. */
+void client_clear_context(PyObject *receiver)
+{
+    PyObject *held = PyException_GetContext(receiver);
+    PyException_SetContext(receiver, NULL);
+    Py_DecRef(held);
+}
+
+/* Clear without exposing or losing a pending exception. */
+void client_protected_clear(PyObject *receiver)
+{
+    PyObject *saved = PyErr_GetRaisedException();
+    client_clear_context(receiver);
+    PyErr_SetRaisedException(saved);
+}

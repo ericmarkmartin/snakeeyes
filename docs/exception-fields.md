@@ -28,6 +28,30 @@ return when the old cause was absent. In the general case
 [the store rule](../theories/Runtime/ExceptionFields.v) describes the value
 visible just before releasing the old reference.
 
+## Holding the getter result across a clear
+
+`client_clear_context` reads the context, clears the field with C
+`NULL`, then calls `Py_DecRef` on the saved result. In CPython 3.13.15
+`Objects/object.c` implements `Py_DecRef` with `Py_XDECREF`, so this last
+call also accepts a missing context.
+
+When the context exists, [the cleanup relation](../theories/Runtime/LinkCleanup.v)
+distinguishes the setter releasing its old edge from the caller releasing
+the getter reference. The [Iris proof](../theories/Iris/LinkCleanup.v)
+keeps the latter across the entire setter call. Neither phase assumes
+callbacks leave the field alone. The native test makes the final release
+install another context, so the outer call returns with a nonempty field.
+
+`client_protected_clear` saves the raised exception, runs the first
+client with a clear indicator, then restores exactly the saved reference.
+The [one-call restoration rule](../theories/Iris/SavedIndicator.v) uses
+the fact that the body also exits with a clear indicator. This avoids
+needing any condition on how the runtime would release a displaced
+exception. The [shared stack proof](../examples/fields/Protect.v)
+preserves either encoding of a null pointer when the saved value is
+stored and reloaded. The tests cover an empty slot, a pending exception
+that is also the context, and reentry during the protected call.
+
 ## Tracking one context slot in the object graph
 
 The [context model](../theories/Runtime/ContextEdge.v) uses the
@@ -117,6 +141,30 @@ of a single successful finalizer, with quiet nested drops. A raising
 finalizer would have to report or handle its error before restoring.
 Resurrection, other nested finalizers and physical deallocation remain
 outside this profile. Tracing can retire unreachable records separately.
+
+### What remains live
+
+[Two finite heaps](../theories/Runtime/ContextCases.v) exercise the
+counted model. [Their Iris proofs](../theories/Iris/ContextCases.v)
+allocate the records and roots from scratch.
+
+* In the reentrant case the caller, the indicator and the incoming
+  argument own three independent occurrences of the replacement.
+  [The reference rules](../theories/Iris/RegisteredAlias.v) derive the
+  two additional occurrences from the caller's first reference. The
+  finalizer runs on the displaced exception. After it returns, the
+  outer getter finds an empty context. The caller and the indicator
+  retain the replacement, and a sweep retires the displaced exception.
+* In the cycle case an exception points to its context, which owns a
+  traceback. That traceback reaches a frame that refers to the first
+  exception. [The getter and collection proof](../theories/Iris/GetterSweep.v)
+  keeps the getter reference across a sweep after releasing the caller's
+  receiver. All four records remain live. Releasing the getter still
+  leaves a positive count from the cycle. A second tracing sweep retires
+  all four records and keeps a separately rooted singleton.
+
+The sweeps use the logical tracing collector. The cycle example assumes
+that neither the releases nor collection callbacks change these records.
 
 ## Unicode exceptions
 

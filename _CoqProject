@@ -340,6 +340,7 @@ theories/Runtime/ContainerPlan.v
 theories/Runtime/ContainerSize.v
 theories/Runtime/ContainsOverride.v
 theories/Runtime/ContextActions.v
+theories/Runtime/ContextCases.v
 theories/Runtime/ContextEdge.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
@@ -607,6 +608,7 @@ theories/Runtime/LinearAdd.v
 theories/Runtime/LinearRemoval.v
 theories/Runtime/LinearSearch.v
 theories/Runtime/LinearSet.v
+theories/Runtime/LinkCleanup.v
 theories/Runtime/ListConversion.v
 theories/Runtime/ListExchange.v
 theories/Runtime/ListFinalizer.v
@@ -1160,6 +1162,7 @@ theories/Iris/ContainerAllocation.v
 theories/Iris/ContainerPlan.v
 theories/Iris/ContainerSize.v
 theories/Iris/ContextActions.v
+theories/Iris/ContextCases.v
 theories/Iris/ContextEdge.v
 theories/Iris/ContextField.v
 theories/Iris/ContextFrames.v
@@ -1331,6 +1334,7 @@ theories/Iris/GC.v
 theories/Iris/GILRegistration.v
 theories/Iris/GILScopes.v
 theories/Iris/GILState.v
+theories/Iris/GetterSweep.v
 theories/Iris/GlobalLookup.v
 theories/Iris/GraphAdjust.v
 theories/Iris/GraphAnswer.v
@@ -1501,6 +1505,7 @@ theories/Iris/LengthConversion.v
 theories/Iris/LengthHint.v
 theories/Iris/LinearAdd.v
 theories/Iris/LinearRemoval.v
+theories/Iris/LinkCleanup.v
 theories/Iris/ListConversion.v
 theories/Iris/ListExchange.v
 theories/Iris/ListFinalizer.v
@@ -1749,6 +1754,7 @@ theories/Iris/Recursion.v
 theories/Iris/ReenterLoan.v
 theories/Iris/Reference.v
 theories/Iris/ReflectedComparison.v
+theories/Iris/RegisteredAlias.v
 theories/Iris/RegisteredBorrow.v
 theories/Iris/RegisteredBuilder.v
 theories/Iris/RegisteredCache.v
@@ -3860,6 +3866,7 @@ examples/exit_callbacks/Proof.v
 examples/fields/Code.v
 examples/fields/Counted.v
 examples/fields/Proof.v
+examples/fields/Protect.v
 examples/file_objects/Code.v
 examples/file_objects/Proof.v
 examples/floating/Buffer.v
