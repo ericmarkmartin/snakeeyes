@@ -6395,3 +6395,4 @@ implementations/cpython/MakeTpCallNoArgs.v
 implementations/cpython/MakeTpCallBudget.v
 implementations/cpython/MakeTpCallVector.v
 implementations/cpython/SlotTpCallCode.v
+implementations/cpython/FinalizerCode.v
