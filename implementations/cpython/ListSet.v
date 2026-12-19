@@ -1,8 +1,8 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Memory Indexed.
 From SnakeEyes.CAPI Require Import Unary Ternary Stack Branch.
-From SnakeEyes.CPython Require Import Fields ReferenceWrappers SizeDispatch SequenceCheck IndexBounds IndexError
-  IndexRead ListResizeFrame ListSlots ListSetFrame ListSetBounds ListSetWrite ListSetError.
+From SnakeEyes.CPython Require Import Fields ReferenceWrappers ReferenceTemps SizeDispatch SequenceCheck
+  IndexBounds IndexError IndexRead ListResizeFrame ListSlots ListSetFrame ListSetBounds ListSetWrite ListSetError.
 
 Local Open Scope string_scope.
 Local Open Scope Z_scope.
@@ -17,16 +17,7 @@ Section SetItem.
     (a ↦|void*| -∗ P -∗ WPs s {{ Q, Φ }}) -∗
     WPs (expr: Call (Val xdec) [@{expr} UnOp (CastOp $ PtrOp) PtrOp (use{PtrOp} (Val a))];
       s) {{ Q, Φ }}.
-  Proof.
-    iIntros (Ha Hv) "Ha Hcall Hnext".
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    wp_bind. iApply (wp_reference_load _ _ _ _ Ha Hv with "Ha"). iIntros "Ha".
-    iApply (wp_cast_loc _ _ p); first done. iNext.
-    iApply (wp_wand with "Hcall"). iIntros (ignored) "HP".
-    iApply wps_exprs. iApply step_fupd_intro; first done. iNext.
-    iPoseProof (forget_reference _ _ _ Ha Hv with "Ha") as "Ha".
-    by iApply ("Hnext" with "Ha HP").
-  Qed.
+  Proof. intros Ha Hv. exact (wps_release_value Q Φ xdec a v p P s Hv Ha). Qed.
 
   Lemma wps_drop_local xdec a p (P : iProp Σ) Q Φ s :
     has_layout_loc a void* -> a ↦ val_of_loc p -∗ WP call_ptr xdec p {{ _, P }} -∗

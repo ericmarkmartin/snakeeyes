@@ -34,7 +34,10 @@ returns a new root, even if it returns the original argument.
 track which exception a bare `raise` sees during cleanup.
 After [a C setter clears an exception's context](docs/compiled-callbacks.md#clearing-the-stored-context),
 the caller can still use the original exception through a reference
-returned by the getter.
+returned by the getter. The [counted proof](docs/exception-fields.md#holding-the-getter-result-across-a-clear)
+accounts for both drops. In [CPython's implementation](docs/cpython-exception-fields.md#a-nested-clear-with-a-suspended-exception),
+saving the pending exception can keep the same object alive until
+the caller restores it.
 
 [Palladium](docs/palladium.md) is an experimental runtime language that
 shares SnakeEyes' Iris ownership rules and size contract. Its typing
