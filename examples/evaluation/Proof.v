@@ -1,9 +1,16 @@
 From caesium Require Import proofmode.
-From SnakeEyes.Runtime Require Import Result Evaluation.
+From SnakeEyes.Runtime Require Import Result Errors Evaluation.
 Require SnakeEyes.Runtime.EvalStages SnakeEyes.Runtime.ExtendedStages SnakeEyes.Iris.ExtendedBinding.
 From SnakeEyes.Iris Require Import Contract Effects Evaluation.
 From SnakeEyes.CAPI Require Import Unary Binary Stack Forward Reference Exception ObjectCall Evaluation EvalBinding ExtendedBinding.
+From SnakeEyes.CAPI Require Import Errors OptionalObject StackArgs
+  OptionalBranches OnAbsent RequiredResult CheckedEvaluation.
 From SnakeEyes.Examples.Evaluation Require Import Code.
+
+Lemma checked_shape api probe report :
+  on_absent parameters_ex "result" (impl_client_checked_extended report probe api)
+    api probe report.
+Proof. unfold on_absent, branches, parameters_ex. check_local. Qed.
 
 Section Clients.
   Context `{!refinedcG Σ}.
@@ -39,13 +46,10 @@ Section Clients.
     compact_extended runtime receiver owned model condition client.
   Proof.
     iIntros "#Hfn #Hapi !>" (arg [env p] w Hv) "Harg Hw".
-    iDestruct "Harg" as "(%Hcounts & Harg)". destruct Hcounts as [Hargs [Hkws Hdefs]].
-    iPoseProof ("Hapi" $! arg (env,p) w with "[//] [Harg] Hw") as "Hcall"; first by iFrame.
-    iApply (wp_forward [("code", PtrOp); ("globals", PtrOp); ("locals", PtrOp);
-      ("args", PtrOp); ("nargs", IntOp i32); ("kws", PtrOp); ("nkws", IntOp i32);
-      ("defs", PtrOp); ("ndefs", IntOp i32); ("kwdefs", PtrOp); ("closure", PtrOp)]
-      client api (extended_values arg) with "Hfn Hcall");
-      [check_forwarder|unfold extended_values; check_arguments].
+    iDestruct (CheckedEvaluation.typed receiver arg (env,p) with "Harg") as "[%Htypes Harg]".
+    iPoseProof ("Hapi" $! arg (env,p) w with "[//] Harg Hw") as "Hcall".
+    iApply (wp_forward parameters_ex client api (extended_values arg) with "Hfn Hcall");
+      [unfold parameters_ex; check_forwarder|exact Htypes].
   Qed.
 
   Lemma wp_extended client api :
@@ -54,6 +58,34 @@ Section Clients.
   Proof.
     rewrite !extended_equiv. exact (wp_extended_dispatch (ExtendedStages.project m)
       (ExtendedBinding.condition m (max_int i32)) client api).
+  Qed.
+
+  Variable exception_type : W -> E -> loc.
+  Variable errors : error_model W O E.
+  Local Notation missing := (set_builtin errors NoMemory).
+
+  Lemma wp_checked_dispatch model condition client api probe report :
+    fntbl_entry client (impl_client_checked_extended report probe api) -∗
+    compact_extended runtime receiver owned (model : ExtendedStages.profile W A O E)
+      condition api -∗
+    occurred_spec runtime exception_type probe -∗ builtin_spec errors runtime NoMemory report -∗
+    test_objects owned -∗ test_indicator runtime exception_type -∗
+    compact_checked runtime receiver owned missing model condition client.
+  Proof.
+    rewrite no_memory_equiv.
+    apply (CheckedEvaluation.wp_dispatch runtime receiver owned exception_type missing model
+      condition (impl_client_checked_extended report probe api) client api probe report).
+    apply checked_shape.
+  Qed.
+
+  Lemma wp_checked_extended client api probe report :
+    fntbl_entry client (impl_client_checked_extended report probe api) -∗
+    extended_api m runtime receiver owned api -∗
+    occurred_spec runtime exception_type probe -∗ builtin_spec errors runtime NoMemory report -∗
+    test_objects owned -∗ test_indicator runtime exception_type -∗
+    checked_api runtime receiver owned missing m client.
+  Proof.
+    rewrite extended_equiv -CheckedEvaluation.projection. apply wp_checked_dispatch.
   Qed.
 
   Lemma wp_frame client api :

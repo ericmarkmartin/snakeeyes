@@ -4,6 +4,7 @@ From SnakeEyes.Runtime Require Import Result Effects EffectProgram Objects
   CacheProgram Ledger CacheLedger.
 From SnakeEyes.Iris Require Import Contract Effects Methods Ownership Loan Publication
   ObjectCall Realization CountedTransition RegisteredReply RegisteredResult PrivateReply.
+Require SnakeEyes.Iris.RegisteredOutcome.
 
 (* Lift a counted implementation to its public relation once. The same
    implementation gives an exact executable outcome when a deterministic
@@ -30,22 +31,14 @@ Section Call.
     operation -∗ borrow a -∗ state s rs None -∗
     run entry a (λ out, ∃ t, ⌜step a s out t⌝ ∗ borrow a ∗ result rs out t).
   Proof.
-    iIntros "#Hop Ha Hw".
-    iPoseProof ("Hop" $! a (s,rs) with "Ha Hw") as "H".
-    iApply (run_wand entry with "H"). iIntros (out) "H".
-    iDestruct "H" as ([t ts] Hcount) "[[Ha Hout] Hw]".
-    have Hstep := accounting a s rs out t ts.
-    rewrite right_id frame_register in Hstep. apply Hstep in Hcount as [Hcall ->].
-    iExists t. by iFrame.
+    exact (RegisteredOutcome.run_call γ pool η borrow Some hold step action entry
+      accounting a s rs).
   Qed.
 
   Lemma hide :
     operation -∗ loan_operation public borrow hold step entry.
   Proof.
-    iIntros "#Hop !>" (a s) "Ha Hw". iDestruct "Hw" as (rs) "Hw".
-    iPoseProof (run_call a s rs with "Hop Ha Hw") as "H".
-    iApply (run_wand entry with "H"). iIntros (out) "H".
-    iDestruct "H" as (t Hcall) "[Ha [Hout Hw]]". iExists t. by iFrame.
+    exact (RegisteredOutcome.hide γ pool η borrow Some hold step action entry accounting).
   Qed.
 
   Theorem publish {Hnd V K} receive (resolve : binding Σ Hnd A)
@@ -65,10 +58,7 @@ Section Call.
     realizable entry -> implements (step a) code -> code s = (out,next) ->
     operation -∗ borrow a -∗ state s rs None ==∗ borrow a ∗ result rs out next.
   Proof.
-    iIntros (Hreal Hcode Hanswer) "Hop Ha Hw".
-    iPoseProof (run_call a s rs with "Hop Ha Hw") as "H".
-    iMod (Hreal a _ with "H") as (r) "H".
-    iDestruct "H" as (last Hstep) "H".
-    apply Hcode in Hstep. rewrite Hanswer in Hstep. by destruct Hstep as [-> ->].
+    exact (RegisteredOutcome.execute γ pool η borrow Some hold step action entry
+      accounting a code s rs out next).
   Qed.
 End Call.

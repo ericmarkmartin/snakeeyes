@@ -6,6 +6,9 @@
 PyObject *client_extended(PyObject *, PyObject *, PyObject *,
                           PyObject *const *, int, PyObject *const *, int,
                           PyObject *const *, int, PyObject *, PyObject *);
+PyObject *client_checked_extended(PyObject *, PyObject *, PyObject *,
+                                  PyObject *const *, int, PyObject *const *, int,
+                                  PyObject *const *, int, PyObject *, PyObject *);
 PyObject *client_frame(PyFrameObject *);
 PyObject *client_frame_ex(PyFrameObject *, int);
 PyObject *client_resume(PyFrameObject *);
@@ -35,6 +38,19 @@ static PyObject *observe_frame(PyThreadState *tstate, struct _PyInterpreterFrame
     return flag ? PyErr_GetRaisedException() : Py_NewRef(Py_None);
 }
 
+/* A probe borrows the class. Taking the instance clears the
+   indicator and produces the single reference released here. */
+static int capture_once(PyObject *expected)
+{
+    if (PyErr_Occurred() != expected)
+        return 0;
+    PyObject *instance = PyErr_GetRaisedException();
+    int ok = !PyErr_Occurred() && instance &&
+             Py_IS_TYPE(instance, (PyTypeObject *)expected);
+    Py_XDECREF(instance);
+    return ok;
+}
+
 static int probe(void)
 {
     PyObject *code = Py_CompileString("1", "<probe>", Py_eval_input);
@@ -53,6 +69,27 @@ static int probe(void)
     PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &previous);
     if (!refused || result || PyErr_Occurred())
         return 2;
+
+    refused = 0;
+    PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &temporary);
+    result = client_checked_extended(code, globals, NULL, NULL, 0, kws, 1,
+                                     NULL, 0, NULL, NULL);
+    PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &previous);
+    if (!refused || result || !capture_once(PyExc_MemoryError))
+        return 6;
+
+    PyObject *target = PyRun_String("lambda key: key", Py_eval_input,
+                                    globals, globals);
+    if (!target)
+        return 7;
+    PyObject *repeated[] = {key, Py_None, key, Py_None};
+    result = client_checked_extended(PyFunction_GetCode(target), globals, NULL,
+                                     NULL, 0, repeated, 2, NULL, 0, NULL, NULL);
+    int rejected = !result && capture_once(PyExc_TypeError);
+    Py_XDECREF(result);
+    Py_DECREF(target);
+    if (!rejected)
+        return 8;
 
     PyFrameObject *frame = PyFrame_New(PyThreadState_Get(), (PyCodeObject *)code,
                                        globals, globals);

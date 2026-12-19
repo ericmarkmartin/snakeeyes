@@ -160,6 +160,23 @@ indicator through the exact lookup, allocation and cleanup steps. The
 callback relations respecting the stage contracts. It covers aliases
 among the caller, the temporaries and the result.
 
+[ExtendedProgram](../theories/Runtime/ExtendedProgram.v) runs this
+protocol with deterministic callbacks. Its
+[function implementation](../theories/Runtime/InvocationProgram.v)
+also supplies the ordinary profile, using the same constructor,
+interpreter and release service. `ordinary_run` shows the two programs
+agree on lookup followed by the simple invocation.
+
+The [Iris implementation](../theories/Iris/ExtendedProgram.v) uses a
+reserved object graph and exact external root counts. It checks every
+successful object and raised exception against that pool. The interpreter
+state records activation and allocator effects independently of the
+graph. [RegisteredOutcome](../theories/Iris/RegisteredOutcome.v)
+hides or exposes the external ledger for a chosen result convention.
+[RegisteredNullable](../theories/Iris/RegisteredNullable.v) discharges a
+returned reference exactly once, leaving the ledger and indicator alone
+for either null result.
+
 ## Keyword vector lifetime
 
 [ExtendedVector](../theories/Runtime/ExtendedVector.v) separates creating
@@ -209,6 +226,133 @@ actual callback outcome, even when the caller cannot predict whether an
 evaluator hook will succeed. Only a non-null return needs a new object
 reference.
 
+### One evaluator for both APIs
+
+[ExtendedSurface](../theories/Runtime/ExtendedSurface.v) installs a
+single callback program into a shared code evaluator. The surrounding
+interpreter provides the frame environment, dictionary, mapping, layout
+and closure facts. Resuming an existing frame still needs its own
+implementation. [ExtendedRefinement](../theories/Runtime/ExtendedRefinement.v)
+transports both protocols when individual services refine their contracts.
+
+The [Iris implementation](../theories/Iris/ExtendedSurface.v) publishes
+both entry points over the same registered graph. The extended input
+adapter can resolve the argument slots from abstract handles. The logical
+instance lends one root per slot and publishes a caller-owned result.
+The [C projection](../examples/evaluation/ExtendedSurface.v) proves
+`ordinary_equiv` with the previous ordinary evaluator and reuses its
+client proof. The [layout example](../theories/Runtime/ExtendedLayout.v)
+checks two code objects. One has three positional slots and a free variable.
+The other has no free variables. Omitting the required closure for the
+first code object fails the public entry condition.
+
+### Aliases and partial failure
+
+The [extended evaluator fixture](../theories/Runtime/ExtendedScene.v)
+uses a pool of reserved labels and a callback history. Ten
+[checked schedules](../theories/Runtime/ExtendedTrace.v) cover direct
+invocation, keyword calls, tuple and function construction failures,
+lookup failure, allocation failure, duplicate names and an evaluator
+exception. Preparation checks the supplied name vector for repeats.
+A duplicate skips dispatch, releases the function and names while
+storage remains live, frees that storage, and releases defaults last.
+All three releases observe the argument error.
+
+[ExtendedInputs](../theories/Iris/ExtendedInputs.v) supplies one root per
+populated argument slot, preserving duplicates. This is one choice of
+caller resources. Other bindings can lend the same object repeatedly.
+One label occurs in a positional argument, two keyword values and two
+defaults. In [the generated client proof](../examples/evaluation/Failure.v),
+`wp_duplicate_five` recovers all five ordinary roots at the API exit,
+with a null result and pending error. `wp_no_storage` also returns null
+and leaves a clear indicator. A successful alias return adds a sixth
+root. A separate callback returns the defaults tuple itself, so one root
+survives the runtime's release of that temporary. The
+[graph run](../theories/Iris/ExtendedRun.v) also discharges the caller's
+result reference.
+
+The native test checks the repeated-value case on the pinned runtime.
+It compares reference counts after leaving the exception handler and
+collecting any retained traceback. Internal references from traceback
+frames can outlive an API call. The graph fixture counts external roots
+and the separate indicator. It leaves any internal traceback edges to
+the supplied interpreter.
+
+### Resolving the actual argument arrays
+
+[ExtendedArguments](../theories/Runtime/ExtendedArguments.v) proves the
+inverse of the interleaved keyword representation. An odd number of
+cells cannot decode to a list of pairs. Equal names remain separate
+entries in their original order. [ExtendedLoans](../theories/Iris/ExtendedLoans.v)
+packs the three arrays and five individual handles using the same
+loan protocol. It accepts independent handle representations, including
+two different handles for the same object.
+
+The [C adapter](../theories/CAPI/ExtendedLoans.v) uses the signed counts
+to read the positionals, twice the keyword count and the defaults.
+[ArrayLoan](../theories/CAPI/ArrayLoan.v) proves these accesses with
+Caesium pointer loads. An empty array needs no load. The proof restores
+the original words and their fractional memory permissions while
+returning the resources for the objects in those cells. A runtime can
+mutate those objects in the meantime.
+
+[ExtendedTable](../theories/CAPI/ExtendedTable.v) supplies logical
+handle resolution, an executable graph service and pointer publication.
+[ArrayDispatch](../examples/evaluation/ArrayDispatch.v) proves each
+fixture outcome using this composition. Running the generated C client
+with these services also needs a proof that the foreign entry realizes
+the assembly at admissible calls, the exception functions meet their
+contracts, and pointers can be tested. The handle table alone supplies
+no memory permissions.
+
+### One loan for repeated slots
+
+A caller can protect one occurrence of each object and mention it in
+several positions. [ExtendedCoverage](../theories/Iris/ExtendedCoverage.v)
+records an ordered list of protected occurrences alongside the runtime.
+Each slot must identify an object in that list. Membership is reusable.
+The underlying ownership remains linear until all callbacks and cleanup
+have finished.
+
+[ExtendedShared](../theories/Iris/ExtendedShared.v) proves that retaining
+one root for each distinct identity gives the same callee outcome while
+changing the initial ledger. The [C binding](../theories/CAPI/ExtendedCoverage.v)
+separates the [argument words](../theories/CAPI/ExtendedLayout.v) from
+these roots. Its [generated client proof](../examples/evaluation/Shared.v)
+passes the same object through five slots with one initial reference.
+Returning the object adds one separate reference. Rejecting a duplicate
+key leaves the value and the key with one reference each.
+
+### Overlapping arrays and writes after a call
+
+The public array predicate hides its positive read fraction. A caller
+that plans to update the cells needs to recover a full permission.
+[ExtendedFraction](../theories/CAPI/ExtendedFraction.v) remembers one
+fraction for each of the positional, keyword and default arrays.
+[ExtendedStorage](../theories/CAPI/ExtendedStorage.v) proves this stronger
+contract for the same adapter and derives the earlier service link by
+forgetting the fractions. The implementing entry must support each
+admissible split. [ExtendedCheck](../theories/CAPI/ExtendedCheck.v) keeps
+all three permissions through the exception check and any report.
+
+In [Prefix](../examples/evaluation/Prefix.v), the single positional
+argument uses the first cell of the two defaults. Splitting the storage
+lends half of the first cell for that argument and half of the entire
+array for the defaults. The caller keeps the remaining half of the
+second cell. [ArrayFraction](../theories/CAPI/ArrayFraction.v) proves
+that all three pieces recombine exactly. This accounting is independent
+of the number of protected object references.
+
+`wp_rejected_then_store` starts with both keyword names protected. On
+duplicate rejection, the client returns null with the arity exception
+pending. Recovering full permissions lets the caller write the other
+name into the third keyword cell. The proof treats that store as a
+subsequent statement. Before making another call the caller still needs
+to handle the pending exception. The native test exercises both entry
+points with overlapping arrays, catches a duplicate error, updates that
+cell and checks body failure and successful alias return. It verifies
+the original pointer words and reference counts after each call.
+
 ## Null without an exception
 
 In the pinned CPython 3.13.15 `Python/ceval.c`, the keyword branch of
@@ -220,9 +364,112 @@ failed allocation with nonempty keywords. `wp_positional` recovers the
 usual strong-result-or-exception rule when there are no keywords.
 
 This behavior is specific to the pinned implementation. The optional
-`examples/evaluation/probe.c` wraps the Mem-domain allocator for one call
-in a fresh interpreter, declines the single-pointer allocation, then
-restores the allocator and checks both the result and the indicator.
+`examples/evaluation/probe.c` wraps the Mem-domain allocator in a fresh
+interpreter. For each client it refuses the single-pointer allocation,
+restores the allocator, and checks the result and the indicator.
+
+### A client that requires an exception
+
+`client_checked_extended` calls `PyEval_EvalCodeEx` once. On success it
+returns that same reference. On a null result it calls `PyErr_Occurred`
+and preserves any pending exception. Only a null result with a clear
+indicator calls `PyErr_NoMemory`. The probe observes `MemoryError` for
+this checked call. The ordinary native suite also checks the identity of
+a previously raised exception and the lifetime of the aliased arguments.
+
+[RequiredResult](../theories/Runtime/RequiredResult.v) proves when a
+nullable operation keeps its original result and when it delegates to
+an error reporter. The [Iris rule](../theories/Iris/RequiredResult.v)
+checks both pointer tests and the indicator loan, with separate bindings
+for the original operation, probe and reporter. The
+[C rule](../theories/CAPI/RequiredResult.v) uses the same
+[stack and branch proofs](../theories/CAPI/OptionalBranches.v) as
+status-returning wrappers. It accounts for the saved return value and
+all eleven arguments of this call.
+
+The [client proof](../examples/evaluation/Checked.v) applies that rule
+to the shared evaluator. In the allocation-failure schedule the reporter
+starts *after* releasing the names tuple and the defaults tuple. It sees
+any changes made by their finalizers. The general
+[`PyErr_NoMemory` contract](../theories/Runtime/Errors.v) also admits an
+exception while constructing the diagnostic. The proof therefore returns
+the actual pending exception and the reporter's final state.
+
+### Accounting for the reporter
+
+[RequiredLedger](../theories/Runtime/RequiredLedger.v) shows that a
+reporter preserving the ordinary root multiset leaves the caller with
+exactly the occurrences it would get from the original operation. On a
+clear miss the new exception occupies the indicator.
+[RequiredLogical](../theories/Iris/RequiredLogical.v) publishes the
+optional result, tests it, probes the indicator on null, and calls the
+reporter only on a clear miss. [RegisteredRequired](../theories/Iris/RegisteredRequired.v)
+runs the same protocol over counted object storage.
+
+[CheckedProgram](../theories/Iris/CheckedProgram.v) instantiates this
+wrapper with the extended evaluator. The
+[fixture](../theories/Runtime/CheckedTrace.v) selects a preallocated
+error for each failed reservation. The [counted C client](../examples/evaluation/CheckedLedger.v)
+assumes this stronger service contract. Its `wp_failed_graph` proof
+instantiates the runtime resource itself with the graph. The five
+occurrences of the aliased value remain with the caller. The indicator
+owns the only occurrence of the error. A separate
+[Iris execution](../theories/Iris/CheckedExample.v) constructs and runs
+the logical services. A concrete interpreter must still verify the C
+entries and their pointer representation.
+
+### Observing the class and taking the instance
+
+[EvaluationErrors](../theories/Runtime/EvaluationErrors.v) gives the
+allocation, argument, body, lookup and construction errors distinct
+classes in a finite heap. [ExtendedPool](../theories/Iris/ExtendedPool.v)
+proves that the callbacks remain supported when all their reserved
+identities survive this change. The heap is closed. Its five classes
+model identity and the class edges needed by these services.
+
+[RegisteredProbe](../theories/Iris/RegisteredProbe.v) reads the pending
+instance from the callback state and its class from the object heap.
+Both reads restore the original state and multiset. Taking the exception
+moves that instance from the indicator to the ordinary ledger. The next
+probe observes a clear indicator. [ExtendedDiagnostics](../theories/Iris/ExtendedDiagnostics.v)
+executes this sequence for the allocation miss and duplicate-name error.
+Each case starts from the protected argument list and reaches its own
+class and instance.
+
+The [foreign link](../theories/CAPI/ProbeLink.v) connects each logical
+read, report or transfer to the corresponding C call and supplies any
+required pointer test. [ExtendedReporter](../theories/CAPI/ExtendedReporter.v)
+uses these links to prove the checked client's postcondition. The
+[caller proof](../examples/evaluation/Reporter.v) then invokes
+`PyErr_Occurred`, `PyErr_GetRaisedException` and `PyErr_Occurred`
+again. Those three later calls appear in the postcondition, outside
+the generated client. Only the getter returns an owned reference.
+The CPython probe checks the class, exact instance type and clear
+indicator after both a forced allocation miss and duplicate rejection.
+
+### Taking the exception and closing the last reference
+
+[CaptureSweep](../theories/Iris/CaptureSweep.v) proves that transferring
+the pending exception to a caller reference leaves the reachable objects
+unchanged. A sweep just before the transfer and a sweep just after it
+produce the same postcondition. After capture, either outcome holds one
+caller reference. Dropping it allows another sweep with just the previous
+roots and a clear indicator.
+
+The [example](../theories/Iris/CheckedSweep.v) separates a value still
+present in the argument arrays from a temporary returned as the only
+reference to the defaults tuple. It also checks the difference between
+a single captured error and one protected by a separate reserve root.
+These are reachability statements about the fixture. A runtime with
+traceback edges, active interpreter reserves or other internal roots
+must account for them in its own graph.
+
+[CountedReply](../theories/CAPI/CountedReply.v) splits the graph
+occurrence from the C address and permission to test it. The
+[client continuation](../examples/evaluation/CheckedGraph.v) uses the
+graph in the API postcondition to justify a later transfer and sweep.
+The C client itself leaves errors pending. The logical continuation
+carries no authority to dereference a pointer after retirement.
 
 ## Evaluating an existing frame
 

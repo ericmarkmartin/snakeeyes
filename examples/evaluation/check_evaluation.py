@@ -24,6 +24,8 @@ capture = bind("client_capture", obj, obj)
 extended = bind("client_extended", obj, obj, nullable, array, c.c_int, array,
                 c.c_int, array, c.c_int, nullable, nullable)
 
+checked = bind("client_checked_extended", *extended.argtypes)
+
 code = compile("result = x + y", "<eval>", "exec")
 scope = {"x": 40, "y": 2}
 local = {"x": 17}
@@ -76,13 +78,13 @@ def packed(values):
     return (obj * len(values))(*values) if values else None
 
 
-def call(fn, args=(), keywords=(), defs=(), kwdefs=None):
+def call(fn, args=(), keywords=(), defs=(), kwdefs=None, *, api=extended):
     pairs = [x for pair in keywords for x in pair]
     cells = fn.__closure__
-    return extended(fn.__code__, fn.__globals__, None, packed(args), len(args),
-                    packed(pairs), len(keywords), packed(defs), len(defs),
-                    None if kwdefs is None else id(kwdefs),
-                    None if cells is None else id(cells))
+    return api(fn.__code__, fn.__globals__, None, packed(args), len(args),
+               packed(pairs), len(keywords), packed(defs), len(defs),
+               None if kwdefs is None else id(kwdefs),
+               None if cells is None else id(cells))
 
 
 def factory(marker):
@@ -155,3 +157,118 @@ except TypeError as error:
     assert "required" in str(error)
 else:
     raise AssertionError("missing positional argument accepted")
+
+
+# One object occurs in a positional slot, both keywords and both
+# positional defaults. The closure and keyword defaults are independent.
+def alias_target(control):
+    def select(a, b, c, *, left, right):
+        assert a is b is c is left is right
+        if control[0]:
+            raise RuntimeError("body")
+        return c
+
+    return select
+
+
+def check_aliases(api):
+    control = [False]
+    function = alias_target(control)
+    value = Marker()
+    witness = weakref.ref(value)
+
+    def invoke(second):
+        return call(function, (value,), [("left", value), (second, value)],
+                    (value, value), {}, api=api)
+
+    original = sys.getrefcount(value)
+    for key, error in (("left", TypeError), ("right", RuntimeError)):
+        control[0] = error is RuntimeError
+        try:
+            invoke(key)
+        except error as caught:
+            if error is TypeError:
+                assert "multiple values" in str(caught)
+            else:
+                assert str(caught) == "body"
+        else:
+            raise AssertionError("expected extended evaluation to raise")
+        gc.collect()
+        assert sys.getrefcount(value) == original
+
+    control[0] = False
+    result = invoke("right")
+    assert result is value
+    assert sys.getrefcount(value) == original + 1
+    del value
+    assert witness() is result
+    del result
+    gc.collect()
+    assert witness() is None
+
+
+check_aliases(extended)
+check_aliases(checked)
+
+# The indicator already set by the evaluator takes priority over any
+# allocation diagnostic. The exact exception instance must survive.
+try:
+    call(fail, api=checked)
+except RuntimeError as error:
+    assert error is failure
+else:
+    raise AssertionError("checked evaluation lost the original exception")
+
+# The positional array borrows the first cell of the defaults array.
+# Raw address words do not retain extra Python references. Locals keep
+# the backing objects alive through all calls and final observations.
+def check_shared_storage(api):
+    control = [False]
+    fn = alias_target(control)
+    value = Marker()
+    witness = weakref.ref(value)
+    original = sys.getrefcount(value)
+    left, right = "left", "right"
+    defaults = (c.c_void_p * 2)(id(value), id(value))
+    keywords = (c.c_void_p * 4)(id(left), id(value), id(left), id(value))
+    args = c.cast(defaults, array)
+    kws = c.cast(keywords, array)
+    kwdefs = {}
+    assert sys.getrefcount(value) == original
+
+    def invoke():
+        return api(fn.__code__, fn.__globals__, None, args, 1, kws, 2,
+                   args, 2, id(kwdefs), id(fn.__closure__))
+
+    for name, error in ((left, TypeError), (right, RuntimeError)):
+        control[0] = error is RuntimeError
+        keywords[2] = id(name)
+        try:
+            invoke()
+        except error as caught:
+            if error is TypeError:
+                assert "multiple values" in str(caught)
+            else:
+                assert str(caught) == "body"
+        else:
+            raise AssertionError("expected rejection in shared storage")
+        gc.collect()
+        assert sys.getrefcount(value) == original
+        assert defaults[:] == [id(value)] * 2
+        assert keywords[:] == [id(left), id(value), id(name), id(value)]
+
+    control[0] = False
+    result = invoke()
+    assert result is value
+    assert sys.getrefcount(value) == original + 1
+    assert defaults[:] == [id(value)] * 2
+    assert keywords[:] == [id(left), id(value), id(right), id(value)]
+    del args, kws, keywords, defaults, value
+    assert witness() is result
+    del result
+    gc.collect()
+    assert witness() is None
+
+
+check_shared_storage(extended)
+check_shared_storage(checked)

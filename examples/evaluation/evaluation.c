@@ -43,3 +43,19 @@ PyObject *client_capture(PyObject *code, PyObject *globals)
         return result;
     return PyErr_GetRaisedException();
 }
+
+/* Preserve evaluator exceptions and report the allocation miss which
+   otherwise returns NULL with no exception on the pinned runtime. */
+PyObject *client_checked_extended(
+    PyObject *code, PyObject *globals, PyObject *locals,
+    PyObject *const *args, int nargs, PyObject *const *kws, int nkws,
+    PyObject *const *defs, int ndefs, PyObject *kwdefs, PyObject *closure)
+{
+    PyObject *result = PyEval_EvalCodeEx(code, globals, locals, args, nargs, kws,
+                                         nkws, defs, ndefs, kwdefs, closure);
+    if (result)
+        return result;
+    if (PyErr_Occurred())
+        return result;
+    return PyErr_NoMemory();
+}

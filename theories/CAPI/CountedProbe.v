@@ -5,6 +5,7 @@ From SnakeEyes.Iris Require Import Contract Ownership Indicator OptionalObject G
   CountedGraph CountedProbe.
 From SnakeEyes.CAPI Require Import Binding Exception OptionalObject HandleTable HandleDrop
   RootPointer.
+Require SnakeEyes.CAPI.ProbeLink.
 
 Section Probe.
   Context `{Countable Id, !refinedcG Σ, !objectsG Σ Id, !ghost_varG Σ (option Id)}.
@@ -14,11 +15,7 @@ Section Probe.
   Local Notation ptr := (address tab).
   Local Notation entry := (graph_occurred γ ρ).
 
-  (* A borrowed exception class gives a client permission to test
-     the returned pointer. The indicator retains the exception root. *)
-  Definition probes (fn : loc) : iProp Σ :=
-    (□ ∀ Φ, run entry tt Φ -∗ WP Call (Val fn) [] {{ v,
-       ∃ key, ⌜val_to_loc v = Some (location tab key)⌝ ∗ checked v ∗ Φ key }})%I.
+  Definition probes := ProbeLink.returns tab entry.
 
   Context {W : Type}.
   Section Abstract.
@@ -31,26 +28,12 @@ Section Probe.
     probes fn -∗ runtime w err -∗
     WP Call (Val fn) [] {{ v,
       ⌜indicator_value class_at w err v⌝ ∗ pointer_test v (present err) ∗ runtime w err }}.
-  Proof.
-    iIntros "#Hread #Hprobe Hw".
-    iPoseProof ("Hread" with "Hw") as "H".
-    iApply (wp_wand with "(Hprobe H)"). iIntros (v) "H".
-    iDestruct "H" as (key Hv) "(Ht & %He & $)".
-    unfold observed in He. subst key.
-    destruct err as [e|].
-    - have Hnz := nonnull tab (kind w e).
-      iSplit; first done. iExists (class_at w e). iSplit; first done. by iApply "Ht".
-    - iSplit; first done. iExists NULL_loc. iSplit; first done. iApply wp_if_precond_null.
-  Qed.
+  Proof. exact (ProbeLink.wp_probe tab entry runtime kind fn w err). Qed.
 
   Theorem occurred_api fn :
     Iris.Indicator.occurred_spec runtime kind (@eq (option Id)) entry -∗
     probes fn -∗ occurred_spec runtime class_at fn.
-  Proof.
-    iIntros "#Hread #Hprobe !>" (w err) "Hw".
-    iPoseProof (wp_probe fn w err with "Hread Hprobe Hw") as "H".
-    iApply (wp_wand with "H"). by iIntros (v) "($ & _ & $)".
-  Qed.
+  Proof. exact (ProbeLink.occurred_api tab entry runtime kind fn). Qed.
 
   End Abstract.
 
@@ -70,9 +53,7 @@ Section Probe.
   Lemma counted_branch fn :
     probes fn -∗ indicator_spec state pointer_test (indicator_entry fn).
   Proof.
-    iIntros "#Hprobe !>" (w err) "Hw".
-    iPoseProof (wp_probe state kind_at fn w err with "[] Hprobe Hw") as "H".
-    - iApply counted_occurred.
-    - iApply (wp_wand with "H"). by iIntros (v) "(_ & $ & $)".
+    iIntros "H". iApply (ProbeLink.branch tab entry state kind_at fn with "[] H").
+    iApply counted_occurred.
   Qed.
 End Probe.
