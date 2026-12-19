@@ -999,6 +999,7 @@ theories/Iris/Argument.v
 theories/Iris/ArgumentAliases.v
 theories/Iris/ArgumentBorrow.v
 theories/Iris/ArgumentCursor.v
+theories/Iris/ArgumentCycle.v
 theories/Iris/ArgumentDisposal.v
 theories/Iris/ArgumentExample.v
 theories/Iris/ArgumentHold.v
@@ -1006,6 +1007,7 @@ theories/Iris/ArgumentList.v
 theories/Iris/ArgumentOrder.v
 theories/Iris/ArgumentProtocol.v
 theories/Iris/ArgumentReader.v
+theories/Iris/ArgumentRescue.v
 theories/Iris/ArgumentRetention.v
 theories/Iris/ArgumentServices.v
 theories/Iris/ArgumentSlots.v
@@ -1847,6 +1849,7 @@ theories/Iris/RequiredObject.v
 theories/Iris/RequiredRead.v
 theories/Iris/RequiredResult.v
 theories/Iris/RequiredSample.v
+theories/Iris/RescueClient.v
 theories/Iris/RescueEviction.v
 theories/Iris/RescueReady.v
 theories/Iris/ResolvedDispatch.v

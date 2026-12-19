@@ -170,3 +170,26 @@ on return. These observations concern a GC-capable object with a
 finalizer. The two paths also change when the client sees the spare.
 With a self-edge, both calls return the replacement before the first
 explicit collection.
+
+### A cycle created by a direct callback
+
+[The rescue proof](../theories/Iris/ArgumentRescue.v) uses a single
+finalizer registry. It takes a temporary root on entry, runs the nested
+argument getter and setter, then publishes an independent occurrence
+of the payload into the exception's context. On return, it marks the
+payload finalized and relinquishes the temporary protection. The
+additional context edge blocks the immediate retirement rule.
+
+[Both call orders](../theories/Iris/RescueClient.v) recover a strong
+result. The late getter reads the updated graph. [The continuation
+proof](../theories/Iris/ArgumentCycle.v) checks two outcomes after
+returning that result. As long as the caller still holds the exception,
+collection preserves the payload. Clearing the context then retires
+the payload and preserves both references to the spare tuple.
+Alternatively, dropping the exception leaves an unreachable pair.
+Exactly those two records are swept. In either case the persistent
+finalization mark prevents a second invocation within the registry.
+
+These proofs model graph updates for the direct callback. The flag
+timing comparison and the native self-cycle case also exercise the
+cyclic entry path.
