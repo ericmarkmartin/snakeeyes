@@ -85,6 +85,39 @@ self-assignment, a self cycle and a traceback frame that points back to
 the receiver. A getter reference keeps that last cycle alive across
 collection until the caller releases it.
 
+### A finalizer with a saved exception
+
+The [bounded finalizer](../theories/Runtime/ContextActions.v) runs when
+the displaced exception is the designated hook and loses its last
+strong reference. The check uses the graph **after** publishing the new
+context. An incoming edge, a remaining caller reference or the pending
+indicator prevents this immediate call. In particular, assigning a
+getter result back to the same field leaves an edge to its target.
+
+[RegisteredPut](../theories/Iris/RegisteredPut.v) proves the transfer
+underlying `PyErr_SetRaisedException`. The previous indicator becomes an
+ordinary reference while the inserted one goes into the indicator.
+The release of the old exception then sees the new indicator. Restoring
+into a clear indicator after [taking](../theories/Iris/RegisteredTake.v)
+the previous exception needs no callback.
+
+In CPython 3.13.15, `slot_tp_finalize` in `Objects/typeobject.c` takes
+the raised exception before looking up and calling `__del__`, then
+puts it back. The [save and restore rule](../theories/Iris/ContextRelease.v)
+allows the callback to alter the graph between these transfers.
+The [body](../theories/Iris/ContextActions.v) runs the getter, records its
+result with a clear indicator, clears the field, and releases the getter
+reference. Clearing releases a different occurrence of the same object.
+The outer release happens after restoration.
+
+The [dispatch proof](../theories/Iris/ContextHook.v) supplies an exact
+ledger and history, proves the public field specifications after hiding
+the ledger, and realizes the bindings as Iris updates. This is a model
+of a single successful finalizer, with quiet nested drops. A raising
+finalizer would have to report or handle its error before restoring.
+Resurrection, other nested finalizers and physical deallocation remain
+outside this profile. Tracing can retire unreachable records separately.
+
 ## Unicode exceptions
 
 The [Unicode error rules](../theories/Runtime/UnicodeErrors.v) cover all

@@ -339,6 +339,7 @@ theories/Runtime/ContainerAllocation.v
 theories/Runtime/ContainerPlan.v
 theories/Runtime/ContainerSize.v
 theories/Runtime/ContainsOverride.v
+theories/Runtime/ContextActions.v
 theories/Runtime/ContextEdge.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
@@ -1158,12 +1159,15 @@ theories/Iris/Consumption.v
 theories/Iris/ContainerAllocation.v
 theories/Iris/ContainerPlan.v
 theories/Iris/ContainerSize.v
+theories/Iris/ContextActions.v
 theories/Iris/ContextEdge.v
 theories/Iris/ContextField.v
 theories/Iris/ContextFrames.v
+theories/Iris/ContextHook.v
 theories/Iris/ContextHooks.v
 theories/Iris/ContextManager.v
 theories/Iris/ContextRealization.v
+theories/Iris/ContextRelease.v
 theories/Iris/ContextScope.v
 theories/Iris/Contract.v
 theories/Iris/Conversion.v
@@ -1727,6 +1731,7 @@ theories/Iris/Raise.v
 theories/Iris/Realization.v
 theories/Iris/RealizeBind.v
 theories/Iris/RealizeBuild.v
+theories/Iris/RealizeCalls.v
 theories/Iris/RealizeEffects.v
 theories/Iris/RealizeFilter.v
 theories/Iris/RealizeHint.v
@@ -1761,6 +1766,7 @@ theories/Iris/RegisteredNullable.v
 theories/Iris/RegisteredOutcome.v
 theories/Iris/RegisteredProbe.v
 theories/Iris/RegisteredProjection.v
+theories/Iris/RegisteredPut.v
 theories/Iris/RegisteredReload.v
 theories/Iris/RegisteredRemoval.v
 theories/Iris/RegisteredReply.v
