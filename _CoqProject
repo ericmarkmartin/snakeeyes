@@ -3734,8 +3734,10 @@ examples/c_functions/PresenceRelay.v
 examples/c_functions/PresenceRelayExceptions.v
 examples/c_functions/PresenceRerouteClient.v
 examples/c_functions/PresenceRootCount.v
+examples/c_functions/PresenceRoutes.v
 examples/c_functions/PresenceServices.v
 examples/c_functions/PresenceSlot.v
+examples/c_functions/PresenceSlotBound.v
 examples/c_functions/PresenceSlotClient.v
 examples/c_functions/PresenceSlotName.v
 examples/c_functions/PresenceSlotProgram.v
@@ -6556,6 +6558,16 @@ implementations/cpython/ExceptionTraceCheck.v
 implementations/cpython/ExceptionTraceEntry.v
 implementations/cpython/ObjectTypeShare.v
 implementations/cpython/HeaderTests.v
+implementations/cpython/BoundVectorLoan.v
+implementations/cpython/BoundArguments.v
+implementations/cpython/BoundCallFrame.v
+implementations/cpython/BoundVector.v
+implementations/cpython/BoundCall.v
+implementations/cpython/BoundPublic.v
+implementations/cpython/BoundEntry.v
+implementations/cpython/BoundCallbacks.v
+implementations/cpython/BoundClients.v
+implementations/cpython/BoundServices.v
 implementations/cpython/PackedCallCode.v
 implementations/cpython/VectorImage.v
 implementations/cpython/VectorProbe.v
