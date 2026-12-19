@@ -1,0 +1,94 @@
+# Releasing the old arguments through CPython
+
+[The two Limited API clients](../examples/argument_swap/argument_swap.c)
+take a strong reference to the current exception arguments and install
+another tuple. One samples the new field before dropping the saved
+reference. The other samples it afterward. The [contract
+example](argument-swap.md) explains the observable difference.
+
+[`wp_argument_swap`](../implementations/cpython/ArgumentClients.v)
+links the same generated C clients to CPython 3.13.15's field accessors
+and reference operations. Its instance has a clear pending indicator.
+The old tuple contains one or two occurrences of a payload, with no
+independent owner of that tuple or payload. The caller owns the
+exception, the new tuple and a spare. During destruction of the payload
+the field changes to the spare.
+
+| Getter placement | Strong result | Final field |
+| --- | --- | --- |
+| Before the explicit release | New tuple | Spare |
+| After the explicit release | Spare | Spare |
+
+The postcondition accounts for the independent result root, retirement
+of both the old tuple and its payload, the field pointer and the updated
+physical counts. A tuple returned to the free list is logically dead
+even though the memory remains allocated.
+
+## Physical counts
+
+The [exact witness](../implementations/cpython/ExactCounts.v) represents
+an ordinary object's count as its external references, incoming graph
+edges and registered roots. Each occurrence contributes separately.
+The roots include a pending exception when present. Fixed objects have
+a saturated low word. `exact_weaken` recovers the [ordinary count
+invariant](reference-counts.md) for a live graph with positive represented
+counts. The ordinary invariant also allows a previously saturated count
+to stay saturated. That weaker fact alone cannot imply destruction.
+
+[Retain and release](../implementations/cpython/ExactCountUpdate.v)
+check room in the low word and the sign-bit threshold as appropriate.
+[The last-drop rule](../implementations/cpython/ExactLast.v) needs zero
+external references, no remaining registered occurrence, no incoming
+edge and a nonfixed object. Its continuation owns the full eight-byte
+count at zero plus all other represented counts. A logical occurrence
+authorizes the transition to a retired object. It cannot be used to
+obtain the old physical count back.
+
+[The concrete fixture](../implementations/cpython/ArgumentDropPlan.v)
+sets the external contribution to zero. It represents static class
+edges by one saturated graph identity, mapped to the tuple type for
+the physical tuple check. The singleton is also saturated. The payload's
+actual type pointer and destructor slot are supplied separately. This
+projection tracks reference traffic without asserting a physical type
+mapping for every record.
+
+## From the setter to the cache
+
+1. [The getter and setter](../implementations/cpython/ExceptionExactFields.v)
+   retain the borrowed replacement, exchange the stored edge for the
+   old one, then release the old field reference. The saved getter
+   reference prevents this internal drop from retiring the old tuple.
+2. [The client's explicit release](../implementations/cpython/TupleDropDispatch.v)
+   uses `Py_DecRef`, `Py_XDECREF`, the [checked sign-bit
+   specialization](reference-counts.md) of the decrement path,
+   `_Py_Dealloc` with tracing disabled, and the tuple's destructor slot.
+   [Detaching the tuple](../implementations/cpython/TupleDetach.v)
+   transfers every slot to a temporary root without writing any element
+   count.
+3. [The destructor](../implementations/cpython/TupleDropCache.v)
+   untracks the tuple and releases the slots in reverse order.
+   [The two-slot run](../implementations/cpython/ArgumentDropQueue.v)
+   first decrements the shared payload from two to one. Both runs reach
+   the same last drop, with the new field visible and the old tuple
+   absent from the live heap.
+4. [Payload dispatch](../implementations/cpython/ArgumentPayload.v)
+   reads the payload's type and calls its destructor. The
+   `payload_destructor` premise supplies that type-specific code's
+   behavior, including the reentrant update, payload retirement and
+   resources returned to its caller. It receives the reduced thread
+   budget and unlinked GC chain. A destructor that resurrects the object
+   or leaves another field value requires a different premise.
+5. [The return path](../implementations/cpython/ArgumentRelease.v)
+   checks the free-list state **after** the callback. The proof permits
+   any previous head and any occupancy below 2,000 at that point.
+   The returned bucket grows by one, the old tuple becomes its head
+   and the block stores the previous head.
+
+The reusable [small-tuple path](cpython-tuple.md) requires an exact
+tuple with 1–20 slots, the appropriate GC predecessor and successor,
+an initial remaining C recursion budget above 50, and no queued
+deallocation on the checked return. Its theorem assumes the
+corresponding thread, interpreter, function-table and heap resources.
+The example specializes this path to one or two slots. Cache exhaustion,
+deferred destruction, active tracing and arbitrary finalizers remain
+separate cases.
