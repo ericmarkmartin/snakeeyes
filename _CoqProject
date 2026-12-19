@@ -316,6 +316,7 @@ theories/Runtime/CodecRegistry.v
 theories/Runtime/Codecs.v
 theories/Runtime/Collection.v
 theories/Runtime/Collections.v
+theories/Runtime/CollectorPass.v
 theories/Runtime/CollisionCount.v
 theories/Runtime/CollisionFactory.v
 theories/Runtime/CollisionTrace.v
@@ -832,6 +833,7 @@ theories/Runtime/RequiredResult.v
 theories/Runtime/RequiredSample.v
 theories/Runtime/RescueEviction.v
 theories/Runtime/RescueGraph.v
+theories/Runtime/RescuePass.v
 theories/Runtime/ResolvedTruth.v
 theories/Runtime/Result.v
 theories/Runtime/ResultCheck.v
@@ -1167,6 +1169,7 @@ theories/Iris/Codecs.v
 theories/Iris/Collection.v
 theories/Iris/CollectionCall.v
 theories/Iris/Collections.v
+theories/Iris/CollectorPass.v
 theories/Iris/CollisionExample.v
 theories/Iris/CollisionFactory.v
 theories/Iris/CollisionRun.v
@@ -1859,7 +1862,9 @@ theories/Iris/RequiredResult.v
 theories/Iris/RequiredSample.v
 theories/Iris/RescueClient.v
 theories/Iris/RescueEviction.v
+theories/Iris/RescuePass.v
 theories/Iris/RescueReady.v
+theories/Iris/RescueTrace.v
 theories/Iris/ResolvedDispatch.v
 theories/Iris/ResolvedExample.v
 theories/Iris/ResolvedTruth.v
@@ -3985,6 +3990,7 @@ examples/frame_scopes/Proof.v
 examples/frozen_imports/Code.v
 examples/frozen_imports/Proof.v
 examples/gc/Code.v
+examples/gc/CollectExact.v
 examples/gc/FinalizerRead.v
 examples/gc/Proof.v
 examples/gilstate/Code.v
@@ -6711,3 +6717,4 @@ implementations/cpython/StackUnpackMask.v
 implementations/cpython/StackUnpackSpace.v
 implementations/cpython/StackUnpackStart.v
 implementations/cpython/TuplePut.v
+implementations/cpython/GCRescuePass.v

@@ -80,3 +80,42 @@ The native check reads both flags inside a resurrecting exception's
 observes an unset flag. A self-edge delays entry to cyclic collection,
 where the flag is already set. See the [argument replacement
 example](argument-swap.md) for the observable effect on field reads.
+
+## When a completed collection has an exact result
+
+[A completed pass](../theories/Runtime/CollectorPass.v) makes it
+possible to prove an exact count from the public collection relation.
+Every allowed pass that reaches a state ready to sweep must agree on
+the graph and roots at that point. The count follows from tracing
+those roots. The [exception fixture](../theories/Runtime/RescuePass.v)
+proves this agreement even though collection can call user code.
+
+| Before an enabled idle call | Required action | Reclaimed in this graph | After |
+| --- | --- | --- | --- |
+| Unreachable payload with a self-edge | Run the rescue method | 0 | Held as context |
+| Held as context | Keep the reachable payload | 0 | Held as context |
+| Context cleared, self-edge left | Sweep without another callback | 1 | Retired |
+| Already retired | Preserve the survivors | 0 | Retired |
+
+Only the first row requires a method. Its unmarked payload is
+unreachable, so the empty pass fails the readiness check. The method
+installs the context edge. By the time reachability is checked again,
+the payload is reachable and no record can be collected. The counts
+exclude all objects outside this model.
+
+The [Iris binding](../theories/Iris/CollectorPass.v) frames the
+indicator and control resources across an indexed update. Its
+[realization](../theories/Iris/RescuePass.v) covers all four rows and
+the idle cases. In [the pending-owner
+proof](../theories/Iris/RescueTrace.v) the indicator owns the single
+caller reference to the owner. Taking it temporarily permits the
+context clear, after which the original reference returns to the
+indicator for the second collection.
+
+[The C proof](../examples/gc/CollectExact.v) gives this result to the
+generated collection client. The [CPython
+specialization](../implementations/cpython/GCRescuePass.v) executes
+the public driver guard and exception save and restore. It requires
+a contract for the internal collection routine, including dispatch
+and return of the modeled callback and the physical assets for the
+next graph.
