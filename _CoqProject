@@ -6547,6 +6547,15 @@ implementations/cpython/ExceptionPointerApi.v
 implementations/cpython/ExceptionArgsApi.v
 implementations/cpython/ExceptionClassName.v
 implementations/cpython/ExceptionClassPool.v
+implementations/cpython/ExceptionSave.v
+implementations/cpython/ExceptionTraceFrame.v
+implementations/cpython/ExceptionTraceReturn.v
+implementations/cpython/ExceptionTraceStore.v
+implementations/cpython/ExceptionTraceClear.v
+implementations/cpython/ExceptionTraceCheck.v
+implementations/cpython/ExceptionTraceEntry.v
+implementations/cpython/ObjectTypeShare.v
+implementations/cpython/HeaderTests.v
 implementations/cpython/PackedCallCode.v
 implementations/cpython/VectorImage.v
 implementations/cpython/VectorProbe.v
