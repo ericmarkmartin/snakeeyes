@@ -47,3 +47,37 @@ int inspect_protected_clear(PyObject *exc, PyObject *pending)
     Py_DecRef(after);
     return same;
 }
+
+/* Use the generated client itself as a finalizer. The test supplies a
+   weak-referenceable Python exception base and inherits its layout. */
+PyObject *inspect_finalizer_type(PyObject *base)
+{
+    static PyType_Slot slots[] = {
+        {Py_tp_finalize, client_protected_clear},
+        {0, NULL}
+    };
+    static PyType_Spec spec = {
+        .name = "snakeeyes.ClearOnFinalize",
+        .flags = Py_TPFLAGS_DEFAULT,
+        .slots = slots
+    };
+    return PyType_FromSpecWithBases(&spec, base);
+}
+
+int inspect_finalize_pending(PyObject *cls, PyObject *target)
+{
+    if (PyType_GetSlot((PyTypeObject *)cls, Py_tp_finalize) != client_protected_clear) {
+        return 0;
+    }
+    PyObject *owner = PyObject_CallNoArgs(cls);
+    if (owner == NULL) {
+        return 0;
+    }
+    client_set_context(owner, Py_NewRef(target));
+    PyErr_SetRaisedException(Py_NewRef(target));
+    Py_DecRef(owner);
+    PyObject *after = PyErr_GetRaisedException();
+    int same = after == target;
+    Py_DecRef(after);
+    return same;
+}

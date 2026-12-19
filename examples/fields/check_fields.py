@@ -250,3 +250,151 @@ check_clear_context()
 check_context_reentry()
 check_context_cycle()
 check_traceback_cycle()
+
+
+
+def check_cause_reentry():
+    owner = Link("owner")
+    target = Link("context and raised exception")
+    seen = []
+
+    class PreviousCause(Exception):
+        def __del__(self):
+            held = get_cause(owner)
+            try:
+                seen.append((held == id(target), owner.__suppress_context__))
+                set_cause(owner, None)
+                seen.append((owner.__cause__ is None, owner.__suppress_context__))
+            finally:
+                if held:
+                    decref(held)
+
+    count = sys.getrefcount(target)
+    give(set_context, owner, target)
+    give(set_cause, owner, PreviousCause())
+    owner.__suppress_context__ = False
+    assert lib.inspect_pending(owner, target) == 1
+    assert seen == [(True, True), (True, True)]
+    assert owner.__cause__ is None and owner.__context__ is target
+    assert owner.__suppress_context__ and sys.getrefcount(target) == count + 1
+
+    # Both links now alias the target. Assigning the cause back and
+    # clearing just one link must preserve the other occurrence.
+    context_to_cause(owner)
+    set_cause(owner, get_cause(owner))
+    assert sys.getrefcount(target) == count + 2
+    set_context(owner, None)
+    assert owner.__cause__ is target and sys.getrefcount(target) == count + 1
+    set_cause(owner, None)
+    assert owner.__suppress_context__ and sys.getrefcount(target) == count
+
+
+check_cause_reentry()
+
+
+lib.inspect_finalizer_type.argtypes = [obj]
+lib.inspect_finalizer_type.restype = obj
+lib.inspect_finalize_pending.argtypes = [obj, obj]
+lib.inspect_finalize_pending.restype = c.c_int
+
+
+def check_finalize_slot():
+    final = lib.inspect_finalizer_type(Link)
+    pending = Link("pending and context")
+    before = sys.getrefcount(pending)
+    assert lib.inspect_finalize_pending(final, pending) == 1
+    assert sys.getrefcount(pending) == before
+
+    # tp_finalize runs while weak references are still valid. A last
+    # reference released by the nested clear can rescue this owner.
+    rescued = []
+    events = []
+    owner = final()
+    ref = weakref.ref(owner)
+
+    class Rescue(Link):
+        def __del__(self):
+            active = ref()
+            if active is None:
+                events.append("weak reference cleared")
+            else:
+                events.append((active.__context__ is None, gc.is_finalized(active)))
+                rescued.append(active)
+
+    give(set_context, owner, Rescue())
+    del owner
+    assert events == [(True, False)] and len(rescued) == 1
+    owner = rescued.pop()
+    assert owner is ref() and gc.is_finalized(owner)
+
+    # The marked object skips its finalizer on the second drop. The
+    # ordinary deallocator clears weak references before the context.
+    give(set_context, owner, Rescue())
+    del owner
+    assert ref() is None and not rescued
+    assert events == [(True, False), "weak reference cleared"]
+
+
+check_finalize_slot()
+
+
+def trace_holding(payload):
+    # The traceback owns this frame and its argument.
+    try:
+        raise RuntimeError()
+    except RuntimeError as raised:
+        return raised.__traceback__
+
+
+def check_trace_retention():
+    owner = Link()
+    payload = Link()
+    watch = weakref.ref(payload)
+    tb = trace_holding(payload)
+    del payload
+    before = sys.getrefcount(tb)
+    assert set_trace(owner, tb) == 0
+    assert set_trace(owner, tb) == 0
+    assert sys.getrefcount(tb) == before + 1
+    for arg, message in (
+        (obj(), "__traceback__ may not be deleted"),
+        (owner.args, "__traceback__ must be a traceback or None"),
+    ):
+        try:
+            set_trace(owner, arg)
+        except TypeError as failure:
+            assert str(failure) == message
+        else:
+            raise AssertionError("bad traceback input was accepted")
+        assert owner.__traceback__ is tb and sys.getrefcount(tb) == before + 1
+    assert set_trace(owner, None) == 0
+    assert owner.__traceback__ is None and sys.getrefcount(tb) == before
+    gc.collect()
+    assert watch() is not None
+    del tb
+    gc.collect()
+    assert watch() is None
+
+
+def check_frame_reentry():
+    owner = Link()
+    target = trace_holding(None)
+    seen = []
+
+    class ClearOnRelease:
+        def __del__(self):
+            seen.append(owner.__traceback__ is target)
+            seen.append(set_trace(owner, None))
+
+    # The old traceback is the only owner of its frame. Its argument
+    # runs a finalizer when the outer setter releases that traceback.
+    before = sys.getrefcount(target)
+    assert set_trace(owner, trace_holding(ClearOnRelease())) == 0
+    assert not seen
+    assert set_trace(owner, target) == 0
+    assert seen == [True, 0] and owner.__traceback__ is None
+    assert sys.getrefcount(target) == before
+
+
+check_trace_retention()
+check_frame_reentry()
