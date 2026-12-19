@@ -5,6 +5,7 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
+    maketpcall|MakeTpCallCode.v) module=maketpcall; files=(call.c); target=MakeTpCallCode.v ;;
     optionalattr|OptionalAttrCode.v) module=optionalattr; files=(object.c); target=OptionalAttrCode.v ;;
     presence|PresenceCode.v) module=presence; files=(object.c abstract.c); target=PresenceCode.v ;;
     builtinlen|BuiltinLenCode.v) module=builtinlen; files=(Python/bltinmodule.c); target=BuiltinLenCode.v ;;
@@ -398,6 +399,8 @@ typedef struct opaque_bytearray PyByteArrayObject;
 """
 if module == "richdispatch":
     callbacks.append(("richcmpfunc", "PyObject *", "PyObject *, PyObject *, int"))
+if module == "maketpcall":
+    callbacks.append(("PyCFunctionWithKeywords", "PyObject *", "PyObject *, PyObject *, PyObject *"))
 if module == "optionalattr":
     callbacks.extend([("getattrfunc", "PyObject *", "PyObject *, char *"),
                       ("getattrofunc", "PyObject *", "PyObject *, PyObject *")])
@@ -543,6 +546,20 @@ extern void Py_DECREF(PyObject *);
 """
 if module == "formaterror":
     declarations += "extern void _PyErr_SetObject(PyThreadState *, PyObject *, PyObject *);\n"
+if module == "maketpcall":
+    declarations += """
+typedef struct _ts PyThreadState;
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+extern void object_is_not_callable(PyThreadState *, PyObject *);
+extern PyObject *_PyTuple_FromArray(PyObject *const *, Py_ssize_t);
+extern Py_ssize_t PyTuple_GET_SIZE(PyObject *);
+extern PyObject *_PyStack_AsDict(PyObject *const *, PyObject *);
+extern void Py_DECREF(PyObject *);
+extern int _Py_EnterRecursiveCallTstate(PyThreadState *, const char *);
+extern void _Py_LeaveRecursiveCallTstate(PyThreadState *);
+extern PyObject *_Py_CheckFunctionResult(PyThreadState *, PyObject *, PyObject *, const char *);
+"""
 if module == "optionalattr":
     declarations += """
 typedef struct opaque_module PyModuleObject;
@@ -2642,6 +2659,9 @@ def extract(texts):
         inline = []
         exports = {"exceptions.c": [r"static struct _Py_exc_state\*\nget_exc_state",
                                      r"static PyObject \*\nget_memory_error"]}
+    elif module == "maketpcall":
+        inline = []
+        exports = {"call.c": [r"PyObject \*\n_PyObject_MakeTpCall"]}
     elif module == "optionalattr":
         inline = []
         exports = {"object.c": [r"int\nPyObject_GetOptionalAttr"]}
@@ -3279,6 +3299,7 @@ noops = {
     "gcalloc": [("    ((void)0);\n", 1)],
     "builtinvector": [("    ((void) (0));\n", 2)],
     "checkcall": [("    ((void) (0));\n", 1)],
+    "maketpcall": [("            ((void) (0));\n", 1), ("    ((void) (0));\n", 3)],
     "vectorcall": [("    ((void) (0));\n", 9), ("    ((void)0);\n", 3)],
     "richslot": [("    ((void)0);\n", 1)],
     "compare": [("    ((void) (0));\n", 1)],
@@ -3353,6 +3374,7 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "maketpcall": [("tp_call_context", '" while calling a Python object"', 1)],
     "optionalattr": [("attribute_name_type", '"attribute name must be string, not \'%.200s\'"', 1)],
     "threadinfo": [
         ("interp_missing", '"no current interpreter"', 1),
@@ -3860,6 +3882,37 @@ CHECK_DIAG(Py_DECREF, void, PyObject *);
                   filename, lineno)""", "snakeeyes_bad_internal_format",
         "PyThreadState *tstate, PyObject *exc, const char *fmt, const char *file, int line",
         "tstate, exc, fmt, file, line")
+
+if module == "maketpcall":
+    types = """
+#define CHECK_TPCALL(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_TPCALL(_PyObject_MakeTpCall, PyObject *, PyThreadState *, PyObject *,
+             PyObject *const *, Py_ssize_t, PyObject *);
+CHECK_TPCALL(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_TPCALL(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_TPCALL(object_is_not_callable, void, PyThreadState *, PyObject *);
+CHECK_TPCALL(_PyTuple_FromArray, PyObject *, PyObject *const *, Py_ssize_t);
+CHECK_TPCALL(PyTuple_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_TPCALL(_PyStack_AsDict, PyObject *, PyObject *const *, PyObject *);
+CHECK_TPCALL(Py_DECREF, void, PyObject *);
+CHECK_TPCALL(_Py_EnterRecursiveCallTstate, int, PyThreadState *, const char *);
+CHECK_TPCALL(_Py_LeaveRecursiveCallTstate, void, PyThreadState *);
+CHECK_TPCALL(_Py_CheckFunctionResult, PyObject *, PyThreadState *, PyObject *, PyObject *, const char *);
+"""
+    for source in [sources["call.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+    # RefinedC requires one assignment per statement. Both destinations
+    # are plain local pointers and both receive the null pointer.
+    original = unit.read_text()
+    nested = "keywords = kwdict = ((void *)0);"
+    if original.count(nested) != 1:
+        raise SystemExit("unexpected empty keyword tuple branch")
+    split = "kwdict = ((void *)0);\n            keywords = ((void *)0);"
+    adapted = original.replace(nested, split)
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("splitting the keyword resets changed native code")
+    unit.write_text(adapted)
 
 if module == "optionalattr":
     types = """
