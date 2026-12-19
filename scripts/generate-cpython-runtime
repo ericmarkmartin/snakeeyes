@@ -7,6 +7,7 @@ module=${4:-size}
 case "$module" in
     finalizer|FinalizerCode.v) module=finalizer; files=(object.c); target=FinalizerCode.v ;;
     exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
+    boundcall|BoundCallCode.v) module=boundcall; files=(call.c); target=BoundCallCode.v ;;
     prepend|PrependCode.v) module=prepend; files=(call.c); target=PrependCode.v ;;
     slottpcall|SlotTpCallCode.v) module=slottpcall; files=(typeobject.c); target=SlotTpCallCode.v ;;
     maketpcall|MakeTpCallCode.v) module=maketpcall; files=(call.c); target=MakeTpCallCode.v ;;
@@ -279,7 +280,7 @@ _Static_assert(_Generic(&PyType_IsSubtype, int (*)(PyTypeObject *, PyTypeObject 
 """
 if module in ("builtinvector", "cfunction", "cfunctionnew"):
     callbacks.append(("PyCFunction", "PyObject *", "PyObject *, PyObject *"))
-if module in ("builtinvector", "vectorcall", "cfunction", "cfunctionnew", "prepend"):
+if module in ("builtinvector", "vectorcall", "cfunction", "cfunctionnew", "prepend", "boundcall"):
     callbacks.append(("vectorcallfunc", "PyObject *", "PyObject *, PyObject *const *, size_t, PyObject *"))
 if module in ("cfunction", "cfunctionnew"):
     declarations += "typedef unsigned long size_t;\ntypedef struct methoddef PyMethodDef;\n"
@@ -340,7 +341,7 @@ if module in ("gcnew", "gctrack", "gcalloc", "gccontrol", "gcobserve", "gcunlink
 _Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
 _Static_assert(_Generic((uintptr_t)0, unsigned long: 1, default: 0) && sizeof(uintptr_t) == 8, "uintptr_t");
 """
-if module in ("vectorcount", "vectorcall", "builtinvector", "prepend"):
+if module in ("vectorcount", "vectorcall", "builtinvector", "prepend", "boundcall"):
     declarations += "typedef unsigned long size_t;\n"
 if module == "release":
     declarations += "typedef int int32_t;\n"
@@ -586,25 +587,36 @@ _Static_assert(offsetof(PyBaseExceptionObject, suppress_context) == 64 &&
     _Generic(((PyBaseExceptionObject *)0)->suppress_context, char: 1, default: 0) &&
     (char)-1 < 0, "PyBaseExceptionObject.suppress_context");
 """
-if module == "prepend":
+if module in ("prepend", "boundcall"):
     declarations += """
 typedef struct _ts PyThreadState;
-extern Py_ssize_t _PyVectorcall_NARGS(size_t);
 extern vectorcallfunc PyVectorcall_Function(PyObject *);
-extern PyObject *_PyObject_MakeTpCall(PyThreadState *, PyObject *, PyObject *const *, Py_ssize_t, PyObject *);
 extern Py_ssize_t PyDict_GET_SIZE(PyObject *);
 extern PyObject *const *_PyStack_UnpackDict(PyThreadState *, PyObject *const *, Py_ssize_t, PyObject *, PyObject **);
 extern void _PyStack_UnpackDict_Free(PyObject *const *, Py_ssize_t, PyObject *);
 extern PyObject *_Py_CheckFunctionResult(PyThreadState *, PyObject *, PyObject *, const char *);
 extern Py_ssize_t PyTuple_GET_SIZE(PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(sizeof(vectorcallfunc) == 8 && _Alignof(vectorcallfunc) == 8, "vectorcall pointer");
+"""
+if module == "prepend":
+    declarations += """
+extern Py_ssize_t _PyVectorcall_NARGS(size_t);
+extern PyObject *_PyObject_MakeTpCall(PyThreadState *, PyObject *, PyObject *const *, Py_ssize_t, PyObject *);
 extern void *PyMem_Malloc(size_t);
 extern PyObject *PyErr_NoMemory(void);
 extern void *memcpy(void *, const void *, size_t);
 extern void PyMem_Free(void *);
 """
-    checks += """
-_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
-_Static_assert(sizeof(vectorcallfunc) == 8 && _Alignof(vectorcallfunc) == 8, "vectorcall pointer");
+if module == "boundcall":
+    declarations += """
+extern PyThreadState *_PyThreadState_GET(void);
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern void object_is_not_callable(PyThreadState *, PyObject *);
+extern int _Py_EnterRecursiveCallTstate(PyThreadState *, const char *);
+extern void _Py_LeaveRecursiveCallTstate(PyThreadState *);
 """
 if module == "slottpcall":
     declarations += """
@@ -1450,7 +1462,7 @@ _Static_assert(_Generic(&PyErr_Format,
     PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplefree", "tuplenew", "tupleslice", "prepend"):
+if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplefree", "tuplenew", "tupleslice", "prepend", "boundcall"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -2758,6 +2770,11 @@ def extract(texts):
             r"PyObject \*\nPyException_GetArgs", r"void\nPyException_SetArgs",
             r"const char \*\nPyExceptionClass_Name",
         ]}
+    elif module == "boundcall":
+        inline = []
+        exports = {"call.c": [r"static PyObject \*\n_PyVectorcall_Call",
+                              r"PyObject \*\n_PyObject_Call",
+                              r"PyObject \*\nPyObject_Call"]}
     elif module == "prepend":
         inline = []
         exports = {"call.c": [r"PyObject \*\n_PyObject_VectorcallDictTstate",
@@ -3408,6 +3425,8 @@ noops = {
     "gcalloc": [("    ((void)0);\n", 1)],
     "builtinvector": [("    ((void) (0));\n", 2)],
     "checkcall": [("    ((void) (0));\n", 1)],
+    "boundcall": [("    ((void) (0));\n", 4), ("    ((void)0);\n", 1),
+                  ("(void)0, ", 2), ("((void) (0)), ", 2)],
     "prepend": [("    ((void) (0));\n", 6), ("(void)0, ", 1), ("((void) (0)), ", 1)],
     "maketpcall": [("            ((void) (0));\n", 1), ("    ((void) (0));\n", 3)],
     "vectorcall": [("    ((void) (0));\n", 9), ("    ((void)0);\n", 3)],
@@ -3495,6 +3514,7 @@ diagnostics = {
         ("trace_delete", '"__traceback__ may not be deleted"', 1),
         ("trace_expected", '"__traceback__ must be a traceback or None"', 1),
     ],
+    "boundcall": [("tp_call_context", '" while calling a Python object"', 1)],
     "maketpcall": [("tp_call_context", '" while calling a Python object"', 1)],
     "optionalattr": [("attribute_name_type", '"attribute name must be string, not \'%.200s\'"', 1)],
     "threadinfo": [
@@ -4078,23 +4098,37 @@ CHECK_DIAG(Py_DECREF, void, PyObject *);
         "PyThreadState *tstate, PyObject *exc, const char *fmt, const char *file, int line",
         "tstate, exc, fmt, file, line")
 
-if module == "prepend":
+if module in ("prepend", "boundcall"):
     types = """
-#define CHECK_PREPEND(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
-CHECK_PREPEND(_PyObject_Call_Prepend, PyObject *, PyThreadState *, PyObject *, PyObject *, PyObject *, PyObject *);
-CHECK_PREPEND(_PyObject_VectorcallDictTstate, PyObject *, PyThreadState *, PyObject *, PyObject *const *, size_t, PyObject *);
-CHECK_PREPEND(_PyVectorcall_NARGS, Py_ssize_t, size_t);
-CHECK_PREPEND(PyVectorcall_Function, vectorcallfunc, PyObject *);
-CHECK_PREPEND(_PyObject_MakeTpCall, PyObject *, PyThreadState *, PyObject *, PyObject *const *, Py_ssize_t, PyObject *);
-CHECK_PREPEND(PyDict_GET_SIZE, Py_ssize_t, PyObject *);
-CHECK_PREPEND(_PyStack_UnpackDict, PyObject *const *, PyThreadState *, PyObject *const *, Py_ssize_t, PyObject *, PyObject **);
-CHECK_PREPEND(_PyStack_UnpackDict_Free, void, PyObject *const *, Py_ssize_t, PyObject *);
-CHECK_PREPEND(_Py_CheckFunctionResult, PyObject *, PyThreadState *, PyObject *, PyObject *, const char *);
-CHECK_PREPEND(PyTuple_GET_SIZE, Py_ssize_t, PyObject *);
-CHECK_PREPEND(PyMem_Malloc, void *, size_t);
-CHECK_PREPEND(PyErr_NoMemory, PyObject *, void);
-CHECK_PREPEND(memcpy, void *, void *, const void *, size_t);
-CHECK_PREPEND(PyMem_Free, void, void *);
+#define CHECK_CALL_ARGS(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_CALL_ARGS(PyVectorcall_Function, vectorcallfunc, PyObject *);
+CHECK_CALL_ARGS(PyDict_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_CALL_ARGS(_PyStack_UnpackDict, PyObject *const *, PyThreadState *, PyObject *const *, Py_ssize_t, PyObject *, PyObject **);
+CHECK_CALL_ARGS(_PyStack_UnpackDict_Free, void, PyObject *const *, Py_ssize_t, PyObject *);
+CHECK_CALL_ARGS(_Py_CheckFunctionResult, PyObject *, PyThreadState *, PyObject *, PyObject *, const char *);
+CHECK_CALL_ARGS(PyTuple_GET_SIZE, Py_ssize_t, PyObject *);
+"""
+    if module == "prepend":
+        types += """
+CHECK_CALL_ARGS(_PyObject_Call_Prepend, PyObject *, PyThreadState *, PyObject *, PyObject *, PyObject *, PyObject *);
+CHECK_CALL_ARGS(_PyObject_VectorcallDictTstate, PyObject *, PyThreadState *, PyObject *, PyObject *const *, size_t, PyObject *);
+CHECK_CALL_ARGS(_PyVectorcall_NARGS, Py_ssize_t, size_t);
+CHECK_CALL_ARGS(_PyObject_MakeTpCall, PyObject *, PyThreadState *, PyObject *, PyObject *const *, Py_ssize_t, PyObject *);
+CHECK_CALL_ARGS(PyMem_Malloc, void *, size_t);
+CHECK_CALL_ARGS(PyErr_NoMemory, PyObject *, void);
+CHECK_CALL_ARGS(memcpy, void *, void *, const void *, size_t);
+CHECK_CALL_ARGS(PyMem_Free, void, void *);
+"""
+    else:
+        types += """
+CHECK_CALL_ARGS(_PyVectorcall_Call, PyObject *, PyThreadState *, vectorcallfunc, PyObject *, PyObject *, PyObject *);
+CHECK_CALL_ARGS(_PyObject_Call, PyObject *, PyThreadState *, PyObject *, PyObject *, PyObject *);
+CHECK_CALL_ARGS(PyObject_Call, PyObject *, PyObject *, PyObject *, PyObject *);
+CHECK_CALL_ARGS(_PyThreadState_GET, PyThreadState *, void);
+CHECK_CALL_ARGS(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_CALL_ARGS(object_is_not_callable, void, PyThreadState *, PyObject *);
+CHECK_CALL_ARGS(_Py_EnterRecursiveCallTstate, int, PyThreadState *, const char *);
+CHECK_CALL_ARGS(_Py_LeaveRecursiveCallTstate, void, PyThreadState *);
 """
     for source in [sources["call.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
