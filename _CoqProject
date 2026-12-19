@@ -6642,3 +6642,5 @@ implementations/cpython/ProbeSpace.v
 implementations/cpython/ProbeStorage.v
 implementations/cpython/ProbeTable.v
 implementations/cpython/ProbeChecked.v
+implementations/cpython/TupleDetach.v
+implementations/cpython/TupleDropDispatch.v
