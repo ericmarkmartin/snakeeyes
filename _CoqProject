@@ -365,6 +365,7 @@ theories/Runtime/DecimalChars.v
 theories/Runtime/DecimalSurface.v
 theories/Runtime/DecimalSyntax.v
 theories/Runtime/DefaultOutput.v
+theories/Runtime/DeliveryRuns.v
 theories/Runtime/DescriptorDefs.v
 theories/Runtime/DescriptorStorage.v
 theories/Runtime/Descriptors.v
@@ -418,6 +419,7 @@ theories/Runtime/EvaluationErrors.v
 theories/Runtime/EvaluationLedger.v
 theories/Runtime/EvaluatorFields.v
 theories/Runtime/Exception.v
+theories/Runtime/ExceptionDelivery.v
 theories/Runtime/ExceptionFields.v
 theories/Runtime/ExceptionFilter.v
 theories/Runtime/ExceptionSetup.v
@@ -2253,6 +2255,10 @@ theories/Palladium/DefaultProgram.v
 theories/Palladium/DefaultResults.v
 theories/Palladium/DefaultSafety.v
 theories/Palladium/DefaultTyping.v
+theories/Palladium/DeliveredAttributeWP.v
+theories/Palladium/DeliveredCallerWP.v
+theories/Palladium/DeliveredRuns.v
+theories/Palladium/DeliveryWP.v
 theories/Palladium/DescriptorCheck.v
 theories/Palladium/DescriptorContract.v
 theories/Palladium/DescriptorFlow.v
@@ -2435,6 +2441,7 @@ theories/Palladium/FrameCheck.v
 theories/Palladium/FrameChecked.v
 theories/Palladium/FrameCompression.v
 theories/Palladium/FrameControl.v
+theories/Palladium/FrameDeliverySteps.v
 theories/Palladium/FrameEmbedding.v
 theories/Palladium/FrameExact.v
 theories/Palladium/FrameExamples.v
@@ -3356,6 +3363,7 @@ theories/CAPI/NativeCompletion.v
 theories/CAPI/NativeCompletionWP.v
 theories/CAPI/NativeCondition.v
 theories/CAPI/NativeContinuation.v
+theories/CAPI/NativeDelivery.v
 theories/CAPI/NativeExecute.v
 theories/CAPI/NativeExtension.v
 theories/CAPI/NativeFallback.v
