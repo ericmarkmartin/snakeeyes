@@ -812,6 +812,38 @@ model. The proof concerns the installed frames, exception storage and
 call protocol. It assumes neither a CPython bytecode evaluator nor a
 physical implementation of the Python object graph.
 
+#### Hiding delivery steps
+
+A client can reason about the completed publication as part of the
+operation that raised. [DeliveryLocal.v](../theories/Runtime/DeliveryLocal.v)
+defines this shorter step by requiring an actual path from the
+producer's updated world to the state after delivery. The binding may
+choose among several paths and change its state along the way.
+
+[Entry replacement](../theories/Runtime/LocalEquivalence.v) gives two
+participants the same assumption about nested requests. Equivalence
+under that assumption lifts to mutually recursive calls by induction
+on completed executions. The [stack theorem](../theories/Runtime/DeliveryMixed.v)
+also handles suspended callers with their original return addresses.
+Completed runs agree on the result and entire final world, including
+the binding's state. They can take different numbers of steps.
+
+Safety needs separate arguments in the two directions.
+
+* [Expanding a step](../theories/Palladium/PublicationSafety.v)
+  requires progress throughout delivery for each possible fresh
+  raise. Otherwise an unsafe binding path could disappear from the
+  set of completed runs.
+* [Collapsing a step](../theories/Palladium/PublicationReverse.v)
+  uses one completing path for each such raise to establish progress.
+  If the only available operation starts a task that runs forever,
+  hiding that task could leave the shorter program stuck.
+
+Each rule can restrict these obligations to a caller's invariant.
+The [combined theorem](../theories/Palladium/PublicationEquivalence.v)
+preserves Iris adequacy for any postcondition when both facts hold for
+all fresh raises. It allows other paths to diverge.
+
 #### Choosing a route at each nested call
 
 [DispatchInstance.v](../implementations/cpython/DispatchInstance.v)
