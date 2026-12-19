@@ -5,7 +5,7 @@ From SnakeEyes.Iris Require Import Ownership OperatorPhase CountedGraph Register
   RegisteredContext ContextField.
 From SnakeEyes.CAPI Require Import Reference HandleTable HandleDrop ContextField.
 From SnakeEyes.CPython Require Import ExceptionFieldCell ReferenceCounts ReleaseCounts
-  ExceptionContextCounts.
+  ExceptionContextCounts ExceptionSlotState.
 
 Section Storage.
   Context {W : Type} `{Countable Id, !refinedcG Σ}.
@@ -36,9 +36,10 @@ Section Storage.
     exception_cell (ptr (owner site)) (Link ContextLink) v -∗
     context_physical t (register rs (get w)) err.
   Proof.
-    intros <- Hv. rewrite /context_physical !register_indicator.
-    iIntros "Hlow Hhigh Hnew". iSplitL "Hnew"; first by iExists v; iFrame.
-    by iApply (exchange_counts with "Hlow Hhigh").
+    intros Ht Hv. iIntros "Hlow Hhigh Hnew".
+    iApply (slot_swap site m (Link ContextLink) tab outside (λ u, context_slot (get u))
+      w t rs err new Ht with "Hlow Hhigh").
+    rewrite Ht. iExists v. by iFrame.
   Qed.
 
   Context `{!objectsG Σ Id}.
@@ -48,13 +49,5 @@ Section Storage.
 
   Lemma context_optional value v :
     optional_ref own value v ⊣⊢ ⌜val_to_loc v = Some (location tab value)⌝ ∗ held value.
-  Proof.
-    destruct value as [x|].
-    - iSplit.
-      + iDestruct 1 as (p [Hv _]) "(-> & $ & _)". done.
-      + iIntros "[%Hv Hx]". iExists (ptr x). iSplit.
-        * iPureIntro. split; first done. apply nonnull.
-        * by iFrame.
-    - by rewrite /optional_ref /accepted_ref right_id.
-  Qed.
+  Proof. apply slot_optional. Qed.
 End Storage.

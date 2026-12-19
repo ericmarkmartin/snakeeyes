@@ -6456,13 +6456,17 @@ implementations/cpython/ExceptionFieldCell.v
 implementations/cpython/ExceptionFieldRead.v
 implementations/cpython/ExceptionFieldPromote.v
 implementations/cpython/ExceptionContextCounts.v
+implementations/cpython/ExceptionSlotState.v
 implementations/cpython/ExceptionContextState.v
+implementations/cpython/ExceptionSlotRead.v
 implementations/cpython/ExceptionContextRead.v
+implementations/cpython/ExceptionSlotDrop.v
 implementations/cpython/ExceptionContextDrop.v
 implementations/cpython/ExceptionExchange.v
 implementations/cpython/ExceptionFieldAssign.v
 implementations/cpython/ExceptionContextWrite.v
 implementations/cpython/ExceptionContextApi.v
+implementations/cpython/ExceptionSlotGuard.v
 implementations/cpython/ExceptionContextGuard.v
 implementations/cpython/ExceptionContextClear.v
 implementations/cpython/ExceptionContextClients.v

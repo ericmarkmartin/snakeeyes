@@ -4,7 +4,7 @@ From SnakeEyes.Runtime Require Import Objects CacheProgram ExceptionFields Conte
 From SnakeEyes.Iris Require Import Ownership OperatorPhase CountedGraph RegisteredContext ContextField.
 From SnakeEyes.CAPI Require Import Unary HandleTable HandleDrop ContextField.
 From SnakeEyes.CPython Require Import ReferenceWrappers ReferenceCounts CountWord Immortal Decrement
-  ReleaseCounts DropContinuation ExceptionContextState.
+  ReleaseCounts DropContinuation ExceptionContextState ExceptionSlotDrop.
 
 Section Release.
   Context {W : Type} `{Countable Id, !refinedcG Σ, !objectsG Σ Id,
@@ -44,22 +44,7 @@ Section Release.
     (context_final dealloc value w rs err Q ∧ (current w rs err -∗ Q)) -∗
     WP Call (Val xdec) [Val raw] {{ _, Q }}.
   Proof.
-    iIntros (Hv) "Hentries Hx Hw Hnext". destruct value as [x|].
-    - have Hnz : ptr x ≠ NULL_loc by intros Heq; apply (nonnull tab x); rewrite Heq.
-      change (val_to_loc raw = Some (ptr x)) in Hv.
-      destruct (val_of_to_loc _ _ Hv) as [->|[_ Hbad]]; last contradiction.
-      iApply (wp_xdec_nonnull with "Hentries").
-      iDestruct "Hw" as "([ (Hstore & Hvar & Herr) Hfact] & Hslot & Hlow & Hhigh)".
-      iApply (counted_release_cont with "Hx Hstore Hlow Hhigh").
-      rewrite /register indicator_drop. iSplit.
-      + iDestruct "Hnext" as "[Hlast _]".
-        iIntros (d Hd Hnone Hz) "Hstore Hothers Hzero".
-        iApply "Hlast". iFrame "Hstore Hvar Herr Hfact Hslot Hothers Hzero".
-        iPureIntro. split; first by exists d. done.
-      + iDestruct "Hnext" as "[_ Hkeep]". iIntros "Hstore Hlow Hhigh".
-        iApply "Hkeep". by iFrame.
-    - iDestruct "Hentries" as (dec check) "[Hxdec _]".
-      iApply (wp_nullable_reference _ _ _ _ _ Hv with "Hxdec []"); first iApply wp_if_precond_null.
-      rewrite decide_True; last done. iDestruct "Hnext" as "[_ Hkeep]". by iApply "Hkeep".
+    apply (wp_slot_drop γ η site m (Link ContextLink) tab outside
+      (λ u, context_slot site tab (get u))).
   Qed.
 End Release.

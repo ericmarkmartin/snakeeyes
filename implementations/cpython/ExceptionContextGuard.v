@@ -5,7 +5,7 @@ From SnakeEyes.Iris Require Import Ownership CountedGraph.
 Require SnakeEyes.Iris.ContextField.
 From SnakeEyes.CAPI Require Import Reference HandleTable ContextField.
 From SnakeEyes.CPython Require Import ReferenceCounts ExceptionContextState ExceptionContextDrop
-  ExceptionContextWrite.
+  ExceptionContextWrite ExceptionSlotGuard.
 
 Section Guard.
   Context {W : Type} `{Countable Id}.
@@ -24,11 +24,7 @@ Section Guard.
 
   Lemma context_reinstalled w rs err : context_protected (get w) w rs err.
   Proof.
-    intros x Hx. right. rewrite /external_count Hx.
-    have Hin : x ∈ graph_incoming (ContextEdge.heap site (Some x)).
-    { apply graph_incoming_spec. exists (owner site), (ContextEdge.record site (Some x)).
-      split; [apply present|apply target_edge]. }
-    rewrite elem_of_multiplicity in Hin. lia.
+    apply (slot_reinstalled site m (Link ContextLink) outside).
   Qed.
 
   Context `{!refinedcG Σ, !objectsG Σ Id, !ghost_varG Σ (W * option Id)}.
@@ -43,9 +39,8 @@ Section Guard.
     context_protected value t rs err ->
     ⊢ context_final γ η site m tab outside dealloc value t rs err Q.
   Proof.
-    intros Hguard. destruct value as [x|]; last done.
-    iIntros "(_ & %Hroot & %Hcount & _)". exfalso.
-    destruct (Hguard x eq_refl) as [Hin|Hpos]; [contradiction|lia].
+    apply (slot_no_final site m (Link ContextLink) outside γ η tab
+      (λ u, context_slot site tab (get u))).
   Qed.
 
   (* A protected context gives an exact one-shot result. No global
