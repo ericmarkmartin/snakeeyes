@@ -24,17 +24,31 @@ Proof.
     rewrite heap_update_lookup_not_in_range; [apply lookup_empty|lia].
 Qed.
 
+(* A fallback call may use temporary memory before a second recorded
+   path. Keep all allocation identities in that future path unchanged. *)
+Lemma finite_mask_away c σ slot h (blocked : allocs) :
+  mask_link c σ -> capacity (entry_state σ h) 1 ->
+  ∃ current, mask_run c σ slot h current ∧ current.(hs_heap) = h.(hs_heap) ∧
+    ∀ i al, blocked !! i = Some al -> current.(hs_allocs) !! i = h.(hs_allocs) !! i.
+Proof.
+  intros Hlink (a & Harea). destruct slot as [dest|]; first by exists h.
+  unfold mask_run. destruct Hlink as [H|H]; rewrite H; first by exists h.
+  destruct (fresh_ids (h.(hs_allocs) ∪ blocked)) as (i & j & Hi & _).
+  apply lookup_union_None in Hi as [Hi Hb].
+  have Hroom := pointer_room (entry_state σ h) _ _ _ a Harea Hi (proj1 Harea)
+    (Z.le_refl a) ltac:(lia).
+  exists (retired_word h i a). split.
+  - exact (zero_mask_path _ (entry_state σ h) i a H Hroom).
+  - split; first done. intros k al Hk. apply lookup_insert_ne. intros ->. by rewrite Hb in Hk.
+Qed.
+
 Lemma finite_mask_preserves c σ slot h :
   mask_link c σ -> capacity (entry_state σ h) 1 ->
   ∃ current, mask_run c σ slot h current ∧ current.(hs_heap) = h.(hs_heap).
 Proof.
-  intros Hlink (a & Harea). destruct slot as [dest|]; first by exists h.
-  unfold mask_run. destruct Hlink as [H|H]; rewrite H; first by exists h.
-  destruct (fresh_ids h.(hs_allocs)) as (i & j & Hi & _).
-  have Hroom := pointer_room (entry_state σ h) _ _ _ a Harea Hi (proj1 Harea)
-    (Z.le_refl a) ltac:(lia).
-  exists (retired_word h i a). split; last done.
-  exact (zero_mask_path _ (entry_state σ h) i a H Hroom).
+  intros Hlink Hroom.
+  destruct (finite_mask_away c σ slot h ∅ Hlink Hroom) as (cur & Hrun & Heq & _).
+  by exists cur.
 Qed.
 
 Lemma finite_mask c σ slot h :
@@ -51,6 +65,39 @@ Definition probe_base_at s σ := entry_state σ (probe_heap s).
 (* Replay the probe on top of arbitrary suspended frames. The
    allocation history changes, but saving the result still leaves
    exactly the same byte range free for the count helper. *)
+Lemma replay_probe_reserving s σ cells h future (k : nat) :
+  let start := probe_base_at s σ in
+  let slot := probe_target s in
+  probe_link 192 448 368 464 σ -> mask_link probe_sites σ ->
+  (probe_end s).(st_heap).(hs_allocs) ⊆ future.(hs_allocs) ->
+  reserve start future (entry_state σ h) (S k) ->
+  reserve start future (entry_state σ (function_saved cells slot h)) (S k) ->
+  ∃ loaded current,
+    lookup_run probe_sites σ probe_object slot h loaded ∧
+    mask_run probe_sites σ slot (function_saved cells slot loaded) current ∧
+    current.(hs_heap) = (function_saved cells slot h).(hs_heap) ∧
+    ∀ i al, future.(hs_allocs) !! i = Some al -> (probe_end s).(st_heap).(hs_allocs) !! i = None ->
+      current.(hs_allocs) !! i = None.
+Proof.
+  intros start slot Hcode Hlink Hsub
+    (extra & a & Henter & Hsep & _) (_ & b & _ & _ & _ & Harea).
+  have Hheap : h = with_heap start.(st_heap) extra := f_equal st_heap Henter.
+  pose (loaded := with_heap (probe_end s).(st_heap) extra).
+  have Hroom : capacity (entry_state σ (function_saved cells slot loaded)) 1.
+  { apply (capacity_down _ _ (S k)); first lia.
+    exists b. rewrite Hheap in Harea. exact Harea. }
+  destruct (finite_mask_away _ _ slot _ future.(hs_allocs) Hlink Hroom)
+    as (current & Hrun & Hsame & Hfresh).
+  exists loaded,current. split; last first.
+  { split; first done. split; first by rewrite Hheap. intros i al Hi Hone.
+    rewrite (Hfresh i al Hi). apply lookup_union_None.
+    exact (conj Hone (proj1 (Hsep i al Hi))). }
+  unfold lookup_run. change (lookup_at probe_sites) with 192.
+  rewrite (proj1 Hcode) Henter.
+  apply (replay_path _ _ _ _ extra (probe_finite_at s σ Hcode)).
+  intros i al Hi. apply Hsep. exact (lookup_weaken _ _ _ _ Hi Hsub).
+Qed.
+
 Lemma replay_probe_with s σ cells h (k : nat) :
   let start := probe_base_at s σ in
   let future := (probe_end s).(st_heap) in
@@ -63,18 +110,10 @@ Lemma replay_probe_with s σ cells h (k : nat) :
     mask_run probe_sites σ slot (function_saved cells slot loaded) current ∧
     current.(hs_heap) = (function_saved cells slot h).(hs_heap).
 Proof.
-  intros start future slot Hcode Hlink
-    (extra & a & Henter & Hsep & _) (_ & b & _ & _ & _ & Harea).
-  have Hheap : h = with_heap start.(st_heap) extra := f_equal st_heap Henter.
-  pose (loaded := with_heap future extra).
-  have Hroom : capacity (entry_state σ (function_saved cells slot loaded)) 1.
-  { apply (capacity_down _ _ (S k)); first lia.
-    exists b. rewrite Hheap in Harea. exact Harea. }
-  destruct (finite_mask_preserves _ _ slot _ Hlink Hroom) as (current & Hrun & Hsame).
-  exists loaded,current. split; last by split; last rewrite Hheap.
-  unfold lookup_run. change (lookup_at probe_sites) with 192.
-  rewrite (proj1 Hcode) Henter.
-  exact (replay_path _ _ _ _ extra (probe_finite_at s σ Hcode) Hsep).
+  intros start future slot Hcode Hlink Henter Hsave.
+  destruct (replay_probe_reserving s σ cells h future k Hcode Hlink
+    (reflexivity _) Henter Hsave) as (loaded & current & Hlookup & Hmask & Heq & _).
+  by exists loaded,current.
 Qed.
 
 Lemma probe_capacity σ cells h slot current n :
