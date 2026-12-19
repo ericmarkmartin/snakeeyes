@@ -2649,6 +2649,21 @@ The [key check](../implementations/cpython/StackUnpackMask.v)
 reads the Unicode subclass bit of the current key's type. One failed
 check suffices to clear the bit for the rest of the traversal.
 
+[The full unpacking proof](../implementations/cpython/StackUnpack.v)
+threads two indices through the [generated loop](../implementations/cpython/StackUnpackWalk.v).
+A dictionary cursor can skip holes. The destination index advances
+once per key and value pair. Each row gets one new reference to its
+key and one to its value, even after an earlier key failed the string
+check. On success the header points at the names tuple and the array
+holds the positional arguments followed by keyword values. An invalid
+key instead takes the [TypeError and cleanup path](../implementations/cpython/StackUnpackExit.v).
+These are component proofs with contracts for allocation, reference
+acquisition, cursor steps, error reporting and cleanup. The input
+loans must support the advertised number of rows after tuple allocation,
+including any effects of allocation. The [native regression](../examples/vectorcall/check_vectorcall.py)
+checks sparse input, `str` subclass identity, repeated arguments,
+and invalid keys at the beginning, middle and end.
+
 The [counted cleanup implementation](../implementations/cpython/StackFreeCounts.v)
 discharges the release helper for a counted object graph.
 [The generated loop](../implementations/cpython/StackFree.v) reads

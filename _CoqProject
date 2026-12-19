@@ -6734,3 +6734,11 @@ implementations/cpython/ArgumentPayloadRun.v
 implementations/cpython/ArgumentPayloadCache.v
 implementations/cpython/ArgumentPayloadClients.v
 implementations/cpython/ArgumentPayloadKeep.v
+implementations/cpython/StackUnpackScan.v
+implementations/cpython/StackUnpackPair.v
+implementations/cpython/StackUnpackStep.v
+implementations/cpython/StackUnpackWalk.v
+implementations/cpython/StackUnpackControl.v
+implementations/cpython/StackUnpackExit.v
+implementations/cpython/StackUnpackFill.v
+implementations/cpython/StackUnpack.v

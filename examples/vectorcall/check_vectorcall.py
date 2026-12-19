@@ -271,3 +271,52 @@ def check_invalid_keywords():
 
 
 check_invalid_keywords()
+
+
+def check_keyword_holes(bad_index):
+    """The sparse dict cursor and the dense output index differ."""
+    marker = object()
+    bad = object()
+
+    class Key(str):
+        def __str__(self):
+            raise AssertionError("unpacking must preserve the key object")
+
+    names = [Key(s) for s in ("first", "second", "third")]
+    if bad_index is not None:
+        names[bad_index] = bad
+    source = {}
+    for i, name in enumerate(names):
+        source[i] = None
+        source[name] = marker
+    for i in range(len(names)):
+        del source[i]
+    args = (marker,) * 3
+    calls = []
+
+    def record(*pos, **kw):
+        assert pos == args
+        assert len(kw) == len(names)
+        assert all(key is name for key, name in zip(kw, names))
+        assert all(value is marker for value in kw.values())
+        calls.append(True)
+        return pos[1]
+
+    def counts():
+        return tuple(sys.getrefcount(x) for x in [marker, *names])
+
+    before = counts()
+    try:
+        result = packed(record, args, id(source))
+    except TypeError as error:
+        assert bad_index is not None and str(error) == "keywords must be strings"
+        error.__traceback__ = None
+    else:
+        assert bad_index is None and result is marker
+        del result
+    assert calls == ([True] if bad_index is None else [])
+    assert counts() == before
+
+
+for invalid_at in None, 0, 1, 2:
+    check_keyword_holes(invalid_at)
