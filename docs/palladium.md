@@ -2235,6 +2235,55 @@ C headers. It uses a fixed-signature adapter for the invalid-name
 diagnostic, outside the verified Unicode path, and compares the
 compiled object code before and after that adaptation.
 
+#### Calling a custom attribute slot
+
+A Unicode name can itself be callable. The
+[native fixture](../examples/c_functions/inspect.c) builds two types
+whose `tp_getattro` slots are the existing C functions `client_echo`
+and `client_relay`. The first returns its second argument, while the
+second calls it. The same expression `hasattr(x, name)` can therefore
+execute a Python callback through the second slot.
+
+[OptionalAttrCustom.v](../implementations/cpython/OptionalAttrCustom.v)
+rules out the three distinguished generic, type and module getters,
+then checks the function pointer. [OptionalAttrCall.v](../implementations/cpython/OptionalAttrCall.v)
+invokes it with `x` and `name`. The callback gets the header loans back
+before it runs. The call can change the receiver's type or slots.
+A subsequent lookup must read the current slot again.
+
+* [PresenceEcho.balanced](../examples/c_functions/PresenceEcho.v)
+  follows the translated checked client through CPython's presence and
+  optional lookup bodies. The installed Echo calls `Py_IncRef` and returns
+  the name itself. Discarding this result restores the same count and
+  upper word, provided the initial count is positive and the incremented
+  count still fits a signed 32-bit integer.
+* [PresenceRelayExceptions.exceptional](../examples/c_functions/PresenceRelayExceptions.v)
+  uses the translated Relay. Its premise covers one `PyObject_CallNoArgs`
+  invocation that raises and leaves a specified world and exception.
+  [OptionalAttrExceptions.v](../implementations/cpython/OptionalAttrExceptions.v)
+  reads the current exception type, checks it against `PyExc_AttributeError`
+  through CPython's subtype test and, on a match, clears the indicator
+  before releasing the old exception reference. This release may have
+  further effects. A nonmatch leaves the very same exception pending and
+  returns −1. The native test checks identity as well as the callback
+  count on the hit, suppressed and propagated paths.
+
+[PresenceName.exceptional](../examples/c_functions/PresenceName.v)
+uses the same name header to establish both Unicode support and a
+disabled vectorcall flag. [OptionalAttrNoArgs.v](../implementations/cpython/OptionalAttrNoArgs.v)
+runs `PyObject_CallNoArgs`, obtains the thread and follows the vectorcall
+dispatcher to the slower `tp_call` adapter. It passes an empty argument
+array and a signed count of zero. The remaining callback premise starts
+at that adapter.
+
+[OptionalAttrCustomApi.v](../implementations/cpython/OptionalAttrCustomApi.v)
+derives the shared optional lookup contract for these slot semantics
+when an implementation provides the raw getter action, including the
+physical result pointer, and the exception services. In this profile
+the output cell holds a pointer even for a null result. Type construction,
+the Python callback's execution and memory loans for runtime services
+remain explicit boundaries of the proof.
+
 ### Reading twice through a suspended caller
 
 ```python

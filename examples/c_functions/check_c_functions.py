@@ -2372,3 +2372,56 @@ for error_kind in (AttributeError, RuntimeError):
         choices.clear()
         check_failed_read(checked_presence, error_kind("field"))
         assert choices == (["checked", "box"] if error_kind is AttributeError else ["checked"])
+
+reader_type = fn("inspect_reader_type", obj, c.c_int)
+
+
+def check_custom_slots(test):
+    calls = []
+    found = object()
+    missing = AttributeError("field")
+    failure = RuntimeError("callback failed")
+
+    class Name(str):
+        def __call__(self):
+            calls.append(self)
+            if len(calls) == 1:
+                return found
+            if len(calls) == 2:
+                raise missing
+            raise failure
+
+    assert Name.__flags__ & (1 << 28)  # Py_TPFLAGS_UNICODE_SUBCLASS
+    assert not Name.__flags__ & (1 << 11)  # Py_TPFLAGS_HAVE_VECTORCALL
+    x = reader_type(0)()
+    name = Name("field")
+    count = sys.getrefcount(name)
+    retained = getattr(x, name)
+    assert retained is name and sys.getrefcount(name) == count + 1
+    del retained
+    assert test(x, name) is True
+    assert sys.getrefcount(name) == count and not calls
+
+    x = reader_type(1)()
+    assert test(x, name) is True
+    assert test(x, name) is False
+    try:
+        test(x, name)
+    except RuntimeError as error:
+        assert error is failure
+    else:
+        raise AssertionError("the optional lookup suppressed a non-matching exception")
+    assert len(calls) == 3 and all(arg is name for arg in calls)
+
+
+check_custom_slots(hasattr)
+if len(sys.argv) > 5:
+    def checked_custom(x, name):
+        # Python-level isinstance alone could be fooled by __class__.
+        assert issubclass(type(name), str)
+        # Avoid an extra _as_parameter_ lookup by ctypes.
+        status = has_checked(obj(x), obj(name))
+        assert status in (0, 1)
+        return get_bool(2 if status else 1)
+
+    check_custom_slots(checked_custom)

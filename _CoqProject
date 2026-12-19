@@ -3631,12 +3631,16 @@ examples/c_functions/PresenceClients.v
 examples/c_functions/PresenceConstant.v
 examples/c_functions/PresenceContinuation.v
 examples/c_functions/PresenceDictionary.v
+examples/c_functions/PresenceEcho.v
 examples/c_functions/PresenceFaultClient.v
 examples/c_functions/PresenceIndicator.v
 examples/c_functions/PresenceInstall.v
 examples/c_functions/PresenceLast.v
 examples/c_functions/PresenceLiteral.v
+examples/c_functions/PresenceName.v
 examples/c_functions/PresencePhysical.v
+examples/c_functions/PresenceRelay.v
+examples/c_functions/PresenceRelayExceptions.v
 examples/c_functions/PresenceRootCount.v
 examples/c_functions/PresenceServices.v
 examples/c_functions/PresenceWalk.v
@@ -6310,3 +6314,10 @@ implementations/cpython/UnicodeEqualApi.v
 implementations/cpython/UnicodeEqualLinked.v
 implementations/cpython/UnicodeEqualSame.v
 implementations/cpython/UnicodeEqualStored.v
+implementations/cpython/OptionalAttrCustom.v
+implementations/cpython/OptionalAttrFilter.v
+implementations/cpython/OptionalAttrCall.v
+implementations/cpython/OptionalAttrMatch.v
+implementations/cpython/OptionalAttrCustomApi.v
+implementations/cpython/OptionalAttrExceptions.v
+implementations/cpython/OptionalAttrNoArgs.v

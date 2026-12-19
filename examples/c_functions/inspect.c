@@ -69,3 +69,15 @@ PyCFunction inspect_echo(void)
 {
     return client_echo;
 }
+
+/* The callback ABI also matches getattrofunc. Use a heap type so the
+   test can exercise the installed slot through ordinary Python lookup. */
+PyObject *inspect_reader_type(int relay)
+{
+    PyType_Slot slots[] = {
+        {Py_tp_getattro, relay ? (void *)client_relay : (void *)client_echo},
+        {0, NULL}
+    };
+    PyType_Spec spec = {"snakeeyes.Reader", 0, 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE, slots};
+    return PyType_FromSpec(&spec);
+}
