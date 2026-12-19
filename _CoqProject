@@ -338,6 +338,7 @@ theories/Runtime/ContainerAllocation.v
 theories/Runtime/ContainerPlan.v
 theories/Runtime/ContainerSize.v
 theories/Runtime/ContainsOverride.v
+theories/Runtime/ContextEdge.v
 theories/Runtime/ContextManager.v
 theories/Runtime/Conversion.v
 theories/Runtime/ConversionDispatch.v
@@ -1156,6 +1157,8 @@ theories/Iris/Consumption.v
 theories/Iris/ContainerAllocation.v
 theories/Iris/ContainerPlan.v
 theories/Iris/ContainerSize.v
+theories/Iris/ContextEdge.v
+theories/Iris/ContextField.v
 theories/Iris/ContextFrames.v
 theories/Iris/ContextHooks.v
 theories/Iris/ContextManager.v
@@ -1745,6 +1748,7 @@ theories/Iris/RegisteredBuilder.v
 theories/Iris/RegisteredCache.v
 theories/Iris/RegisteredCall.v
 theories/Iris/RegisteredClear.v
+theories/Iris/RegisteredContext.v
 theories/Iris/RegisteredDrop.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
@@ -1762,6 +1766,7 @@ theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredRequired.v
 theories/Iris/RegisteredResult.v
 theories/Iris/RegisteredRetry.v
+theories/Iris/RegisteredRoots.v
 theories/Iris/RegisteredStart.v
 theories/Iris/RegisteredStorage.v
 theories/Iris/RegisteredSweep.v
@@ -3164,6 +3169,7 @@ theories/CAPI/ComplexMethods.v
 theories/CAPI/Constants.v
 theories/CAPI/Construction.v
 theories/CAPI/ContainerSize.v
+theories/CAPI/ContextField.v
 theories/CAPI/Conversion.v
 theories/CAPI/CountedProbe.v
 theories/CAPI/CountedReply.v

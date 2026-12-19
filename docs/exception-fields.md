@@ -28,6 +28,45 @@ return when the old cause was absent. In the general case
 [the store rule](../theories/Runtime/ExceptionFields.v) describes the value
 visible just before releasing the old reference.
 
+## Tracking one context slot in the object graph
+
+The [context model](../theories/Runtime/ContextEdge.v) uses the
+receiver's class, kind, attributes and all its other strong edges as a
+baseline. Its optional context contributes one additional edge. The
+caller supplies the baseline, including any retained arguments,
+traceback or cause. For a C null context there is no additional edge.
+A pointer to the Python `None` object carries an ordinary reference.
+
+[The graph update](../theories/Iris/ContextEdge.v) separates ownership
+of the receiver's record from other record permissions. A successful
+non-null read acquires another root while leaving the edge intact.
+An exchange consumes the incoming root, updates the field and turns the
+old edge into a temporary root for the release callback. No user code
+runs between the two edge updates. The new edge is visible before the
+old root is released, as in the `Py_XSETREF` in
+`Objects/exceptions.c` for CPython 3.13.15.
+
+[RegisteredContext](../theories/Iris/RegisteredContext.v) couples the
+exchange to an exact ordinary root multiset and the independent pending
+exception. The [ledger proof](../theories/Iris/RegisteredRoots.v)
+requires two occurrences if the value offered to the setter is also
+pending. Supplying an object as its own context likewise requires a
+separate reference for the transfer. A self edge keeps a raw count
+positive but an isolated, unrooted self cycle is a tracing candidate.
+
+The [Iris implementation](../theories/Iris/ContextField.v) derives the
+shared getter and setter contracts. The caller supplies a field model
+that identifies the receiver, a write that commits the new context while
+preserving other fields, and a release operation. A release may reenter
+and replace the context again. It must restore the outstanding roots
+and pending indicator, with the record matching its final world.
+
+[The counted C rules](../theories/CAPI/ContextField.v) also expose
+physical storage and per-reference resources. The projection to the
+public contracts hides the ledger. A concrete runtime still has to
+justify its field access, reference operations and any release callbacks.
+The abstract edge transfer alone provides no access to C memory.
+
 ## Unicode exceptions
 
 The [Unicode error rules](../theories/Runtime/UnicodeErrors.v) cover all
