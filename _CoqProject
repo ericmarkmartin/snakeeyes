@@ -367,6 +367,8 @@ theories/Runtime/DecimalChars.v
 theories/Runtime/DecimalSurface.v
 theories/Runtime/DecimalSyntax.v
 theories/Runtime/DefaultOutput.v
+theories/Runtime/DeliveryLocal.v
+theories/Runtime/DeliveryMixed.v
 theories/Runtime/DeliveryRuns.v
 theories/Runtime/DescriptorDefs.v
 theories/Runtime/DescriptorStorage.v
@@ -628,6 +630,7 @@ theories/Runtime/ListConversion.v
 theories/Runtime/ListExchange.v
 theories/Runtime/ListFinalizer.v
 theories/Runtime/ListenerProbe.v
+theories/Runtime/LocalEquivalence.v
 theories/Runtime/LocalNative.v
 theories/Runtime/LocalProjection.v
 theories/Runtime/LocaleStrings.v
