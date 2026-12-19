@@ -52,7 +52,33 @@ preserves either encoding of a null pointer when the saved value is
 stored and reloaded. The tests cover an empty slot, a pending exception
 that is also the context, and reentry during the protected call.
 
-## Tracking one context slot in the object graph
+## Tracking a field in the object graph
+
+[The shared slot rules](../theories/Iris/ExceptionSlot.v) apply to a
+chosen field of an initialized exception. All four getters can issue
+a new reference. Direct transfers apply to the two stealing setters
+for cause and context. The runtime must establish `commit` for the
+chosen field. Installing a cause sets the suppression bit before any
+release, even when clearing the cause. Installing a context preserves
+that bit at commit. A callback can change either again.
+
+The [counted ABI rules](../theories/CAPI/ExceptionSlot.v) and
+[generated wrapper proofs](../examples/fields/SlotAccess.v) use an
+ordinary multiset of references plus one separate occurrence for
+any pending exception. Feeding a link getter directly into its setter
+balances the ordinary ledger. Reading after a write observes the
+field after any old-value finalizer, assuming the receiver is still an
+initialized exception.
+
+The [traceback setter](../theories/CAPI/TraceSlot.v) borrows a non-null
+input and preserves the receiver and input occurrences on both exits.
+A rejected assignment gains a separate pending exception. The focused
+rule permits separate receiver and input permissions. A view recognizing
+only the selected receiver also admits a projection to the original
+two-argument contract with the same ownership predicate for both.
+The following context examples specialize the shared rules.
+
+### Tracking one context slot
 
 The [context model](../theories/Runtime/ContextEdge.v) uses the
 receiver's class, kind, attributes and all its other strong edges as a
@@ -165,6 +191,34 @@ allocate the records and roots from scratch.
 
 The sweeps use the logical tracing collector. The cycle example assumes
 that neither the releases nor collection callbacks change these records.
+
+### From context to cause
+
+`client_context_to_cause` passes the getter result directly into
+`PyException_SetCause`. The [counted client](../examples/fields/Cause.v)
+starts and ends with the same caller roots. A present context contributes
+one temporary root that the setter takes. An absent context contributes
+none. The argument to the setter is the original C return value.
+
+The [cause profile](../theories/Runtime/CauseActions.v) lets the old
+cause reenter. Publishing the cause sets `__suppress_context__` even
+when the value is null. The callback can read the new cause and clear it
+again. In this profile the context stays fixed and the callback does not
+independently reset the flag. A single owner record backs both links.
+The [baseline getter](../theories/Iris/BaselineSlot.v) obtains its
+temporary root through the fixed edge while the [setter and release
+proof](../theories/Iris/CauseActions.v) updates the mutable one.
+
+In [the finite example](../theories/Runtime/CauseCases.v) the new cause
+aliases both the context and the pending exception. The finalizer sees
+the new cause and the flag, then clears just the cause. [The Iris
+proof](../theories/Iris/CauseCases.v) drops the two external references
+and shows that the context still keeps the target alive. It also checks
+repeated transfer when both links already agree. The [native
+regression](../examples/fields/check_fields.py) observes the flag inside
+the finalizer and checks the reference counts after each link is cleared.
+The graph proof uses the modeled callback and assumes the counted
+services when applying the generated client.
 
 ## Unicode exceptions
 

@@ -290,6 +290,8 @@ theories/Runtime/CallViews.v
 theories/Runtime/Calls.v
 theories/Runtime/CancelBuild.v
 theories/Runtime/Capsules.v
+theories/Runtime/CauseActions.v
+theories/Runtime/CauseCases.v
 theories/Runtime/CellObservation.v
 theories/Runtime/CharMap.v
 theories/Runtime/CheckGraph.v
@@ -1018,6 +1020,7 @@ theories/Iris/AuditPhase.v
 theories/Iris/AuditPlan.v
 theories/Iris/AuditPrepare.v
 theories/Iris/AuditPython.v
+theories/Iris/BaselineSlot.v
 theories/Iris/Bind.v
 theories/Iris/BindingScope.v
 theories/Iris/BorrowExport.v
@@ -1111,6 +1114,8 @@ theories/Iris/Capsules.v
 theories/Iris/Capture.v
 theories/Iris/CaptureSweep.v
 theories/Iris/CapturedMethod.v
+theories/Iris/CauseActions.v
+theories/Iris/CauseCases.v
 theories/Iris/CellCallback.v
 theories/Iris/CellObservation.v
 theories/Iris/CellSample.v
@@ -3869,6 +3874,7 @@ examples/exception_setup/Code.v
 examples/exception_setup/Proof.v
 examples/exit_callbacks/Code.v
 examples/exit_callbacks/Proof.v
+examples/fields/Cause.v
 examples/fields/Code.v
 examples/fields/Counted.v
 examples/fields/Proof.v

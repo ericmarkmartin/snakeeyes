@@ -186,16 +186,12 @@ Section Clients.
     iApply (wp_forward_pair with "Hfn"). iApply ("Hapi" with "[] Hp Hq Hw"). done.
   Qed.
 
-  Lemma wp_context_to_cause client get set p x e w err :
-    instance_of (view model) w x = Some e ->
+  Lemma wp_context_to_cause_body client get set p (Q : iProp Σ) :
     fntbl_entry client (impl_client_context_to_cause get set) -∗
-    getter_spec model runtime receiver owned_ref (Link ContextLink) get -∗
-    set_link_spec model runtime receiver owned_ref Cause set -∗
-    receiver p x -∗ runtime w err -∗ WP call_ptr client p {{ _, receiver p x ∗
-      ∃ after, ⌜replace model (Link Cause) e (linked model ContextLink w e) w err after⌝ ∗
-        runtime after err }}.
+    WP call_ptr get p {{ v, WP Call (Val set) [Val p; Val v] {{ _, Q }} }} -∗
+    WP call_ptr client p {{ _, Q }}.
   Proof.
-    iIntros (Hx) "Hfn #Hget #Hset Hp Hw". iApply (wp_unary with "Hfn").
+    iIntros "Hfn Hcall". iApply (wp_unary with "Hfn").
     iIntros (frame blocks Hframe) "Harg". rewrite /subst_stmt /subst_l /subst /=.
     wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
     iApply (wp_deref with "Harg");
@@ -205,12 +201,25 @@ Section Clients.
     iApply (wp_deref with "Harg");
       [by right|apply val_to_of_loc|exact Hframe|apply val_of_loc_n_length|].
     iNext. iIntros (st') "Harg". rewrite mem_cast_id_loc.
-    iPoseProof (wp_transfer_calls model runtime receiver owned_ref ContextLink Cause get set
-      p x e w err Hx with "Hget Hset Hp Hw") as "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (v) "Hcall".
     iApply (wp_wand with "Hcall"). iIntros (ignored) "Hpost".
     iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
     iFrame "Hpost". iExists (val_of_loc p). iFrame. eauto using val_of_loc_n_length.
+  Qed.
+
+  Lemma wp_context_to_cause client get set p x e w err :
+    instance_of (view model) w x = Some e ->
+    fntbl_entry client (impl_client_context_to_cause get set) -∗
+    getter_spec model runtime receiver owned_ref (Link ContextLink) get -∗
+    set_link_spec model runtime receiver owned_ref Cause set -∗
+    receiver p x -∗ runtime w err -∗ WP call_ptr client p {{ _, receiver p x ∗
+      ∃ after, ⌜replace model (Link Cause) e (linked model ContextLink w e) w err after⌝ ∗
+        runtime after err }}.
+  Proof.
+    iIntros (Hx) "Hfn Hget Hset Hp Hw".
+    iApply (wp_context_to_cause_body with "Hfn").
+    by iApply (wp_transfer_calls model runtime receiver owned_ref ContextLink Cause get set
+      p x e w err Hx with "Hget Hset Hp Hw").
   Qed.
 
   (* With no old cause there is no release callback that might overwrite
