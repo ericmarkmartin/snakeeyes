@@ -2636,6 +2636,19 @@ leaves the names output alone. Only success enters the copy phase.
 The two loops use a local named `i` in disjoint C scopes. The generator
 renames the positional index and checks that compiler output agrees.
 
+After allocation [the copy rule](../implementations/cpython/StackUnpackStart.v)
+splits the block into a scratch word, positional cells and keyword
+cells. Each positional occurrence gets its own `_Py_NewRef` call.
+At zero length [the positional loop](../implementations/cpython/StackUnpackCopy.v)
+leaves the input pointer alone, including a null pointer.
+The [private tuple write](../implementations/cpython/TuplePut.v)
+verifies the actual `PyTuple_SET_ITEM` inline on a writable cell.
+It supplies neither a bounds check nor an old-reference release.
+The caller establishes a fresh slot by extending an initialized prefix.
+The [key check](../implementations/cpython/StackUnpackMask.v)
+reads the Unicode subclass bit of the current key's type. One failed
+check suffices to clear the bit for the rest of the traversal.
+
 The [counted cleanup implementation](../implementations/cpython/StackFreeCounts.v)
 discharges the release helper for a counted object graph.
 [The generated loop](../implementations/cpython/StackFree.v) reads

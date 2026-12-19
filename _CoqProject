@@ -6705,3 +6705,9 @@ implementations/cpython/ExactFinalizer.v
 implementations/cpython/GCFinalizerRead.v
 implementations/cpython/GCFinalizerView.v
 implementations/cpython/GCFinalizerStart.v
+implementations/cpython/StackUnpackPos.v
+implementations/cpython/StackUnpackCopy.v
+implementations/cpython/StackUnpackMask.v
+implementations/cpython/StackUnpackSpace.v
+implementations/cpython/StackUnpackStart.v
+implementations/cpython/TuplePut.v
