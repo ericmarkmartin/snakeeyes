@@ -6,6 +6,7 @@ archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or ru
 module=${4:-size}
 case "$module" in
     exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
+    slottpcall|SlotTpCallCode.v) module=slottpcall; files=(typeobject.c); target=SlotTpCallCode.v ;;
     maketpcall|MakeTpCallCode.v) module=maketpcall; files=(call.c); target=MakeTpCallCode.v ;;
     optionalattr|OptionalAttrCode.v) module=optionalattr; files=(object.c); target=OptionalAttrCode.v ;;
     presence|PresenceCode.v) module=presence; files=(object.c abstract.c); target=PresenceCode.v ;;
@@ -579,6 +580,18 @@ FIELD(PyBaseExceptionObject, cause, PyObject *, 56);
 _Static_assert(offsetof(PyBaseExceptionObject, suppress_context) == 64 &&
     _Generic(((PyBaseExceptionObject *)0)->suppress_context, char: 1, default: 0) &&
     (char)-1 < 0, "PyBaseExceptionObject.suppress_context");
+"""
+if module == "slottpcall":
+    declarations += """
+typedef struct _ts PyThreadState;
+extern PyThreadState *_PyThreadState_GET(void);
+extern PyObject *lookup_maybe_method(PyObject *, PyObject *, int *);
+extern PyObject *PyErr_Occurred(void);
+extern void PyErr_SetObject(PyObject *, PyObject *);
+extern PyObject *PyExc_AttributeError;
+extern PyObject *_PyObject_Call_Prepend(PyThreadState *, PyObject *, PyObject *, PyObject *, PyObject *);
+extern PyObject *_PyObject_Call(PyThreadState *, PyObject *, PyObject *, PyObject *);
+extern void Py_DECREF(PyObject *);
 """
 if module == "maketpcall":
     declarations += """
@@ -2539,16 +2552,19 @@ if module in ("memoryerror", "tuplecollect", "tuplefree"):
         ("RuntimeStatic", "statics", 74560, 0, "singletons"),
         ("RuntimeSingletons", "singletons", 74560, 74456, "tuple_empty"),
     ]
-if module in ("hashslot", "sysformat"):
+if module in ("hashslot", "slottpcall", "sysformat"):
+    offset, identifier, ty, tag, size = {
+        "hashslot": (3808, "_py___hash__", "RuntimeHashName", "hash_name", 56),
+        "slottpcall": (1632, "_py___call__", "RuntimeCallName", "call_name", 56),
+        "sysformat": (38008, "_py_write", "RuntimeWriteName", "write_name", 48),
+    }[module]
     runtime_path = [
         ("_PyRuntimeState", "runtime", 283408, 13864, "static_objects"),
         ("RuntimeStatic", "statics", 74560, 0, "singletons"),
         ("RuntimeSingletons", "singletons", 74560, 20712, "strings"),
         ("RuntimeStrings", "strings", 53728, 1184, "identifiers"),
-        ("RuntimeIdentifiers", "identifiers", 38208, 38008, "_py_write") if module == "sysformat"
-        else ("RuntimeIdentifiers", "identifiers", 38208, 3808, "_py___hash__"),
-        ("RuntimeWriteName", "write_name", 48, 0, "_ascii") if module == "sysformat"
-        else ("RuntimeHashName", "hash_name", 56, 0, "_ascii"),
+        ("RuntimeIdentifiers", "identifiers", 38208, offset, identifier),
+        (ty, tag, size, 0, "_ascii"),
         ("PyASCIIObject", "literal_ascii", 40, 0, "ob_base"),
     ]
 if module == "unicodefrom":
@@ -2569,7 +2585,7 @@ if module in ("unicodechar", "fromwide"):
     ]
 if bytes_constructor:
     runtime_path = [("_PyRuntimeState", "runtime", 283408, 13864, "static_objects")]
-if bytes_constructor or module in ("indexed", "memoryerror", "hashslot", "tuplecollect", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide"):
+if bytes_constructor or module in ("indexed", "memoryerror", "hashslot", "slottpcall", "tuplecollect", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide"):
     leaf, leaf_size = ("PyTupleObject", 32) if module in ("memoryerror", "tuplecollect", "tuplefree") else ("PyObject", 16)
     if module in ("unicodechar", "fromwide"):
         leaf, leaf_size = "struct _Py_global_strings", 53728
@@ -2674,7 +2690,7 @@ if module == "threadinfo":
     native += "#include <internal/pycore_interp.h>\n"
 if module == "listnew":
     native += "#include <internal/pycore_pystate.h>\n"
-if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "listnew", "tuplecollect", "tuplepool", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop", "bytesrealloc", "unicodemove"):
+if bytes_constructor or module in ("indexed", "memory", "memoryerror", "hashslot", "slottpcall", "listnew", "tuplecollect", "tuplepool", "tuplefree", "sysformat", "unicodefrom", "unicodechar", "fromwide", "objectdrop", "bytesrealloc", "unicodemove"):
     native += "#include <internal/pycore_runtime.h>\n"
 if module == "capsule":
     # This private layout is declared only inside the implementation file.
@@ -2704,6 +2720,10 @@ def extract(texts):
             r"PyObject \*\nPyException_GetArgs", r"void\nPyException_SetArgs",
             r"const char \*\nPyExceptionClass_Name",
         ]}
+    elif module == "slottpcall":
+        inline = []
+        exports = {"typeobject.c": [r"static PyObject \*\nlookup_method",
+                                    r"static PyObject \*\nslot_tp_call"]}
     elif module == "maketpcall":
         inline = []
         exports = {"call.c": [r"PyObject \*\n_PyObject_MakeTpCall"]}
@@ -3983,6 +4003,24 @@ CHECK_DIAG(Py_DECREF, void, PyObject *);
                   filename, lineno)""", "snakeeyes_bad_internal_format",
         "PyThreadState *tstate, PyObject *exc, const char *fmt, const char *file, int line",
         "tstate, exc, fmt, file, line")
+
+if module == "slottpcall":
+    types = """
+#define CHECK_SLOT_CALL(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_SLOT_CALL(slot_tp_call, PyObject *, PyObject *, PyObject *, PyObject *);
+CHECK_SLOT_CALL(lookup_method, PyObject *, PyObject *, PyObject *, int *);
+CHECK_SLOT_CALL(lookup_maybe_method, PyObject *, PyObject *, PyObject *, int *);
+CHECK_SLOT_CALL(_PyThreadState_GET, PyThreadState *, void);
+CHECK_SLOT_CALL(PyErr_Occurred, PyObject *, void);
+CHECK_SLOT_CALL(PyErr_SetObject, void, PyObject *, PyObject *);
+_Static_assert(_Generic(&PyExc_AttributeError, PyObject **: 1, default: 0), "PyExc_AttributeError");
+CHECK_SLOT_CALL(_PyObject_Call_Prepend, PyObject *, PyThreadState *, PyObject *, PyObject *, PyObject *, PyObject *);
+CHECK_SLOT_CALL(_PyObject_Call, PyObject *, PyThreadState *, PyObject *, PyObject *, PyObject *);
+CHECK_SLOT_CALL(Py_DECREF, void, PyObject *);
+"""
+    for source in [sources["typeobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
 
 if module == "maketpcall":
     types = """
