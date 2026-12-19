@@ -3,6 +3,7 @@
 
 int client_set_trace(PyObject *, PyObject *);
 void client_context_to_cause(PyObject *);
+void client_set_context(PyObject *, PyObject *);
 
 /* Keep both the status and exception available before ctypes propagates it. */
 int inspect_delete_trace(PyObject *exc)
@@ -20,5 +21,17 @@ int inspect_pending(PyObject *exc, PyObject *pending)
     PyObject *after = PyErr_GetRaisedException();
     int same = after == pending;
     Py_DecRef(after);
+    return same;
+}
+
+/* The replacement is pending as well. Assigning it consumes the
+   caller's new reference, independently of the indicator's root. */
+int inspect_context_assignment(PyObject *exc, PyObject *replacement)
+{
+    PyErr_SetRaisedException(Py_NewRef(replacement));
+    client_set_context(exc, Py_NewRef(replacement));
+    PyObject *after = PyErr_GetRaisedException();
+    int same = after == replacement;
+    Py_XDECREF(after);
     return same;
 }

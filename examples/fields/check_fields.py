@@ -1,6 +1,8 @@
 """Check reference transfer and visible field contents during finalization."""
 import ctypes as c
+import gc
 import sys
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 obj = c.py_object
@@ -28,6 +30,8 @@ lib.inspect_delete_trace.argtypes = [obj]
 lib.inspect_delete_trace.restype = c.c_int
 lib.inspect_pending.argtypes = [obj, obj]
 lib.inspect_pending.restype = c.c_int
+lib.inspect_context_assignment.argtypes = [obj, obj]
+lib.inspect_context_assignment.restype = c.c_int
 incref = c.pythonapi.Py_IncRef
 decref = c.pythonapi.Py_DecRef
 for fn in (incref, decref):
@@ -131,3 +135,81 @@ context_to_cause(exc)
 assert events == [(True, True)] and exc.__cause__ is other
 set_context(exc, None)
 assert sys.getrefcount(inner) == before
+
+
+class Link(Exception):
+    pass
+
+
+def check_context_reentry():
+    owner = Link("owner")
+    target = Link("new")
+    seen = []
+
+    class Previous(Exception):
+        def __del__(self):
+            # This nested C call must see the installed link. The
+            # getter reference remains live after the nested clear.
+            p = get_context(owner)
+            try:
+                seen.append(p == id(target))
+                set_context(owner, None)
+                seen.append(owner.__context__ is None)
+            finally:
+                if p:
+                    decref(p)
+
+    count = sys.getrefcount(target)
+    give(set_context, owner, Previous())
+    assert lib.inspect_context_assignment(owner, target) == 1
+    assert seen == [True, True] and get_context(owner) is None
+    assert sys.getrefcount(target) == count
+
+    give(set_context, owner, target)
+    set_context(owner, get_context(owner))
+    assert sys.getrefcount(target) == count + 1
+    get_strong(get_context, owner, target)
+    set_context(owner, None)
+    assert sys.getrefcount(target) == count
+
+
+def check_context_cycle():
+    owner = Link("self")
+    witness = weakref.ref(owner)
+    count = sys.getrefcount(owner)
+    give(set_context, owner, owner)
+    assert lib.inspect_context_assignment(owner, owner) == 1
+    assert sys.getrefcount(owner) == count + 1
+    set_context(owner, get_context(owner))
+    get_strong(get_context, owner, owner)
+    del owner
+    gc.collect()
+    assert witness() is None
+
+
+def with_traceback(owner):
+    try:
+        raise Link("context")
+    except Link as error:
+        # The traceback's frame keeps its owner argument alive.
+        return error
+
+
+def check_traceback_cycle():
+    owner = Link("owner")
+    context = with_traceback(owner)
+    left, right = weakref.ref(owner), weakref.ref(context)
+    give(set_context, owner, context)
+    retained = get_context(owner)
+    assert retained == id(context)
+    del owner, context
+    gc.collect()
+    assert left() is not None and right() is not None
+    decref(retained)
+    gc.collect()
+    assert left() is None and right() is None
+
+
+check_context_reentry()
+check_context_cycle()
+check_traceback_cycle()

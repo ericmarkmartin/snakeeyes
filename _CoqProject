@@ -3847,6 +3847,7 @@ examples/exception_setup/Proof.v
 examples/exit_callbacks/Code.v
 examples/exit_callbacks/Proof.v
 examples/fields/Code.v
+examples/fields/Counted.v
 examples/fields/Proof.v
 examples/file_objects/Code.v
 examples/file_objects/Proof.v

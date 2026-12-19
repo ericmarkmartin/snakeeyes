@@ -70,11 +70,14 @@ Section Clients.
     - iIntros "%Hv". eauto.
   Qed.
 
-  Lemma wp_set_link which client api :
-    fntbl_entry client (setter which api) -∗ set_link_spec model runtime receiver owned_ref which api -∗
-    set_link_spec model runtime receiver owned_ref which client.
+  (* Both generated setters forward a raw, possibly null pointer. The
+     same argument proof serves public and exact counted contracts. *)
+  Lemma wp_forward_link which client api (p : loc) (v : val) obj (P : iProp Σ) :
+    fntbl_entry client (setter which api) -∗ optional_ref owned_ref obj v -∗
+    (optional_ref owned_ref obj v -∗ WP Call (Val api) [Val p; Val v] {{ _,P }}) -∗
+    WP Call (Val client) [Val p; Val v] {{ _,P }}.
   Proof.
-    iIntros "#Hfn #Hapi !>" (p v x e value w err Hx) "Hp Hv Hw".
+    iIntros "Hfn Hv Hapi".
     iDestruct (optional_pointer with "Hv") as %[ptr Hptr].
     have Hbody : setter which api = impl_client_set_cause api by destruct which; done.
     rewrite Hbody. iApply (wp_forward_void [("receiver", PtrOp); ("value", PtrOp)] client api
@@ -83,7 +86,16 @@ Section Clients.
     - constructor; first apply pointer_arg. constructor; last constructor. split.
       + apply val_to_loc_length. eauto.
       + intros st. by rewrite /mem_cast /= Hptr.
-    - iApply ("Hapi" with "[] Hp Hv Hw"). done.
+    - by iApply "Hapi".
+  Qed.
+
+  Lemma wp_set_link which client api :
+    fntbl_entry client (setter which api) -∗ set_link_spec model runtime receiver owned_ref which api -∗
+    set_link_spec model runtime receiver owned_ref which client.
+  Proof.
+    iIntros "#Hfn #Hapi !>" (p v x e value w err Hx) "Hp Hv Hw".
+    iApply (wp_forward_link which client api p v value with "Hfn Hv").
+    iIntros "Hv". iApply ("Hapi" with "[] Hp Hv Hw"). done.
   Qed.
 
   Lemma wp_set_trace client api :

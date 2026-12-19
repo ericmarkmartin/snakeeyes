@@ -67,6 +67,24 @@ public contracts hides the ledger. A concrete runtime still has to
 justify its field access, reference operations and any release callbacks.
 The abstract edge transfer alone provides no access to C memory.
 
+### Counted callers and finalizer reentry
+
+[The counted client proofs](../examples/fields/Counted.v) lift the
+physical rules through the generated `client_context` and
+`client_set_context` wrappers. Feeding the getter result into the setter
+returns the ordinary ledger to its starting count. In the opposite
+order, the getter reads the field in the world left by the setter and
+its callbacks. The receiver must still be an eligible instance then.
+
+[The native checks](../examples/fields/check_fields.py) install a
+replacement while that same exception is pending. During the old
+context's finalization, a nested getter observes the new context and
+a nested setter clears it. The outer call returns with a clear context
+and the original pending exception. The tests also exercise
+self-assignment, a self cycle and a traceback frame that points back to
+the receiver. A getter reference keeps that last cycle alive across
+collection until the caller releases it.
+
 ## Unicode exceptions
 
 The [Unicode error rules](../theories/Runtime/UnicodeErrors.v) cover all
