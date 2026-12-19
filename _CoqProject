@@ -6766,3 +6766,4 @@ implementations/cpython/StackUnpackLoans.v
 implementations/cpython/StackUnpackFactory.v
 implementations/cpython/StackUnpackApi.v
 implementations/cpython/StackUnpackCounts.v
+implementations/cpython/DictNextCode.v

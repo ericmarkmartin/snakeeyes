@@ -9,6 +9,7 @@ case "$module" in
     exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
     stackunpack|StackUnpackCode.v) module=stackunpack; files=(call.c); target=StackUnpackCode.v ;;
     stackfree|StackFreeCode.v) module=stackfree; files=(call.c); target=StackFreeCode.v ;;
+    dictnext|DictNextCode.v) module=dictnext; files=(dictobject.c); target=DictNextCode.v ;;
     dictcount|DictCountCode.v) module=dictcount; files=(dictobject.c); target=DictCountCode.v ;;
     packedcall|PackedCallCode.v) module=packedcall; files=(call.c); target=PackedCallCode.v ;;
     boundcall|BoundCallCode.v) module=boundcall; files=(call.c); target=BoundCallCode.v ;;
@@ -398,6 +399,28 @@ if module == "listconcat":
     layouts.append(("_PyDictViewObject", "dictview", 24, [(16, "PyDictObject *", "dv_dict")]))
 if module == "indexed":
     layouts.append(("PyListObject", "listobject", 40, [(24, "PyObject **", "ob_item")]))
+if module == "dictnext":
+    declarations += """
+typedef long Py_hash_t;
+typedef unsigned char uint8_t;
+typedef signed char int8_t;
+typedef unsigned long size_t;
+typedef struct dictkeys PyDictKeysObject;
+typedef struct dictvalues PyDictValues;
+"""
+    layouts.extend([
+        ("PyDictObject", "dictionary", 48, [
+            (16, "Py_ssize_t", "ma_used"), (32, "PyDictKeysObject *", "ma_keys"),
+            (40, "PyDictValues *", "ma_values"),
+        ]),
+        ("PyDictKeyEntry", "dictentry", 24, [
+            (0, "Py_hash_t", "me_hash"), (8, "PyObject *", "me_key"), (16, "PyObject *", "me_value"),
+        ]),
+        ("PyDictUnicodeEntry", "unicodeentry", 16, [
+            (0, "PyObject *", "me_key"), (8, "PyObject *", "me_value"),
+        ]),
+        ("PyASCIIObject", "ascii", 40, [(24, "Py_hash_t", "hash")]),
+    ])
 if module in ("container", "dictcount"):
     layouts.append(("PyDictObject", "dictionary", 48, [(16, "Py_ssize_t", "ma_used")]))
 if module == "container":
@@ -592,6 +615,45 @@ FIELD(PyBaseExceptionObject, cause, PyObject *, 56);
 _Static_assert(offsetof(PyBaseExceptionObject, suppress_context) == 64 &&
     _Generic(((PyBaseExceptionObject *)0)->suppress_context, char: 1, default: 0) &&
     (char)-1 < 0, "PyBaseExceptionObject.suppress_context");
+"""
+if module == "dictnext":
+    declarations += """
+enum {DICT_KEYS_GENERAL = 0};
+struct dictkeys {
+    unsigned char pad0[9];
+    uint8_t dk_log2_index_bytes;
+    uint8_t dk_kind;
+    unsigned char pad11[13];
+    Py_ssize_t dk_nentries;
+    char dk_indices[];
+};
+struct dictvalues {
+    uint8_t capacity;
+    unsigned char pad1[7];
+    PyObject *values[1];
+};
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern int PyType_HasFeature(PyTypeObject *, unsigned long);
+"""
+    checks += """
+_Static_assert(_Generic((Py_hash_t)0, long: 1, default: 0), "Py_hash_t");
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0), "size_t");
+_Static_assert(_Generic((int8_t)0, signed char: 1, default: 0), "int8_t");
+_Static_assert(_Generic((uint8_t)0, unsigned char: 1, default: 0), "uint8_t");
+_Static_assert(DICT_KEYS_GENERAL == 0, "general dictionary key kind");
+LAYOUT(PyDictKeysObject, 32);
+_Static_assert(offsetof(PyDictKeysObject, dk_log2_index_bytes) == 9 &&
+    _Generic(((PyDictKeysObject *)0)->dk_log2_index_bytes, uint8_t: 1, default: 0), "log2 bytes");
+_Static_assert(offsetof(PyDictKeysObject, dk_kind) == 10 &&
+    _Generic(((PyDictKeysObject *)0)->dk_kind, uint8_t: 1, default: 0), "key kind");
+FIELD(PyDictKeysObject, dk_nentries, Py_ssize_t, 24);
+_Static_assert(offsetof(PyDictKeysObject, dk_indices) == 32 &&
+    _Generic(&((PyDictKeysObject *)0)->dk_indices, char (*)[]: 1, default: 0), "indices");
+LAYOUT(PyDictValues, 16);
+_Static_assert(offsetof(PyDictValues, capacity) == 0 &&
+    _Generic(((PyDictValues *)0)->capacity, uint8_t: 1, default: 0), "capacity");
+_Static_assert(offsetof(PyDictValues, values) == 8 &&
+    _Generic(&((PyDictValues *)0)->values, PyObject *(*)[1]: 1, default: 0), "values");
 """
 if module == "stackunpack":
     declarations += """
@@ -2776,8 +2838,10 @@ if module == "hashslot":
 _Static_assert(Py_TPFLAGS_METHOD_DESCRIPTOR == (1UL << 17) &&
     Py_TPFLAGS_LONG_SUBCLASS == (1UL << 24), "method and integer flags");
 """
-if module == "listconcat":
+if module in ("listconcat", "dictnext"):
     native += "#include <internal/pycore_dict.h>\n"
+if module == "dictnext":
+    native += '_Static_assert(Py_TPFLAGS_DICT_SUBCLASS == (1UL << 29), "dict subclass flag");\n'
 if module == "threadinfo":
     native += "#include <internal/pycore_interp.h>\n"
 if module == "listnew":
@@ -2797,6 +2861,13 @@ def extract(texts):
     if module == "dictcount":
         inline = [r"static inline Py_ssize_t PyDict_GET_SIZE"]
         exports = {}
+    elif module == "dictnext":
+        inline = [r"static inline void\* _DK_ENTRIES", r"static inline PyDictKeyEntry\* DK_ENTRIES",
+                  r"static inline PyDictUnicodeEntry\* DK_UNICODE_ENTRIES",
+                  r"static inline uint8_t \*\nget_insertion_order_array"]
+        exports = {"dictobject.c": [r"static inline Py_hash_t\nunicode_get_hash",
+                                    r"static inline int\nget_index_from_order",
+                                    r"int\n_PyDict_Next", r"int\nPyDict_Next"]}
     elif module == "vectorcount":
         inline = [r"static inline Py_ssize_t\n_PyVectorcall_NARGS"]
         exports = {"call.c": [r"Py_ssize_t\nPyVectorcall_NARGS"]}
@@ -3441,7 +3512,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodedrop", "unicodecopy", "unicodeslice", "unicodeunits", "unicodetail", "unicodecompare", "unicodeascii", "unicodeutf8eq", "exceptionfields", "finalizer"):
+if module in ("dictnext", "itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodedrop", "unicodecopy", "unicodeslice", "unicodeunits", "unicodetail", "unicodecompare", "unicodeascii", "unicodeutf8eq", "exceptionfields", "finalizer"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -3490,6 +3561,7 @@ noops = {
     "builtinvector": [("    ((void) (0));\n", 2)],
     "checkcall": [("    ((void) (0));\n", 1)],
     "stackunpack": [("    ((void) (0));\n", 3)],
+    "dictnext": [("        ((void) (0));\n", 2), ("    ((void) (0));\n", 5), ("((void) (0)), ", 1)],
     "dictcount": [("    ((void) (0));\n", 1)],
     "packedcall": [("    ((void) (0));\n", 1)],
     "boundcall": [("    ((void) (0));\n", 4), ("    ((void)0);\n", 1),
@@ -7675,6 +7747,52 @@ _Static_assert(_Generic(&PyBuffer_FillInfo,
         "snakeeyes_buffer_type_error", "PyObject *exc, const char *fmt, const char *name",
         "exc, fmt, name")
 
+if module == "dictnext":
+    # The two block-local cursors have the same C name. RefinedC
+    # requires distinct names throughout the enclosing function.
+    original = unit.read_text()
+    begin = original.index("PyDictKeyEntry *entry_ptr = &DK_ENTRIES")
+    end = original.index("\n        }\n    }\n    *ppos", begin)
+    block = original[begin:end]
+    if block.count("entry_ptr") != 6 or "general_ptr" in original:
+        raise SystemExit("unexpected PyDict_Next cursor")
+    adapted = original[:begin] + block.replace("entry_ptr", "general_ptr") + original[end:]
+    # RefinedC omits flexible members from struct layouts. Give the
+    # address of the first index byte its own checked view. Neither
+    # sizeof(PyDictKeysObject) nor the following shift changes.
+    field = "(int8_t*)(dk->dk_indices)"
+    if adapted.count(field) != 1:
+        raise SystemExit("unexpected PyDictKeysObject flexible array address")
+    view = "struct dictindices { unsigned char header[32]; char first[1]; };\n"
+    layout = """
+#include <stddef.h>
+_Static_assert(offsetof(struct dictindices, first) == offsetof(PyDictKeysObject, dk_indices) &&
+    sizeof(struct dictindices) == 33 && _Alignof(struct dictindices) == 1, "index byte view");
+"""
+    for header in [native, original]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + view + layout,
+                       text=True, check=True)
+    adapted = view + adapted.replace(field, "(int8_t*)(((struct dictindices*)dk)->first)")
+    if assembly(original) != assembly(adapted):
+        raise SystemExit("PyDict_Next local names or index address changed native code")
+    unit.write_text(adapted)
+    types = """
+#define CHECK_WALK(name, ret, ...) _Static_assert(_Generic(&name, ret (*)(__VA_ARGS__): 1, default: 0), #name)
+CHECK_WALK(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_WALK(PyType_HasFeature, int, PyTypeObject *, unsigned long);
+CHECK_WALK(_DK_ENTRIES, void *, PyDictKeysObject *);
+CHECK_WALK(DK_ENTRIES, PyDictKeyEntry *, PyDictKeysObject *);
+CHECK_WALK(DK_UNICODE_ENTRIES, PyDictUnicodeEntry *, PyDictKeysObject *);
+CHECK_WALK(get_insertion_order_array, uint8_t *, PyDictValues *);
+CHECK_WALK(unicode_get_hash, Py_hash_t, PyObject *);
+CHECK_WALK(get_index_from_order, int, PyDictObject *, Py_ssize_t);
+CHECK_WALK(_PyDict_Next, int, PyObject *, Py_ssize_t *, PyObject **, PyObject **, Py_hash_t *);
+CHECK_WALK(PyDict_Next, int, PyObject *, Py_ssize_t *, PyObject **, PyObject **);
+"""
+    for header in [sources["dictobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types,
+                       text=True, check=True)
+
 if module == "dictcount":
     types = """
 _Static_assert(_Generic(&PyDict_GET_SIZE, Py_ssize_t (*)(PyObject *): 1, default: 0), "PyDict_GET_SIZE");
@@ -8064,7 +8182,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodedrop || $module == unicodecopy || $module == unicodeslice || $module == unicodeunits || $module == unicodetail || $module == unicodecompare || $module == unicodeascii || $module == unicodeutf8eq || $module == exceptionfields || $module == finalizer ]]; then
+if [[ $module == longhash || $module == dictnext || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodedrop || $module == unicodecopy || $module == unicodeslice || $module == unicodeunits || $module == unicodetail || $module == unicodecompare || $module == unicodeascii || $module == unicodeutf8eq || $module == exceptionfields || $module == finalizer ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then
