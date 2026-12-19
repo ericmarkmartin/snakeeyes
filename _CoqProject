@@ -153,6 +153,7 @@ theories/Runtime/AddThenGet.v
 theories/Runtime/Alias.v
 theories/Runtime/AppendLength.v
 theories/Runtime/AppendTruth.v
+theories/Runtime/ArgsFinalizer.v
 theories/Runtime/ArgumentAliases.v
 theories/Runtime/ArgumentBoundary.v
 theories/Runtime/ArgumentChoice.v
@@ -981,7 +982,9 @@ theories/Iris/AppendLengthExample.v
 theories/Iris/AppendTruth.v
 theories/Iris/AppendTruthExample.v
 theories/Iris/AreaLedger.v
+theories/Iris/ArgsFinalizer.v
 theories/Iris/ArgsSlot.v
+theories/Iris/ArgsTeardown.v
 theories/Iris/Argument.v
 theories/Iris/ArgumentAliases.v
 theories/Iris/ArgumentBorrow.v

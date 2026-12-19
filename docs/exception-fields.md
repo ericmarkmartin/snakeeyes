@@ -296,6 +296,34 @@ native test uses a finalizer in the old tuple that observes the newly
 installed tuple and replaces it again. A same-tuple assignment and a
 getter followed by release each preserve the surviving tuple's count.
 
+### A finalizer inside the old argument tuple
+
+In CPython 3.13.15, `tupledealloc` in `Objects/tupleobject.c` drops
+items from the last index to the first. [The tuple rule](../theories/Runtime/TupleRelease.v)
+requires a live tuple without other instance storage and excludes
+competing roots and incoming edges. [The Iris update](../theories/Iris/TupleRelease.v)
+moves every tuple occurrence to a separate temporary root, ordered
+for release. Logical retirement means the tuple can no longer be used
+through the graph. It does not assert when storage is recycled or model
+free lists, static class counts or deferred physical deallocation.
+
+[The example](../theories/Runtime/ArgsFinalizer.v) stores one or two
+references to the same object in the old argument tuple. [The teardown
+proof](../theories/Iris/ArgsTeardown.v) accounts for the first decrement
+in the duplicated case. Only the final occurrence can run the callback.
+If the caller saved the old tuple with `PyException_GetArgs`, the setter
+instead returns with the incoming tuple still in the field. The callback
+runs when the caller releases the saved getter reference.
+
+[The callback](../theories/Iris/ArgsFinalizer.v) reads the newly installed
+tuple, borrows a spare tuple through another strong edge on the owner,
+installs the spare via the borrowed setter and releases its temporaries.
+The [full graph rule](../theories/Iris/RegisteredHeap.v) tracks the
+ledger and every live record while the owner changes. In all four runs
+the caller's next getter after cleanup obtains a fresh reference to the
+spare. The proof uses the specified finalizer and synchronous release
+profile. The native test checks both callback timing and reference counts.
+
 ## Unicode exceptions
 
 The [Unicode error rules](../theories/Runtime/UnicodeErrors.v) cover all

@@ -413,7 +413,7 @@ check_frame_reentry(False)
 check_frame_reentry(True)
 
 
-def check_args_reentry():
+def check_args_reentry(copies, keep_tuple):
     owner = Link()
     target = (object(),)
     spare = (object(),)
@@ -433,9 +433,15 @@ def check_args_reentry():
 
     count = sys.getrefcount(target)
     backup_count = sys.getrefcount(spare)
-    set_args(owner, (ReplaceOnRelease(),))
+    set_args(owner, (ReplaceOnRelease(),) * copies)
     assert not seen
+    old = get_args(owner) if keep_tuple else None
     set_args(owner, target)
+    if keep_tuple:
+        # The getter delays disposal of the old tuple and its elements.
+        assert old and not seen and owner.args is target
+        assert sys.getrefcount(target) == count + 1
+        decref(old)
     assert seen == [True, True]
     assert owner.args is spare and sys.getrefcount(target) == count
     assert sys.getrefcount(spare) == backup_count + 1
@@ -446,4 +452,6 @@ def check_args_reentry():
     assert sys.getrefcount(spare) == backup_count
 
 
-check_args_reentry()
+for copies in (1, 2):
+    check_args_reentry(copies, False)
+    check_args_reentry(copies, True)
