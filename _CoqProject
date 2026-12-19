@@ -3671,6 +3671,8 @@ examples/c_functions/PresenceRelayExceptions.v
 examples/c_functions/PresenceRerouteClient.v
 examples/c_functions/PresenceRootCount.v
 examples/c_functions/PresenceServices.v
+examples/c_functions/PresenceSlot.v
+examples/c_functions/PresenceSlotClient.v
 examples/c_functions/PresenceWalk.v
 examples/c_functions/ProgramBounds.v
 examples/c_functions/Proof.v
@@ -6382,4 +6384,8 @@ implementations/cpython/MakeTpCallInvoke.v
 implementations/cpython/MakeTpCallPrepare.v
 implementations/cpython/MakeTpCall.v
 implementations/cpython/ExceptionFieldsCode.v
+implementations/cpython/MakeTpCallTuple.v
+implementations/cpython/MakeTpCallNoArgs.v
+implementations/cpython/MakeTpCallBudget.v
+implementations/cpython/MakeTpCallVector.v
 implementations/cpython/SlotTpCallCode.v

@@ -2354,6 +2354,38 @@ the callback's behavior and exception protocol. The generator splits
 one nested assignment to the two keyword locals in an excluded branch
 and compares the original and rewritten object code.
 
+### Checking the zero-argument path through the class change
+
+[SlotClient.evaluate_slot](../examples/c_functions/PresenceSlotClient.v)
+uses the same `first(test(x, name), visit(x.field))` program and
+postcondition as `RerouteClient.evaluate`.
+[The shared dispatcher](../implementations/cpython/MakeTpCallVector.v)
+reads the current thread, observes that this callable name has no
+vectorcall function, and uses the same `Py_TYPE` and result checker
+for both dispatch paths. The extra steps are now visible.
+
+1. [Packaging](../implementations/cpython/MakeTpCallTuple.v) uses
+   `_PyTuple_FromArray` with a null array and zero count. The result
+   is the runtime's empty tuple singleton. Its saturated count allows a
+   read share to be handed to a nested call and returned unchanged.
+   The final `Py_DECREF` uses the unsigned sign-bit adapter.
+2. [The recursion proof](../implementations/cpython/MakeTpCallBudget.v)
+   takes an initial signed budget between zero and `INT32_MAX`.
+   Entry decrements it even at zero. The callback receives both
+   [header loans](../examples/c_functions/PresenceSlot.v), the selected
+   slot field, the tuple share and the nested thread state. It may
+   change the receiver's class as in the example.
+3. After the callback raises, the generated leave restores the budget.
+   Tuple release and `_Py_CheckFunctionResult` preserve the pending
+   exception. The outer filter clears only the matching error.
+   [The general rule](../implementations/cpython/MakeTpCallNoArgs.v)
+   also supports normal owned results and guard rejection. Rejection
+   requires a proof of overflow reporting.
+
+Here `slot_tp_call` itself is still the user-directed callback contract.
+It must implement the class change and set the chosen pending error.
+The proof does not assume that every string subtype has this behavior.
+
 ### Reading twice through a suspended caller
 
 ```python
