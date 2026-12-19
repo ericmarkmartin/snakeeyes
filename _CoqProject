@@ -462,6 +462,7 @@ theories/Runtime/FastInput.v
 theories/Runtime/FileObjects.v
 theories/Runtime/FilterLedger.v
 theories/Runtime/FilteredLookup.v
+theories/Runtime/FinalizerRead.v
 theories/Runtime/Finalizers.v
 theories/Runtime/FirstSlot.v
 theories/Runtime/FloatBuffer.v
@@ -1347,6 +1348,7 @@ theories/Iris/FastProgram.v
 theories/Iris/FileObjects.v
 theories/Iris/FilteredLookup.v
 theories/Iris/FinalizerCalls.v
+theories/Iris/FinalizerRead.v
 theories/Iris/Finalizers.v
 theories/Iris/FloatBuffer.v
 theories/Iris/FloatCases.v
@@ -3983,6 +3985,7 @@ examples/frame_scopes/Proof.v
 examples/frozen_imports/Code.v
 examples/frozen_imports/Proof.v
 examples/gc/Code.v
+examples/gc/FinalizerRead.v
 examples/gc/Proof.v
 examples/gilstate/Code.v
 examples/gilstate/Proof.v
@@ -6699,3 +6702,6 @@ implementations/cpython/ArgumentPayloadAccess.v
 implementations/cpython/ArgumentPayloadDealloc.v
 implementations/cpython/ExactTemporary.v
 implementations/cpython/ExactFinalizer.v
+implementations/cpython/GCFinalizerRead.v
+implementations/cpython/GCFinalizerView.v
+implementations/cpython/GCFinalizerStart.v

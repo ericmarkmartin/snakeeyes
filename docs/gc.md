@@ -47,3 +47,36 @@ deallocator for the storage operations, a resurrecting Python object,
 and real collection callbacks. They exercise the guard, a change to the
 enabled flag during collection and an unraisable callback error with a
 saved exception.
+
+## Reading a flag during finalization
+
+The [read model](../theories/Runtime/FinalizerRead.v) specializes the
+query to a participating object that stays tracked and has no dynamic
+inquiry. The [Iris observer](../theories/Iris/FinalizerRead.v) borrows
+the graph, registry and caller root. It is realizable and satisfies
+the shared observation contract. A positive `IsFinalized` result
+yields a persistent mark for this identity in this registry. It
+excludes another call even after reentry changes the graph. Reading
+again still requires a live reference. A negative result only describes
+the world of the read.
+
+The [generated C client](../examples/gc/FinalizerRead.v) preserves
+this distinction. The [implementation proof](../implementations/cpython/GCFinalizerRead.v)
+opens the actual inquiry and link permissions for CPython's two
+observation functions. The [callback proof](../implementations/cpython/GCFinalizerView.v)
+borrows the existing `tp_finalize` view and a separate null
+`tp_is_gc` slot. No second copy of the object's type field, type
+flags or masked previous link is required.
+
+[The cyclic entry proof](../implementations/cpython/GCFinalizerStart.v)
+composes the private CPython bit test, mark, `Py_INCREF` and the
+generated finalized query. It establishes that the gate read zero,
+the graph gained one callback root and the client read one. Counts
+include every incoming edge and the ordinary roots. The composition
+assumes the driver has selected the object and supplies those calls
+in order. It does not verify `finalize_garbage` or callback dispatch.
+The native check reads both flags inside a resurrecting exception's
+`__del__`, after return and after another collection. Direct entry
+observes an unset flag. A self-edge delays entry to cyclic collection,
+where the flag is already set. See the [argument replacement
+example](argument-swap.md) for the observable effect on field reads.

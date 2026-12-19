@@ -2,6 +2,7 @@
 import ctypes
 import gc
 import sys
+import weakref
 
 lib = ctypes.PyDLL(sys.argv[1])
 obj = ctypes.py_object
@@ -90,15 +91,35 @@ try:
 
     revived = []
 
-    class Revive:
+    observed = []
+
+    class Revive(Exception):
         def __del__(self):
+            observed.append((tracked(self), finalized(self)))
             revived.append(self)
 
-    value = Revive()
-    assert not finalized(value)
-    del value
-    assert len(revived) == 1 and finalized(revived[0])
-    revived.clear()
+    for cyclic in (False, True):
+        observed.clear()
+        value = Revive()
+        assert tracked(value) and not finalized(value)
+        if cyclic:
+            value.loop = value
+        del value
+        if cyclic:
+            # Thresholds are zero. Only this explicit request enters GC.
+            assert observed == [] and not revived
+            collect()
+        assert observed == [(1, int(cyclic))]
+        assert len(revived) == 1
+        saved = weakref.ref(revived[0])
+        assert tracked(saved()) and finalized(saved())
+        collect()
+        assert saved() is revived[0] and tracked(saved()) and finalized(saved())
+        revived.clear()
+        if cyclic:
+            assert saved() is not None
+            collect()
+        assert saved() is None and observed == [(1, int(cyclic))]
 
     GCExample = entry("make_gc_type", obj)()
     before = freed()
