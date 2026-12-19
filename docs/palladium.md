@@ -2664,6 +2664,34 @@ including any effects of allocation. The [native regression](../examples/vectorc
 checks sparse input, `str` subclass identity, repeated arguments,
 and invalid keys at the beginning, middle and end.
 
+[The unpacking service](../implementations/cpython/StackUnpackApi.v)
+implements `kw_load` for nonempty dictionaries. The general
+`wp_unpack_snapshot` theorem fixes just the two counts before allocation.
+The [tuple constructor](../implementations/cpython/StackUnpackFactory.v)
+uses the generated `PyTuple_New` with a tuple allocator and tracker.
+[The source loans](../implementations/cpython/StackUnpackLoans.v) then
+establish the actual inputs at traversal. Even if earlier allocation
+reentered the interpreter, a claim about particular keys and values
+must hold at this later point.
+
+[The cursor proof](../implementations/cpython/StackUnpackCursor.v)
+uses `dict_next_spec` and promotes each borrowed key and value before
+advancing. It derives the key check from the same dictionary model as
+`valid_keywords`. [Publication](../implementations/cpython/StackUnpackPublish.v)
+lets the runtime exchange the retained keys for tuple edges via a
+ghost update after the last row. It supplies the resulting names
+tuple, a live reference for each value and a single cleanup permission.
+On invalid input [the error path](../implementations/cpython/StackUnpackResult.v)
+sets the exception first, then drops the whole argument list, accounting
+for any effects of release. Only a valid tuple can reach the callback.
+
+[The counted specialization](../implementations/cpython/StackUnpackCounts.v)
+uses the generated memory dispatchers and `_Py_NewRef` through
+`Py_INCREF`. Each increment acquires a root, including for a repeated
+or immortal object. The allocator's host callbacks, dictionary access,
+the tuple publisher and the exception service remain explicit
+obligations of this specialization.
+
 The [counted cleanup implementation](../implementations/cpython/StackFreeCounts.v)
 discharges the release helper for a counted object graph.
 [The generated loop](../implementations/cpython/StackFree.v) reads

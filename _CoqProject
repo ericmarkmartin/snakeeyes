@@ -6756,3 +6756,13 @@ implementations/cpython/ArgumentFixture.v
 implementations/cpython/GCPendingThread.v
 implementations/cpython/GCPendingEdge.v
 implementations/cpython/GCPendingClear.v
+implementations/cpython/StackUnpackDisposal.v
+implementations/cpython/StackUnpackResult.v
+implementations/cpython/StackUnpackItems.v
+implementations/cpython/StackUnpackCursor.v
+implementations/cpython/StackUnpackSources.v
+implementations/cpython/StackUnpackPublish.v
+implementations/cpython/StackUnpackLoans.v
+implementations/cpython/StackUnpackFactory.v
+implementations/cpython/StackUnpackApi.v
+implementations/cpython/StackUnpackCounts.v
