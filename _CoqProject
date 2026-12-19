@@ -6595,6 +6595,13 @@ implementations/cpython/PackedBindings.v
 implementations/cpython/PackedClients.v
 implementations/cpython/DictCountCode.v
 implementations/cpython/DictCount.v
+implementations/cpython/KeywordCount.v
+implementations/cpython/KeywordFrame.v
+implementations/cpython/KeywordProtocol.v
+implementations/cpython/KeywordUnpack.v
+implementations/cpython/KeywordInvoke.v
+implementations/cpython/KeywordTuple.v
+implementations/cpython/KeywordDispatch.v
 implementations/cpython/ExactCounts.v
 implementations/cpython/TupleReleaseCounts.v
 implementations/cpython/ExactCountTransfer.v

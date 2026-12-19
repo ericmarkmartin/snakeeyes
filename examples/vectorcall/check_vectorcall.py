@@ -1,6 +1,7 @@
 """Invoke actual callables with flat values and a separate names tuple."""
 import ctypes as c
 import sys
+import weakref
 
 lib = c.PyDLL(sys.argv[1])
 p, obj, size = c.c_void_p, c.py_object, c.c_size_t
@@ -192,3 +193,81 @@ def check_method_projection(mode, flag):
 for projection_mode in "success", "data", "getter", "function":
     for projection_flag in False, True:
         check_method_projection(projection_mode, projection_flag)
+
+
+def check_packed_cleanup(raising, count):
+    """A pending error and a returned alias must both survive reentry."""
+    log = []
+    marker = object()
+    fault = RuntimeError("callback")
+    args = (marker,) * count
+
+    class Keywords(dict):
+        def __len__(self):
+            raise AssertionError("the inline counter bypasses __len__")
+
+        def items(self):
+            raise AssertionError("the unpack helper uses the stored entries")
+
+    class Temporary:
+        def __del__(self):
+            log.append("release")
+            log.append(packed(reenter, (), id(source)) is marker)
+
+    def reenter(**kw):
+        log.append(tuple(kw))
+        return kw["after"]
+
+    source = Keywords(first=marker, last=Temporary(), repeat=marker)
+    saved = weakref.ref(source["last"])
+
+    def outer(*positional, **kw):
+        assert positional == args
+        assert tuple(kw) == ("first", "last", "repeat")
+        assert kw["first"] is kw["repeat"] is marker
+        assert kw["last"] is saved()
+        source.clear()
+        source["after"] = marker
+        kw.clear()
+        # Neither dictionary owns this object now. The temporary flat
+        # argument array still keeps it alive through this callback.
+        assert saved() is not None
+        log.append("raising" if raising else "returning")
+        if raising:
+            raise fault
+        return marker
+
+    try:
+        result = packed(outer, args, id(source))
+    except RuntimeError as error:
+        assert raising and error is fault
+        error.__traceback__ = None
+    else:
+        assert not raising and result is marker
+    assert saved() is None
+    assert log == ["raising" if raising else "returning", "release", ("after",), True], log
+
+
+for fails in False, True:
+    for positions in 0, 1, 6:
+        check_packed_cleanup(fails, positions)
+
+
+def check_invalid_keywords():
+    marker = object()
+    args = (marker, marker)
+    invalid = {"key": marker, 1: marker}
+    before = sys.getrefcount(marker)
+    calls_before = len(events)
+    try:
+        packed(capture, args, id(invalid))
+    except TypeError as error:
+        assert "keywords must be strings" in str(error)
+        error.__traceback__ = None
+    else:
+        raise AssertionError("unpacking accepted a non-string keyword")
+    assert len(events) == calls_before
+    assert sys.getrefcount(marker) == before
+
+
+check_invalid_keywords()
