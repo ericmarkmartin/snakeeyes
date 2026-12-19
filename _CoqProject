@@ -6742,3 +6742,7 @@ implementations/cpython/StackUnpackControl.v
 implementations/cpython/StackUnpackExit.v
 implementations/cpython/StackUnpackFill.v
 implementations/cpython/StackUnpack.v
+implementations/cpython/ExactDisplay.v
+implementations/cpython/ArgumentSnapshots.v
+implementations/cpython/ArgumentLedger.v
+implementations/cpython/ArgumentFixture.v

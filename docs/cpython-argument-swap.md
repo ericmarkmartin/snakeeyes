@@ -197,3 +197,27 @@ The setup, this alternative native slot and process teardown are outside
 the generated proof. The linked theorem starts from the installed
 object graph, the indicated allocation ticket and the corresponding
 CPython memory and function-table resources.
+
+## Starting from the count words
+
+[`wp_argument_fixture`](../implementations/cpython/ArgumentFixture.v)
+starts with the caller's physical resources. It allocates
+[the logical graph and roots](../implementations/cpython/ArgumentLedger.v)
+internally. [The finite count tables](../implementations/cpython/ArgumentSnapshots.v)
+are checked against the graph, with [one row per live
+object](../implementations/cpython/ExactDisplay.v). The physical post
+retains every caller root and the separate returned reference.
+
+| Count | At entry | Early result held | Late result held | After dropping result |
+| --- | ---: | ---: | ---: | ---: |
+| Owner | 2 | 1 | 1 | 1 |
+| Old tuple | 1 | retired | retired | retired |
+| Payload | 1 or 2 | retired | retired | retired |
+| Target | 2 | 2 | 1 | 1 |
+| Spare | 3 | 3 | 4 | 3 |
+
+The spare has an independent edge from the owner throughout. The two
+other tuple elements each keep a count of one and the two static
+identities stay saturated. `wp_fixture_drop` checks a caller's subsequent
+`Py_DecRef` on the returned value. Both paths then agree on the field,
+graph, roots and count table.
