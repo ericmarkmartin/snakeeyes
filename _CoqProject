@@ -6663,4 +6663,11 @@ implementations/cpython/StackFreeCode.v
 implementations/cpython/ArgumentPayload.v
 implementations/cpython/ArgumentRelease.v
 implementations/cpython/ArgumentClients.v
+implementations/cpython/StackFreeFrame.v
+implementations/cpython/StackFreeLoop.v
+implementations/cpython/StackFree.v
+implementations/cpython/StackFreeMemory.v
+implementations/cpython/StackFreeBinding.v
+implementations/cpython/StackFreeApi.v
+implementations/cpython/StackFreeCounts.v
 implementations/cpython/StackUnpackCode.v

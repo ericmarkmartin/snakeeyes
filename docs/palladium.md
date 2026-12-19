@@ -2623,6 +2623,23 @@ recovers the result in the new world after all temporary releases.
 The two public proofs are conditional on these services, the registered
 callbacks and the implementation of the result checker.
 
+The [counted cleanup implementation](../implementations/cpython/StackFreeCounts.v)
+discharges the release helper for a counted object graph.
+[The generated loop](../implementations/cpython/StackFree.v) reads
+the tuple length before any decrements and visits only the still-live
+suffix. [The binding proof](../implementations/cpython/StackFreeBinding.v)
+implements the ordered Iris drain, so repeated values require repeated
+roots. After the last value, [the tail helper](../implementations/cpython/StackFreeMemory.v)
+recovers the full allocation from the caller's returned share and the
+scratch bytes, frees it through `PyMem_Free`, and decrements the names
+tuple. The `FreeNoDecRef` suffix refers to skipping the individual
+values. The proof uses the checked unsigned immortality test and accepts
+a reentrant deallocator on a last mortal release. It requires the
+installed allocator and host free service, a tuple length loan valid
+after the callback, a representable total count, and one temporary
+root for each copied reference. A pending exception survives every
+step.
+
 [The native test](../examples/vectorcall/check_vectorcall.py) clears
 both dictionaries during a call. One keyword value then survives solely
 in the temporary array. Its finalizer makes a nested packed call with
