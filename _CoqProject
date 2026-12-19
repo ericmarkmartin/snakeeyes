@@ -6642,6 +6642,15 @@ implementations/cpython/ProbeSpace.v
 implementations/cpython/ProbeStorage.v
 implementations/cpython/ProbeTable.v
 implementations/cpython/ProbeChecked.v
+implementations/cpython/KeywordArray.v
+implementations/cpython/KeywordRelease.v
+implementations/cpython/KeywordLoad.v
+implementations/cpython/KeywordExpand.v
+implementations/cpython/KeywordArguments.v
+implementations/cpython/KeywordBinding.v
+implementations/cpython/KeywordSlot.v
+implementations/cpython/KeywordPublic.v
+implementations/cpython/KeywordClients.v
 implementations/cpython/TupleDetach.v
 implementations/cpython/TupleDropDispatch.v
 implementations/cpython/ArgumentDropPlan.v

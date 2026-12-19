@@ -2602,6 +2602,27 @@ while preserving the result or pending exception. Using this sequence
 as a packed call requires a refinement proof, since an arbitrary packed
 callee could expose the source tuple or dictionary itself.
 
+[The two generated clients](../implementations/cpython/KeywordClients.v)
+recover their original contracts for absent, empty and nonempty keyword
+dictionaries. `run_client_packed` uses the vector target evidence
+required by `PyVectorcall_Call`. `run_client_kwargs` uses
+`PyObject_Call` with the additional
+[ordinary slot and noncallable obligations](../implementations/cpython/KeywordSlot.v).
+The [public dispatch proofs](../implementations/cpython/KeywordPublic.v)
+also provide a common specification when the caller already knows
+the receiver has a vector target.
+
+For a nonempty dictionary [the helper contract](../implementations/cpython/KeywordLoad.v)
+returns the copied arguments in their original order or reports a
+preparation error. The saved function pointer needs a contract at the
+post-preparation world. Its [scratch permission](../implementations/cpython/KeywordArray.v)
+covers raw bytes because the extra word from the allocator may be
+uninitialized. A pointer-valued prefix admits the earlier vector
+contract. [The cleanup rule](../implementations/cpython/KeywordRelease.v)
+recovers the result in the new world after all temporary releases.
+The two public proofs are conditional on these services, the registered
+callbacks and the implementation of the result checker.
+
 [The native test](../examples/vectorcall/check_vectorcall.py) clears
 both dictionaries during a call. One keyword value then survives solely
 in the temporary array. Its finalizer makes a nested packed call with
