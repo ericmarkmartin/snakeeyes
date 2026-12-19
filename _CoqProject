@@ -3367,6 +3367,8 @@ theories/CAPI/NativeReturn.v
 theories/CAPI/NativeRuns.v
 theories/CAPI/NativeSegment.v
 theories/CAPI/NativeSignals.v
+theories/CAPI/NativeSliceCheck.v
+theories/CAPI/NativeSlices.v
 theories/CAPI/NativeSpace.v
 theories/CAPI/NativeStackAdequacy.v
 theories/CAPI/NativeStackStorage.v
@@ -6533,3 +6535,8 @@ implementations/cpython/ExceptionArgsApi.v
 implementations/cpython/ExceptionClassName.v
 implementations/cpython/ExceptionClassPool.v
 implementations/cpython/PackedCallCode.v
+implementations/cpython/VectorImage.v
+implementations/cpython/VectorProbe.v
+implementations/cpython/VectorProbeInstance.v
+implementations/cpython/VectorProbePath.v
+implementations/cpython/VectorProbeWitness.v

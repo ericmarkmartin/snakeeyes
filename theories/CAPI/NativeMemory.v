@@ -16,13 +16,15 @@ Qed.
    memory cast is the identity. *)
 Definition unchanged_read (ot : op_type) (v : val) : test (mem_cast_id v ot).
 Proof.
-  destruct ot as [|it| |sl ots|ly]; [ | | |exact Rejected|exact Rejected].
+  destruct ot as [|it| |sl ots|ly]; [ | | |exact Rejected| ].
   - destruct (val_to_bool v) as [b|] eqn:H; last exact Rejected.
     refine (Accepted tt _). by eapply mem_cast_id_bool.
   - destruct (val_to_Z v it) as [z|] eqn:H; last exact Rejected.
     refine (Accepted tt _). by eapply mem_cast_id_int.
   - destruct (pointer v) as [l Hl|]; last exact Rejected.
     refine (Accepted tt _). subst v. apply mem_cast_id_loc.
+  - (* Untyped copies keep poison and pointer provenance byte-for-byte. *)
+    refine (Accepted tt _). by intros st.
 Defined.
 
 Definition read_value ot (mc : bool) addr σ (supply : list loc) :
