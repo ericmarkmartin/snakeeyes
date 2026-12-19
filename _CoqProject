@@ -6647,3 +6647,4 @@ implementations/cpython/TupleDropDispatch.v
 implementations/cpython/ArgumentDropPlan.v
 implementations/cpython/ArgumentDropQueue.v
 implementations/cpython/ArgumentExactFields.v
+implementations/cpython/StackFreeCode.v

@@ -7,6 +7,7 @@ module=${4:-size}
 case "$module" in
     finalizer|FinalizerCode.v) module=finalizer; files=(object.c); target=FinalizerCode.v ;;
     exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
+    stackfree|StackFreeCode.v) module=stackfree; files=(call.c); target=StackFreeCode.v ;;
     dictcount|DictCountCode.v) module=dictcount; files=(dictobject.c); target=DictCountCode.v ;;
     packedcall|PackedCallCode.v) module=packedcall; files=(call.c); target=PackedCallCode.v ;;
     boundcall|BoundCallCode.v) module=boundcall; files=(call.c); target=BoundCallCode.v ;;
@@ -589,6 +590,13 @@ FIELD(PyBaseExceptionObject, cause, PyObject *, 56);
 _Static_assert(offsetof(PyBaseExceptionObject, suppress_context) == 64 &&
     _Generic(((PyBaseExceptionObject *)0)->suppress_context, char: 1, default: 0) &&
     (char)-1 < 0, "PyBaseExceptionObject.suppress_context");
+"""
+if module == "stackfree":
+    declarations += """
+extern Py_ssize_t PyTuple_GET_SIZE(PyObject *);
+extern void Py_DECREF(PyObject *);
+extern void PyMem_Free(void *);
+extern void _PyStack_UnpackDict_FreeNoDecRef(PyObject *const *, PyObject *);
 """
 if module == "packedcall":
     declarations += """
@@ -2791,6 +2799,9 @@ def extract(texts):
             r"PyObject \*\nPyException_GetArgs", r"void\nPyException_SetArgs",
             r"const char \*\nPyExceptionClass_Name",
         ]}
+    elif module == "stackfree":
+        inline = []
+        exports = {"call.c": [r"void\n_PyStack_UnpackDict_FreeNoDecRef", r"void\n_PyStack_UnpackDict_Free"]}
     elif module == "packedcall":
         inline = []
         exports = {"call.c": [r"PyObject \*\nPyVectorcall_Call"]}
@@ -4124,6 +4135,19 @@ CHECK_DIAG(Py_DECREF, void, PyObject *);
                   filename, lineno)""", "snakeeyes_bad_internal_format",
         "PyThreadState *tstate, PyObject *exc, const char *fmt, const char *file, int line",
         "tstate, exc, fmt, file, line")
+
+if module == "stackfree":
+    types = """
+#define CHECK_STACK_FREE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_STACK_FREE(Py_DECREF, void, PyObject *);
+CHECK_STACK_FREE(PyTuple_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_STACK_FREE(PyMem_Free, void, void *);
+CHECK_STACK_FREE(_PyStack_UnpackDict_FreeNoDecRef, void, PyObject *const *, PyObject *);
+CHECK_STACK_FREE(_PyStack_UnpackDict_Free, void, PyObject *const *, Py_ssize_t, PyObject *);
+"""
+    for source in [sources["call.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
 
 if module == "packedcall":
     types = """
