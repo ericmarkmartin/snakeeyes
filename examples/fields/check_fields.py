@@ -455,3 +455,34 @@ def check_args_reentry(copies, keep_tuple):
 for copies in (1, 2):
     check_args_reentry(copies, False)
     check_args_reentry(copies, True)
+
+
+def check_trace_restore(clear):
+    # A raw PyObject* avoids adding a Python reference across the clear.
+    restore = lib["client_set_trace"]
+    restore.argtypes = [obj, address]
+    restore.restype = c.c_int
+    owner = Link()
+    payload = Link()
+    watch = weakref.ref(payload)
+    assert set_trace(owner, trace_holding(payload)) == 0
+    del payload
+    held = get_trace(owner)
+    assert held
+    try:
+        if clear:
+            assert set_trace(owner, None) == 0
+            assert get_trace(owner) is None
+            gc.collect()
+            assert watch() is not None
+        assert restore(owner, held) == 0
+    finally:
+        decref(held)
+    assert id(owner.__traceback__) == held and watch() is not None
+    assert set_trace(owner, None) == 0
+    gc.collect()
+    assert watch() is None
+
+
+check_trace_restore(False)
+check_trace_restore(True)

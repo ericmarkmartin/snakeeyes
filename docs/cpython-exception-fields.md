@@ -25,9 +25,10 @@ and all four accessor bodies up to the call to their reference helper.
 They preserve the actual pointer bytes, including the two Caesium
 representations of a null pointer. `ExceptionFieldPromote` runs
 `_Py_NewRef` for arguments and `_Py_XNewRef` for nullable fields,
-through the underlying increment. `ExceptionContextRead.wp_graph_field`
+through the underlying increment. `ExceptionSlotRead.wp_graph_field`
 supplies the count word from the graph on a live target. It returns
 the original field, the exact result and the updated physical counts.
+The same proof applies to [arguments, cause and traceback](cpython-exception-values.md).
 
 ## Replacing a context
 
