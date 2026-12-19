@@ -44,8 +44,12 @@ The [mixed execution proof](interop.md#suspending-inside-the-vectorcall-dispatch
 runs the generated dispatcher inside a nested Python and C call chain.
 The [reader example](interop.md#reading-the-slot-on-the-mixed-stack)
 runs the generated slot lookup, including the copy from the instance.
-It can also run the TLS lookup and result checker on both exits and
-load the clear exception indicator on success. The arbitrary-depth
+The [physical reader](interop.md#publishing-a-python-exception-to-c)
+starts with a clear thread field in all three layouts. If the Python
+operation raises, the generated public setter uses TLS and stores
+the exception before C resumes. On the direct route the generated
+result checker reads either a clear field or the stored exception
+and its type. The arbitrary-depth
 chain imports slot lookup and can install the generated count helper,
 result checker, TLS lookup and exception readers.
 

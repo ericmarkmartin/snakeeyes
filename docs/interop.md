@@ -761,6 +761,57 @@ world in all three layouts. The direct function and fallback still
 request the Python frame through services. The deeper examples below
 allow the route to depend on the current world.
 
+#### Publishing a Python exception to C
+
+Consider the same reader with the thread field initially clear. The
+[installation](../implementations/cpython/DeliveryTable.v) now includes
+the public and internal exception setters, the TLS getter and the
+physical exception reader for **both** outcomes. Changing the behavior
+of the Python hook leaves this table and initial heap alone.
+
+| Python operation | Work before resuming C | Caller observes |
+| --- | --- | --- |
+| Return the name | No setter call | A new root for identity 6 and a clear indicator |
+| Raise during lookup | Run `PyErr_SetRaisedException` on identity 7 | The original exception as the pending root, with the C field pointing to it |
+
+The [delivery adapter](../theories/Runtime/ExceptionDelivery.v)
+intercepts a Python instruction that goes from a clear state to a
+pending exception. It saves the instruction's successor and exception
+identity, then runs the binding's delivery steps. Until they finish,
+the hook's mutation has happened and the caller is still suspended.
+Neither forwarding an existing exception nor resuming a frame with
+one starts a second delivery. [The Palladium proof](../theories/Palladium/DeliveredAttributeWP.v)
+uses this protocol without mentioning a C pointer or a CPython layout.
+
+The [Caesium binding](../theories/CAPI/NativeDelivery.v) executes a
+closed C call for delivery. The [setter proof](../implementations/cpython/DeliverySafety.v)
+loans the thread field to the call and [reassembles the heap](../theories/CAPI/NativePatch.v)
+with just that field changed. This case starts with a null old
+exception, so the generated `Py_XDECREF` has no destructor to run.
+On the direct route `_Py_CheckFunctionResult` then reads the field
+through `_PyErr_Occurred`. On failure that read follows the pointer
+to the exception's class. The exception itself remains the pending
+identity. On the fallback route the dispatcher returns the service's
+reply directly.
+
+The [safety theorem](../implementations/cpython/DeliveryObservation.v)
+tracks the Python roots, the hook mutation, the vectorcall layout and
+the physical field across all legal stack allocations. The separate
+[execution proof](../implementations/cpython/DeliveryExecution.v)
+reserves the lookup and [setter traces](../implementations/cpython/DeliveryWitness.v)
+before allocating the outer frames. The count helper leaves all six
+setter identities unused. After delivery, space remains for the checker.
+[DeliveryAgreement.v](../implementations/cpython/DeliveryAgreement.v)
+transfers an abstract client postcondition and proves equality of
+reachable Python results and final hook worlds. There is no restriction
+on the final native heap in the definition of a reachable outcome.
+
+This example still supplies services for the direct call target and
+`_PyObject_MakeTpCall`. The hook operation uses the abstract lookup
+model. The proof concerns the installed frames, exception storage and
+call protocol. It assumes neither a CPython bytecode evaluator nor a
+physical implementation of the Python object graph.
+
 #### Choosing a route at each nested call
 
 [DispatchInstance.v](../implementations/cpython/DispatchInstance.v)

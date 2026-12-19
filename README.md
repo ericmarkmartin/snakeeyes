@@ -24,6 +24,10 @@ the caller with Python callbacks throughout.
 uses the receiver's actual class flags and instance bytes to route
 a C call back into a Python attribute read. It covers a disabled
 feature, a null slot and a populated slot.
+[The Python reader](docs/interop.md#publishing-a-python-exception-to-c)
+can return the name object or raise on the same C installation.
+On failure it runs the generated exception setter while the C frames
+are suspended. The caller keeps the original Python exception identity.
 [The exception reader](docs/interop.md#reading-the-pending-exception-in-c)
 follows the current thread to the exception and its class, preserving
 the distinction between these two identities across nested returns.
