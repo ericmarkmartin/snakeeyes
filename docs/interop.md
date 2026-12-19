@@ -743,11 +743,23 @@ execution also reserves space. The count mask returns before the reply
 checker starts, so both can use the same temporary addresses with fresh
 allocation identities.
 
-This configuration supplies the thread pointer and checks consistent
-replies through imports. The direct function and fallback are the two
-services that request the actual Python frame on the shared stack.
-The deeper examples below install additional C helpers and allow
-the route to depend on the current world.
+The original table imports the thread pointer and result checker.
+[ProbeTable.v](../implementations/cpython/ProbeTable.v) installs
+`_PyThreadState_GET` and `_Py_CheckFunctionResult` for both outcomes.
+The [storage proof](../implementations/cpython/ProbeStorage.v)
+provides a TLS cell and an addressable name object with an unreadable
+header. The checker can compare that pointer without inspecting string
+bytes. On success the table can also install `_PyErr_Occurred` with
+an initially clear thread field. On failure the table imports that
+read from the stack's pending exception. The lemma
+`reader_error_needs_store` proves that preserving a clear field would
+make the physical check invalid after a raise.
+
+[ProbeChecked.v](../implementations/cpython/ProbeChecked.v) proves that
+changing these bindings preserves the reachable result and final hook
+world in all three layouts. The direct function and fallback still
+request the Python frame through services. The deeper examples below
+allow the route to depend on the current world.
 
 #### Choosing a route at each nested call
 

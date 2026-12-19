@@ -43,8 +43,9 @@ outside that theorem.
 The [mixed execution proof](interop.md#suspending-inside-the-vectorcall-dispatcher)
 runs the generated dispatcher inside a nested Python and C call chain.
 The [reader example](interop.md#reading-the-slot-on-the-mixed-stack)
-runs the generated slot lookup, including the copy from the instance,
-and checks consistent replies through an import. The arbitrary-depth
+runs the generated slot lookup, including the copy from the instance.
+It can also run the TLS lookup and result checker on both exits and
+load the clear exception indicator on success. The arbitrary-depth
 chain imports slot lookup and can install the generated count helper,
 result checker, TLS lookup and exception readers.
 
