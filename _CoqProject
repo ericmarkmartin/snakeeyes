@@ -6627,3 +6627,8 @@ implementations/cpython/ExactCounts.v
 implementations/cpython/TupleReleaseCounts.v
 implementations/cpython/ExactCountTransfer.v
 implementations/cpython/ExactCountUpdate.v
+implementations/cpython/ExactRoots.v
+implementations/cpython/ExactLast.v
+implementations/cpython/ExceptionExactFields.v
+implementations/cpython/TupleDropBound.v
+implementations/cpython/TupleDropQueue.v
