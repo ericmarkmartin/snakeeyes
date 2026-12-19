@@ -220,6 +220,56 @@ the finalizer and checks the reference counts after each link is cleared.
 The graph proof uses the modeled callback and assumes the counted
 services when applying the generated client.
 
+### Borrowing a traceback
+
+In CPython 3.13.15, `Objects/exceptions.c` implements
+`PyException_SetTraceback` by calling `BaseException_set_tb`.
+[The classifier](../theories/Runtime/TraceAssignment.v) checks for
+C `NULL`, a traceback and Python `None` in that order. Each branch
+agrees with the original `set_trace` relation, assuming the traceback
+test is accurate and Python `None` is never a traceback.
+
+* A traceback is retained before replacing the edge. Even when both
+  values coincide, the caller keeps its own occurrence.
+* Python `None` clears the edge. The caller keeps the singleton.
+* C `NULL` requests deletion. Any other non-traceback value has the
+  wrong type. Each rejection leaves a separate indicator reference.
+
+[The Iris setter](../theories/Iris/TraceAssignment.v) uses a shared
+[retain and exchange rule](../theories/Iris/BorrowedSlot.v). It returns
+the input permission and the exact ordinary ledger on both exits.
+The release service can reenter. The native test uses a finalizer held
+by the old traceback's frame to see the newly installed traceback and
+clear it before the outer setter returns. The diagnostic service can
+also run callbacks and selects the actual exception on failure.
+
+[The finite example](../theories/Runtime/TraceCases.v) uses quiet
+releases and [two reserved diagnostic objects](../theories/Iris/TraceDiagnostic.v).
+It models successful reporting of both errors. [The proof](../theories/Iris/TraceCases.v)
+reinstalls the same traceback, rejects deletion and a wrong type,
+recovers after each error and clears with Python `None`. A first
+sweep preserves the caller's traceback and the frame. After releasing
+the caller's reference the next sweep retires both. This example
+abstracts the allocation and formatting of the diagnostic objects.
+
+### Borrowing an argument tuple
+
+In `Objects/exceptions.c`, `PyException_SetArgs` increments its non-null
+input before replacing the old arguments. [The Iris rule](../theories/Iris/ArgsSlot.v)
+uses the same borrowed exchange as traceback assignment, with an
+explicit predicate for admitted inputs. Our examples use initialized
+exceptions and tuples. The setter does not check whether its input is a
+tuple or convert it into one. Subsequent exception operations may require
+tuple storage.
+
+[The counted ABI contract](../theories/CAPI/ArgsSlot.v) preserves both
+the ordinary ledger and any pending exception. [The two generated client
+calls](../examples/fields/Args.v) then read a fresh reference to the
+arguments in the return world while retaining the original input. The
+native test uses a finalizer in the old tuple that observes the newly
+installed tuple and replaces it again. A same-tuple assignment and a
+getter followed by release each preserve the surviving tuple's count.
+
 ## Unicode exceptions
 
 The [Unicode error rules](../theories/Runtime/UnicodeErrors.v) cover all

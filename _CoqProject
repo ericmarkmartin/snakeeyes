@@ -978,6 +978,7 @@ theories/Iris/AppendLengthExample.v
 theories/Iris/AppendTruth.v
 theories/Iris/AppendTruthExample.v
 theories/Iris/AreaLedger.v
+theories/Iris/ArgsSlot.v
 theories/Iris/Argument.v
 theories/Iris/ArgumentAliases.v
 theories/Iris/ArgumentBorrow.v
@@ -3128,6 +3129,7 @@ theories/Palladium/WithTyping.v
 theories/Palladium/WithWP.v
 theories/Palladium/WorldEvidence.v
 theories/CAPI/AddThenGet.v
+theories/CAPI/ArgsSlot.v
 theories/CAPI/ArgumentChoice.v
 theories/CAPI/ArgumentLink.v
 theories/CAPI/ArgumentPlan.v
@@ -3880,6 +3882,7 @@ examples/exception_setup/Code.v
 examples/exception_setup/Proof.v
 examples/exit_callbacks/Code.v
 examples/exit_callbacks/Proof.v
+examples/fields/Args.v
 examples/fields/Cause.v
 examples/fields/Code.v
 examples/fields/Counted.v

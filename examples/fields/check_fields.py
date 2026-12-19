@@ -383,8 +383,13 @@ def check_frame_reentry():
 
     class ClearOnRelease:
         def __del__(self):
-            seen.append(owner.__traceback__ is target)
-            seen.append(set_trace(owner, None))
+            held = get_trace(owner)
+            try:
+                seen.append(held == id(target))
+                seen.append(set_trace(owner, None))
+            finally:
+                if held:
+                    decref(held)
 
     # The old traceback is the only owner of its frame. Its argument
     # runs a finalizer when the outer setter releases that traceback.
@@ -398,3 +403,39 @@ def check_frame_reentry():
 
 check_trace_retention()
 check_frame_reentry()
+
+
+def check_args_reentry():
+    owner = Link()
+    target = (object(),)
+    spare = (object(),)
+    owner.spare = spare
+    seen = []
+
+    class ReplaceOnRelease:
+        def __del__(self):
+            held = get_args(owner)
+            try:
+                seen.append(held == id(target))
+                set_args(owner, owner.spare)
+                seen.append(owner.args is spare)
+            finally:
+                if held:
+                    decref(held)
+
+    count = sys.getrefcount(target)
+    backup_count = sys.getrefcount(spare)
+    set_args(owner, (ReplaceOnRelease(),))
+    assert not seen
+    set_args(owner, target)
+    assert seen == [True, True]
+    assert owner.args is spare and sys.getrefcount(target) == count
+    assert sys.getrefcount(spare) == backup_count + 1
+    set_args(owner, spare)
+    get_strong(get_args, owner, spare)
+    assert sys.getrefcount(spare) == backup_count + 1
+    set_args(owner, ())
+    assert sys.getrefcount(spare) == backup_count
+
+
+check_args_reentry()
