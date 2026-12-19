@@ -2776,6 +2776,7 @@ theories/Palladium/PopThen.v
 theories/Palladium/PopTrace.v
 theories/Palladium/PopWorld.v
 theories/Palladium/PositionalLoans.v
+theories/Palladium/PresenceCallName.v
 theories/Palladium/PresenceFailure.v
 theories/Palladium/PresenceFaultRoots.v
 theories/Palladium/PresenceFaultSafety.v
@@ -3691,6 +3692,8 @@ examples/c_functions/PresenceRootCount.v
 examples/c_functions/PresenceServices.v
 examples/c_functions/PresenceSlot.v
 examples/c_functions/PresenceSlotClient.v
+examples/c_functions/PresenceSlotName.v
+examples/c_functions/PresenceSlotProgram.v
 examples/c_functions/PresenceWalk.v
 examples/c_functions/ProgramBounds.v
 examples/c_functions/Proof.v
@@ -6432,3 +6435,11 @@ implementations/cpython/ExceptionContextClear.v
 implementations/cpython/ExceptionContextClients.v
 implementations/cpython/SuspendedIndicator.v
 implementations/cpython/ExceptionContextProtected.v
+implementations/cpython/SlotTpCallFrame.v
+implementations/cpython/SlotTpCallInvoke.v
+implementations/cpython/SlotTpCall.v
+implementations/cpython/SlotTpLookup.v
+implementations/cpython/SlotTpCallModel.v
+implementations/cpython/SlotTpCallService.v
+implementations/cpython/SlotTpCallApi.v
+implementations/cpython/SlotTpCallBinding.v

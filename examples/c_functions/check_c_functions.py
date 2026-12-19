@@ -2426,7 +2426,8 @@ if len(sys.argv) > 5:
 
     check_custom_slots(checked_custom)
 
-def check_callable_name(test, failure):
+
+def check_callable_name(test, failure, route):
     """Repeated lookup reflects mutation even when the first call failed."""
     events = []
     old, replacement = object(), object()
@@ -2434,13 +2435,38 @@ def check_callable_name(test, failure):
     class Reader(reader_type(1)):
         pass
 
+    def mutate():
+        Reader.field = replacement
+        Reader.__getattribute__ = object.__getattribute__
+        raise failure
+
+    def shadow(*args):
+        raise AssertionError("an implicit call consulted the instance dictionary")
+
     class Name(str):
         def __call__(self):
             events.append("name")
             assert self is name
-            Reader.field = replacement
-            Reader.__getattribute__ = object.__getattribute__
-            raise failure
+            mutate()
+
+    class Descriptor:
+        def __get__(self, instance, owner):
+            events.append("get")
+            assert instance is name and owner is Name
+            if route == "getter":
+                mutate()
+
+            def invoke():
+                events.append("bound")
+                mutate()
+
+            return invoke
+
+    if route == "direct":
+        expected = ["name"]
+    else:
+        Name.__call__ = Descriptor()
+        expected = ["get"] if route == "getter" else ["get", "bound"]
 
     def first(left, right):
         assert left is False and right is old
@@ -2456,6 +2482,8 @@ def check_callable_name(test, failure):
         return first(test(x, name), visit(x.field))
 
     name = Name("field")
+    name.__call__ = shadow
+    assert name.__call__ is shadow and not events
     assert name == "field" and type(name) is not str
     assert Name.__flags__ & (1 << 28) and not Name.__flags__ & (1 << 11)
     Reader.field = name
@@ -2463,7 +2491,7 @@ def check_callable_name(test, failure):
     receiver.field = old
     if isinstance(failure, AttributeError):
         assert run(test, receiver, name, first, visit) is False
-        assert events == ["name", "visit", "first"]
+        assert events == expected + ["visit", "first"]
     else:
         try:
             run(test, receiver, name, first, visit)
@@ -2471,11 +2499,12 @@ def check_callable_name(test, failure):
             assert err is failure
         else:
             raise AssertionError("the caller did not propagate its argument failure")
-        assert events == ["name"]
+        assert events == expected
     assert Reader.field is replacement and receiver.field is old
 
 
 for error_kind in (AttributeError, RuntimeError):
-    check_callable_name(hasattr, error_kind("field"))
-    if len(sys.argv) > 5:
-        check_callable_name(checked_custom, error_kind("field"))
+    for route in ("direct", "bound", "getter"):
+        check_callable_name(hasattr, error_kind("field"), route)
+        if len(sys.argv) > 5:
+            check_callable_name(checked_custom, error_kind("field"), route)

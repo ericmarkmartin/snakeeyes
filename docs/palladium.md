@@ -2374,7 +2374,7 @@ for both dispatch paths. The extra steps are now visible.
    Entry decrements it even at zero. The callback receives both
    [header loans](../examples/c_functions/PresenceSlot.v), the selected
    slot field, the tuple share and the nested thread state. It may
-   change the receiver's class as in the example.
+   change the receiver's class attributes as in the example.
 3. After the callback raises, the generated leave restores the budget.
    Tuple release and `_Py_CheckFunctionResult` preserve the pending
    exception. The outer filter clears only the matching error.
@@ -2385,6 +2385,87 @@ for both dispatch paths. The extra steps are now visible.
 Here `slot_tp_call` itself is still the user-directed callback contract.
 It must implement the class change and set the chosen pending error.
 The proof does not assume that every string subtype has this behavior.
+
+### Resolving Python's call slot
+
+[implement_slot_tp_call](../implementations/cpython/SlotTpCallBinding.v)
+proves a C binding of the same
+[`item_call_spec`](../theories/Iris/ItemCalls.v) and
+[`framed_method`](../theories/Runtime/CallFrame.v) as the
+[language-independent implementation](../theories/Iris/CallFrame.v).
+The frame type is a parameter. For instance, a positional proof can
+use `positional_frame`. A packed proof can retain the identities of
+the actual argument tuple and keyword dictionary. Only the C
+projection chooses pointers, maps arguments to these two handles and
+returns the caller's loans. The result gets its own reference even
+when it aliases an argument. The `returns` predicate may be trivial
+or require stronger facts about the result bytes.
+
+The [slot body](../implementations/cpython/SlotTpCall.v) obtains the
+thread and [takes the address](../implementations/cpython/SlotTpCallFrame.v)
+of the interned `__call__` name inside the interpreter runtime.
+[lookup_method](../implementations/cpython/SlotTpLookup.v) invokes
+[lookup_maybe_method](../implementations/cpython/MethodLookup.v).
+That lookup consults the receiver's type, ignoring any instance
+attribute named `__call__`. There are three observable outcomes.
+
+| Lookup | Next C operation |
+| --- | --- |
+| Method descriptor with the unbound flag set | `_PyObject_Call_Prepend` inserts the receiver |
+| Bound or otherwise prepared callable | `_PyObject_Call` receives the original arguments |
+| Null result | `PyErr_Occurred` checks for an existing exception. Only a clean miss calls `PyErr_SetObject` with `AttributeError` and the interned name |
+
+A failed lookup leaves the output flag unread. On either exit from
+[invocation](../implementations/cpython/SlotTpCallInvoke.v), the
+temporary method is released after saving the result. The
+[service proof](../implementations/cpython/SlotTpCallService.v)
+permits a descriptor getter or a [method release](../implementations/cpython/SlotTpCallModel.v)
+to change the world. A getter failure preserves its own exception.
+The [linking obligations](../implementations/cpython/SlotTpCallApi.v)
+include the type-table search, descriptor and target effects,
+missing-error reporting, and the thread and indicator storage.
+These are explicit assumptions on each runtime implementation.
+
+### A callable name with a shadowed method
+
+[SlotProgram.evaluate](../examples/c_functions/PresenceSlotProgram.v)
+discharges the earlier `slot_tp_call` premise using the generated
+Python type slot. Consider the distinction
+
+```python
+name.__call__ = shadow
+assert name.__call__ is shadow
+name()  # special lookup on type(name)
+```
+
+[The graph](../theories/Palladium/PresenceCallName.v) supplies both
+candidates. Explicit lookup in the instance finds object 8. The slot
+instead obtains descriptor 36 from class 18. This extension has a
+closed heap, and erasing the additional attributes and private
+identities recovers the caller's graph. The same proof treats three
+different implementations of the class entry.
+
+| Class entry | Prepared target | Where the mutation and exception occur |
+| --- | --- | --- |
+| Method descriptor | 36 with the name as its sole argument | Method body |
+| Getter returning callable 39 | 39 with no arguments | Returned callable |
+| Raising getter | None | Getter itself |
+
+[The caller's obligation](../examples/c_functions/PresenceSlotName.v)
+is linear and specific to the target returned by lookup. A failing
+getter needs no call proof. In every case the reader class changes
+before the error. An `AttributeError` is consumed, giving `False`
+and allowing `visit(x.field)` to observe the old instance field.
+A `RuntimeError` bypasses both calls and preserves its identity.
+[Native cases](../examples/c_functions/check_c_functions.py) check the
+event order, the instance shadow and both exception paths using
+`hasattr` and the checked C client.
+
+The theorem connects the generated C dispatch to the same exact
+effect as the Palladium program. It still takes contracts for type
+search, descriptor operations, the selected method body and releases.
+The class changes in those effects have no assumed C memory layout.
+The example describes one name object and its known slots.
 
 ### Reading twice through a suspended caller
 
