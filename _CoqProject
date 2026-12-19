@@ -6462,4 +6462,12 @@ implementations/cpython/SlotTpCallModel.v
 implementations/cpython/SlotTpCallService.v
 implementations/cpython/SlotTpCallApi.v
 implementations/cpython/SlotTpCallBinding.v
+implementations/cpython/FinalizerCount.v
+implementations/cpython/FinalizerMark.v
+implementations/cpython/FinalizerGate.v
+implementations/cpython/FinalizerTail.v
+implementations/cpython/FinalizerDispatch.v
+implementations/cpython/FinalizerTemporary.v
+implementations/cpython/FinalizerFromDealloc.v
+implementations/cpython/FinalizerRun.v
 implementations/cpython/BoundCallCode.v
