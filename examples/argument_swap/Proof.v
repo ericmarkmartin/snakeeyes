@@ -50,6 +50,40 @@ Section Swap.
       iPoseProof (forget_pointer _ _ Hb with "Hb") as "Hb"; simpl; by iFrame.
   Qed.
 
+  (* A finalizer can reenter the same accessors. The saved tuple
+     and the copy are independent strong references. The C frame
+     preserves both pointer values until their respective drops. *)
+  Lemma wp_replace_body client get retain set drop p q (Q : iProp Σ) :
+    fntbl_entry client (impl_client_replace_args get set drop retain) -∗
+    WP call_ptr get p {{ held, ⌜is_Some (val_to_loc held)⌝ ∗
+      WP call_ptr retain q {{ copy, ⌜is_Some (val_to_loc copy)⌝ ∗
+      WP Call (Val set) [Val p;Val copy] {{ _,
+      WP Call (Val drop) [Val copy] {{ _, WP Call (Val drop) [Val held] {{ _,Q }} }} }} }} }} -∗
+    WP call_pair client p q {{ _,Q }}.
+  Proof.
+    iIntros "Hfn Hget". iApply (wp_pair_frame _ "receiver" "value" with "Hfn"); [done|done|].
+    iIntros (a b locals Ha Hb) "Ha Hb Hlocals".
+    rewrite /indexed_locals /pair_post.
+    iDestruct (big_sepL2_length with "Hlocals") as %Hlen.
+    destruct locals as [|held [|copy [|z zs]]]; try discriminate.
+    simpl. iDestruct "Hlocals" as "(Hheld & Hcopy & _)". indexed_jump.
+    iApply (wps_get_local with "Ha Hheld Hget"); first done.
+    iIntros (s) "Ha Hheld Hretain".
+    iApply (wps_get_local with "Hb Hcopy Hretain"); first done.
+    iIntros (v) "Hb Hcopy Hset".
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (wp_ptr_local _ _ _ Ha with "Ha"). iIntros "Ha".
+    iApply (wp_read_local with "Hcopy"). iIntros "Hcopy".
+    iApply (wp_wand with "Hset"). iIntros (ignored) "Hrelease".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro.
+    iApply (wps_use_local with "Hcopy Hrelease").
+    iIntros "Hcopy Hdrop".
+    iApply (wps_use_local with "Hheld Hdrop"). iIntros "Hheld HQ".
+    iApply wps_return.
+    iPoseProof (forget_pointer _ _ Ha with "Ha") as "Ha".
+    iPoseProof (forget_pointer _ _ Hb with "Hb") as "Hb". simpl. by iFrame.
+  Qed.
+
   Context {W O E : Type}.
   Variable m : field_model W O E.
   Variable runtime : W -> option E -> iProp Σ.

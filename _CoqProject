@@ -3308,6 +3308,7 @@ theories/CAPI/Indexed.v
 theories/CAPI/IndexedResult.v
 theories/CAPI/Indicator.v
 theories/CAPI/InitializeOutput.v
+theories/CAPI/InlineReference.v
 theories/CAPI/IntBranch.v
 theories/CAPI/Integer.v
 theories/CAPI/IntegerProfile.v

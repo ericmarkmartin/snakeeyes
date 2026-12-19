@@ -21,3 +21,14 @@ PyObject *client_args_after_drop(PyObject *receiver, PyObject *value)
     PyObject *answer = PyException_GetArgs(receiver);
     return answer;
 }
+
+/* Called with two borrowed references while the previous tuple drains.
+   Keep both temporary owners until the setter has published its edge. */
+void client_replace_args(PyObject *receiver, PyObject *value)
+{
+    PyObject *held = PyException_GetArgs(receiver);
+    PyObject *copy = Py_NewRef(value);
+    PyException_SetArgs(receiver, copy);
+    Py_DecRef(copy);
+    Py_DecRef(held);
+}

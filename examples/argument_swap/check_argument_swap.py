@@ -11,6 +11,9 @@ after = lib.client_args_after_drop
 for client in (before, after):
     client.argtypes = (c.py_object, c.py_object)
     client.restype = c.c_void_p
+replace = lib.client_replace_args
+replace.argtypes = (c.py_object, c.py_object)
+replace.restype = None
 decref = c.pythonapi.Py_DecRef
 decref.argtypes = (c.c_void_p,)
 decref.restype = None
@@ -20,25 +23,28 @@ class Owner(Exception):
     pass
 
 
-def install_replacing(owner, value, spare, copies):
+def install_replacing(owner, value, spare, copies, c_callback=False):
     owner.spare = spare
     seen = []
 
     class ReplaceOnDrop:
         def __del__(self):
             seen.append(owner.args is value)
-            owner.args = owner.spare
+            if c_callback:
+                replace(owner, owner.spare)
+            else:
+                owner.args = owner.spare
             seen.append(owner.args is spare)
 
     owner.args = (ReplaceOnDrop(),) * copies
     return seen
 
 
-def check_reentry(call, copies, retain):
+def check_reentry(call, copies, retain, c_callback):
     owner = Owner()
     value = (object(),)
     spare = (object(),)
-    seen = install_replacing(owner, value, spare, copies)
+    seen = install_replacing(owner, value, spare, copies, c_callback)
     if retain:
         extra = owner.args
     early = call is before or retain
@@ -112,7 +118,8 @@ for client in (before, after):
     for copies in (1, 2):
         check_alias_reentry(client, copies)
         for retain in (False, True):
-            check_reentry(client, copies, retain)
+            for c_callback in (False, True):
+                check_reentry(client, copies, retain, c_callback)
     check_alias(client)
 
 

@@ -25,15 +25,25 @@ Section Local.
     iApply ("Hnext" with "Ha [Hl] Hv"). by iFrame.
   Qed.
 
-  Lemma wp_use_local l v (Φ : val -> iProp Σ) :
-    pointer_local l v -∗ (l ↦|void*| -∗ Φ v) -∗
+  Lemma wp_read_local l v (Φ : val -> iProp Σ) :
+    pointer_local l v -∗ (pointer_local l v -∗ Φ v) -∗
     WP (use{PtrOp} (Val l))%E {{ Φ }}.
   Proof.
     iIntros "(%Hl & %Hv & Hl) Hnext".
     have Hwidth : has_layout_val v void* by apply val_to_loc_length.
     iApply (wp_deref with "Hl"); [by right|apply val_to_of_loc|done|done|].
     iNext. iIntros (st) "Hl". destruct Hv as [p Hv]. rewrite /mem_cast /= Hv.
-    iApply "Hnext". by iExists v; iFrame.
+    iApply "Hnext". iFrame. iPureIntro. split; first done. by exists p.
+  Qed.
+
+  Lemma wp_use_local l v (Φ : val -> iProp Σ) :
+    pointer_local l v -∗ (l ↦|void*| -∗ Φ v) -∗
+    WP (use{PtrOp} (Val l))%E {{ Φ }}.
+  Proof.
+    iIntros "Hl Hnext". iApply (wp_read_local with "Hl").
+    iIntros "(%Hl & %Hv & Hl)". iApply "Hnext".
+    have Hwidth : has_layout_val v void* by apply val_to_loc_length.
+    by iExists v; iFrame.
   Qed.
 
   Lemma wps_use_local l v (drop : loc) next blocks Φ (K : iProp Σ) :
