@@ -60,13 +60,14 @@ Qed.
    observations apply to the same completed path. They may concern
    different values, for example a setter that returns void and an
    outer call that returns NULL to propagate the exception. *)
-Theorem independent_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+Theorem borrowed_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
     base kind ls vs start next φ ψ (reply : val -> val) :
   heap_state_invariant base ->
   alloc_new_blocks base kind ls vs start ->
   activation start (st_heap σ) next ->
   (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
-    WP e {{ v, observe_state φ v ∧ observe_state ψ (reply v) }}) ->
+    frozen_cells base -∗
+    WP e {{ v, (observe_state φ v ∧ observe_state ψ (reply v)) ∗ frozen_cells base }}) ->
   adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next ψ (reply v) τ ∧ extends_heap base τ.(st_heap)).
 Proof.
   intros Hbase Ha Hact Hwp.
@@ -78,14 +79,30 @@ Proof.
     iMod (Hact _ H with "Hheap") as "[Hheap Hresume]".
     iExists H. by iFrame.
   - intros G. iIntros "(Hblocks & Htable & Hresume & Hprev)".
-    iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
-    iApply (wp_wand with "Hwp"). iIntros (v) "Hobs".
+    iPoseProof (Hwp G with "Hblocks Htable Hprev") as "Hwp".
+    iApply (wp_wand with "Hwp"). iIntros (v) "[Hobs Hprev]".
     iIntros (τ) "Hτ". rewrite bi.pure_and.
     iSplit.
     { iDestruct "Hobs" as "[Hhere _]". by iApply "Hhere". }
     rewrite bi.pure_and. iSplit.
     { iDestruct "Hobs" as "[_ Hlater]". by iApply ("Hresume" with "Hlater Hτ"). }
     iDestruct "Hτ" as "[Hheap _]". by iApply (observe_frozen with "Hheap Hprev").
+Qed.
+
+Theorem independent_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+    base kind ls vs start next φ ψ (reply : val -> val) :
+  heap_state_invariant base ->
+  alloc_new_blocks base kind ls vs start ->
+  activation start (st_heap σ) next ->
+  (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
+    WP e {{ v, observe_state φ v ∧ observe_state ψ (reply v) }}) ->
+  adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next ψ (reply v) τ ∧ extends_heap base τ.(st_heap)).
+Proof.
+  intros Hbase Ha Hact Hwp.
+  apply (borrowed_observations Σ e σ base kind ls vs start next φ ψ reply Hbase Ha Hact).
+  intros G. iIntros "Hblocks Htable Hprev".
+  iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
+  iApply (wp_wand with "Hwp"). iIntros (v) "Hobs". by iFrame.
 Qed.
 
 Theorem framed_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)

@@ -98,17 +98,30 @@ Section Thread.
   Definition thread_get (f t : loc) : iProp Σ :=
     (□ ∀ w err, reads_ptr (runtime w err) (Call (Val f) []) t)%I.
 
+  (* Keep the caller's exact share when the TLS bytes must be
+     returned to a surrounding memory assertion. *)
+  Lemma wp_thread_load f tls t q :
+    has_layout_loc tls void* ->
+    fntbl_entry f (impl__PyThreadState_GET tls) -∗
+    reads_ptr (tls ↦{q} val_of_loc t) (Call (Val f) []) t.
+  Proof.
+    intros Hlayout. iIntros "#Hfn !>" (Φ) "Hcell HΦ".
+    iApply (wp_nullary with "Hfn"). iIntros (blocks).
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_deref with "Hcell");
+      [by right|apply val_to_of_loc|done|apply val_of_loc_n_length|].
+    iNext. iIntros (st) "Hcell". rewrite mem_cast_id_loc. iApply wps_return.
+    by iApply "HΦ".
+  Qed.
+
   Lemma wp__PyThreadState_GET f tls t :
     fntbl_entry f (impl__PyThreadState_GET tls) -∗ thread_access tls t -∗ thread_get f t.
   Proof.
     iIntros "#Hfn #Htls !>" (w err). iIntros "!>" (Φ) "Hw HΦ".
     iDestruct ("Htls" with "Hw") as "[[%Hlayout Hcell] Hclose]".
     iDestruct "Hcell" as (q) "Hcell".
-    iApply (wp_nullary with "Hfn"). iIntros (blocks).
-    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply (wp_deref with "Hcell");
-      [by right|apply val_to_of_loc|done|apply val_of_loc_n_length|].
-    iNext. iIntros (st) "Hcell". rewrite mem_cast_id_loc. iApply wps_return.
+    iPoseProof (wp_thread_load _ _ t q Hlayout with "Hfn") as "#Hread".
+    iApply ("Hread" with "Hcell"). iIntros "Hcell".
     iApply "HΦ". iApply "Hclose". iSplit; first done. by iExists q.
   Qed.
 

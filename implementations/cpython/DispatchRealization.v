@@ -42,13 +42,13 @@ Section Realization.
   Local Notation w := (tt,log).
   Local Notation object := (address_of ptr 11).
 
-  Variable target : state.
-  Hypothesis Hcomplete : rejection_path start target.(st_heap) reject.
+  Variable target : bool -> state.
+  Hypothesis Hcomplete : rejection_path start (target true).(st_heap) reject.
   Local Notation pad := (helper_space c start).
-  Local Notation enough := (λ σ k, reserve start target.(st_heap) σ (pad + k)).
+  Local Notation enough := (λ σ k, reserve start (target fails).(st_heap) σ (pad + k)).
   Local Notation echo := (invoke_c (echo_at syms) (pair_values NULL_loc object)).
   Hypothesis leaf :
-    fails = false -> advances echo start (of_val (val_of_loc object)) target.
+    fails = false -> advances echo start (of_val (val_of_loc object)) (target false).
 
   Definition leaf_post : observation_rule :=
     if fails then (λ _, bytes_at object (ref_data n tail)) else counted_result object n tail.
@@ -61,9 +61,9 @@ Section Realization.
 
   Lemma reached_echo : fails = false -> realizes 15 [11] 0.
   Proof.
-    intros H σ next Hsaved Hspace.
+    intros H σ next Hsaved Hspace. rewrite H in Hspace.
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ link (awaiting_empty start).
-    destruct (replay_reserved _ _ _ _ _ _ _ Hvalid (leaf H) (reflexivity target.(st_heap).(hs_allocs)) Hspace)
+    destruct (replay_reserved _ _ _ _ _ _ _ Hvalid (leaf H) (reflexivity (target false).(st_heap).(hs_allocs)) Hspace)
       as (τ & Hpath & Hcapacity).
     have Hsafe := dispatched_echo _ _ _ _ _ _ _ _ _ link Hsaved.
     have Hpost := native_path_result _ _ _ _ _ Hsafe Hpath.
@@ -80,7 +80,7 @@ Section Realization.
 
   Lemma reached_error : fails = true -> realizes 8 [] 0.
   Proof.
-    intros H σ next Hsaved Hspace.
+    intros H σ next Hsaved Hspace. rewrite H in Hspace.
     destruct (Hcomplete σ next log _ Hsaved Hspace)
       as (code & ρ & τ & Haction & Hrun & Hroom).
     destruct (Hreject σ next log Hsaved) as (work & t & Hexit & Hsafe).
@@ -103,7 +103,7 @@ Section Realization.
     pose (arg := address_of ptr x).
     have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ link Hsaved.
     have Hcode := awaiting_link _ _ _ _ _ _ _ _ _ link Hsaved.
-    have Hfit : reserve start target.(st_heap) σ (6+(pad+k)).
+    have Hfit : reserve start (target fails).(st_heap) σ (6+(pad+k)).
     { replace (6+(pad+k)) with (pad+(6+k)) by lia. exact Hspace. }
     destruct (reserve_arguments _ _ code NULL_loc arg _ (5+(pad+k)) eq_refl Hfit)
       as (a & b & hs & Hpair & Hmore).

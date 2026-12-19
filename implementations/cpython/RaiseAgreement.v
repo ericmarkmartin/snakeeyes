@@ -15,9 +15,7 @@ Definition raising_program := profile_program raise_table raise_profile.
 Lemma raising_fits depth fails :
   fits_indicator depth fails -> fits_profile raise_table depth fails.
 Proof.
-  intros Hbound. unfold fits_profile.
-  have Hspace : helper_space dispatch_sites raise_table = 3 by vm_compute.
-  rewrite Hspace. unfold fits_indicator in Hbound. unfold call_space. destruct fails; lia.
+  apply fits_any_profile.
 Qed.
 
 (* Even without an invariant on the C heap, any response on this
@@ -29,6 +27,20 @@ Section Entry.
   Variable python : participant (W * state) nat nat Frame A B.
   Variable launch : Native -> nat -> list nat -> option runtime_expr.
   Variable imports : addr -> list val -> W -> option nat -> service nat -> W -> Prop.
+  Theorem entry_executes (call : runtime_expr) f xs w σ r u τ :
+    enter (stack_semantics (mixed choose python
+      (native_with_resolver handles launch imports (raise_by call)))) OtherEntry f xs (w,σ) r (u,τ) <->
+    r = Raised 7 ∧ u = w ∧
+    ∃ v, native_path call σ v τ.
+  Proof.
+    rewrite (resolution_run choose python handles launch imports (raise_by call)).
+    split.
+    - intros (code & ρ & Hplan & Hrun). unfold raise_by in Hplan.
+      destruct Hplan as [[= -> ->] [= -> ->]]. by split; last split.
+    - intros (-> & -> & Hrun).
+      exists (Some call),σ. done.
+  Qed.
+
   Local Notation native := (native_with_resolver handles launch imports (raise_action 384)).
   Local Notation m := (stack_semantics (mixed choose python native)).
 
@@ -36,14 +48,7 @@ Section Entry.
     enter m OtherEntry f xs (w,σ) r (u,τ) <->
     r = Raised 7 ∧ u = w ∧
     ∃ v, native_path (setter_call 384 (dispatch_thread dispatch_sites) (handle 7)) σ v τ.
-  Proof.
-    rewrite (resolution_run choose python handles launch imports (raise_action 384)).
-    split.
-    - intros (code & ρ & Hplan & Hrun). unfold raise_action in Hplan.
-      destruct Hplan as [[= -> ->] [= -> ->]]. by split; last split.
-    - intros (-> & -> & Hrun).
-      exists (Some (setter_call 384 (dispatch_thread dispatch_sites) (handle 7))),σ. done.
-  Qed.
+  Proof. apply entry_executes. Qed.
 End Entry.
 
 Section Mixed.

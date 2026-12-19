@@ -15,7 +15,7 @@ Section Saved.
 
   Definition frozen_cells h :=
     (own heap_heap_name (◯ to_heapUR h.(hs_heap)) ∗
-     ([∗ map] i ↦ a ∈ to_alloc_meta_map h.(hs_allocs), i ↪[heap_alloc_meta_map_name] a) ∗
+     ([∗ map] i ↦ a ∈ to_alloc_meta_map h.(hs_allocs), i ↪[heap_alloc_meta_map_name]□ a) ∗
      ([∗ map] i ↦ b ∈ to_alloc_alive_map h.(hs_allocs), i ↪[heap_alloc_alive_map_name] b))%I.
 
   Lemma previous_cells h t :
@@ -59,6 +59,10 @@ Proof.
     as (γh) "[Hh Hbytes]".
   { apply auth_both_valid_discrete. split; [done|apply to_heapUR_valid]. }
   iMod (ghost_map_alloc (to_alloc_meta_map σ.(st_heap).(hs_allocs))) as (γm) "[Hm Hmeta]".
+  iAssert (|==> [∗ map] i ↦ a ∈ to_alloc_meta_map σ.(st_heap).(hs_allocs),
+    i ↪[γm]□ a)%I with "[Hmeta]" as ">Hmeta".
+  { iApply big_sepM_bupd. iApply (big_sepM_impl with "Hmeta"). iIntros "!>" (i a _) "Ha".
+    by iApply ghost_map_elem_persist. }
   iMod (ghost_map_alloc (to_alloc_alive_map σ.(st_heap).(hs_allocs))) as (γa) "[Ha Halive]".
   iMod (ghost_map_alloc (st_fntbl σ)) as (γf) "[Hf Hentries]".
   set H := HeapG Σ _ γh _ γm _ γa _ γf.
@@ -69,9 +73,10 @@ Proof.
   iExists a. iSplitR; first done. by iApply ghost_map_elem_persist.
 Qed.
 
-Theorem framed_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state) (φ : val -> Prop) :
+Theorem borrowed_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state) (φ : val -> Prop) :
   heap_state_invariant σ.(st_heap) ->
-  (∀ `{!refinedcG Σ}, native_functions_at (st_fntbl σ) -∗ WP e {{ v, ⌜φ v⌝ }}) ->
+  (∀ `{!refinedcG Σ}, native_functions_at (st_fntbl σ) -∗ frozen_cells σ.(st_heap) -∗
+    WP e {{ v, ⌜φ v⌝ ∗ frozen_cells σ.(st_heap) }}) ->
   adequate (Λ:=c_lang) NotStuck e σ (λ v τ,
     τ.(st_fntbl) = σ.(st_fntbl) ∧ φ v ∧ extends_heap σ.(st_heap) τ.(st_heap)).
 Proof.
@@ -79,8 +84,18 @@ Proof.
   eapply (native_adequacy_with Σ e σ (λ H, (@frozen_cells Σ H σ.(st_heap) ∗
     @native_functions_at Σ H σ.(st_fntbl))%I)).
   - by apply initialize_frozen.
-  - intros G. iIntros "[Hprev Hentries]". iApply (wp_wand with "[Hentries]").
-    { by iApply Hwp. }
-    iIntros (v Hv). iIntros (τ) "[Hheap _]".
+  - intros G. iIntros "[Hprev Hentries]". iPoseProof (Hwp G with "Hentries Hprev") as "Hwp".
+    iApply (wp_wand with "Hwp").
+    iIntros (v) "[%Hv Hprev]". iIntros (τ) "[Hheap _]".
     iDestruct (observe_frozen with "Hheap Hprev") as %Hmore. done.
+Qed.
+
+Theorem framed_adequacy Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state) (φ : val -> Prop) :
+  heap_state_invariant σ.(st_heap) ->
+  (∀ `{!refinedcG Σ}, native_functions_at (st_fntbl σ) -∗ WP e {{ v, ⌜φ v⌝ }}) ->
+  adequate (Λ:=c_lang) NotStuck e σ (λ v τ,
+    τ.(st_fntbl) = σ.(st_fntbl) ∧ φ v ∧ extends_heap σ.(st_heap) τ.(st_heap)).
+Proof.
+  intros Hvalid Hwp. apply (borrowed_adequacy Σ); first done.
+  intros G. iIntros "Hentries $". by iApply Hwp.
 Qed.

@@ -193,6 +193,28 @@ Section Replace.
     iApply (wp_wand with "(Hdec Hold Hw)"). iIntros (ignored) "Hafter". by destruct old.
   Qed.
 
+  Lemma wp_set_on_current api helper get t w old v p (Q : iProp Σ) :
+    val_to_loc v = Some p ->
+    fntbl_entry api (impl_PyErr_SetRaisedException helper get) -∗
+    thread_get runtime get t -∗ runtime w old -∗
+    (runtime w old -∗ WP Call (Val helper) [Val t; Val v] {{ _, Q }}) -∗
+    WP Call (Val api) [Val v] {{ _, Q }}.
+  Proof.
+    iIntros (Hv) "Hfn #Hget Hw Hset".
+    iApply (wp_raise_frame _ _ _ _ _ _ Hv with "Hfn").
+    iIntros (a tmp Ha) "Ha Htmp".
+    iApply wps_goto; [by rewrite /local_blocks lookup_fmap /=|iNext].
+    rewrite /subst_stmt /subst_l /subst /=.
+    iApply (wps_get_thread with "Hget Hw Htmp"). iIntros (Htmp) "Htmp Hw".
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
+    iApply (read_local _ _ Htmp with "Htmp"). iIntros "Htmp".
+    iApply (wp_reference_load _ _ _ _ Ha Hv with "Ha"). iIntros "Ha".
+    iApply (wp_wand with "(Hset Hw)"). iIntros (r) "Hafter".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
+    iFrame "Hafter". iSplitL "Ha"; last by iApply (forget_pointer with "Htmp").
+    by iApply (forget_reference _ _ _ Ha Hv with "Ha").
+  Qed.
+
   Lemma wp_set_on_thread api helper get t w old fresh v (Q : iProp Σ) :
     fntbl_entry api (impl_PyErr_SetRaisedException helper get) -∗
     thread_get runtime get t -∗ exception_reference owned fresh v -∗ runtime w old -∗
@@ -202,18 +224,8 @@ Section Replace.
   Proof.
     iIntros "Hfn #Hget Hnew Hw Hset".
     iDestruct (exception_location with "Hnew") as %[p Hv].
-    iApply (wp_raise_frame _ _ _ _ _ _ Hv with "Hfn").
-    iIntros (a tmp Ha) "Ha Htmp".
-    iApply wps_goto; [by rewrite /local_blocks lookup_fmap /=|iNext].
-    rewrite /subst_stmt /subst_l /subst /=.
-    iApply (wps_get_thread with "Hget Hw Htmp"). iIntros (Htmp) "Htmp Hw".
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl.
-    iApply (read_local _ _ Htmp with "Htmp"). iIntros "Htmp".
-    iApply (wp_reference_load _ _ _ _ Ha Hv with "Ha"). iIntros "Ha".
-    iApply (wp_wand with "(Hset Hnew Hw)"). iIntros (r) "Hafter".
-    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
-    iFrame "Hafter". iSplitL "Ha"; last by iApply (forget_pointer with "Htmp").
-    by iApply (forget_reference _ _ _ Ha Hv with "Ha").
+    iApply (wp_set_on_current _ _ _ _ _ _ _ _ Q Hv with "Hfn Hget Hw").
+    by iApply ("Hset" with "Hnew").
   Qed.
 
   Lemma wp_PyErr_SetRaisedException api helper get t :

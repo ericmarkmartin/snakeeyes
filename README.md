@@ -25,6 +25,8 @@ follows the current thread to the exception and its class, preserving
 the distinction between these two identities across nested returns.
 On a failed call the [setter proof](docs/interop.md#installing-the-exception-in-c)
 runs the C code that stores the exception before any caller resumes.
+The [public setter](docs/interop.md#calling-the-public-setter) also
+loads the current thread from its thread-local slot.
 
 [Compiled callbacks](docs/compiled-callbacks.md) gives a worked example
 of two lookups in the same machine. A descriptor can remove its class

@@ -101,15 +101,23 @@ Qed.
 Lemma vector_limit linked : below (hs_allocs (vector_result linked)) 8192.
 Proof. apply argument_limit, class_prior. Qed.
 
+Lemma argument_space base σ (k : nat) :
+  prior_storage base -> σ.(st_heap) = argument_heap base 1 ->
+  8192 + 16 * k ≤ max_alloc_end -> free_area σ 8192 k.
+Proof.
+  intros Hbase Hheap Hbound.
+  split; first by exists 1024. split; first done. split; first done.
+  intros p Hp. rewrite Hheap. unfold argument_heap. cbn [hs_heap]. unfold heap_alloc.
+  rewrite heap_update_lookup_not_in_range; last (change (p < 1200 ∨ 1200 + 16 ≤ p); lia).
+  apply (free_above _ _ _ (prior_valid _ Hbase) (prior_below _ Hbase)). lia.
+Qed.
+
 Lemma argument_reserve base σ (k : nat) :
   prior_storage base -> σ.(st_heap) = argument_heap base 1 ->
   8192 + 16 * k ≤ max_alloc_end -> reserve σ (argument_result base) σ k.
 Proof.
   intros Hbase Hheap Hbound. apply (start_reserve _ _ 8192); first by apply argument_limit.
-  split; first by exists 1024. split; first done. split; first done.
-  intros p Hp. rewrite Hheap. unfold argument_heap. cbn [hs_heap]. unfold heap_alloc.
-  rewrite heap_update_lookup_not_in_range; last (change (p < 1200 ∨ 1200 + 16 ≤ p); lia).
-  apply (free_above _ _ _ (prior_valid _ Hbase) (prior_below _ Hbase)). lia.
+  exact (argument_space _ _ _ Hbase Hheap Hbound).
 Qed.
 
 Lemma vector_reserve linked σ (k : nat) :

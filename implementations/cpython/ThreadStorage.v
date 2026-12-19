@@ -88,11 +88,13 @@ Proof.
         fault_valid ltac:(discriminate) thread_allocation).
 Qed.
 
-Lemma tls_kept : stack_bytes tls_here tls_bytes 0 full_heap.(hs_heap).
+Lemma tls_root : stack_bytes tls_here tls_bytes 0 fault_base.(hs_heap).
 Proof.
-  refine (kept_bytes _ _ _ _ _ (allocating_cells _ _ _ _ _ live_blocks) _).
   have Hfault : alloc_new_blocks tls_base HeapAlloc [handle 7] [ref_data 1 nested_tail] fault_base.
   { econstructor; [exact fault_allocation|constructor]. }
   refine (kept_bytes _ _ _ _ _ (allocating_cells _ _ _ _ _ Hfault) _).
   exact (allocated_bytes tls_here tls_bytes 2 class_header.(hs_heap) eq_refl).
 Qed.
+
+Lemma tls_kept : stack_bytes tls_here tls_bytes 0 full_heap.(hs_heap).
+Proof. exact (kept_bytes _ _ _ _ _ (allocating_cells _ _ _ _ _ live_blocks) tls_root). Qed.

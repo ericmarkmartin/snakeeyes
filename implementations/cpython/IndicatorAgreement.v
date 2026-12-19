@@ -6,7 +6,7 @@ From SnakeEyes.Palladium Require Import StackWP StackRuns StackObservation Stack
 From SnakeEyes.CAPI Require Import NativeFields.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import NestedAgreement NestedInstance NestedRuns FramedAgreement
-  VectorServices PendingFields DispatchInstance DispatchChain DispatchRealization DispatchProfile
+  VectorServices MaskService ReplyService PendingFields DispatchInstance DispatchChain DispatchRealization DispatchProfile
   DispatchAgreement ThreadInstance ThreadAgreement IndicatorInstance.
 
 Local Open Scope nat_scope.
@@ -19,13 +19,17 @@ Definition indicator_program :=
 Definition fits_indicator depth (fails : bool) :=
   (8240 + 96 * (if fails then S (S depth) else S depth) ≤ max_alloc_end)%Z.
 
+Lemma fits_any_profile start depth fails :
+  fits_indicator depth fails -> fits_profile start depth fails.
+Proof.
+  have Hspace : helper_space dispatch_sites start ≤ 3.
+  { unfold helper_space, mask_space, checker_space. repeat case_match; simpl; lia. }
+  unfold fits_indicator, fits_profile, call_space. destruct fails; lia.
+Qed.
+
 Lemma indicator_fits depth fails :
   fits_indicator depth fails -> fits_profile indicator_table depth fails.
-Proof.
-  intros Hbound. unfold fits_profile.
-  have Hspace : helper_space dispatch_sites indicator_table = 3 by vm_compute.
-  rewrite Hspace. unfold fits_indicator in Hbound. unfold call_space. destruct fails; lia.
-Qed.
+Proof. apply fits_any_profile. Qed.
 
 Definition reader_result (start : state) (r : api_result nat nat) σ :=
   σ.(st_fntbl) = start.(st_fntbl) ∧

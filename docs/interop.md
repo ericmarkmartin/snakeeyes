@@ -904,3 +904,31 @@ This installation covers the store into a clear indicator. Constructing
 the exception, choosing it for this error and replacing an already
 pending exception with a possible last-reference callback remain
 separate obligations.
+
+#### Calling the public setter
+
+The public `PyErr_SetRaisedException(exc)` accepts a single exception
+pointer. [PublicRaise.v](../implementations/cpython/PublicRaise.v)
+gets the thread by running the generated `_PyThreadState_GET`.
+[NativeFrozen.v](../theories/CAPI/NativeFrozen.v) lends the getter the
+eight TLS bytes from the suspended heap. The caller recovers the exact
+bytes, the rest of the heap and its allocation records. It can then
+use the internal setter proof above. The generated public wrapper
+receives no thread argument from the service.
+
+[PublicRaisePath.v](../implementations/cpython/PublicRaisePath.v)
+checks the call with all six pointer slots live at the deepest
+point. The public argument and local occupy two and the internal
+setter and `Py_XDECREF` occupy four. Echo uses only four bytes in
+its sixth slot. [DispatchProfile.v](../implementations/cpython/DispatchProfile.v)
+therefore records each branch's allocation history separately.
+Both branches fit below the original reservation at address 8192.
+
+In [PublicRaiseAgreement.v](../implementations/cpython/PublicRaiseAgreement.v),
+`public_transfer` preserves the Python postcondition and the physical
+indicator. `public_readback` identifies the exception and its class
+after the last suspended caller returns. `install_public_setter`
+proves both installations have the same reachable results when
+the stack fits. The depth-1000 example alternates the two dispatch
+routes. This is still a single-threaded execution starting with
+a clear indicator and an already owned exception.

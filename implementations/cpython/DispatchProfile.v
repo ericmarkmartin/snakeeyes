@@ -19,12 +19,13 @@ Record dispatch_profile (initial : state) := {
       initial 1 nested_tail;
   profile_reject : chain_fallback;
   profile_failure : rejection_rule handles dispatch_sites initial 1 nested_tail profile_reject;
-  profile_leaf : state;
-  profile_error_steps : rejection_path initial profile_leaf.(st_heap) profile_reject;
+  (* The two outcomes may have different stack sizes at the same address. *)
+  profile_leaf : bool -> state;
+  profile_error_steps : rejection_path initial (profile_leaf true).(st_heap) profile_reject;
   profile_steps : advances (to_rtexpr echo_expr) initial (of_val (val_of_loc (handle 11)))
-    profile_leaf;
-  profile_reserve : ∀ k : nat, (8192 + 16 * k ≤ max_alloc_end)%Z ->
-    reserve initial profile_leaf.(st_heap) initial k
+    (profile_leaf false);
+  profile_reserve : ∀ fails (k : nat), (8192 + 16 * k ≤ max_alloc_end)%Z ->
+    reserve initial (profile_leaf fails).(st_heap) initial k
 }.
 
 Definition fits_profile initial depth fails :=
@@ -82,7 +83,7 @@ Section Profile.
         (slot_choice direct) (profile_reject _ installed) initial 1 nested_tail
         (profile_link _ installed direct) (profile_failure _ installed) log
         (profile_leaf _ installed) (profile_error_steps _ installed) (λ _, profile_steps _ installed)
-        (profile_reserve _ installed _ Hroom)) as (τ & Hrun & _).
+        (profile_reserve _ installed fails _ Hroom)) as (τ & Hrun & _).
       by exists τ.
     - intros [τ Hrun]. exact (proj1 (profile_projection _ _ Hrun)).
   Qed.

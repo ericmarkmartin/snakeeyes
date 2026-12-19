@@ -3339,6 +3339,7 @@ theories/CAPI/NativeFields.v
 theories/CAPI/NativeFocus.v
 theories/CAPI/NativeFrameCheck.v
 theories/CAPI/NativeFraming.v
+theories/CAPI/NativeFrozen.v
 theories/CAPI/NativeGrowth.v
 theories/CAPI/NativeHistory.v
 theories/CAPI/NativeInitialize.v
@@ -6483,5 +6484,9 @@ implementations/cpython/FinalizerDispatch.v
 implementations/cpython/FinalizerTemporary.v
 implementations/cpython/FinalizerFromDealloc.v
 implementations/cpython/FinalizerRun.v
+implementations/cpython/PublicRaise.v
+implementations/cpython/PublicRaisePath.v
+implementations/cpython/PublicRaiseInstance.v
+implementations/cpython/PublicRaiseAgreement.v
 implementations/cpython/BoundCallCode.v
 implementations/cpython/PackedCallCode.v

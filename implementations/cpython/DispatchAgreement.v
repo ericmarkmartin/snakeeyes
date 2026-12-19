@@ -22,10 +22,10 @@ Definition linked_profile checker mask : dispatch_profile (linked_table checker 
      profile_reject := chain_default;
      profile_failure := default_rejection _ _ _ _ _ _ _ (linked_installation checker mask (λ _ _,false))
        (linked_occurrence checker mask);
-     profile_leaf := vector_end checker (linked_table checker mask);
+     profile_leaf := λ _, vector_end checker (linked_table checker mask);
      profile_error_steps := default_path _ _;
      profile_steps := linked_leaf checker mask;
-     profile_reserve := λ k, vector_reserve checker (linked_table checker mask) k eq_refl |}.
+     profile_reserve := λ _ k, vector_reserve checker (linked_table checker mask) k eq_refl |}.
 
 Lemma linked_fits checker mask depth fails :
   fits_linked checker mask depth fails ->
