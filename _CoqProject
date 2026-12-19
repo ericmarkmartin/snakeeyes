@@ -6718,3 +6718,12 @@ implementations/cpython/StackUnpackSpace.v
 implementations/cpython/StackUnpackStart.v
 implementations/cpython/TuplePut.v
 implementations/cpython/GCRescuePass.v
+implementations/cpython/ExactMembers.v
+implementations/cpython/ArgumentPayloadRelease.v
+implementations/cpython/ArgumentPayloadFinalize.v
+implementations/cpython/ObjectFixedBlock.v
+implementations/cpython/ArgumentPayloadFree.v
+implementations/cpython/ArgumentPayloadRun.v
+implementations/cpython/ArgumentPayloadCache.v
+implementations/cpython/ArgumentPayloadClients.v
+implementations/cpython/ArgumentPayloadKeep.v

@@ -13,3 +13,4 @@ cc -std=c11 -Wall -Wextra -Werror $(python3-config --includes) \
     "$client" "$work/payload.c" $(python3-config --embed --ldflags) -o "$work/probe"
 "$work/probe"
 LC_ALL=C PYTHONDEVMODE=1 "$work/probe"
+PYTHONMALLOC=malloc "$work/probe"

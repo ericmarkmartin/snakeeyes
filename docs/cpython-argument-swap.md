@@ -119,3 +119,81 @@ run the same scenarios with a Python finalizer assigning the field
 directly and with that finalizer calling the Limited API callback.
 They check both tuple lengths, both getter placements and whether a
 retained tuple delays the replacement.
+
+## Running the destructor and finalizer
+
+[`wp_argument_swap_payload`](../implementations/cpython/ArgumentPayloadClients.v)
+discharges the `payload_destructor` premise for a
+[CPython-specific C type](../implementations/cpython/argument_payload.c).
+Its three fields hold strong references to the owner exception,
+the target tuple and the spare tuple. The same generated
+`client_replace_args` runs as the body of its `tp_finalize` callback.
+This theorem checks the entire path through the outer client with
+the actual C destructor and finalizer for this type.
+
+* [The generated destructor](../implementations/cpython/ArgumentPayloadDealloc.v)
+  calls CPython's `PyObject_CallFinalizerFromDealloc`. At count zero,
+  CPython temporarily sets the count to one. Its
+  [finalizer dispatch](../implementations/cpython/FinalizerDispatch.v)
+  reads `tp_finalize` and checks the type flags. The fixture is untracked
+  and has no GC header. Dispatch therefore skips reading or marking any
+  finalized bit. The proof retains a writable `ob_type` word for the
+  eventual free.
+* [The exact-count rule](../implementations/cpython/ExactFinalizer.v)
+  lets the callback change the heap and roots. In
+  [this run](../implementations/cpython/ArgumentPayloadFinalize.v),
+  it installs the spare without retaining the payload. The graph after
+  reentry has no incoming payload edge and no other payload root. The
+  temporary count goes from one back to zero and CPython returns zero.
+* [Retirement](../implementations/cpython/ExactMembers.v) transfers the
+  payload's outgoing references to temporary roots. The static class
+  stays saturated. [Three `Py_DecRef`
+  calls](../implementations/cpython/ArgumentPayloadRelease.v) release
+  owner, target and spare in that order. The caller's references
+  protect all three objects, in either getter ordering.
+* [The free proof](../implementations/cpython/ArgumentPayloadFree.v)
+  reassembles the full 40 bytes and consumes the object-domain allocation
+  ticket. `wp_argument_swap_raw` specializes the allocator service to
+  CPython's `PyObject_Free` dispatch and `_PyMem_RawFree`, given a fixed
+  table for that backend and a C library free contract. This corresponds
+  to selecting `PYTHONMALLOC=malloc`. The default small-object allocator
+  still needs its own implementation proof.
+* [The nested client](../implementations/cpython/ArgumentPayloadCache.v)
+  preserves the selected cache bucket, the GC tail, the disabled tracer
+  and the destructor slots. The enclosing tuple destructor can now push
+  the old tuple onto the free list.
+
+The no-resurrection result uses the specific callback and initial graph.
+[`wp_payload_resurrected`](../implementations/cpython/ArgumentPayloadKeep.v)
+covers a separate branch. If another callback returns a graph with
+at least one additional reference and the represented temporary count
+fits the signed guard, CPython removes just the temporary occurrence
+and returns a negative status. The generated destructor takes its
+early return without releasing any member or freeing the block.
+
+### Scope of the fixture
+
+The [generator](../scripts/generate-cpython-payload) projects the
+header declarations and keeps the two function bodies intact. It checks
+the native layout, signatures and compiled object bytes against the
+projection on pinned CPython. The full-header fixture is separate from
+the Limited API client and does not contribute to Stable ABI coverage.
+
+The [native driver](../implementations/cpython/argument_payload_check.inc)
+makes a short-lived cycle from owner through old tuple and payload back
+to owner. The client **must break this cycle before the last release**.
+The driver resets the field on exit, including failed checks. An
+untracked payload with an escaping cycle would leak. The fixture only
+uses the exact objects and callbacks shown here. It is unsuitable as a
+container for arbitrary Python references.
+
+Run `bash scripts/check-cpython-payload` to test both multiplicities and
+both getter placements in the default environment, in Python development
+mode with the C locale and with the raw allocator. Each run also tests a
+second native finalizer that saves one reference exactly once. The first
+release keeps all three members alive. Releasing the saved reference
+invokes the non-GC finalizer a second time and frees the payload.
+The setup, this alternative native slot and process teardown are outside
+the generated proof. The linked theorem starts from the installed
+object graph, the indicated allocation ticket and the corresponding
+CPython memory and function-table resources.
