@@ -53,7 +53,7 @@ Section Walk.
     pose (e := Call (Val (fn_loc (echo_at syms))) (Val <$> pair_values NULL_loc object)).
     destruct (execute fuel supply e σ) as [r Hr|]; last exact Rejected.
     refine (Accepted r.(final) _).
-    pose proof (finished _ _ _ Hr) as Hpath.
+    pose proof (finished _ _ _ (original_segment _ _ _ _ Hr)) as Hpath.
     pose proof (inner_safe _ _ _ _ _ _ _ link Hstack) as Hsafe.
     destruct (native_path_result _ _ _ _ _ Hsafe Hpath) as (hs & Hfree & Hv & _).
     rewrite Hv in Hpath.

@@ -1,5 +1,5 @@
 From caesium Require Import notation.
-From SnakeEyes.CAPI Require Import NativeWitness NativeExtension.
+From SnakeEyes.CAPI Require Import NativeWitness NativeExtension NativeSegment.
 
 Local Open Scope Z_scope.
 
@@ -32,22 +32,22 @@ Proof.
 Defined.
 
 Definition unary (op : un_op) (ot : op_type) σ v :
-    checked (λ r, ∀ extra, eval_un_op op ot (with_caller σ extra) v r).
+    checked (λ r, ∀ fs extra, eval_un_op op ot (with_caller (table_state σ fs) extra) v r).
 Proof.
   destruct op as [| | |dst]; [exact Rejected| |exact Rejected|].
   { destruct ot as [|it| | |]; [exact Rejected| |exact Rejected|exact Rejected|exact Rejected].
     destruct (val_to_Z v it) as [n|] eqn:H; last exact Rejected.
     destruct (val_of_Z (if it_signed it then Z.lnot n else Z_lunot (bits_per_int it) n)
       it None) as [v'|] eqn:Hr; last exact Rejected.
-    exact (Accepted v' (λ extra, NotIntOpI it (with_caller σ extra) v v' n H Hr)). }
+    exact (Accepted v' (λ fs extra, NotIntOpI it (with_caller (table_state σ fs) extra) v v' n H Hr)). }
   destruct ot as [|it| |sl ots|ly]; [exact Rejected| | |exact Rejected|exact Rejected].
   - destruct dst as [|jt| | |]; [exact Rejected| |exact Rejected|exact Rejected|exact Rejected].
     destruct (val_to_Z v it) as [n|] eqn:H; last exact Rejected.
     destruct (val_of_Z n jt (val_to_byte_prov v)) as [v'|] eqn:Hr; last exact Rejected.
-    exact (Accepted v' (λ extra, CastOpII jt it (with_caller σ extra) v v' n H Hr)).
+    exact (Accepted v' (λ fs extra, CastOpII jt it (with_caller (table_state σ fs) extra) v v' n H Hr)).
   - destruct dst; [exact Rejected|exact Rejected| |exact Rejected|exact Rejected].
     destruct (pointer v) as [l Hl|]; last exact Rejected.
-    refine (Accepted v _). subst v. intros extra. by eapply CastOpPP, val_to_of_loc.
+    refine (Accepted v _). subst v. intros fs extra. by eapply CastOpPP, val_to_of_loc.
 Defined.
 
 Definition arithmetic (op : bin_op) (it : int_type) (n m : Z) :=
@@ -77,7 +77,7 @@ Definition comparison (op : bin_op) (n m : Z) :=
   end.
 
 Definition integers op it jt σ x y :
-    checked (λ r, ∀ extra, eval_bin_op op (IntOp it) (IntOp jt) (with_caller σ extra) x y r).
+    checked (λ r, ∀ fs extra, eval_bin_op op (IntOp it) (IntOp jt) (with_caller (table_state σ fs) extra) x y r).
 Proof.
   destruct (decide (it = jt)) as [Ht|]; last exact Rejected.
   destruct (val_to_Z x it) as [n|] eqn:Hx; last exact Rejected.
@@ -85,34 +85,34 @@ Proof.
   destruct (arithmetic op it n m) as [z|] eqn:Hop.
   - destruct (val_of_Z (if it_signed it then z else z `mod` int_modulus it) it None)
       as [v|] eqn:Hv; last exact Rejected.
-    refine (Accepted v _). subst jt. intros extra. exact (ArithOpII _ _ _ _ _ _ _ _ _ Hop Hx Hy Hv).
+    refine (Accepted v _). subst jt. intros fs extra. exact (ArithOpII _ _ _ _ _ _ _ _ _ Hop Hx Hy Hv).
   - destruct (comparison op n m) as [[b rt]|] eqn:Hcmp; last exact Rejected.
-    refine (Accepted (i2v (bool_to_Z b) rt) _). subst jt. intros extra.
+    refine (Accepted (i2v (bool_to_Z b) rt) _). subst jt. intros fs extra.
     exact (RelOpII _ _ _ _ _ _ _ _ _ _ Hcmp Hx Hy (val_of_Z_bool _ _)).
 Defined.
 
 Definition offset (op : bin_op) it σ x y :
-    checked (λ r, ∀ extra, eval_bin_op op (IntOp it) PtrOp (with_caller σ extra) x y r).
+    checked (λ r, ∀ fs extra, eval_bin_op op (IntOp it) PtrOp (with_caller (table_state σ fs) extra) x y r).
 Proof.
   destruct (val_to_Z x it) as [n|] eqn:Hx; last exact Rejected.
   destruct (pointer y) as [l Hy|]; last exact Rejected.
   destruct op; try match goal with
-    | |- checked (λ _, ∀ _, eval_bin_op (PtrOffsetOp _) _ _ _ _ _ _) => fail 1
-    | |- checked (λ _, ∀ _, eval_bin_op (PtrNegOffsetOp _) _ _ _ _ _ _) => fail 1
+    | |- context [eval_bin_op (PtrOffsetOp _) _ _ _ _ _ _] => fail 1
+    | |- context [eval_bin_op (PtrNegOffsetOp _) _ _ _ _ _ _] => fail 1
     | _ => exact Rejected
     end.
   - destruct (bounds (l offset{ly}ₗ n) σ.(st_heap)) as [_ Hb|]; last exact Rejected.
-    refine (Accepted (val_of_loc (l offset{ly}ₗ n)) _). subst y. intros extra.
-    exact (PtrOffsetOpIP _ _ (with_caller σ extra) n l ly it Hx (val_to_of_loc _)
+    refine (Accepted (val_of_loc (l offset{ly}ₗ n)) _). subst y. intros fs extra.
+    exact (PtrOffsetOpIP _ _ (with_caller (table_state σ fs) extra) n l ly it Hx (val_to_of_loc _)
       (bounds_extended _ _ _ extra Hb)).
   - destruct (bounds (l offset{ly}ₗ -n) σ.(st_heap)) as [_ Hb|]; last exact Rejected.
-    refine (Accepted (val_of_loc (l offset{ly}ₗ -n)) _). subst y. intros extra.
-    exact (PtrNegOffsetOpIP _ _ (with_caller σ extra) n l ly it Hx (val_to_of_loc _)
+    refine (Accepted (val_of_loc (l offset{ly}ₗ -n)) _). subst y. intros fs extra.
+    exact (PtrNegOffsetOpIP _ _ (with_caller (table_state σ fs) extra) n l ly it Hx (val_to_of_loc _)
       (bounds_extended _ _ _ extra Hb)).
 Defined.
 
 Definition compare_null op σ x y :
-    checked (λ r, ∀ extra, eval_bin_op op PtrOp PtrOp (with_caller σ extra) x y r).
+    checked (λ r, ∀ fs extra, eval_bin_op op PtrOp PtrOp (with_caller (table_state σ fs) extra) x y r).
 Proof.
   destruct (pointer x) as [l Hx|]; last exact Rejected.
   destruct (pointer y) as [[[|p|] a] Hy|]; [|exact Rejected|exact Rejected|exact Rejected].
@@ -123,13 +123,13 @@ Proof.
     | NeOp it => Some (negb e, it)
     | _ => None
     end) as [[b it]|] eqn:Hop; last exact Rejected.
-  refine (Accepted (i2v (bool_to_Z b) it) _). subst x y a. intros extra.
-  exact (CmpOpPP _ _ (with_caller σ extra) l NULL_loc _ op e b it (val_to_of_loc _) (val_to_of_loc _) (He extra)
+  refine (Accepted (i2v (bool_to_Z b) it) _). subst x y a. intros fs extra.
+  exact (CmpOpPP _ _ (with_caller (table_state σ fs) extra) l NULL_loc _ op e b it (val_to_of_loc _) (val_to_of_loc _) (He extra)
     Hop (val_of_Z_bool _ _)).
 Defined.
 
 Definition binary op ot1 ot2 σ x y :
-    checked (λ r, ∀ extra, eval_bin_op op ot1 ot2 (with_caller σ extra) x y r) :=
+    checked (λ r, ∀ fs extra, eval_bin_op op ot1 ot2 (with_caller (table_state σ fs) extra) x y r) :=
   match ot1, ot2 with
   | IntOp it, IntOp jt => integers op it jt σ x y
   | IntOp it, PtrOp => offset op it σ x y

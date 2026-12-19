@@ -11,9 +11,12 @@ Definition probe_dead (i : nat) (m : allocs) :=
   <[20 + i := Allocation (probe_slot i).2 bytes_per_addr false StackAlloc]> m.
 Definition probe_slots s := seq 0 (if s is Disabled then 8 else 12).
 
+Definition isolated_probe s :=
+  table_state (probe_start s) (probe_functions ∅).
+
 Definition probe_trial s :=
   execute 112 (probe_slot <$> probe_slots s)
-    (Call (Val (fn_loc 192)) [Val probe_object]) (probe_start s).
+    (Call (Val (fn_loc 192)) [Val probe_object]) (isolated_probe s).
 
 Definition probe_end s :=
   {| st_heap :=
@@ -25,8 +28,15 @@ Definition probe_steps s :=
   advances (vector_probe 192 probe_object) (probe_start s)
     (of_val (val_of_loc (pointer (probe_target s)))) (probe_end s).
 
-Lemma probe_disabled : probe_steps Disabled.
+Definition probe_isolated_end s := table_state (probe_end s) (probe_functions ∅).
+
+Definition probe_certificate s :=
+  stable_segment (vector_probe 192 probe_object) (isolated_probe s)
+    (of_val (val_of_loc (pointer (probe_target s))))
+    (probe_isolated_end s).
+
+Lemma probe_disabled : probe_certificate Disabled.
 Proof.
-  refine (exact_segment _ _ (probe_trial Disabled) _ (probe_end Disabled) _ eq_refl).
+  refine (exact_stable _ _ (probe_trial Disabled) _ (probe_isolated_end Disabled) _ eq_refl).
   vm_compute. repeat split.
 Qed.

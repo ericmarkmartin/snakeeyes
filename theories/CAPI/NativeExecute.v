@@ -10,41 +10,41 @@ Proof.
   destruct e as [x|v|op ot e|op ot ot' e e'| |o ot mc e| |f es| |ot e et ef| |e|];
     [exact Rejected| | | |exact Rejected| |exact Rejected| |exact Rejected| |
       exact Rejected| |exact Rejected].
-  - exact (Accepted (Answer v σ slots) (stay _ _)).
+  - exact (Accepted (Answer v σ slots) (stable_stay _ _)).
   - destruct (run e σ slots) as [r Hr|]; last exact Rejected.
     destruct (unary op ot r.(final) r.(output)) as [v Hv|]; last exact Rejected.
-    refine (resume (inside (ExprCtx (UnOpCtx op ot)) _ _ _ _ Hr)
+    refine (resume (stable_inside (ExprCtx (UnOpCtx op ot)) _ _ _ _ Hr)
       (Accepted (Answer v r.(final) r.(unused)) _)).
-    apply (expression (UnOp op ot (Val r.(output)))). intros extra. by apply UnOpS.
+    apply (stable_expression (UnOp op ot (Val r.(output)))). intros fs extra. by apply UnOpS.
   - destruct (run e σ slots) as [x Hx|]; last exact Rejected.
     destruct (run e' x.(final) x.(unused)) as [y Hy|]; last exact Rejected.
     destruct (binary op ot ot' y.(final) x.(output) y.(output)) as [v Hv|]; last exact Rejected.
-    refine (resume (inside (ExprCtx (BinOpLCtx op ot ot' (to_rtexpr e'))) _ _ _ _ Hx)
-      (resume (inside (ExprCtx (BinOpRCtx op ot ot' x.(output))) _ _ _ _ Hy)
+    refine (resume (stable_inside (ExprCtx (BinOpLCtx op ot ot' (to_rtexpr e'))) _ _ _ _ Hx)
+      (resume (stable_inside (ExprCtx (BinOpRCtx op ot ot' x.(output))) _ _ _ _ Hy)
       (Accepted (Answer v y.(final) y.(unused)) _))).
-    apply (expression (BinOp op ot ot' (Val x.(output)) (Val y.(output)))). intros extra. by apply BinOpS.
+    apply (stable_expression (BinOp op ot ot' (Val x.(output)) (Val y.(output)))). intros fs extra. by apply BinOpS.
   - destruct o; [exact Rejected| |exact Rejected].
     destruct (run e σ slots) as [r Hr|]; last exact Rejected.
-    exact (resume (inside (ExprCtx (DerefCtx Na1Ord ot mc)) _ _ _ _ Hr)
+    exact (resume (stable_inside (ExprCtx (DerefCtx Na1Ord ot mc)) _ _ _ _ Hr)
       (read_value ot mc r.(output) r.(final) r.(unused))).
   - destruct (run f σ slots) as [fn Hf|]; last exact Rejected.
     destruct (check_arguments run fn.(output) [] es fn.(final) fn.(unused))
       as [args Ha|]; last exact Rejected.
     destruct (check_entry fn.(output) args.(output) args.(final) args.(unused))
       as [frame Hentry|]; last exact Rejected.
-    exact (resume (inside (ExprCtx (CallLCtx (to_rtexpr <$> es))) _ _ _ _ Hf)
+    exact (resume (stable_inside (ExprCtx (CallLCtx (to_rtexpr <$> es))) _ _ _ _ Hf)
       (resume Ha (resume Hentry (body frame.(output) (Goto frame.(output).(rf_fn).(f_init))
         frame.(final) frame.(unused))))).
   - destruct (run e σ slots) as [r Hr|]; last exact Rejected.
     destruct (branch ot r.(output) r.(final).(st_heap)) as [b Hb|]; last exact Rejected.
-    refine (resume (inside (ExprCtx (IfECtx ot et ef)) _ _ _ _ Hr)
+    refine (resume (stable_inside (ExprCtx (IfECtx ot et ef)) _ _ _ _ Hr)
       (resume _ (run (if b then et else ef) r.(final) r.(unused)))).
-    apply (expression (IfE ot (Val r.(output)) et ef)). intros extra. destruct b;
-      [exact (IfES _ _ et ef true (with_caller r.(final) extra) (Hb extra))|
-       exact (IfES _ _ et ef false (with_caller r.(final) extra) (Hb extra))].
+    apply (stable_expression (IfE ot (Val r.(output)) et ef)). intros fs extra. destruct b;
+      [exact (IfES _ _ et ef true (with_caller (table_state r.(final) fs) extra) (Hb extra))|
+       exact (IfES _ _ et ef false (with_caller (table_state r.(final) fs) extra) (Hb extra))].
   - destruct (run e σ slots) as [r Hr|]; last exact Rejected.
-    refine (resume (inside (ExprCtx SkipECtx) _ _ _ _ Hr) (Accepted r _)).
-    apply (expression (SkipE (Val r.(output)))). intros extra. apply SkipES.
+    refine (resume (stable_inside (ExprCtx SkipECtx) _ _ _ _ Hr) (Accepted r _)).
+    apply (stable_expression (SkipE (Val r.(output)))). intros fs extra. apply SkipES.
 Defined.
 
 (* Caesium evaluates an assignment's source before its destination.
@@ -55,29 +55,29 @@ Proof.
   destruct s as [label|e|ot join e yes no| |o ot dst src k| |k| |e k];
     [ | | |exact Rejected| |exact Rejected| |exact Rejected|].
   - destruct (rf.(rf_fn).(f_code) !! label) as [next|] eqn:H; last exact Rejected.
-    refine (resume _ (body rf next σ slots)). apply statement. intros extra. by apply GotoS.
+    refine (resume _ (body rf next σ slots)). apply stable_statement. intros fs extra. by apply GotoS.
   - destruct (run e σ slots) as [r Hr|]; last exact Rejected.
-    exact (resume (inside (StmtCtx ReturnCtx rf) _ _ _ _ Hr)
+    exact (resume (stable_inside (StmtCtx ReturnCtx rf) _ _ _ _ Hr)
       (check_exit rf r.(output) r.(final) r.(unused))).
   - destruct (run e σ slots) as [r Hr|]; last exact Rejected.
     destruct (branch ot r.(output) r.(final).(st_heap)) as [b Hb|]; last exact Rejected.
-    refine (resume (inside (StmtCtx (IfSCtx ot join yes no) rf) _ _ _ _ Hr)
+    refine (resume (stable_inside (StmtCtx (IfSCtx ot join yes no) rf) _ _ _ _ Hr)
       (resume _ (body rf (if b then yes else no) r.(final) r.(unused)))).
-    apply (statement (IfS ot join (Val r.(output)) yes no) rf). intros extra.
-    exact (IfSS _ _ _ _ _ _ (with_caller r.(final) extra) b (Hb extra)).
+    apply (stable_statement (IfS ot join (Val r.(output)) yes no) rf). intros fs extra.
+    exact (IfSS _ _ _ _ _ _ (with_caller (table_state r.(final) fs) extra) b (Hb extra)).
   - destruct o; [exact Rejected| |exact Rejected].
     destruct (run src σ slots) as [v Hv|]; last exact Rejected.
     destruct (run dst v.(final) v.(unused)) as [l Hl|]; last exact Rejected.
     destruct (write_value rf ot l.(output) v.(output) k l.(final)) as [τ Hτ|];
       last exact Rejected.
-    exact (resume (inside (StmtCtx (AssignRCtx Na1Ord ot dst k) rf) _ _ _ _ Hv)
-      (resume (inside (StmtCtx (AssignLCtx Na1Ord ot v.(output) k) rf) _ _ _ _ Hl)
+    exact (resume (stable_inside (StmtCtx (AssignRCtx Na1Ord ot dst k) rf) _ _ _ _ Hv)
+      (resume (stable_inside (StmtCtx (AssignLCtx Na1Ord ot v.(output) k) rf) _ _ _ _ Hl)
       (resume Hτ (body rf k τ l.(unused))))).
-  - refine (resume _ (body rf k σ slots)). apply statement. intros extra. apply SkipSS.
+  - refine (resume _ (body rf k σ slots)). apply stable_statement. intros fs extra. apply SkipSS.
   - destruct (run e σ slots) as [r Hr|]; last exact Rejected.
-    refine (resume (inside (StmtCtx (ExprSCtx k) rf) _ _ _ _ Hr)
+    refine (resume (stable_inside (StmtCtx (ExprSCtx k) rf) _ _ _ _ Hr)
       (resume _ (body rf k r.(final) r.(unused)))).
-    apply (statement (ExprS (Val r.(output)) k) rf). intros extra. apply ExprSS.
+    apply (stable_statement (ExprS (Val r.(output)) k) rf). intros fs extra. apply ExprSS.
 Defined.
 
 (* Fuel bounds the depth of this search. A run out of fuel or a failed

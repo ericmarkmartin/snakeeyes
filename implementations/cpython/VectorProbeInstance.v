@@ -36,8 +36,8 @@ Definition probe_heap s :=
   {| hs_heap := heap_alloc 1024 (probe_descriptor s) 3 (probe_base s).(hs_heap);
      hs_allocs := <[3 := Allocation 1024 416 true HeapAlloc]> (probe_base s).(hs_allocs) |}.
 
-(* Use the same table for the standalone reads and for replay under
-   a suspended C method, public wrapper and vectorcall dispatcher. *)
+(* The mixed table also installs the relay, wrapper, dispatcher and
+   argument-count helper. The lookup itself uses just four entries. *)
 Definition probe_sites :=
   VectorSites (NoArgsSites 160 176 (slot 1 512)) 192 208 224 240 272
     probe_class ltac:(discriminate).
@@ -47,12 +47,24 @@ Definition probe_entries : gmap addr function :=
       (<[176 := dispatch_body probe_sites]>
         (<[208 := impl__PyVectorcall_NARGS]> ∅))).
 
+Definition probe_functions (other : gmap addr function) :=
+  <[192 := VectorCallCode.impl__PyVectorcall_FunctionInline
+    (fn_loc 448) (fn_loc 368) (fn_loc 464)]>
+    (<[448 := VectorCallCode.impl_PyType_HasFeature]>
+      (<[368 := VectorCallCode.impl_Py_TYPE]> (<[464 := memcpy_body]> other))).
+
 Definition probe_start s :=
-  {| st_heap := probe_heap s;
-     st_fntbl := <[192 := VectorCallCode.impl__PyVectorcall_FunctionInline
-                           (fn_loc 448) (fn_loc 368) (fn_loc 464)]>
-       (<[448 := VectorCallCode.impl_PyType_HasFeature]>
-         (<[368 := VectorCallCode.impl_Py_TYPE]> (<[464 := memcpy_body]> probe_entries))) |}.
+  {| st_heap := probe_heap s; st_fntbl := probe_functions probe_entries |}.
+
+Lemma probe_included σ :
+  probe_link 192 448 368 464 σ -> probe_functions ∅ ⊆ σ.(st_fntbl).
+Proof.
+  intros (Ha & Hb & Hc & Hd). rewrite map_subseteq_spec. intros a fn.
+  rewrite /probe_functions !lookup_insert_Some lookup_empty.
+  change (σ.(st_fntbl) !! 192 = Some (VectorCallCode.impl__PyVectorcall_FunctionInline
+    (fn_loc 448) (fn_loc 368) (fn_loc 464))) in Ha.
+  naive_solver.
+Qed.
 
 Lemma probe_code s : probe_link 192 448 368 464 (probe_start s).
 Proof. by repeat split. Qed.

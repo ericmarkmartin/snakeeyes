@@ -38,24 +38,24 @@ Proof.
     as [v' Hnext|]; last exact Rejected.
   destruct (unchanged_read ot v') as [_ Hid|]; last exact Rejected.
   refine (Accepted (Answer v' (heap_fmap (heap_upd l v' drop_read) mid) supply) _).
-  subst addr. eapply follow with (q := to_rtexpr (Deref Na2Ord ot mc (Val (val_of_loc l))))
+  subst addr. eapply stable_follow with (q := to_rtexpr (Deref Na2Ord ot mc (Val (val_of_loc l))))
     (τ := mid).
-  - apply head_step. intros extra Hsep. split; first exact Hsep. unfold mid.
-    rewrite -(update_extended _ _ v take_read σ extra _ _ Hread (proj1 (proj2 (proj2 Hread)))).
-    apply ExprStep. apply (DerefS Na1Ord _ l ot v (with_caller σ extra) mc);
+  - apply stable_head; first done. intros fs _ extra Hsep. split; first exact Hsep. unfold mid.
+    rewrite -(update_extended _ _ v take_read (table_state σ fs) extra _ _ Hread (proj1 (proj2 (proj2 Hread)))).
+    apply ExprStep. apply (DerefS Na1Ord _ l ot v (with_caller (table_state σ fs) extra) mc);
       first apply val_to_of_loc.
     apply at_extended. eapply heap_at_lock; first exact Hread. by exists 0%nat.
-  - apply head_step. intros extra Hsep. split; first exact Hsep. cbn [final].
-    rewrite -(update_extended _ _ v' drop_read mid extra _ _ Hnext
+  - apply stable_head; first done. intros fs _ extra Hsep. split; first exact Hsep. cbn [final].
+    rewrite -(update_extended _ _ v' drop_read (table_state mid fs) extra _ _ Hnext
       (proj1 (proj2 (proj2 Hnext)))).
-    pose proof (DerefS Na2Ord (val_of_loc l) l ot v' (with_caller mid extra) mc
+    pose proof (DerefS Na2Ord (val_of_loc l) l ot v' (with_caller (table_state mid fs) extra) mc
       (val_to_of_loc _) (at_extended _ _ _ _ _ _
         (heap_at_lock _ _ _ _ _ _ Hnext (ex_intro _ 0%nat eq_refl)))) as Hstep.
     cbn beta iota zeta in Hstep. destruct mc; [rewrite Hid in Hstep|]; by apply ExprStep.
 Defined.
 
 Definition write_value rf ot addr v s σ :
-    checked (λ τ, advances (to_rtstmt rf (Assign Na1Ord ot (Val addr) (Val v) s)) σ
+    checked (λ τ, stable_segment (to_rtstmt rf (Assign Na1Ord ot (Val addr) (Val v) s)) σ
       (to_rtstmt rf s) τ).
 Proof.
   destruct (pointer addr) as [l Hl|]; last exact Rejected.
@@ -66,15 +66,15 @@ Proof.
   destruct (read_cell mid.(st_heap).(hs_heap) l (ot_layout ot) WSt)
     as [held Hheld|]; last exact Rejected.
   refine (Accepted (heap_fmap (heap_upd l v (λ _, RSt 0)) mid) _).
-  subst addr. eapply follow with
+  subst addr. eapply stable_follow with
     (q := to_rtstmt rf (Assign Na2Ord ot (Val (val_of_loc l)) (Val v) s)) (τ := mid).
-  - apply head_step. intros extra Hsep. split; first exact Hsep. unfold mid.
-    rewrite -(update_extended _ _ old (λ _, WSt) σ extra _ _ Hold
+  - apply stable_head; first done. intros fs _ extra Hsep. split; first exact Hsep. unfold mid.
+    rewrite -(update_extended _ _ old (λ _, WSt) (table_state σ fs) extra _ _ Hold
       (proj1 (proj2 (proj2 Hold)))).
     apply StmtStep. apply (AssignS Na1Ord _ _ _ _ _ l old);
       [apply val_to_of_loc|done|by apply at_extended].
-  - apply head_step. intros extra Hsep. split; first exact Hsep.
-    rewrite -(update_extended _ _ v (λ _, RSt 0) mid extra _ _ Hheld Hv).
+  - apply stable_head; first done. intros fs _ extra Hsep. split; first exact Hsep.
+    rewrite -(update_extended _ _ v (λ _, RSt 0) (table_state mid fs) extra _ _ Hheld Hv).
     apply StmtStep. apply (AssignS Na2Ord _ _ _ _ _ l held);
       [apply val_to_of_loc|done|by apply at_extended].
 Defined.
