@@ -206,3 +206,50 @@ Section Clients.
         iApply wps_return. iFrame "Ha Hb Hpost". iExists v. by iFrame.
   Qed.
 End Clients.
+
+From SnakeEyes.CAPI Require Import ArgumentPlan RetryPlan.
+
+Definition retry_parameters : list parameter :=
+  [("code", PtrOp); ("globals", PtrOp); ("values", PtrOp); ("keywords", PtrOp);
+   ("kwdefs", PtrOp); ("closure", PtrOp); ("replacement", PtrOp); ("previous", PtrOp)].
+
+Definition retry_plan : plan :=
+  Plan [Slot 0 PtrOp; Slot 1 PtrOp; Literal (val_of_loc NULL_loc);
+        Slot 2 PtrOp; Literal (i2v 1 i32); Slot 3 PtrOp; Literal (i2v 2 i32);
+        Slot 2 PtrOp; Literal (i2v 2 i32); Slot 4 PtrOp; Slot 5 PtrOp]
+    7 3 6 2.
+
+Definition retry_values (co g values keys kw cell fresh saved : loc) : list val :=
+  val_of_loc <$> [co;g;values;keys;kw;cell;fresh;saved].
+
+Definition retry_arguments co g values keys kw cell :=
+  Extended (co,g,NULL_loc) values (i2v 1 i32) keys (i2v 2 i32)
+    values (i2v 2 i32) kw cell.
+
+Lemma retry_shape take checked :
+  retries retry_parameters retry_plan "result" (impl_client_retry_keywords take checked)
+    checked take.
+Proof. unfold retries, retry_parameters, retry_plan. check_local. Qed.
+
+Lemma retry_valid co g values keys kw cell fresh saved :
+  RetryPlan.valid retry_plan retry_parameters
+    (retry_values co g values keys kw cell fresh saved) saved keys fresh.
+Proof.
+  split; first by repeat (constructor; first apply pointer_arg).
+  split.
+  - repeat constructor; eexists; reflexivity.
+  - unfold selects. repeat split; eexists; reflexivity.
+Qed.
+
+Lemma wp_retry_dispatch `{!refinedcG Σ} client checked take co g values keys kw cell
+    fresh saved (Φ : val -> iProp Σ) :
+  let vs := retry_values co g values keys kw cell fresh saved in
+  fntbl_entry client (impl_client_retry_keywords take checked) -∗
+  WP call_extended checked (retry_arguments co g values keys kw cell)
+    {{ RetryPlan.branch retry_plan checked take saved keys fresh vs Φ }} -∗
+  WP Call (Val client) (Val <$> vs) {{ Φ }}.
+Proof.
+  intros vs. exact (wp_retry retry_parameters retry_plan "result"
+    (impl_client_retry_keywords take checked) checked take client vs saved keys fresh Φ
+    (retry_shape take checked) (retry_valid _ _ _ _ _ _ _ _)).
+Qed.

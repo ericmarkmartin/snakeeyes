@@ -25,6 +25,11 @@ extended = bind("client_extended", obj, obj, nullable, array, c.c_int, array,
                 c.c_int, array, c.c_int, nullable, nullable)
 
 checked = bind("client_checked_extended", *extended.argtypes)
+retry = bind("client_retry_keywords", obj, obj, array, array, nullable,
+             nullable, obj, c.POINTER(c.c_void_p))
+release = c.pythonapi.Py_DecRef
+release.argtypes = [c.c_void_p]
+release.restype = None
 
 code = compile("result = x + y", "<eval>", "exec")
 scope = {"x": 40, "y": 2}
@@ -272,3 +277,76 @@ def check_shared_storage(api):
 
 check_shared_storage(extended)
 check_shared_storage(checked)
+
+# The prior exception is transferred into an output cell before the
+# keyword edit. The retried callback can observe that cell and can even
+# raise the same exception again.
+def check_retry(first_name, mode):
+    item = Marker()
+    previous = c.c_void_p()
+    left, right = "left", "right"
+    first = left if first_name == "duplicate" else right
+    values = (c.c_void_p * 2)(id(item), id(item))
+    pairs = (c.c_void_p * 4)(id(left), id(item), id(first), id(item))
+    kws = c.cast(pairs, array)
+    args = c.cast(values, array)
+    kwdefs = {}
+    saved_error = RuntimeError("retry")
+    events = []
+
+    def target(a, b, d, *, left, right):
+        assert a is b is d is left is right is item
+        events.append(previous.value)
+        if mode == "twice" or (mode == "body" and len(events) == 1):
+            raise saved_error
+        if mode == "second":
+            raise ValueError("second")
+        return b
+
+    # An immediate success must leave the old name in place even
+    # when the proposed replacement would duplicate the first one.
+    replacement = left if mode == "immediate" else right
+    error_refs = sys.getrefcount(saved_error)
+    item_refs = sys.getrefcount(item)
+    try:
+        try:
+            result = retry(target.__code__, target.__globals__, args, kws,
+                           id(kwdefs), id(target.__closure__), replacement,
+                           c.byref(previous))
+        except (ValueError, RuntimeError) as err:
+            if mode == "second":
+                assert type(err) is ValueError and str(err) == "second"
+            else:
+                assert mode == "twice" and err is saved_error
+        else:
+            assert mode not in ("second", "twice") and result is item
+            del result
+        assert pairs[:] == [id(left), id(item), id(right), id(item)]
+        assert values[:] == [id(item)] * 2
+        if mode == "immediate":
+            assert events == [None] and previous.value is None
+        else:
+            assert previous.value
+            prior = c.cast(previous, obj).value
+            if first_name == "duplicate":
+                assert type(prior) is TypeError and "multiple values" in str(prior)
+                assert events == [id(prior)]
+            else:
+                assert prior is saved_error
+                assert events == [None, id(prior)]
+            del prior
+    finally:
+        if previous.value:
+            release(previous)
+            previous.value = None
+        saved_error.__traceback__ = None
+    gc.collect()
+    assert sys.getrefcount(saved_error) == error_refs
+    assert sys.getrefcount(item) == item_refs
+
+
+check_retry("distinct", "immediate")
+check_retry("duplicate", "recovered")
+check_retry("duplicate", "second")
+check_retry("distinct", "body")
+check_retry("distinct", "twice")

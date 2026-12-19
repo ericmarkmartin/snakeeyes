@@ -814,9 +814,12 @@ theories/Runtime/ResolvedTruth.v
 theories/Runtime/Result.v
 theories/Runtime/ResultCheck.v
 theories/Runtime/RetainedHook.v
+theories/Runtime/RetryCapture.v
 theories/Runtime/RetryOnce.v
+theories/Runtime/RetryScene.v
 theories/Runtime/ReturnOrDrop.v
 theories/Runtime/RootDrain.v
+theories/Runtime/RootRelease.v
 theories/Runtime/RunLedger.v
 theories/Runtime/SavedIndicator.v
 theories/Runtime/SavedRetry.v
@@ -1274,6 +1277,7 @@ theories/Iris/ExtendedInputs.v
 theories/Iris/ExtendedLoans.v
 theories/Iris/ExtendedPool.v
 theories/Iris/ExtendedProgram.v
+theories/Iris/ExtendedRetry.v
 theories/Iris/ExtendedRun.v
 theories/Iris/ExtendedShared.v
 theories/Iris/ExtendedStages.v
@@ -1757,6 +1761,7 @@ theories/Iris/RegisteredRemoval.v
 theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredRequired.v
 theories/Iris/RegisteredResult.v
+theories/Iris/RegisteredRetry.v
 theories/Iris/RegisteredStart.v
 theories/Iris/RegisteredStorage.v
 theories/Iris/RegisteredSweep.v
@@ -1797,10 +1802,15 @@ theories/Iris/ResurrectionCycle.v
 theories/Iris/RetainDuring.v
 theories/Iris/RetainedBuffer.v
 theories/Iris/RetryCall.v
+theories/Iris/RetryCapture.v
+theories/Iris/RetryCollection.v
+theories/Iris/RetryExample.v
+theories/Iris/RetrySweep.v
 theories/Iris/ReturnOrDrop.v
 theories/Iris/ReuseInput.v
 theories/Iris/RootExchange.v
 theories/Iris/RootList.v
+theories/Iris/RootRelease.v
 theories/Iris/RootedCleanup.v
 theories/Iris/RootedOperation.v
 theories/Iris/RootedSlot.v
@@ -3087,6 +3097,7 @@ theories/Palladium/WorldEvidence.v
 theories/CAPI/AddThenGet.v
 theories/CAPI/ArgumentChoice.v
 theories/CAPI/ArgumentLink.v
+theories/CAPI/ArgumentPlan.v
 theories/CAPI/ArgumentSlots.v
 theories/CAPI/ArgumentStack.v
 theories/CAPI/ArgumentWord.v
@@ -3371,6 +3382,7 @@ theories/CAPI/PathLoans.v
 theories/CAPI/PendingCalls.v
 theories/CAPI/PointerArray.v
 theories/CAPI/PointerCasts.v
+theories/CAPI/PointerWrite.v
 theories/CAPI/PositionCount.v
 theories/CAPI/PositionLink.v
 theories/CAPI/PositionReport.v
@@ -3393,6 +3405,8 @@ theories/CAPI/RequiredObject.v
 theories/CAPI/RequiredResult.v
 theories/CAPI/RetainedCache.v
 theories/CAPI/Retry.v
+theories/CAPI/RetryCapture.v
+theories/CAPI/RetryPlan.v
 theories/CAPI/RootPointer.v
 theories/CAPI/SavedRetry.v
 theories/CAPI/Scalar.v
@@ -3803,12 +3817,14 @@ examples/evaluation/Checked.v
 examples/evaluation/CheckedGraph.v
 examples/evaluation/CheckedLedger.v
 examples/evaluation/Code.v
+examples/evaluation/Collected.v
 examples/evaluation/Extended.v
 examples/evaluation/ExtendedSurface.v
 examples/evaluation/Failure.v
 examples/evaluation/Prefix.v
 examples/evaluation/Proof.v
 examples/evaluation/Reporter.v
+examples/evaluation/Retry.v
 examples/evaluation/Shared.v
 examples/evaluation/Stages.v
 examples/evaluation/Surface.v

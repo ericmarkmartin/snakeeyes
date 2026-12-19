@@ -59,3 +59,23 @@ PyObject *client_checked_extended(
         return result;
     return PyErr_NoMemory();
 }
+
+/* Supply two defaults, also using their first cell as the positional
+   argument. On failure keep the exception, replace the second keyword
+   name and try once more. Both attempts may enter the function body.
+   The caller protects both names and supplies an empty error slot. */
+PyObject *client_retry_keywords(
+    PyObject *code, PyObject *globals, PyObject *const *values,
+    PyObject **keywords, PyObject *kwdefs, PyObject *closure,
+    PyObject *replacement, PyObject **previous)
+{
+    PyObject *result = client_checked_extended(code, globals, NULL, values, 1,
+                                               keywords, 2, values, 2,
+                                               kwdefs, closure);
+    if (result)
+        return result;
+    *previous = PyErr_GetRaisedException();
+    keywords[2] = replacement;
+    return client_checked_extended(code, globals, NULL, values, 1,
+                                   keywords, 2, values, 2, kwdefs, closure);
+}

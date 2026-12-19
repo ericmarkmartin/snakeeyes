@@ -471,6 +471,81 @@ graph in the API postcondition to justify a later transfer and sweep.
 The C client itself leaves errors pending. The logical continuation
 carries no authority to dereference a pointer after retirement.
 
+### Saving the first exception across a retry
+
+[`client_retry_keywords`](../examples/evaluation/evaluation.c) calls
+`client_checked_extended` with one positional argument, two defaults
+and two keyword pairs. It uses the first default as the positional
+argument. An immediate success leaves the names and the caller's
+output cell untouched. On failure the client takes the exception
+into that cell, replaces the second name and makes one more checked
+call. The caller provides an empty output cell and protects the
+replacement name, even when it is absent from the first vector.
+
+This client retries **every failure**. A body that already ran can run
+again. The client is a test of ownership and reentry, and applications
+that require at most one execution should choose a narrower policy.
+The [rule](../theories/Iris/RetryCapture.v) runs the second request
+with the world left by the first call and the exception transfer.
+[RegisteredRetry](../theories/Iris/RegisteredRetry.v) keeps the saved
+reference separate from a successful return or a new pending exception.
+It proves that closing the cell first and then any returned reference
+restores the initial ordinary root counts.
+
+The [generated proof](../examples/evaluation/Retry.v) uses the
+[argument plan](../theories/CAPI/ArgumentPlan.v) for constants and
+repeated arguments and [pointer writes](../theories/CAPI/PointerWrite.v)
+for the two stores. It assumes physical links for the evaluator and
+exception APIs. Both calls restore the shared arrays and their protective
+roots. The proof covers an immediate hit even when the proposed
+replacement would introduce a duplicate. It also covers a corrected
+name, a returned defaults tuple, a new failure after correction, the
+same exception raised twice and transient or persistent vector allocation
+failure. In the transient case the [scenario](../theories/Runtime/RetryScene.v)
+records cleanup of the two allocated tuples before the reporter makes
+capacity available for the second attempt.
+
+The [counts](../theories/Iris/RetryExample.v) distinguish one saved
+occurrence from a second occurrence in the indicator, even when both
+refer to the same exception. The continuation after the generated
+client can consume the saved occurrence while leaving the other pending.
+The output cell then has writable storage without any permission to use
+the old pointer. The [native tests](../examples/evaluation/check_evaluation.py)
+observe the saved address in the second body, exercise both identical
+and different exceptions and check reference counts after cleanup.
+The CPython probe refuses one or both three-pointer vectors and checks
+that releasing a saved `MemoryError` preserves a pending one. The
+logical reporter uses a reserved error. The native test makes no
+assumption about the identity of successive `MemoryError` instances.
+
+### Collecting after a retry
+
+[RootRelease](../theories/Runtime/RootRelease.v) proves that when only
+roots are removed, a sweep before the removal and one after it leave
+the same heap as a single sweep at the end. The second sweep retires
+exactly those records that were reachable from the first root set and
+lost their last path. The [Iris rule](../theories/Iris/RootRelease.v)
+combines the two sets of retirement facts and preserves the ability to
+probe the class of the pending exception. This rule requires that the
+surviving records stay unchanged. A finalizer that edits edges or
+resurrects an object requires a fresh reachability argument.
+
+[RetrySweep](../theories/Iris/RetrySweep.v) applies this rule to closing
+the saved occurrence. When the same instance is pending a second time,
+nothing else becomes unreachable. A different pending exception can
+also keep the saved instance alive through a strong edge. In the
+[finite example](../theories/Iris/RetryCollection.v) there is no such
+edge, and releasing the name error after a body error makes both the
+name error and its class collectible. An interpreter holding its own
+reference to a class would retain that class.
+
+The [C continuation](../examples/evaluation/Collected.v) starts from
+the generated client's postcondition. After the caller supplies the
+record permissions for collection, it receives the now writable output
+cell and uses the linked `PyErr_Occurred` to read the body error's
+class. The probe runs after collection. The client itself never uses
+the released pointer.
+
 ## Evaluating an existing frame
 
 `PyEval_EvalFrame` and `PyEval_EvalFrameEx` use the same evaluator dispatch

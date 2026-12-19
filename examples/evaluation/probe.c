@@ -9,17 +9,22 @@ PyObject *client_extended(PyObject *, PyObject *, PyObject *,
 PyObject *client_checked_extended(PyObject *, PyObject *, PyObject *,
                                   PyObject *const *, int, PyObject *const *, int,
                                   PyObject *const *, int, PyObject *, PyObject *);
+PyObject *client_retry_keywords(PyObject *, PyObject *, PyObject *const *,
+                                PyObject **, PyObject *, PyObject *,
+                                PyObject *, PyObject **);
 PyObject *client_frame(PyFrameObject *);
 PyObject *client_frame_ex(PyFrameObject *, int);
 PyObject *client_resume(PyFrameObject *);
 
 static PyMemAllocatorEx previous;
 static int refused;
+static int limit = 1;
+static size_t slots = 1;
 
 static void *fail_vector(void *ctx, size_t size)
 {
-    if (!refused && size == sizeof(PyObject *)) {
-        refused = 1;
+    if (refused < limit && size == slots * sizeof(PyObject *)) {
+        refused++;
         return NULL;
     }
     return previous.malloc(ctx, size);
@@ -48,6 +53,48 @@ static int capture_once(PyObject *expected)
     int ok = !PyErr_Occurred() && instance &&
              Py_IS_TYPE(instance, (PyTypeObject *)expected);
     Py_XDECREF(instance);
+    return ok;
+}
+
+/* The retry has one argument and two keywords. Refuse exactly the
+   first vector, or both. Restore the allocator before observation. */
+static int retry_vectors(PyObject *globals, PyObject *left,
+                         PyMemAllocatorEx *temporary)
+{
+    PyObject *target = PyRun_String("lambda a, b, c, *, key, right: b",
+                                    Py_eval_input, globals, globals);
+    PyObject *right = PyUnicode_FromString("right");
+    if (!target || !right) {
+        Py_XDECREF(target);
+        Py_XDECREF(right);
+        return 0;
+    }
+    PyObject *code = PyFunction_GetCode(target);
+    PyObject *values[] = {left, left};
+    int ok = 1;
+    slots = 3;
+    for (limit = 1; ok && limit <= 2; limit++) {
+        PyObject *prior = NULL;
+        PyObject *pairs[] = {left, left, left, left};
+        refused = 0;
+        PyMem_SetAllocator(PYMEM_DOMAIN_MEM, temporary);
+        PyObject *result = client_retry_keywords(code, globals, values, pairs,
+                                                 NULL, NULL, right, &prior);
+        PyMem_SetAllocator(PYMEM_DOMAIN_MEM, &previous);
+        ok = refused == limit && prior && pairs[2] == right &&
+             Py_IS_TYPE(prior, (PyTypeObject *)PyExc_MemoryError);
+        if (limit == 1)
+            ok = ok && result == left && !PyErr_Occurred();
+        else
+            ok = ok && !result && PyErr_Occurred() == PyExc_MemoryError;
+        /* Close the caller's reference before taking any pending one. */
+        Py_XDECREF(prior);
+        if (limit == 2)
+            ok = ok && capture_once(PyExc_MemoryError);
+        Py_XDECREF(result);
+    }
+    Py_DECREF(right);
+    Py_DECREF(target);
     return ok;
 }
 
@@ -90,6 +137,8 @@ static int probe(void)
     Py_DECREF(target);
     if (!rejected)
         return 8;
+    if (!retry_vectors(globals, key, &temporary))
+        return 9;
 
     PyFrameObject *frame = PyFrame_New(PyThreadState_Get(), (PyCodeObject *)code,
                                        globals, globals);
