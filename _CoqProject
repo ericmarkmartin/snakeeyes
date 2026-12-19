@@ -6592,6 +6592,14 @@ implementations/cpython/ProbeOwnership.v
 implementations/cpython/ProbeWP.v
 implementations/cpython/ProbeAgreement.v
 implementations/cpython/ProbeRefinement.v
+implementations/cpython/ExceptionTraceState.v
+implementations/cpython/ExceptionTraceProfile.v
+implementations/cpython/ExceptionTraceDispatch.v
+implementations/cpython/ExceptionTraceCounts.v
+implementations/cpython/ExceptionTraceZero.v
+implementations/cpython/ExceptionTraceCommit.v
+implementations/cpython/ExceptionTraceDiagnostic.v
+implementations/cpython/ExceptionTraceApi.v
 implementations/cpython/BoundGuard.v
 implementations/cpython/BoundSlot.v
 implementations/cpython/BoundRecursion.v
