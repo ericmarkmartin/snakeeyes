@@ -28,13 +28,16 @@ untrack = entry("client_untrack", None, obj)
 freed = entry("freed_count")
 preserved = entry("same_error_after_collect", integer, obj)
 
-saved = gc.isenabled()
+clear_pending = entry("client_collect_clear_pending", ctypes.c_ssize_t)
+clear_owner = entry("checked_clear_pending", ctypes.c_ssize_t, obj)
+
+was_enabled = gc.isenabled()
 thresholds = gc.get_threshold()
 try:
     # Disable threshold-triggered collections during the callback checks.
     gc.set_threshold(0)
-    assert enabled() == saved
-    assert disable() == saved and disable() == 0
+    assert enabled() == was_enabled
+    assert disable() == was_enabled and disable() == 0
     assert collect() == 0
     assert paused() == enabled() == 0
     assert preserved(ValueError("skipped"))
@@ -121,6 +124,54 @@ try:
             collect()
         assert saved() is None and observed == [(1, int(cyclic))]
 
+    class Rescue(Exception):
+        def __del__(self):
+            seen.append((self.owner.args is self.target, finalized(self)))
+            self.owner.args = self.spare
+            self.owner.__context__ = self
+
+    owner = LookupError()
+    target, spare = (object(),), (object(),)
+    owner.spare = spare
+
+    def observe_pass(phase, info):
+        context = owner.__context__
+        phases.append((phase, context is not None))
+        if phase == "stop" and context is not None:
+            # Ordinary weakrefs installed before rescue may already be dead.
+            kept.append(weakref.ref(context))
+
+    for pending in (False, True):
+        seen, phases, kept = [], [], []
+        owner.args = target
+        gc.callbacks.append(observe_pass)
+        try:
+            payload = Rescue()
+            payload.owner = owner
+            payload.target = target
+            payload.spare = spare
+            payload.loop = payload
+            del payload
+            assert seen == [] and not phases
+            if pending:
+                # The adapter also checks the identity of the restored error.
+                count = clear_owner(owner)
+            else:
+                assert clear_pending() == -1
+                assert phases == [("start", False), ("stop", True)]
+                assert owner.__context__ is kept[0]() and finalized(kept[0]())
+                owner.__context__ = None
+                count = collect()
+            # Other unreachable objects can contribute to CPython's count.
+            assert count >= 1
+            assert phases == [("start", False), ("stop", True),
+                              ("start", False), ("stop", False)]
+            assert owner.__context__ is None and owner.args is spare
+            assert len(kept) == 1 and kept[0]() is None
+            assert seen == [(True, 1)]
+        finally:
+            gc.callbacks.remove(observe_pass)
+
     GCExample = entry("make_gc_type", obj)()
     before = freed()
     item = GCExample()
@@ -134,4 +185,4 @@ try:
     assert freed() == before + 1
 finally:
     gc.set_threshold(*thresholds)
-    (gc.enable if saved else gc.disable)()
+    (gc.enable if was_enabled else gc.disable)()

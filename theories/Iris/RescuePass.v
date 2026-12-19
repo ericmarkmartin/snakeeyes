@@ -41,15 +41,31 @@ Section Driver.
 
   (* The intervening field clear returns the context occurrence to
      the caller. The loop still protects it from a direct last drop. *)
-  Lemma detach : stage Revived ==∗ stage Detached.
+  Definition releasing :=
+    (table κ (flags true) ∗ whole γ η changed result payload_root None ∗ report Detached)%I.
+
+  Lemma detach_context : stage Revived ==∗ releasing ∗ root γ payload.
   Proof.
     iIntros "(Htable & Hw & Hdone)".
     iMod (RegisteredEdge.detach γ η linked src descriptor [spare] [spare] payload
       (proj1 owner_shape) eq_refl result rs None with "Hw") as "[Hw Hx]".
-    iEval (rewrite (proj2 owner_shape)) in "Hw". iDestruct "Hw" as "[Hfacts Hw]".
+    iEval (rewrite (proj2 owner_shape)) in "Hw".
+    iModIntro. by iFrame "Htable Hw Hdone Hx".
+  Qed.
+
+  Lemma dispose_context : releasing -∗ root γ payload ==∗ stage Detached.
+  Proof.
+    iIntros "(Htable & [Hfacts Hw] & Hdone) Hx".
     iMod (RegisteredAlias.release γ changed η result rs None (Some payload)
       with "Hw Hx") as "Hw".
     iModIntro. iFrame "Htable Hdone". by iFrame.
+  Qed.
+
+  Lemma detach : stage Revived ==∗ stage Detached.
+  Proof.
+    iIntros "Hs".
+    iMod (detach_context with "Hs") as "[Hs Hx]".
+    by iApply (dispose_context with "Hs Hx").
   Qed.
 
   Lemma retire : stage Detached ==∗ stage Retired.

@@ -119,3 +119,51 @@ the public driver guard and exception save and restore. It requires
 a contract for the internal collection routine, including dispatch
 and return of the modeled callback and the physical assets for the
 next graph.
+
+## Clearing a saved exception between collections
+
+[`client_collect_clear_pending`](../examples/gc/gc.c) first calls
+`PyGC_Collect` and takes the current exception with
+`PyErr_GetRaisedException`. An empty indicator makes it return `-1`
+with no error set. The first collection's effects remain visible.
+The `-1` result is the client's own convention for a missing receiver.
+
+The two-pass theorem requires a live exception instance in the incoming
+indicator. It must be the owner of the context field in the graph.
+Its strong reference belongs to the indicator on entry. Taking the
+exception moves that reference to the client and clears the indicator.
+The client passes the live receiver to `PyException_SetContext` with
+a null replacement, restores the saved pointer with
+`PyErr_SetRaisedException`, then returns the second collection's count.
+Restoring transfers ownership back to the indicator.
+
+The [pointer rule](../theories/CAPI/PendingAction.v) lets a callee
+borrow the receiver and change the world. It requires permission to
+test the pointer and a clear outgoing indicator. A callee that leaves
+another exception pending needs the full replacement protocol, since
+restoring can then drop the displaced error and run more user code.
+The [client proof](../examples/gc/PendingApi.v) uses this rule with
+the enabled, idle collector and the rescue graph above.
+
+[The linked proof](../implementations/cpython/GCPendingClear.v)
+shares the [thread and indicator helpers](../implementations/cpython/GCPendingThread.v)
+with the public collection wrapper. In the [context store](../implementations/cpython/GCPendingEdge.v)
+the old context becomes a temporary root after the field changes.
+Its exact mortal count is two, from the temporary and a self-edge.
+The verified decrement leaves one, so this drop cannot call a
+deallocator. In the second pass the payload is unreachable and
+already finalized. The modeled collector retires it and the incoming
+exception remains pending. The physical proof exposes the context
+cell and the payload's count word. It assumes a service for
+`gc_collect_main`, including the callback schedule, the rescue
+method's effects and the physical changes made by sweeping.
+
+The [native check](../examples/gc/check_gc.py) exercises both paths.
+It creates a weak reference *after* the payload is rescued and checks
+that it expires after the second pass. Without a pending owner it
+checks that the client stopped after one collection, then performs
+the clear and second collection itself. With a pending owner the
+[test adapter](../examples/gc/inspect.c) checks that the exact same
+exception instance is restored. The native count can include other
+unreachable objects, so only the modeled graph has an exact count
+of one.

@@ -3486,6 +3486,7 @@ theories/CAPI/ParseViews.v
 theories/CAPI/PathConversion.v
 theories/CAPI/PathHooks.v
 theories/CAPI/PathLoans.v
+theories/CAPI/PendingAction.v
 theories/CAPI/PendingCalls.v
 theories/CAPI/PointerArray.v
 theories/CAPI/PointerCasts.v
@@ -3993,6 +3994,7 @@ examples/frozen_imports/Proof.v
 examples/gc/Code.v
 examples/gc/CollectExact.v
 examples/gc/FinalizerRead.v
+examples/gc/PendingApi.v
 examples/gc/Proof.v
 examples/gilstate/Code.v
 examples/gilstate/Proof.v
@@ -6751,3 +6753,6 @@ implementations/cpython/ExactDisplay.v
 implementations/cpython/ArgumentSnapshots.v
 implementations/cpython/ArgumentLedger.v
 implementations/cpython/ArgumentFixture.v
+implementations/cpython/GCPendingThread.v
+implementations/cpython/GCPendingEdge.v
+implementations/cpython/GCPendingClear.v

@@ -4,6 +4,7 @@
 void client_untrack(PyObject *);
 void client_gc_del(PyObject *);
 Py_ssize_t client_collect(void);
+Py_ssize_t client_collect_clear_pending(void);
 
 /* A minimal GC heap type with no per-instance fields. Its only outgoing
    reference is the heap type. Release that after the allocation. */
@@ -53,4 +54,16 @@ int same_error_after_collect(PyObject *error)
     int ok = result >= 0 && saved == error;
     Py_XDECREF(saved);
     return ok;
+}
+
+/* Supply a live exception instance and compare it with the returned
+   indicator while the saved reference still belongs to this adapter. */
+Py_ssize_t checked_clear_pending(PyObject *error)
+{
+    PyErr_SetRaisedException(Py_NewRef(error));
+    Py_ssize_t count = client_collect_clear_pending();
+    PyObject *saved = PyErr_GetRaisedException();
+    int same = saved == error;
+    Py_XDECREF(saved);
+    return same ? count : -2;
 }
