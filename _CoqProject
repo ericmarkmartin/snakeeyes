@@ -6680,3 +6680,7 @@ implementations/cpython/StackFreeBinding.v
 implementations/cpython/StackFreeApi.v
 implementations/cpython/StackFreeCounts.v
 implementations/cpython/StackUnpackCode.v
+implementations/cpython/LimitedRetain.v
+implementations/cpython/ArgumentCallbackPlan.v
+implementations/cpython/ArgumentCallbackRows.v
+implementations/cpython/ArgumentCallback.v

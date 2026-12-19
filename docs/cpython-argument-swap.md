@@ -92,3 +92,30 @@ corresponding thread, interpreter, function-table and heap resources.
 The example specializes this path to one or two slots. Cache exhaustion,
 deferred destruction, active tracing and arbitrary finalizers remain
 separate cases.
+
+## Reentry through the Limited API
+
+[`wp_replace_args`](../implementations/cpython/ArgumentCallback.v)
+checks all five calls of the generated `client_replace_args` callback.
+It receives borrowed pointers to the exception and spare tuple.
+The payload has one temporary root, and the early client additionally
+holds the already sampled result. The callback reads and saves the
+installed tuple, copies the spare, installs that copy, drops the copy
+and then drops its saved reference. [The count
+checks](../implementations/cpython/ArgumentCallbackPlan.v) justify
+every increment and quiet decrement in both orders. The postcondition
+keeps the same roots, with the exception field pointing to the spare.
+
+The call spelled `Py_NewRef(value)` expands in these 3.13 Limited API
+headers to the client's inline `_Py_NewRef` and `Py_INCREF`. [The header
+proof](../theories/CAPI/InlineReference.v) joins those generated
+bodies to the ABI-only import `_Py_IncRef`. [The implementation
+proof](../implementations/cpython/LimitedRetain.v) follows that export
+into CPython's own increment routine. Parenthesizing the name as
+`(Py_NewRef)(value)` instead selects the public export directly.
+
+[The native tests](../examples/argument_swap/check_argument_swap.py)
+run the same scenarios with a Python finalizer assigning the field
+directly and with that finalizer calling the Limited API callback.
+They check both tuple lengths, both getter placements and whether a
+retained tuple delays the replacement.
