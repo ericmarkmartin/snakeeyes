@@ -6563,3 +6563,4 @@ implementations/cpython/ProbeWP.v
 implementations/cpython/ProbeAgreement.v
 implementations/cpython/ProbeRefinement.v
 implementations/cpython/DictCountCode.v
+implementations/cpython/DictCount.v
