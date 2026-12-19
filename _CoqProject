@@ -3397,6 +3397,7 @@ theories/CAPI/NativeMissingWP.v
 theories/CAPI/NativeOperators.v
 theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
+theories/CAPI/NativePatch.v
 theories/CAPI/NativePaths.v
 theories/CAPI/NativePointerSteps.v
 theories/CAPI/NativeRead.v
@@ -6718,6 +6719,9 @@ implementations/cpython/StackUnpackSpace.v
 implementations/cpython/StackUnpackStart.v
 implementations/cpython/TuplePut.v
 implementations/cpython/GCRescuePass.v
+implementations/cpython/DeliveryHeap.v
+implementations/cpython/DeliveryTable.v
+implementations/cpython/DeliverySafety.v
 implementations/cpython/ExactMembers.v
 implementations/cpython/ArgumentPayloadRelease.v
 implementations/cpython/ArgumentPayloadFinalize.v
