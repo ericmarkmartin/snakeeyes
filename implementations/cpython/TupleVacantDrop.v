@@ -5,24 +5,15 @@ From SnakeEyes.CPython Require Import SizeDispatch Payload Increment GCReference
   ReleaseCode RecursionBudget Thread ThreadGet TupleArrayFrame TupleNewFrame TuplePushFrame
   TupleFreeCode TupleFreeFrame TupleFreeBudget TupleFreeRead TupleFreeLoop TupleFree
   TupleReturnCache.
+From SnakeEyes.CPython Require Export TupleDropCache.
 
 Local Open Scope Z_scope.
 
 Section Drop.
   Context `{!refinedcG Σ}.
 
-  Definition vacant_drop_entries e push :=
-    (fntbl_entry (td_self e) (drop_body e) ∗
-      fntbl_entry (td_size e) impl_Py_SIZE ∗
-      current_entries (td_get e) (push_tls push) ∗
-      (∃ dec, fntbl_entry (td_xdec e) (impl_Py_XDECREF dec)) ∗
-      push_entries push (td_push e) ∗
-      ∃ d u h, tracking_entries false (td_untrack e) d h ∗
-        fntbl_entry (tracking_worker d) (untrack_body u h) ∗ unlink_entries u)%I.
-
-  Definition drop_budget t b :=
-    (loc_in_bounds t (ly_size struct__ts) ∗ signed_cell (remaining_address t) b ∗
-      pointer_word (later_address t) NULL_loc)%I.
+  Definition vacant_drop_entries e push := small_drop_entries e push.
+  Definition drop_budget t b := tuple_budget t b.
 
   Lemma release_holes api dec n (P : iProp Σ) :
     fntbl_entry api (impl_Py_XDECREF dec) -∗ P -∗
@@ -48,23 +39,19 @@ Section Drop.
       low_count (push_base push) (max_int u32) ∗ tuple_bucket_cells interp n (k+1) p ∗
       gc_tail succ pred ∗ cached_tuple_block p (push_base push) n next }}.
   Proof.
-    iIntros (Hn Hk Hb) "(Hfn & Hsize & #Hcurrent & (%dec & #Hdec) & #Hpush & Huntrack)
-      (#Hint & Htls & Hfield) (#Ht & Hb & Hlater) Hcls Hbucket Hgc #Hp Hspace Htype Hn Hslots".
+    iIntros (Hn Hk Hb) "#Hentries Hctx Hbudget Hcls Hbucket Hgc #Hp Hspace Htype Hn Hslots".
     have Hlen : Z.of_nat (length (repeat NULL_loc (Z.to_nat n))) = n.
     { rewrite repeat_length. lia. }
-    have Hslots : repeat NULL_loc (Z.to_nat n) ≠ [].
-    { intros H. rewrite H /= in Hlen. lia. }
-    iApply (wp_tupledealloc _ _ _ _ Hslots with "Hfn Hsize Hp [Hn] Hslots").
-    { by rewrite Hlen. }
-    rewrite /drop_action Hlen.
-    iDestruct "Huntrack" as (d u h) "(Hapi & Hworker & Henv)".
-    iPoseProof (wp_PyObject_GC_UnTrack with "Hapi Hworker Henv Hgc") as "Hrun".
-    iApply (wp_wand with "Hrun"). iIntros (v) "[Htail Hfresh]".
-    iExists (push_tls push), t, b. iFrame "Hcurrent Ht Htls Hb". iSplit; first done.
-    iIntros "Htls Hb". iApply (release_holes with "Hdec"). iIntros "Hn Hxs".
-    iApply (dispose_to_cache _ _ _ _ _ _ _ _ _ _ Hn Hk Hlen
-      with "Hpush [$Hint $Htls $Hfield] Hcls Hbucket Hp Hspace Hfresh Htype Hn Hxs").
-    iIntros "Hctx Hcls Hbucket Hcached".
-    iFrame "Hb Hlater". iIntros "Hb Hlater". by iFrame.
+    iPoseProof (wp_small_tupledealloc e push t interp p (repeat NULL_loc (Z.to_nat n))
+      b succ pred (λ after head, (⌜after = k ∧ head = next⌝ ∗ gc_tail succ pred)%I)
+      ltac:(by rewrite Hlen) Hb with
+      "Hentries [$Hctx $Hbudget] Hcls Hgc Hp Hspace Htype [Hn] Hslots [Hbucket]") as "Hrun".
+    - by rewrite Hlen.
+    - iIntros "Hctx Htail". iDestruct "Hentries" as "(_ & _ & _ & (%dec & #Hdec) & _)".
+      iApply (release_holes with "Hdec"). rewrite Hlen.
+      iExists k, next. by iFrame.
+    - iApply (wp_wand with "Hrun"). iIntros (v) "[Hcls Hout]". iEval (rewrite Hlen) in "Hout".
+      iDestruct "Hout" as (after head _) "([Hctx Hbudget] & Hbucket & Hcached & %Heq & Htail)".
+      destruct Heq as [-> ->]. by iFrame.
   Qed.
 End Drop.

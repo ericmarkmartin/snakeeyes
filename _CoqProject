@@ -5839,6 +5839,7 @@ implementations/cpython/ByteArrayHistoryResult.v
 implementations/cpython/ByteArrayHistory.v
 implementations/cpython/PrivateRelease.v
 implementations/cpython/TupleReturnCache.v
+implementations/cpython/TupleDropCache.v
 implementations/cpython/TupleVacantDrop.v
 implementations/cpython/TupleRollback.v
 implementations/cpython/AppendDelCode.v
