@@ -1264,6 +1264,7 @@ theories/Iris/Evaluation.v
 theories/Iris/ExceptionFields.v
 theories/Iris/ExceptionFilter.v
 theories/Iris/ExceptionSetup.v
+theories/Iris/ExceptionSlot.v
 theories/Iris/ExceptionStack.v
 theories/Iris/ExchangeOperation.v
 theories/Iris/ExecBinding.v
@@ -3203,6 +3204,7 @@ theories/CAPI/Evaluation.v
 theories/CAPI/Exception.v
 theories/CAPI/ExceptionFields.v
 theories/CAPI/ExceptionSetup.v
+theories/CAPI/ExceptionSlot.v
 theories/CAPI/ExecBinding.v
 theories/CAPI/ExitCallbacks.v
 theories/CAPI/ExportResize.v
@@ -3490,6 +3492,7 @@ theories/CAPI/ThreadData.v
 theories/CAPI/ThreadLocal.v
 theories/CAPI/ThreadLocks.v
 theories/CAPI/ThreadStart.v
+theories/CAPI/TraceSlot.v
 theories/CAPI/Traceback.v
 theories/CAPI/Truth.v
 theories/CAPI/TuplePack.v
@@ -3867,6 +3870,7 @@ examples/fields/Code.v
 examples/fields/Counted.v
 examples/fields/Proof.v
 examples/fields/Protect.v
+examples/fields/SlotAccess.v
 examples/file_objects/Code.v
 examples/file_objects/Proof.v
 examples/floating/Buffer.v
