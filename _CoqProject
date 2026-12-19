@@ -6587,6 +6587,7 @@ implementations/cpython/ProbeProgram.v
 implementations/cpython/VectorProbePath.v
 implementations/cpython/VectorProbeWitness.v
 implementations/cpython/ProbeReplay.v
+implementations/cpython/ProbeInstallation.v
 implementations/cpython/ProbeExecution.v
 implementations/cpython/ProbeOwnership.v
 implementations/cpython/ProbeWP.v
