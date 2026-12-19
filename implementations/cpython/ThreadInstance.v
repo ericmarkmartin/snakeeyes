@@ -58,7 +58,7 @@ Proof.
   constructor.
   - have Hget : thread_link (public_sites dispatch_sites) thread_table by apply installed_thread.
     have Hcheck : reply_link dispatch_sites thread_table.
-    { right. exists checker_symbols. repeat split. }
+    { right. exists checker_symbols. repeat split. by left. }
     unfold full_link, dispatch_link. repeat split; try done; try reflexivity.
     all: try by right.
     all: unfold slot_choice in *; repeat case_match; simplify_eq; done.

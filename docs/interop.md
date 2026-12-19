@@ -824,3 +824,33 @@ while preserving a borrowed object's bytes through all resumptions.
 [NativeActivation.v](../theories/CAPI/NativeActivation.v) also lets the
 Echo proof frame the thread storage across a real count increment.
 These facts apply to all admissible stack allocations.
+
+#### Reading the pending exception in C
+
+[IndicatorInstance.v](../implementations/cpython/IndicatorInstance.v)
+installs the generated `_PyErr_Occurred` and `Py_TYPE` as ordinary
+Caesium functions. The first reads the instance pointer at thread
+offset 112. Only a non-null pointer makes it follow the type pointer
+at object offset 8. The result checker therefore sees a class, while
+the program propagates the original exception instance.
+
+[IndicatorAgreement.v](../implementations/cpython/IndicatorAgreement.v)
+transfers a Python caller's safety proof and postcondition to this
+installation. Safety covers every legal choice of stack storage,
+including the nonreturning `AllocFailed` path.
+[IndicatorWitness.v](../implementations/cpython/IndicatorWitness.v)
+also proves that a completing execution exists when the stack fits.
+At most six helper slots coexist, four in the checker and one in each
+reader. The witness reserves 48 bytes for those slots and 96 per
+suspended relay, starting at address 8192. Success uses `depth + 1`
+relays and failure uses `depth + 2`.
+
+`indicator_readback` checks the **final heap** after all the relays
+have returned. On success the field contains `NULL`. On failure it
+contains the address of exception 7, whose header points to class 0.
+The depth-1000 examples cover direct and alternating dispatch.
+[ThreadRejection.v](../implementations/cpython/ThreadRejection.v)
+still models the initial transfer of an already owned exception
+into the thread as a runtime operation. Selecting the vectorcall
+slot and implementing the requested object call also remain separate
+from the two C reads.

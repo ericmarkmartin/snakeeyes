@@ -20,6 +20,9 @@ and reads the result in the object header after they return.
 installs the public wrapper and internal dispatcher. When the stack
 fits, this program has the same reachable results and exceptions as
 the caller with Python callbacks throughout.
+[The exception reader](docs/interop.md#reading-the-pending-exception-in-c)
+follows the current thread to the exception and its class, preserving
+the distinction between these two identities across nested returns.
 
 [Compiled callbacks](docs/compiled-callbacks.md) gives a worked example
 of two lookups in the same machine. A descriptor can remove its class
@@ -720,6 +723,8 @@ for a restricted class of arguments while other cases remain open.
 - [Evaluation](docs/evaluation.md) covers code objects, argument vectors,
   closure cells, frame dispatch and error capture. A CPython-only test
   reproduces a null return with no exception on keyword allocation failure.
+  A [retrying client](docs/evaluation.md#saving-the-first-exception-across-a-retry)
+  saves the first exception while a second evaluation runs.
 - [Frame reflection](docs/frame-scopes.md) accounts for borrowed and owned
   namespaces, the cached locals dictionary and the distinct results of
   namespace queries when the interpreter has no active Python frame.
@@ -812,6 +817,9 @@ them through the unraisable hook and return zero.
 precedence and instance storage. The [write and read client](examples/attributes/Proof.v)
 distinguishes a fresh store from replacement that may invoke a finalizer.
 Direct dictionary replacement needs evidence that the layout supports it.
+Palladium can [call a custom attribute slot](docs/palladium.md#calling-a-custom-attribute-slot)
+and track a [name expression that changes the slot](docs/palladium.md#when-the-name-changes-the-lookup-slot)
+before the next lookup.
 
 ### Modules
 
@@ -1124,7 +1132,9 @@ converts the input. The examples also cover `PyByteArray_FromObject` and
   Unicode identifier tables. Search distinguishes absence (`-1`) from
   failure (`-2`). [Native checks](examples/text/check_text.py) compare
   results with Python operations and test non-BMP characters, embedded NULs
-  and isolated surrogates.
+  and isolated surrogates. The CPython proofs cover [ordering](docs/cpython-unicode-compare.md),
+  [comparison with ASCII](docs/cpython-unicode-ascii.md) and
+  [UTF-8 equality](docs/cpython-unicode-utf8-equality.md) across storage widths.
 - [Text transformations](examples/transform/Proof.v) cover splitting,
   joining, partitioning, replacement, percent formatting and translation.
   The client `client_rejoin` splits with an explicit separator and

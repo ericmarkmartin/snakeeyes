@@ -4,8 +4,8 @@ From iris.proofmode Require Import proofmode.
 From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Result Effects Interop CallStack Participants CallExecution.
 From SnakeEyes.Palladium Require Import Language Execution StackWP.
-From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativeSteps NativeLocals
-  NativeLocalsWP NativeCapacity NativeWords NativeFraming NativeReclaim NativeAvailability.
+From SnakeEyes.CAPI Require Import NativeMachine NativeRuns NativeStart NativePaths
+  NativeCapacity NativeFraming NativeAvailability.
 From SnakeEyes.CPython Require Import CheckCallFrame VectorServices ReplySteps ReplyService PendingFields.
 
 Lemma test_after {Id} (ptr : pointers Id) c r σ τ :
@@ -16,10 +16,6 @@ Proof.
   - left. by rewrite Htable.
   - right. by apply Hbound.
 Qed.
-
-Lemma helper_unchanged h :
-  heap_state_invariant h -> extends_heap h h.
-Proof. by split; last split. Qed.
 
 Section Nested.
   Context {W Id Frame Native A B : Type}.
@@ -46,24 +42,11 @@ Section Nested.
       ∀ out after, body (plug K (answer r)) ((w,entry_state σ h),pending r) out after ->
         body (plug K (check x r)) ((w,σ),pending r) out after.
   Proof.
-    intros Hlink Hsep Hvalid Htest Hspace. destruct Hlink as [Hfn|(env & Hfn & Henv & Ho)].
-    - exists σ.(st_heap). split; first by apply helper_unchanged. split; first done.
-      intros out after Hafter.
-      apply (proceeds_run choose python ptr launch imports fallback _ _ _ _ _ _ _ _
-        (DoImport _ _ _ K _ _ σ _ _ _ Hfn (checked_effect ptr c pick w x r Hsep) (AtRest _ _ _ _ _))).
-      by destruct σ.
-    - destruct Htest as [[H|Hb] Hview]; first congruence.
-      unfold checker_space in Hspace. rewrite Hfn in Hspace.
-      pose (args := check_values c (address_of ptr x) (exit_value ptr r)).
-      destruct (reserve_word_frame _ _ _ 2 0 (check_body env) args eq_refl eq_refl
-        ltac:(unfold args; destruct r; repeat constructor) ltac:(repeat constructor)
-        ltac:(constructor) (capacity_reserve _ _ Hspace)) as (lo & hi & ls & locals & hs & Hs & _).
-      destruct (checked_body ptr c pick w K (address_of ptr x) r env σ ls locals hs Henv Ho Hvalid Hb Hs)
-          as (h & Hmore & Hsame & Hsteps).
-      exists h. split; first done. split; first done. intros out after Hafter.
-      apply (enter_frame_run choose python ptr launch imports fallback K _ _ _ σ _ _ _ w _
-          _ _ Hfn (check_layout ptr c (address_of ptr x) r env) Hs).
-      by apply (proceeds_run choose python ptr launch imports fallback _ _ _ _ _ _ _ _ Hsteps).
+    intros Hlink Hsep Hvalid Htest Hspace.
+    have Hpath := checked_body ptr c pick w true K x r σ Hlink Hsep Hvalid Htest (λ _, Hspace).
+    destruct (follows_run choose python ptr launch imports fallback _ _ _ _ _ Hpath)
+      as (q & τ & (-> & h & -> & Hmore & Hsame) & Hrun).
+    by exists h.
   Qed.
 
   Context `{!invGS Σ, !ghost_varG Σ (machine_state (W*state) Id)}.
@@ -71,7 +54,6 @@ Section Nested.
   Local Notation wp := (stack_wp p δ).
   Local Notation code e ks := (wp (Executing (inr (Running e)) ks)).
   Local Notation token := (machine_token (W:=W*state) (Id:=Id) δ).
-  Local Notation thru := (wp_proceeds choose python ptr launch imports fallback δ).
   Implicit Types (Φ : api_result Id Id -> iProp Σ).
 
   Lemma wp_check K x r w σ ks Φ :
@@ -83,18 +65,9 @@ Section Nested.
     code (plug K (check x r)) ks Φ.
   Proof.
     iIntros (Hlink Hsep Hvalid Htest) "Ht Hk".
-    destruct Hlink as [Hfn|(env & Hfn & Henv & Ho)].
-    - iApply (thru _ _ _ _ _ _ _ _ (DoImport _ _ _ K _ _ σ _ _ _
-        Hfn (checked_effect ptr c pick w x r Hsep) (AtRest _ _ _ _ _)) with "Ht").
-      iIntros "Ht". destruct σ as [h ft]. iApply ("Hk" $! h with "[%] [//] Ht").
-      by apply helper_unchanged.
-    - destruct Htest as [[H|Hb] Hview]; first congruence.
-      iApply (wp_enter_frame choose python ptr launch imports fallback δ K
-        _ _ _ _ _ _ _ _ Hfn (check_layout ptr c (address_of ptr x) r env) with "Ht").
-      iIntros (ls locals hs Hs) "Ht".
-      destruct (checked_body ptr c pick w K _ r env σ ls locals hs Henv Ho Hvalid Hb Hs)
-        as (h & Hmore & Hsame & Hsteps).
-      iApply (thru _ _ _ _ _ _ _ _ Hsteps with "Ht"). iIntros "Ht".
-      by iApply ("Hk" $! h with "[//] [//] Ht").
+    have Hpath := checked_body ptr c pick w false K x r σ Hlink Hsep Hvalid Htest ltac:(discriminate).
+    iApply (wp_follows choose python ptr launch imports fallback _ _ _ δ _ _ _ _ Hpath with "Ht").
+    iIntros (q τ (-> & h & -> & Hmore & Hsame)) "Ht".
+    by iApply ("Hk" $! h with "[//] [//] Ht").
   Qed.
 End Nested.

@@ -55,6 +55,57 @@ Section Instructions.
     by destruct (is_null_reply r).
   Qed.
 
+  (* Both branches suspend at the same indicator call, in different
+     evaluation contexts. The read may itself allocate stack frames. *)
+  Definition indicator_context (r : api_result Id Id) :=
+    match r with
+    | Returned _ => branch PtrOp None "#9" "#13"
+    | Raised _ =>
+        ExprCtx (BinOpRCtx (EqOp i32) PtrOp PtrOp (val_of_loc NULL_loc)) ::
+        branch (IntOp i32) None "#3" "#7"
+    end.
+
+  Lemma reply_ask r q τ :
+    ck_occurred env = fn_loc (occurred_at c) ->
+    has_layout_loc a void* ->
+    stack_bytes a (val_of_loc (dispatch_thread c)) 0 σ.(st_heap).(hs_heap) ->
+    steps r (plug (indicator_context r)
+      (invoke_c (occurred_at c) [val_of_loc (dispatch_thread c)])) σ q τ ->
+    steps r (code (if is_null_reply r then Goto "#2" else Goto "#8")) σ q τ.
+  Proof.
+    intros Henv Ha Hthread Hnext. destruct r as [x|e].
+    - pose (test := branch PtrOp None "#9" "#13").
+      refine (DoStep _ _ _ K _ _ _ _ _ _ (reply_value env a b l d σ c Henv) _).
+      exact (read_in _ _ _ (call_argument (occurred_at c) test) a _ 0 σ _ _ Ha Hthread Hnext).
+    - pose (test := branch (IntOp i32) None "#3" "#7").
+      pose (right := ExprCtx (BinOpRCtx (EqOp i32) PtrOp PtrOp (val_of_loc NULL_loc)) :: test).
+      refine (DoStep _ _ _ K _ _ _ _ _ _ (reply_fault env a b l d σ c Henv) _).
+      refine (DoStep _ _ _ (ExprCtx (BinOpLCtx (EqOp i32) PtrOp PtrOp
+        (to_rtexpr (read_indicator c a))) :: test) _ _ _ _ _ _
+        (zero_pointer i32 (i2v 0 i32) σ eq_refl) _).
+      exact (read_in _ _ _ (call_argument (occurred_at c) right) a _ 0 σ _ _ Ha Hthread Hnext).
+  Qed.
+
+  Lemma reply_checked r q τ :
+    heap_state_loc_in_bounds (tested_address ptr c r) 0 σ.(st_heap) ->
+    steps r (code (Goto "#1")) σ q τ ->
+    steps r (plug (indicator_context r)
+      (of_val (val_of_loc (current_type c (pending r))))) σ q τ.
+  Proof.
+    intros Hbound Hnext. destruct r as [x|e].
+    - refine (DoStep _ _ _ K _ _ _ _ _ _ (decide_branch rf PtrOp None
+        (val_of_loc NULL_loc) (Goto "#9") (Goto "#13") false σ _) _).
+      + by rewrite /cast_to_bool val_to_of_loc /= heap_loc_eq_NULL_NULL.
+      + exact (DoStep _ _ _ K _ _ _ _ _ _ (reply_good_value env a b l d σ) Hnext).
+    - pose (test := branch (IntOp i32) None "#3" "#7").
+      refine (DoStep _ _ _ test _ _ _ _ _ _
+        (compare_pointers NULL_loc (exception_class c) false σ _) _).
+      + rewrite heap_loc_eq_symmetric. by apply heap_loc_eq_alloc_NULL.
+      + refine (DoStep _ _ _ K _ _ _ _ _ _ (decide_branch rf (IntOp i32) None
+          (i2v 0 i32) (Goto "#3") (Goto "#7") false σ eq_refl) _).
+        exact (DoStep _ _ _ K _ _ _ _ _ _ (reply_good_fault env a b l d σ) Hnext).
+  Qed.
+
   Lemma reply_indicator r q τ :
     ck_occurred env = fn_loc (occurred_at c) ->
     σ.(st_fntbl) !! occurred_at c = None ->
@@ -64,31 +115,11 @@ Section Instructions.
     steps r (code (Goto "#1")) σ q τ ->
     steps r (code (if is_null_reply r then Goto "#2" else Goto "#8")) σ q τ.
   Proof.
-    intros Henv Hfn Hbound Ha Hthread Hnext. destruct r as [x|e].
-    - pose (test := branch PtrOp None "#9" "#13").
-      refine (DoStep _ _ _ K _ _ _ _ _ _ (reply_value env a b l d σ c Henv) _).
-      refine (read_in _ _ _ (call_argument (occurred_at c) test) a _ 0 σ _ _ Ha Hthread _).
-      refine (DoImport _ _ _ test _ _ σ _ _ _ Hfn
-        (occurred_effect ptr c lookup_slot w None) _).
-      refine (DoStep _ _ _ K _ _ _ _ _ _ (decide_branch rf PtrOp None
-        (val_of_loc NULL_loc) (Goto "#9") (Goto "#13") false σ _) _).
-      + by rewrite /cast_to_bool val_to_of_loc /= heap_loc_eq_NULL_NULL.
-      + exact (DoStep _ _ _ K _ _ _ _ _ _ (reply_good_value env a b l d σ) Hnext).
-    - pose (test := branch (IntOp i32) None "#3" "#7").
-      pose (right := ExprCtx (BinOpRCtx (EqOp i32) PtrOp PtrOp (val_of_loc NULL_loc)) :: test).
-      refine (DoStep _ _ _ K _ _ _ _ _ _ (reply_fault env a b l d σ c Henv) _).
-      refine (DoStep _ _ _ (ExprCtx (BinOpLCtx (EqOp i32) PtrOp PtrOp
-        (to_rtexpr (read_indicator c a))) :: test) _ _ _ _ _ _
-        (zero_pointer i32 (i2v 0 i32) σ eq_refl) _).
-      refine (read_in _ _ _ (call_argument (occurred_at c) right) a _ 0 σ _ _ Ha Hthread _).
-      refine (DoImport _ _ _ right _ _ σ _ _ _ Hfn
-        (occurred_effect ptr c lookup_slot w (Some e)) _).
-      refine (DoStep _ _ _ test _ _ _ _ _ _
-        (compare_pointers NULL_loc (exception_class c) false σ _) _).
-      + rewrite heap_loc_eq_symmetric. by apply heap_loc_eq_alloc_NULL.
-      + refine (DoStep _ _ _ K _ _ _ _ _ _ (decide_branch rf (IntOp i32) None
-          (i2v 0 i32) (Goto "#3") (Goto "#7") false σ eq_refl) _).
-        exact (DoStep _ _ _ K _ _ _ _ _ _ (reply_good_fault env a b l d σ) Hnext).
+    intros Henv Hfn Hbound Ha Hthread Hnext.
+    refine (reply_ask r q τ Henv Ha Hthread _).
+    refine (DoImport _ _ _ (indicator_context r) _ _ σ _ _ _ Hfn
+      (occurred_effect ptr c lookup_slot w (pending r)) _).
+    by apply reply_checked.
   Qed.
 
   Lemma reply_return r τ :

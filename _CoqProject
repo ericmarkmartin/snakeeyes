@@ -3301,7 +3301,10 @@ theories/CAPI/NativeMissingWP.v
 theories/CAPI/NativeOperators.v
 theories/CAPI/NativePair.v
 theories/CAPI/NativePairWP.v
+theories/CAPI/NativePaths.v
+theories/CAPI/NativePointerSteps.v
 theories/CAPI/NativeRead.v
+theories/CAPI/NativeReadOnly.v
 theories/CAPI/NativeReclaim.v
 theories/CAPI/NativeReplayBlocks.v
 theories/CAPI/NativeReply.v
@@ -3325,6 +3328,7 @@ theories/CAPI/NativeUnder.v
 theories/CAPI/NativeValidity.v
 theories/CAPI/NativeWP.v
 theories/CAPI/NativeWitness.v
+theories/CAPI/NativeWordSpace.v
 theories/CAPI/NativeWords.v
 theories/CAPI/NativeWrite.v
 theories/CAPI/NextTemporary.v
@@ -6117,6 +6121,10 @@ implementations/cpython/DispatchReserve.v
 implementations/cpython/ReplyLabels.v
 implementations/cpython/ReplySteps.v
 implementations/cpython/PendingFields.v
+implementations/cpython/OccurrenceLabels.v
+implementations/cpython/OccurrenceType.v
+implementations/cpython/OccurrenceSteps.v
+implementations/cpython/OccurrenceService.v
 implementations/cpython/ReplyService.v
 implementations/cpython/ReplyCall.v
 implementations/cpython/DispatchResume.v
@@ -6340,3 +6348,8 @@ implementations/cpython/OptionalAttrMatch.v
 implementations/cpython/OptionalAttrCustomApi.v
 implementations/cpython/OptionalAttrExceptions.v
 implementations/cpython/OptionalAttrNoArgs.v
+implementations/cpython/ThreadStorage.v
+implementations/cpython/ThreadRejection.v
+implementations/cpython/IndicatorInstance.v
+implementations/cpython/IndicatorAgreement.v
+implementations/cpython/IndicatorWitness.v

@@ -64,7 +64,7 @@ Lemma installed_checker checker mask :
   reply_link dispatch_sites (linked_table checker mask).
 Proof.
   destruct checker.
-  - right. exists checker_symbols. destruct mask; repeat split.
+  - right. exists checker_symbols. destruct mask; repeat split; by left.
   - left. by destruct mask.
 Qed.
 
