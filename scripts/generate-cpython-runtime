@@ -7,6 +7,7 @@ module=${4:-size}
 case "$module" in
     finalizer|FinalizerCode.v) module=finalizer; files=(object.c); target=FinalizerCode.v ;;
     exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
+    stackunpack|StackUnpackCode.v) module=stackunpack; files=(call.c); target=StackUnpackCode.v ;;
     stackfree|StackFreeCode.v) module=stackfree; files=(call.c); target=StackFreeCode.v ;;
     dictcount|DictCountCode.v) module=dictcount; files=(dictobject.c); target=DictCountCode.v ;;
     packedcall|PackedCallCode.v) module=packedcall; files=(call.c); target=PackedCallCode.v ;;
@@ -590,6 +591,27 @@ FIELD(PyBaseExceptionObject, cause, PyObject *, 56);
 _Static_assert(offsetof(PyBaseExceptionObject, suppress_context) == 64 &&
     _Generic(((PyBaseExceptionObject *)0)->suppress_context, char: 1, default: 0) &&
     (char)-1 < 0, "PyBaseExceptionObject.suppress_context");
+"""
+if module == "stackunpack":
+    declarations += """
+typedef struct _ts PyThreadState;
+typedef unsigned long size_t;
+extern PyObject *PyExc_TypeError;
+extern Py_ssize_t PyDict_GET_SIZE(PyObject *);
+extern PyObject *_PyErr_NoMemory(PyThreadState *);
+extern void *PyMem_Malloc(size_t);
+extern void PyMem_Free(void *);
+extern PyObject *PyTuple_New(Py_ssize_t);
+extern PyObject *_Py_NewRef(PyObject *);
+extern int PyDict_Next(PyObject *, Py_ssize_t *, PyObject **, PyObject **);
+extern PyTypeObject *Py_TYPE(PyObject *);
+extern void PyTuple_SET_ITEM(PyObject *, Py_ssize_t, PyObject *);
+extern void _PyErr_SetString(PyThreadState *, PyObject *, const char *);
+extern void _PyStack_UnpackDict_Free(PyObject *const *, Py_ssize_t, PyObject *);
+"""
+    checks += """
+_Static_assert(_Generic((size_t)0, unsigned long: 1, default: 0) && sizeof(size_t) == 8, "size_t");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
 """
 if module == "stackfree":
     declarations += """
@@ -2799,6 +2821,9 @@ def extract(texts):
             r"PyObject \*\nPyException_GetArgs", r"void\nPyException_SetArgs",
             r"const char \*\nPyExceptionClass_Name",
         ]}
+    elif module == "stackunpack":
+        inline = []
+        exports = {"call.c": [r"PyObject \*const \*\n_PyStack_UnpackDict"]}
     elif module == "stackfree":
         inline = []
         exports = {"call.c": [r"void\n_PyStack_UnpackDict_FreeNoDecRef", r"void\n_PyStack_UnpackDict_Free"]}
@@ -3460,6 +3485,7 @@ noops = {
     "gcalloc": [("    ((void)0);\n", 1)],
     "builtinvector": [("    ((void) (0));\n", 2)],
     "checkcall": [("    ((void) (0));\n", 1)],
+    "stackunpack": [("    ((void) (0));\n", 3)],
     "dictcount": [("    ((void) (0));\n", 1)],
     "packedcall": [("    ((void) (0));\n", 1)],
     "boundcall": [("    ((void) (0));\n", 4), ("    ((void)0);\n", 1),
@@ -3551,6 +3577,7 @@ diagnostics = {
         ("trace_delete", '"__traceback__ may not be deleted"', 1),
         ("trace_expected", '"__traceback__ must be a traceback or None"', 1),
     ],
+    "stackunpack": [("stack_key_error", '"keywords must be strings"', 1)],
     "packedcall": [("packed_call_error", '"\'%.200s\' object does not support vectorcall"', 2)],
     "boundcall": [("tp_call_context", '" while calling a Python object"', 1)],
     "maketpcall": [("tp_call_context", '" while calling a Python object"', 1)],
@@ -4135,6 +4162,39 @@ CHECK_DIAG(Py_DECREF, void, PyObject *);
                   filename, lineno)""", "snakeeyes_bad_internal_format",
         "PyThreadState *tstate, PyObject *exc, const char *fmt, const char *file, int line",
         "tstate, exc, fmt, file, line")
+
+if module == "stackunpack":
+    types = """
+#define CHECK_UNPACK(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+CHECK_UNPACK(_PyStack_UnpackDict, PyObject *const *, PyThreadState *, PyObject *const *, Py_ssize_t, PyObject *, PyObject **);
+CHECK_UNPACK(PyDict_GET_SIZE, Py_ssize_t, PyObject *);
+CHECK_UNPACK(_PyErr_NoMemory, PyObject *, PyThreadState *);
+CHECK_UNPACK(PyMem_Malloc, void *, size_t);
+CHECK_UNPACK(PyMem_Free, void, void *);
+CHECK_UNPACK(PyTuple_New, PyObject *, Py_ssize_t);
+CHECK_UNPACK(_Py_NewRef, PyObject *, PyObject *);
+CHECK_UNPACK(PyDict_Next, int, PyObject *, Py_ssize_t *, PyObject **, PyObject **);
+CHECK_UNPACK(Py_TYPE, PyTypeObject *, PyObject *);
+CHECK_UNPACK(PyTuple_SET_ITEM, void, PyObject *, Py_ssize_t, PyObject *);
+CHECK_UNPACK(_PyErr_SetString, void, PyThreadState *, PyObject *, const char *);
+CHECK_UNPACK(_PyStack_UnpackDict_Free, void, PyObject *const *, Py_ssize_t, PyObject *);
+"""
+    for source in [sources["call.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=source + types,
+                       text=True, check=True)
+
+    # RefinedC assigns one local environment per function. The two
+    # disjoint uses of i in CPython need distinct names in that map.
+    original = unit.read_text()
+    copy_loop = """for (Py_ssize_t i = 0; i < nargs; i++) {
+        stack[i] = _Py_NewRef(((PyObject*)((args[i]))));
+    }"""
+    if original.count(copy_loop) != 1 or "pos_index" in original:
+        raise SystemExit("unexpected unpack positional loop")
+    adapted = original.replace(copy_loop, re.sub(r"\bi\b", "pos_index", copy_loop))
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("renaming positional index changed native code")
+    unit.write_text(adapted)
 
 if module == "stackfree":
     types = """
