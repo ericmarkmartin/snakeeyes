@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Branch.
-From SnakeEyes.CPython Require Import IntegerCell TruthOps UnicodeSliceFrame UnicodeSliceBounds.
+From SnakeEyes.CPython Require Import IntegerCell IntegerMinimum TruthOps UnicodeSliceFrame UnicodeSliceBounds.
 
 Local Open Scope Z_scope.
 
@@ -12,6 +12,13 @@ Section Bounds.
   Context `{!refinedcG Σ}.
   Implicit Types (Φ : val -> iProp Σ).
 
+  Lemma wp_length_minimum a b j n Φ :
+    integer_field a i64 j -∗ integer_field b i64 n -∗
+    (∀ v, ⌜val_to_Z v i64 = Some (Z.min j n)⌝ -∗
+      integer_field a i64 j -∗ integer_field b i64 n -∗ Φ v) -∗
+    WP ul_minimum a b {{ Φ }}.
+  Proof. by apply (wp_field_minimum i64 a b j n Φ). Qed.
+
   (* The implementation stores the clipped upper bound back to
      its parameter slot. A negative upper bound survives unchanged. *)
   Lemma wp_ul_minimum a b j n Φ :
@@ -21,20 +28,8 @@ Section Bounds.
     WP ul_minimum a b {{ Φ }}.
   Proof.
     iIntros "Ha Hb Hnext".
-    rewrite /ul_minimum. set test := ((ul_at a) >{IntOp i64, IntOp i64, i32} (ul_at b))%E.
-    wp_bind. subst test.
-    iApply wp_left_operand. iApply (wp_read_integer with "Ha"). iIntros (v Hv) "Ha".
-    iApply wp_right_operand. iApply (wp_read_integer with "Hb"). iIntros (w Hw) "Hb".
-    iApply (wp_order _ _ _ _ _ true _ Hv Hw). iNext.
-    destruct (bool_decide (j > n)) eqn:Hgreater.
-    - apply bool_decide_eq_true_1 in Hgreater. rewrite Z.min_r; last lia.
-      iApply (wp_if_int _ _ _ _ _ 1); first done.
-      iApply (wp_read_integer with "Hb"). iIntros (r Hr) "Hb".
-      iApply ("Hnext" with "[] [Ha] Hb"); first done. by iApply forget_integer.
-    - apply bool_decide_eq_false_1 in Hgreater. rewrite Z.min_l; last lia.
-      iApply (wp_if_int _ _ _ _ _ 0); first done.
-      iApply (wp_read_integer with "Ha"). iIntros (r Hr) "Ha".
-      iApply ("Hnext" with "[] [Ha] Hb"); first done. by iApply forget_integer.
+    iApply (wp_length_minimum with "Ha Hb"). iIntros (r Hr) "Ha Hb".
+    iApply ("Hnext" with "[] [Ha] Hb"); first done. by iApply forget_integer.
   Qed.
 
   Lemma wps_ul_difference f i j n s Q Φ :

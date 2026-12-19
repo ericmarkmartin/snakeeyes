@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Text Codecs.
-From SnakeEyes.CPython Require Import ASCIIMask.
+From SnakeEyes.CPython Require Import ASCIIMask UTF8Tag.
 
 Local Open Scope Z_scope.
 
@@ -21,13 +21,7 @@ Definition latin_utf8 (data : list byte) := flat_map latin_char data.
 
 Lemma latin_tag marker n :
   marker mod 64 = 0 -> 0 ≤ n < 64 -> Z.lor marker n = marker + n.
-Proof.
-  intros Htag Hn.
-  have Hzero : Z.land marker n = 0.
-  { rewrite (split_land _ _ 6) //. change (2 ^ 6) with 64.
-    by rewrite Htag (Z.div_small n 64 Hn) Z.land_0_l Z.land_0_r. }
-  by rewrite <- Z.lxor_lor, <- Z.add_nocarry_lxor.
-Qed.
+Proof. exact (utf8_tag marker n 6 ltac:(done)). Qed.
 
 Lemma latin_lead_bits b :
   Z.lor 192 (byte_val b ≫ 6) = byte_val (latin_lead b).
@@ -38,10 +32,7 @@ Qed.
 
 Lemma latin_tail_bits b :
   Z.lor 128 (Z.land (byte_val b) 63) = byte_val (latin_tail b).
-Proof.
-  change 63 with (Z.ones 6). rewrite Z.land_ones; last done.
-  rewrite latin_tag; try done. by apply Z.mod_pos_bound.
-Qed.
+Proof. apply utf8_continuation. Qed.
 
 Lemma latin_char_utf8 b : byte_val <$> latin_char b = utf8_char (byte_val b).
 Proof.

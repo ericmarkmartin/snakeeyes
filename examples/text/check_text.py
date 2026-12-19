@@ -253,3 +253,129 @@ for invalid in ((None, "a"), ("a", None), (1, [])):
         pass
     else:
         raise AssertionError(invalid)
+
+
+class StoredOrder(str):
+    def __lt__(self, other):
+        raise AssertionError("the comparison uses Unicode storage")
+
+    __gt__ = __eq__ = __lt__
+
+
+# Compare every width pair. The 0x1ff/0x200 boundary distinguishes
+# numeric ordering of BMP units from a little-endian byte comparison.
+ordering = ("", "\0", "a", "a\0", "a\0z", "\xff", "\u0100", "\u01ff",
+            "\u0200", "\ud800", "\uffff", "\U00010000", "\U0010ffff")
+for left in ordering:
+    alias = StoredOrder(left)
+    assert compare(alias, alias) == 0
+    for right in ordering:
+        expected = (left > right) - (left < right)
+        for prefix in ("", "a\0"):
+            for a, b in ((prefix + left, StoredOrder(prefix + right)),
+                         (StoredOrder(prefix + left), prefix + right)):
+                before = sys.getrefcount(a), sys.getrefcount(b)
+                assert compare(a, b) == expected
+                assert (sys.getrefcount(a), sys.getrefcount(b)) == before
+
+for a, b in ((None, "a"), ("a", 42), ([], {}), (None, None)):
+    try:
+        compare(a, b)
+    except TypeError as error:
+        assert str(error) == f"Can't compare {type(a).__name__} and {type(b).__name__}"
+    else:
+        raise AssertionError((a, b))
+
+
+def ascii_order(s, raw):
+    # A wide CPython string with an embedded zero stops at that point.
+    other = raw.decode("ascii")
+    if any(ord(ch) > 255 for ch in s):
+        for left, right in zip(s, other):
+            if left == "\0":
+                return 1
+            if left != right:
+                return (left > right) - (left < right)
+    return (s > other) - (s < other)
+
+
+for s in ("", "\0", "a", "a\0b", "abc", "aÿ", "\0λ", "abλ", "ab\0λ",
+          "a\0\ud800", "a\0🐍", "a\x7f\0🐍", "prefix\0suffix"):
+    for raw in (b"", b"a", b"ab", b"abc", b"abd", b"a\x7f", b"prefixz"):
+        for source in (s, StoredOrder(s)):
+            before = sys.getrefcount(source)
+            assert ascii_cmp(source, raw) == ascii_order(s, raw)
+            assert sys.getrefcount(source) == before
+
+# Construct a valid over-wide row using only the C API. Keep the
+# reference private until the in-place write has completed.
+make = c.pythonapi.PyUnicode_FromStringAndSize
+make.argtypes, make.restype = [buf, size], c.c_void_p
+write_char = c.pythonapi.PyUnicode_WriteChar
+write_char.argtypes, write_char.restype = [c.c_void_p, size, char], integer
+drop = c.pythonapi.Py_DecRef
+drop.argtypes, drop.restype = [c.c_void_p], None
+stored = lib["client_compare_ascii"]
+stored.argtypes, stored.restype = [c.c_void_p, buf], integer
+for marker in ("λ", "🐍"):
+    initial = (marker + "\x01").encode()
+    private = make(initial, len(initial))
+    try:
+        assert write_char(private, 0, 0) == 0
+        assert stored(private, b"a") == 1
+        assert ascii_cmp("\0\x01", b"a") == -1
+    finally:
+        drop(private)
+
+# A non-ASCII row can retain its storage class after the last non-ASCII
+# character is overwritten. The UTF-8 equality fast paths consult the
+# representation and cache even for two simple ASCII characters.
+cache = c.pythonapi.PyUnicode_AsUTF8AndSize
+cache.argtypes, cache.restype = [c.c_void_p, c.POINTER(size)], c.c_void_p
+raw_equal = lib["client_equal_utf8"]
+raw_equal.argtypes, raw_equal.restype = [c.c_void_p, buf], integer
+raw_sized = lib["client_equal_size"]
+raw_sized.argtypes, raw_sized.restype = [c.c_void_p, buf, size], integer
+for marker in ("ÿ", "λ", "🐍"):
+    initial = (marker + "b").encode()
+    private = make(initial, len(initial))
+    try:
+        assert write_char(private, 0, 97) == 0
+        assert raw_equal(private, b"ab") == 0
+        assert raw_sized(private, b"ab", 2) == 0
+        n = size()
+        ptr = cache(private, c.byref(n))
+        assert n.value == 2 and c.string_at(ptr, 2) == b"ab"
+        assert raw_equal(private, b"ab") == 1
+        assert raw_sized(private, b"ab", 2) == 1
+    finally:
+        drop(private)
+
+# Check every UTF-8 width boundary, a missing or mismatched byte at
+# each position, and an unconsumed suffix. Exercise both the scalar
+# loop on fresh private strings and the cache after forcing a view.
+for source in ("\x7f\x80\u07ff\u0800\ud7ff\ue000\uffff\U00010000\U0010ffff",
+               "ÿaÿ", "λ\0λ", "🐍🐍", "🐍abc"):
+    raw = source.encode()
+    cases = {raw, raw + b"\xff", raw + b"\0suffix"}
+    for i, byte in enumerate(raw):
+        cases.add(raw[:i])
+        cases.add(raw[:i] + bytes([byte ^ 1]) + raw[i+1:])
+    private = make(raw, len(raw))
+    try:
+        for warm in (False, True):
+            if warm:
+                n = size()
+                ptr = cache(private, c.byref(n))
+                assert n.value == len(raw) and c.string_at(ptr, n.value) == raw
+            for candidate in cases:
+                assert raw_sized(private, candidate, len(candidate)) == (candidate == raw)
+                assert raw_equal(private, candidate) == (candidate.partition(b"\0")[0] == raw)
+    finally:
+        drop(private)
+
+for point in (0xd800, 0xdbff, 0xdc00, 0xdfff):
+    for source in (chr(point), "ab" + chr(point), "🐍" + chr(point)):
+        raw = source.encode("utf-8", "surrogatepass")
+        assert sized(source, raw, len(raw)) == 0
+        assert equal(source, raw) == 0

@@ -1,6 +1,6 @@
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import Stack Branch.
-From SnakeEyes.CPython Require Import ASCIIMask MemCompare ByteLoop MemCompareModel.
+From SnakeEyes.CPython Require Import ASCIIMask MemCompare ByteLoop MemCompareScan MemCompareModel.
 
 Local Open Scope string_scope.
 Local Open Scope Z_scope.
@@ -41,38 +41,10 @@ Section Loop.
       Φ (i2v (byte_order xs ys) i32)) -∗
     WPs Goto "check" {{ memcmp_blocks a b l k, Φ }}.
   Proof.
-    intros Ha Hb Hl Hk Hn. revert ys iv i.
-    induction xs as [|x xs IH]; intros ys iv i Hi Hlen Htotal;
-      iIntros "Ha Hb Hl Hk Hxs Hys Hnext"; copy_jump;
-      iApply (wps_byte_bounds _ _ _ _ _ _ _ _ _ _ Hl Hk Hn Hi with "Hl Hk"); iIntros "Hl Hk".
-    - destruct ys; last discriminate. simpl in Htotal.
-      rewrite bool_decide_false; last lia. copy_jump. iApply wps_return.
-      iPoseProof (forget_int _ _ _ _ Hk Hi with "Hk") as "Hk".
-      by iApply ("Hnext" with "Ha Hb Hl Hk Hxs Hys").
-    - destruct ys as [|y ys]; first discriminate. simpl in Hlen, Htotal.
-      rewrite bool_decide_true; last lia. copy_jump.
-      iEval (rewrite cmp_span_cons) in "Hxs".
-      iEval (rewrite cmp_span_cons) in "Hys".
-      iEval (rewrite !cmp_span_cons cmp_cons) in "Hnext".
-      iDestruct "Hxs" as "[Hx Hxs]". iDestruct "Hys" as "[Hy Hys]".
-      iApply (wps_cmp_before _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Ha Hb Hk Hi
-        with "Ha Hb Hk Hx Hy"). iIntros "Ha Hb Hk Hx Hy".
-      destruct (byte_val x <? byte_val y).
-      { copy_jump. iApply wps_return. iPoseProof (forget_int _ _ _ _ Hk Hi with "Hk") as "Hk".
-        by iApply ("Hnext" with "Ha Hb Hl Hk [$Hx $Hxs] [$Hy $Hys]"). }
-      copy_jump.
-      iApply (wps_cmp_before _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hb Ha Hk Hi
-        with "Hb Ha Hk Hy Hx"). iIntros "Hb Ha Hk Hy Hx".
-      destruct (byte_val y <? byte_val x).
-      { copy_jump. iApply wps_return. iPoseProof (forget_int _ _ _ _ Hk Hi with "Hk") as "Hk".
-        by iApply ("Hnext" with "Ha Hb Hl Hk [$Hx $Hxs] [$Hy $Hys]"). }
-      copy_jump.
-      have Hinc : i + 1 ∈ u64.
-      { have [Hi' _] := val_to_Z_in_range _ _ _ Hi.
-        have [_ Hn'] := val_to_Z_in_range _ _ _ Hn. split; lia. }
-      iApply (wps_copy_increment _ _ _ _ _ _ Hk Hi Hinc with "Hk"). iIntros (v Hv) "Hk".
-      iApply (IH ys v (i+1) Hv ltac:(lia) ltac:(lia) with "Ha Hb Hl Hk Hxs Hys").
-      iIntros "Ha Hb Hl Hk Hxs Hys".
-      by iApply ("Hnext" with "Ha Hb Hl Hk [$Hx $Hxs] [$Hy $Hys]").
+    intros Ha Hb Hl Hk Hn Hi Hlen Htotal.
+    rewrite -!cmp_bytes_packed.
+    iApply (wps_compare_elements u8 cmp_octet byte_val a b l k p q nv n α β xs ys iv i Φ
+      Ha Hb Hl Hk ltac:(by apply has_layout_loc_1) ltac:(by apply has_layout_loc_1)
+      (cmp_bytes_fits xs) (cmp_bytes_fits ys) Hn Hi Hlen Htotal).
   Qed.
 End Loop.
