@@ -49,10 +49,10 @@ Section Heap.
     iApply (wp_wand with "H"). by iIntros (ignored) "_".
   Qed.
 
-  Lemma wp_pp_storage e bytes n :
+  Lemma wp_pointer_storage (api : loc) bytes n :
     val_to_Z bytes u64 = Some (Z.of_nat (8 * S n)%nat) ->
-    malloc_api (aligned_ticket token) MemDomain (pp_alloc e) -∗
-    WP Call (Val (pp_alloc e)) [Val bytes] {{ r,
+    malloc_api (aligned_ticket token) MemDomain api -∗
+    WP Call (Val api) [Val bytes] {{ r,
       ∃ s, ⌜val_to_loc r = Some s⌝ ∗
         (⌜s = NULL_loc⌝ ∨ ⌜s ≠ NULL_loc⌝ ∗ pp_ticket s n ∗ word_array s (S n)) }}.
   Proof.
@@ -66,4 +66,12 @@ Section Heap.
     iRight. iSplit; first done. iFrame "Hticket".
     iExists data. by iFrame.
   Qed.
+
+  Lemma wp_pp_storage e bytes n :
+    val_to_Z bytes u64 = Some (Z.of_nat (8 * S n)%nat) ->
+    malloc_api (aligned_ticket token) MemDomain (pp_alloc e) -∗
+    WP Call (Val (pp_alloc e)) [Val bytes] {{ r,
+      ∃ s, ⌜val_to_loc r = Some s⌝ ∗
+        (⌜s = NULL_loc⌝ ∨ ⌜s ≠ NULL_loc⌝ ∗ pp_ticket s n ∗ word_array s (S n)) }}.
+  Proof. apply wp_pointer_storage. Qed.
 End Heap.

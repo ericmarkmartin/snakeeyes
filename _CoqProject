@@ -6689,3 +6689,8 @@ implementations/cpython/LimitedRetain.v
 implementations/cpython/ArgumentCallbackPlan.v
 implementations/cpython/ArgumentCallbackRows.v
 implementations/cpython/ArgumentCallback.v
+implementations/cpython/StackUnpackFrame.v
+implementations/cpython/StackUnpackSize.v
+implementations/cpython/StackUnpackGuard.v
+implementations/cpython/StackUnpackAlloc.v
+implementations/cpython/StackUnpackTuple.v

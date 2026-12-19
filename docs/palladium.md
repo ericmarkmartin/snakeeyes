@@ -2623,6 +2623,19 @@ recovers the result in the new world after all temporary releases.
 The two public proofs are conditional on these services, the registered
 callbacks and the implementation of the result checker.
 
+The [generated unpacker](../implementations/cpython/StackUnpackTuple.v)
+first reads `ma_used`. Its [overflow test](../implementations/cpython/StackUnpackSize.v)
+is equivalent to requiring that the entire allocation, including the
+scratch word, fit in a signed `Py_ssize_t` byte count. The signed
+subtraction in the guard stays in range even for a larger keyword count.
+Overflow reports a memory error without calling the allocator.
+Failure to allocate the values array reports the same error. If
+creating the names tuple fails, the helper frees the untouched values
+block and propagates the tuple allocation error. Every such failure
+leaves the names output alone. Only success enters the copy phase.
+The two loops use a local named `i` in disjoint C scopes. The generator
+renames the positional index and checks that compiler output agrees.
+
 The [counted cleanup implementation](../implementations/cpython/StackFreeCounts.v)
 discharges the release helper for a counted object graph.
 [The generated loop](../implementations/cpython/StackFree.v) reads
