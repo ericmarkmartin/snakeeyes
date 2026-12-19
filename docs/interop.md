@@ -378,6 +378,13 @@ steps under their actual evaluation contexts.
   arithmetic, casts, pointer offsets and null tests using the original
   operator rules.
 
+For the operations it supports the checker also proves `stable_segment`.
+An execution found in one function table can run in a larger table
+that preserves every old entry. Calls use successful lookups, which
+remain valid under extension. The proof covers the individual primitive
+steps accepted by the checker. A Caesium operation that observes an
+absent entry would need a separate argument.
+
 The checker rejects a six-slot plan for Echo and reuse of the dead
 allocation identities. Rejection makes no claim about other paths.
 The safety proofs still allow the stack allocation failure loop.
@@ -703,6 +710,10 @@ requires this evidence only for the current receiver.
 
 [ProbeReplay.v](../implementations/cpython/ProbeReplay.v) reuses
 the finite lookup path under twelve words of suspended C frames.
+The [lookup certificates](../implementations/cpython/VectorProbeWitness.v)
+use just four entries for the probe, `Py_TYPE`, `PyType_HasFeature` and
+the copy. The same certificates work after installing the surrounding
+relay, dispatcher and helpers.
 The lookup retires eight temporary allocations on the disabled path
 and twelve when it copies a slot. The fallback then runs the generated
 count mask. All three routes preserve the new allocation records
@@ -722,6 +733,15 @@ route and outcome. [ProbeRefinement.v](../implementations/cpython/ProbeRefinemen
 transfers a client postcondition from the abstract stack. It also
 proves equality of reachable results and final hook worlds with
 the original relay that imports `PyObject_CallNoArgs`.
+
+[ProbeInstallation.v](../implementations/cpython/ProbeInstallation.v)
+states what another installation must supply. It preserves the class
+and instance, links the functions needed by the dispatcher and provides
+the storage the checker will read for this result. Safety and client
+postcondition transfer use only these facts. The proof of a completed
+execution also reserves space. The count mask returns before the reply
+checker starts, so both can use the same temporary addresses with fresh
+allocation identities.
 
 This configuration supplies the thread pointer and checks consistent
 replies through imports. The direct function and fallback are the two
