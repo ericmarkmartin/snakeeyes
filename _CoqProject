@@ -6375,3 +6375,8 @@ implementations/cpython/UnicodeWriteEqualTwice.v
 implementations/cpython/UnicodeAllocateWriteEqual.v
 implementations/cpython/UnicodeWriteEqualFailure.v
 implementations/cpython/UnicodeWriteEqualDiagnostic.v
+implementations/cpython/MakeTpCallFrame.v
+implementations/cpython/MakeTpCallFinish.v
+implementations/cpython/MakeTpCallInvoke.v
+implementations/cpython/MakeTpCallPrepare.v
+implementations/cpython/MakeTpCall.v

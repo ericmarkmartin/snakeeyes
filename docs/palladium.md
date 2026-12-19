@@ -2324,6 +2324,36 @@ subsequent calls, including the final observation log.
 the same program with ordinary `hasattr` and with the checked C
 client and constant lookup.
 
+### Following the positional fallback to a saved slot
+
+When no vectorcall function is available, the positional fallback
+takes a signed argument count and a pointer to an array.
+[wp__PyObject_MakeTpCall](../implementations/cpython/MakeTpCall.v)
+proves the generated body for null keyword arguments. The proof
+returns the loans to the callable's class and `tp_call` field before
+it requests any further operation. The C local has already saved the
+target. Changing the type during a later effect cannot redirect
+this invocation.
+
+* With no target, the dispatcher reports a non-callable object and
+  returns null without reading the array.
+* With a target, it [packages the arguments](../implementations/cpython/MakeTpCallPrepare.v)
+  first. Tuple allocation failure bypasses the recursion guard.
+* A [failed guard](../implementations/cpython/MakeTpCallInvoke.v)
+  skips both the callback and the matching leave. After a successful
+  guard, the saved slot receives the callable, argument tuple and
+  null keyword dictionary. The thread leaves recursion on both
+  normal and exceptional returns.
+* The [cleanup rule](../implementations/cpython/MakeTpCallFinish.v)
+  carries the exact result bytes across the tuple release. The result
+  checker sees the state after any reentrant effects of that release.
+
+The component lemma exposes the selected operations as one-shot
+continuations. Their proofs supply argument bounds, array ownership,
+the callback's behavior and exception protocol. The generator splits
+one nested assignment to the two keyword locals in an excluded branch
+and compares the original and rewritten object code.
+
 ### Reading twice through a suspended caller
 
 ```python
