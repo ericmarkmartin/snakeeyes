@@ -6725,6 +6725,8 @@ implementations/cpython/DeliverySafety.v
 implementations/cpython/DeliveryProgram.v
 implementations/cpython/ReaderDeliveryWP.v
 implementations/cpython/DeliveryObservation.v
+implementations/cpython/DeliveryWitness.v
+implementations/cpython/DeliverySpace.v
 implementations/cpython/ExactMembers.v
 implementations/cpython/ArgumentPayloadRelease.v
 implementations/cpython/ArgumentPayloadFinalize.v
