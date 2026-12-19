@@ -2,7 +2,7 @@ From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Indexed StringMutation.
 From SnakeEyes.CPython Require Import IndexBounds UnicodeClass UnicodeMaximum UnicodeModifiable
   UnicodeWriteFrame UnicodeWriteGuard UnicodeWriteSlot UnicodeWriteLimit UnicodeWrite
-  UnicodeWriteApi UnicodeMutable.
+  UnicodeWriteApi UnicodeMutable UnicodePrivateFailure.
 From SnakeEyes.Examples.StringMutation Require Import Code Fill.
 
 Local Open Scope Z_scope.
@@ -19,17 +19,9 @@ Section Early.
     WP unicode_write api p iv cv {{ v,
       ⌜val_to_Z v i32 = Some (-1)⌝ ∗ mutable_text p (mo_base m) c flags data ∗ P }}.
   Proof.
-    iIntros (Hi Hch Hin Hwidth) "Hentries (%Hflags & Hheader & Hcells) Hreport".
-    iApply (wp_PyUnicode_WriteChar e m links api p iv cv i ch (unhashed (mo_base m) c)
-      flags (Z.of_nat (length data)) emp c _ Hi Hch with "Hentries").
-    rewrite /write_access /write_problem (unhashed_compact _ c Hflags) Hin /modify_error
-      unhashed_modifiable /width_error decide_True; last done.
-    iFrame "Hheader". iSplit; first by iPureIntro; lia.
-    iSplitR; first done. iSplitR.
-    { iSplit; first by iPureIntro; apply new_write_class.
-      iSplit; iApply valid_integer_field. }
-    iIntros "[Hheader _]". iApply (write_report_wand with "Hreport").
-    iIntros "HP". iSplit; first done. iFrame. done.
+    intros Hi Hch Hin Hwidth.
+    apply (wp_write_private_failure e m links api p iv cv i ch c flags data _ P Hi Hch).
+    by rewrite /private_problem Hin /width_error decide_True.
   Qed.
 
   (* A too-wide value is rejected at the first position. The payload

@@ -27,6 +27,14 @@ Proof.
     repeat match goal with |- context [if ?d then _ else _] => destruct d end; done.
 Qed.
 
+(* Non-ASCII paths observe the payload through PyUnicode_READ.
+   The direct ASCII memcmp path needs the exact source bytes. *)
+Definition ue_layout_matches x s :=
+  ui_count x = length s ∧ (class_ascii (ui_class x) = true -> uj_text x s).
+
+Lemma ue_layout_text x s : uj_text x s -> ue_layout_matches x s.
+Proof. by intros H; split; [exact (proj1 H)|]. Qed.
+
 Section Start.
   Context `{!refinedcG Σ}.
   Implicit Types (f : var_name -> loc) (Φ : val -> iProp Σ).
@@ -55,8 +63,8 @@ Section Start.
     by iFrame.
   Qed.
 
-  Lemma wps_ue_start e views data a b c f p x s (saved : option text) q β bs Φ :
-    uj_text x s ->
+  Lemma wps_ue_start_layout e views data a b c f p x s (saved : option text) q β bs Φ :
+    ue_layout_matches x s ->
     ue_entries e views data x -∗ ue_services e p x s saved q β bs -∗
     pointer_word a p -∗ pointer_word b q -∗ ue_measure c bs -∗ ue_stack f -∗
     uj_source p x -∗ ue_cache p x saved -∗ q ↦{β} scan_bytes bs -∗
@@ -76,7 +84,7 @@ Section Start.
     rewrite ue_result_cases /ue_services. destruct (class_ascii (ui_class x)) eqn:Hflag.
     - iApply (wps_if _ _ _ _ _ _ _ 1); first done.
       iPoseProof (unicode_access_source _ _ _ p x with "Hkind Hdata") as "[_ #Hget]".
-      iApply (wps_ue_ascii _ _ _ _ _ _ _ _ _ _ _ _ Hflag Hx with
+      iApply (wps_ue_ascii _ _ _ _ _ _ _ _ _ _ _ _ Hflag ((proj2 Hx) Hflag) with
         "Hget Hlen Hservices Ha Hb Hc Hstack Hs Hstr").
       iIntros "Ha Hb Hc Hstack Hs Hstr".
       by iApply ("Hnext" with "Ha Hb Hc Hstack Hs Hcache Hstr").
@@ -88,5 +96,18 @@ Section Start.
         iApply (wps_ue_guard with "Hlen Hservices Ha Hb Hc Hstack Hs Hstr").
         iIntros "Ha Hb Hc Hstack Hs Hstr".
         by iApply ("Hnext" with "Ha Hb Hc Hstack Hs Hcache Hstr").
+  Qed.
+
+  Lemma wps_ue_start e views data a b c f p x s (saved : option text) q β bs Φ :
+    uj_text x s ->
+    ue_entries e views data x -∗ ue_services e p x s saved q β bs -∗
+    pointer_word a p -∗ pointer_word b q -∗ ue_measure c bs -∗ ue_stack f -∗
+    uj_source p x -∗ ue_cache p x saved -∗ q ↦{β} scan_bytes bs -∗
+    (pointer_word a p -∗ pointer_word b q -∗ ue_measure c bs -∗ ue_stack f -∗
+      uj_source p x -∗ ue_cache p x saved -∗ q ↦{β} scan_bytes bs -∗
+      Φ (i2v (ue_result x saved s (byte_val <$> bs)) i32)) -∗
+    WPs Goto "#0" {{ ue_blocks e a b c f, Φ }}.
+  Proof.
+    intros Hx. apply wps_ue_start_layout. by apply ue_layout_text.
   Qed.
 End Start.

@@ -307,8 +307,9 @@ for s in ("", "\0", "a", "a\0b", "abc", "aÿ", "\0λ", "abλ", "ab\0λ",
             assert ascii_cmp(source, raw) == ascii_order(s, raw)
             assert sys.getrefcount(source) == before
 
-# Construct a valid over-wide row using only the C API. Keep the
-# reference private until the in-place write has completed.
+# The native CPython fixture can allocate private rows via PyUnicode_New.
+# The generated clients only use Limited API operations. Keep a raw
+# reference until the writes are complete, without hashing or sharing.
 make = c.pythonapi.PyUnicode_FromStringAndSize
 make.argtypes, make.restype = [buf, size], c.c_void_p
 write_char = c.pythonapi.PyUnicode_WriteChar
@@ -317,9 +318,23 @@ drop = c.pythonapi.Py_DecRef
 drop.argtypes, drop.restype = [c.c_void_p], None
 stored = lib["client_compare_ascii"]
 stored.argtypes, stored.restype = [c.c_void_p, buf], integer
+new = c.pythonapi.PyUnicode_New
+new.argtypes, new.restype = [size, char], c.c_void_p
+
+
+def private_text(source):
+    private = new(len(source), max(map(ord, source)))
+    try:
+        for i, value in enumerate(source):
+            assert write_char(private, i, ord(value)) == 0
+        return private
+    except BaseException:
+        drop(private)
+        raise
+
+
 for marker in ("λ", "🐍"):
-    initial = (marker + "\x01").encode()
-    private = make(initial, len(initial))
+    private = private_text(marker + "\x01")
     try:
         assert write_char(private, 0, 0) == 0
         assert stored(private, b"a") == 1
@@ -337,8 +352,7 @@ raw_equal.argtypes, raw_equal.restype = [c.c_void_p, buf], integer
 raw_sized = lib["client_equal_size"]
 raw_sized.argtypes, raw_sized.restype = [c.c_void_p, buf, size], integer
 for marker in ("ÿ", "λ", "🐍"):
-    initial = (marker + "b").encode()
-    private = make(initial, len(initial))
+    private = private_text(marker + "b")
     try:
         assert write_char(private, 0, 97) == 0
         assert raw_equal(private, b"ab") == 0

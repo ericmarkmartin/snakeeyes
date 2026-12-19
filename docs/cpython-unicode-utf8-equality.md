@@ -142,3 +142,56 @@ contracts with `ue_cstring` as the buffer predicate. It retains
 the usual C string and requires its length to fit the signed
 cast. The pointer and terminator alone give a bound on the
 unsigned length.
+
+## Write a character, then compare
+
+The [write_equal client](../examples/write_equal/write_equal.c)
+calls `PyUnicode_WriteChar` and, on success, immediately calls
+`PyUnicode_EqualToUTF8AndSize` on the same receiver. Its
+[API proof](../examples/write_equal/Api.v) allows one missing
+unit if this write fills it. An initialized row always satisfies
+the completion condition for an in-range replacement. The
+successful result uses the storage and cache **after** the write.
+A failed write returns `-1` with the original row and the exception
+from the writer. It never calls the comparison.
+
+The implementation proofs cover private compact objects with
+a clear ASCII flag, including Latin-1, two-byte and four-byte
+storage. A write may lower the largest code point without
+changing the representation. `UnicodeCellsRaw` joins each
+initialized cell into a contiguous range while retaining the exact
+bytes and their provenance. `UnicodeMutableSource` lends that
+range to the scanner, proves the indexed reads and restores
+the writable cells. Only the direct ASCII branch of the original
+entry proof needs canonical source bytes. The original
+`wp_ue_entry` is still available with its stronger input premise.
+
+`UnicodeWriteEqual.wp_write_equal_filled` links the generated
+client to both extracted bodies, including the successful writes
+and all comparison paths for these layouts. It preserves the input
+buffer, cache and exclusive access to the updated row.
+`wp_write_equal_row` gives the initialized case.
+`UnicodeWriteEqualDiagnostic.wp_write_equal_diagnostic` proves
+the early return on an invalid index or too-wide value, including
+the priority of the index check. It uses the existing literal and
+error services for the selected diagnostic. It requires no readable
+input buffer and no entry for the comparison function.
+
+`UnicodeAllocateWriteEqual.wp_allocate_write_equal` starts with
+the extracted `PyUnicode_New(2, ch)` for any non-ASCII scalar
+`ch`. Its allocation success continuation writes `b` at index 1
+and runs the client twice. Completing the pair with `ch` and
+comparing against its UTF-8 encoding yields 1. Replacing `ch`
+with `a` and comparing against `ab` yields 0. The cold non-ASCII
+layout rejects the second comparison on length alone, even
+though both code points match. The proof retains the allocation
+ticket and assumes the existing allocator callback, disabled
+tracer and out-of-memory service. It does not assume zero-filled
+payload bytes or prove final disposal.
+
+The [native checks](../examples/write_equal/check_write_equal.py)
+repeat the two calls in each storage width. They also cover a
+nonzero write index, an embedded zero, trailing garbage and
+failed writes with a null comparison pointer. Only the CPython
+test harness allocates using `PyUnicode_New`. The translated
+client uses the two Limited API entries.

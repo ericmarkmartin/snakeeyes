@@ -146,6 +146,7 @@
 -Q examples/warnings SnakeEyes.Examples.Warnings
 -Q examples/weakrefs SnakeEyes.Examples.Weakrefs
 -Q examples/wide_text SnakeEyes.Examples.WideText
+-Q examples/write_equal SnakeEyes.Examples.WriteEqual
 theories/Runtime/Accounted.v
 theories/Runtime/AccountedLedger.v
 theories/Runtime/AddThenGet.v
@@ -4316,6 +4317,10 @@ examples/weakrefs/Code.v
 examples/weakrefs/Proof.v
 examples/wide_text/Code.v
 examples/wide_text/Proof.v
+examples/write_equal/Api.v
+examples/write_equal/Body.v
+examples/write_equal/Code.v
+examples/write_equal/Proof.v
 implementations/cpython/IdentityCode.v
 implementations/cpython/Identity.v
 implementations/cpython/SizeCode.v
@@ -5572,6 +5577,7 @@ implementations/cpython/UnicodeReadDiagnostic.v
 implementations/cpython/UnicodeWriteDiagnostic.v
 implementations/cpython/UnicodeWriteSites.v
 implementations/cpython/UnicodeFillApi.v
+implementations/cpython/UnicodePrivateFailure.v
 implementations/cpython/UnicodeFillFailure.v
 implementations/cpython/UnicodeFillDiagnostic.v
 implementations/cpython/UnicodeNewDiagnostic.v
@@ -6360,3 +6366,12 @@ implementations/cpython/IndicatorInstance.v
 implementations/cpython/IndicatorAgreement.v
 implementations/cpython/IndicatorWitness.v
 implementations/cpython/MakeTpCallCode.v
+implementations/cpython/UnicodeCellsRaw.v
+implementations/cpython/UnicodeMutableSource.v
+implementations/cpython/UnicodeMutableEqual.v
+implementations/cpython/UnicodeWriteEqual.v
+implementations/cpython/UnicodeWriteEqualPair.v
+implementations/cpython/UnicodeWriteEqualTwice.v
+implementations/cpython/UnicodeAllocateWriteEqual.v
+implementations/cpython/UnicodeWriteEqualFailure.v
+implementations/cpython/UnicodeWriteEqualDiagnostic.v
