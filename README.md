@@ -23,6 +23,8 @@ the caller with Python callbacks throughout.
 [The exception reader](docs/interop.md#reading-the-pending-exception-in-c)
 follows the current thread to the exception and its class, preserving
 the distinction between these two identities across nested returns.
+On a failed call the [setter proof](docs/interop.md#installing-the-exception-in-c)
+runs the C code that stores the exception before any caller resumes.
 
 [Compiled callbacks](docs/compiled-callbacks.md) gives a worked example
 of two lookups in the same machine. A descriptor can remove its class
@@ -819,7 +821,9 @@ distinguishes a fresh store from replacement that may invoke a finalizer.
 Direct dictionary replacement needs evidence that the layout supports it.
 Palladium can [call a custom attribute slot](docs/palladium.md#calling-a-custom-attribute-slot)
 and track a [name expression that changes the slot](docs/palladium.md#when-the-name-changes-the-lookup-slot)
-before the next lookup.
+before the next lookup. A [zero-argument call](docs/palladium.md#checking-the-zero-argument-path-through-the-class-change)
+uses the generated `tp_call` fallback, empty tuple singleton and
+recursion guard.
 
 ### Modules
 

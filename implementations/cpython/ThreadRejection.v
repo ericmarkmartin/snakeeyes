@@ -1,7 +1,8 @@
 From caesium Require Import notation.
 From SnakeEyes.Runtime Require Import Result Effects.
 From SnakeEyes.CAPI Require Import NativeMachine NativeCells NativeWrite NativeAdequacy
-  NativeFields NativeValidity NativeFieldUpdate NativeFraming NativeReclaim NativeAvailability.
+  NativeFields NativeValidity NativeFieldUpdate NativeFraming NativeReclaim NativeAvailability
+  NativeActivation NativeCapacity.
 From SnakeEyes.Examples.CFunctions Require Import MixedPrograms.
 From SnakeEyes.CPython Require Import EchoAdequacy NestedInstance VectorServices ReplyService
   PendingFields NestedStack DispatchHeap DispatchBinding DispatchInstance ThreadStorage.
@@ -15,7 +16,7 @@ Definition install_error σ :=
   updated (indicator_cell dispatch_sites) (val_of_loc NULL_loc) (val_of_loc (handle 7)) σ.
 
 Definition thread_reject : chain_fallback :=
-  λ _ _ w r u, r = Raised 7 ∧ u = (w.1,install_error w.2).
+  λ _ _ w plan u, plan = (Raised 7,None) ∧ u = (w.1,install_error w.2).
 
 Lemma raised_fields h :
   extends_heap fault_base h ->
@@ -41,17 +42,36 @@ Proof.
       exact Hbytes.
 Qed.
 
-Lemma reject_updates_thread start :
-  start.(st_heap) = full_heap ->
-  rejection_rule handles dispatch_sites start 1 nested_tail thread_reject.
+Lemma install_error_spec σ next :
+  activation full_heap σ.(st_heap) next ->
+  rejected handles dispatch_sites 1 nested_tail σ next (install_error σ) ∧
+  (∀ k, capacity σ k -> capacity (install_error σ) k).
 Proof.
-  intros Hheap σ next log [_ Hactive]. rewrite Hheap in Hactive.
+  intros Hactive.
   destruct (activation_store _ _ HeapAlloc _ thread_prefix (val_of_loc NULL_loc)
     thread_suffix _ (val_of_loc (handle 7)) _ _ σ (val_of_loc NULL_loc)
     fault_valid ltac:(discriminate) live_blocks Hactive eq_refl)
     as (Hold & Hfield & Hgrow & Hreturn).
   destruct (raised_fields _ Hgrow Hfield) as [Hclass Herr].
-  exists (install_error σ). split; first done. split; first done. split.
+  split.
+  - split; first done. split; last done. split; by right.
   - intros k. apply store_capacity; [done|exact Hold].
-  - split; last done. split; by right.
+Qed.
+
+Lemma reject_updates_thread start :
+  start.(st_heap) = full_heap ->
+  rejection_rule handles dispatch_sites start 1 nested_tail thread_reject.
+Proof.
+  intros Hheap σ next log [_ Hactive]. rewrite Hheap in Hactive.
+  exists None,(install_error σ). split; first done.
+  exact (proj1 (install_error_spec _ _ Hactive)).
+Qed.
+
+Lemma thread_reject_run start future :
+  start.(st_heap) = full_heap -> rejection_path start future thread_reject.
+Proof.
+  intros Hheap σ next log k [_ Hactive] (extra & a & _ & _ & _ & Hroom).
+  rewrite Hheap in Hactive.
+  exists None,(install_error σ),(install_error σ). split; first done. split; first done.
+  apply (proj2 (install_error_spec _ _ Hactive)). by exists a.
 Qed.

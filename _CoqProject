@@ -3291,6 +3291,8 @@ theories/CAPI/NativeCapacity.v
 theories/CAPI/NativeCells.v
 theories/CAPI/NativeClosed.v
 theories/CAPI/NativeClosedWP.v
+theories/CAPI/NativeCompletion.v
+theories/CAPI/NativeCompletionWP.v
 theories/CAPI/NativeCondition.v
 theories/CAPI/NativeContinuation.v
 theories/CAPI/NativeExecute.v
@@ -3319,6 +3321,7 @@ theories/CAPI/NativePointerSteps.v
 theories/CAPI/NativeRead.v
 theories/CAPI/NativeReadOnly.v
 theories/CAPI/NativeReclaim.v
+theories/CAPI/NativeReplay.v
 theories/CAPI/NativeReplayBlocks.v
 theories/CAPI/NativeReply.v
 theories/CAPI/NativeReserve.v
@@ -6395,5 +6398,10 @@ implementations/cpython/MakeTpCallNoArgs.v
 implementations/cpython/MakeTpCallBudget.v
 implementations/cpython/MakeTpCallVector.v
 implementations/cpython/SlotTpCallCode.v
+implementations/cpython/RaiseCompletion.v
+implementations/cpython/RaiseResolution.v
+implementations/cpython/RaisePath.v
+implementations/cpython/RaiseInstance.v
+implementations/cpython/RaiseAgreement.v
 implementations/cpython/FinalizerCode.v
 implementations/cpython/PrependCode.v

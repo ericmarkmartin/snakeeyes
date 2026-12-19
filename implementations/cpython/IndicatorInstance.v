@@ -64,5 +64,6 @@ Definition indicator_profile : dispatch_profile indicator_table :=
      profile_reject := thread_reject;
      profile_failure := reject_updates_thread indicator_table eq_refl;
      profile_leaf := indicator_end;
+     profile_error_steps := thread_reject_run indicator_table _ eq_refl;
      profile_steps := indicator_leaf;
      profile_reserve := λ k, argument_reserve _ indicator_table k thread_prior eq_refl |}.

@@ -86,5 +86,6 @@ Definition thread_profile : dispatch_profile thread_table :=
      profile_reject := chain_default;
      profile_failure := default_rejection _ _ _ _ _ _ _ (thread_installation (λ _ _,false)) eq_refl;
      profile_leaf := thread_end;
+     profile_error_steps := default_path _ _;
      profile_steps := thread_leaf;
      profile_reserve := λ k, argument_reserve _ thread_table k tls_prior eq_refl |}.

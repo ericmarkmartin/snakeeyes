@@ -36,7 +36,8 @@ Section Calls.
     iApply (wp_native_step choose python native δ (Missing f xs) ks ((w,σ),None) with "Ht").
     { exists (Respond r),u. apply Unavailable. by apply Hfallback. }
     iIntros (op after Hmove) "Ht".
-    inversion Hmove; subst.
+    inversion Hmove; subst; last done.
+    unfold immediate_only in *. cbn [fst snd] in *.
     match goal with H : action _ _ _ _ _ |- _ => apply Hfallback in H as [-> ->] end.
     iModIntro. iApply "Hk". iExists u. by iFrame.
   Qed.
@@ -63,8 +64,8 @@ Section Unchanged.
     run (stack_call p δ) (f,xs) (frame_reply δ post).
   Proof.
     intros Hsel Hfallback. apply (wp_fallback_call choose python ptr launch imports
-      (keep_c fallback) δ _ _ _ _ _ _ _ Hsel).
-    intros out [v τ]. unfold keep_c. cbn [fst snd]. rewrite Hfallback.
+      (keep_state fallback) δ _ _ _ _ _ _ _ Hsel).
+    intros out [v τ]. unfold keep_state. cbn [fst snd]. rewrite Hfallback.
     by split; [intros [[-> ->] ->]|intros [-> [= -> ->]]].
   Qed.
 End Unchanged.

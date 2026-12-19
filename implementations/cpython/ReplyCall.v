@@ -25,9 +25,9 @@ Section Nested.
   Variable launch : Native -> Id -> list Id -> option runtime_expr.
   Variable c : vector_sites.
   Variable pick : W -> Id -> option addr.
-  Variable fallback : positional (W * state) Id Id.
+  Variable fallback : resolution (W * state) Id.
   Local Notation imports := (vector_service ptr c pick).
-  Local Notation native := (native_with_fallback ptr launch imports fallback).
+  Local Notation native := (native_with_resolver ptr launch imports fallback).
   Local Notation p := (mixed choose python native).
   Local Notation body e := (body_run p (inr (Running e))).
   Local Notation check x r := (invoke_c (check_at c)

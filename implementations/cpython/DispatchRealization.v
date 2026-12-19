@@ -4,8 +4,8 @@ From SnakeEyes.Runtime Require Import Result Effects Interop NativeExamples Call
 From SnakeEyes.Palladium Require Import ExpressionProduct FrameControl StackProgram
   StackRuns NestedCalls.
 From SnakeEyes.CAPI Require Import NativeMachine NativeStart NativePair NativeInitialize
-  NativeFallback NativeClosed NativeSegment NativeExtension NativeAdequacy NativeActivation
-  NativeUnchanged NativeReserve NativeCapacity NativeAvailability NativeValidity.
+  NativeCompletion NativeClosed NativeSegment NativeExtension NativeAdequacy NativeActivation
+  NativeUnchanged NativeReserve NativeCapacity NativeAvailability NativeReplay.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection.
 From SnakeEyes.CPython Require Import EchoAdequacy NoArgsSteps VectorServices DispatchStorage
   DispatchReserve DispatchLink DispatchRelayWP DispatchRelayRun DispatchSpace DispatchBinding
@@ -43,6 +43,7 @@ Section Realization.
   Local Notation object := (address_of ptr 11).
 
   Variable target : state.
+  Hypothesis Hcomplete : rejection_path start target.(st_heap) reject.
   Local Notation pad := (helper_space c start).
   Local Notation enough := (λ σ k, reserve start target.(st_heap) σ (pad + k)).
   Local Notation echo := (invoke_c (echo_at syms) (pair_values NULL_loc object)).
@@ -60,39 +61,40 @@ Section Realization.
 
   Lemma reached_echo : fails = false -> realizes 15 [11] 0.
   Proof.
-    intros H σ next Hsaved (extra & a & -> & Hsep & Hbelow & Hspace).
-    have Hpath := replay_path _ _ _ _ _ (leaf H) Hsep.
+    intros H σ next Hsaved Hspace.
+    have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ link (awaiting_empty start).
+    destruct (replay_reserved _ _ _ _ _ _ _ Hvalid (leaf H) (reflexivity target.(st_heap).(hs_allocs)) Hspace)
+      as (τ & Hpath & Hcapacity).
     have Hsafe := dispatched_echo _ _ _ _ _ _ _ _ _ link Hsaved.
     have Hpost := native_path_result _ _ _ _ _ Hsafe Hpath.
-    exists (with_caller target extra). split.
+    exists τ. split.
     - have Heq : result = Returned 11 by rewrite /nested_result H.
       rewrite Heq. exact (path_run choose python ptr (method_entry ptr syms)
-        imports reject echo (with_caller start extra)
-        w (Returned 11) (with_caller target extra) Hpath).
+        imports reject echo σ w (Returned 11) τ Hpath).
     - destruct Hpost as (Hft & _ & Hresume & Htest).
-      split; first exact Hft.
+      split; first exact (eq_trans Hft (proj1 Hsaved)).
       rewrite /leaf_post /nested_result H. split; first done. split; last done.
-      have Hvalid := awaiting_valid _ _ _ _ _ _ _ _ _ link (awaiting_empty start).
-      have Hbase := dispatched_echo _ _ _ _ _ _ _ _ _ link (awaiting_empty start).
-      have Htarget := proj1 (native_path_result _ _ _ _ _ (adequate_valid _ _ _ Hvalid Hbase)
-        (completed_path _ _ _ _ (leaf H))).
-      have Hcapacity := capacity_after_leaf _ _ _ _ _ Htarget Hbelow Hspace.
-      unfold checker_space. rewrite Hft. cbn [with_caller st_fntbl].
+      unfold checker_space. rewrite Hft (proj1 Hsaved).
       eapply capacity_down; last exact Hcapacity. unfold helper_space, checker_space. lia.
   Qed.
 
   Lemma reached_error : fails = true -> realizes 8 [] 0.
   Proof.
-    intros H σ next Hsaved (extra & a & _ & _ & _ & Hspace).
-    destruct (Hreject _ _ log Hsaved) as (τ & Hexit & Htable & Hroom & Htest & Hafter).
+    intros H σ next Hsaved Hspace.
+    destruct (Hcomplete σ next log _ Hsaved Hspace)
+      as (code & ρ & τ & Haction & Hrun & Hroom).
+    destruct (Hreject σ next log Hsaved) as (work & t & Hexit & Hsafe).
+    destruct (proj1 (Hexit _ _) Haction) as [[= <-] [= <-]].
+    destruct (completion_result _ _ _ _ Hsafe Hrun) as (Htable & Htest & Hafter).
     exists τ. split.
     - rewrite (call_selected (stack_semantics p) 8 [] (w,σ) OtherEntry eq_refl)
-        (fallback_run choose python ptr (method_entry ptr syms) imports reject).
-      by rewrite Hexit /nested_result H.
+        (resolution_run choose python ptr (method_entry ptr syms) imports reject)
+        /nested_result H.
+      by exists code,ρ.
     - split; first by rewrite Htable (proj1 Hsaved).
       rewrite /leaf_post /nested_result H. split; first done. split; last done.
-      apply Hroom. unfold checker_space. rewrite Htable (proj1 Hsaved).
-      eapply (capacity_down _ _ (pad+0)); last by exists a. unfold helper_space, checker_space. lia.
+      unfold checker_space. rewrite Htable (proj1 Hsaved).
+      eapply capacity_down; last exact Hroom. unfold helper_space, checker_space. lia.
   Qed.
 
   Lemma reached_relay x k : realizes x [] k -> realizes 10 [x] (6+k).

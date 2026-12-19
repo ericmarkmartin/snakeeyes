@@ -120,6 +120,38 @@ Section SetFrame.
       + by iApply ("Hbody" with "[] Ha Htmp").
       + iIntros (r) "(Ha & Htmp & HΦ)". by iFrame.
   Qed.
+
+  (* The generated store preserves the pointer's exact encoding. The
+     old value is loaded before the store, then passed to Py_XDECREF
+     after the replacement is already visible in the thread. *)
+  Lemma wp_replace_pending_cell helper xdec t u v q p (Q : iProp Σ) :
+    val_to_loc u = Some q -> val_to_loc v = Some p ->
+    fntbl_entry helper (impl__PyErr_SetRaisedException xdec) -∗
+    pending_cell t u -∗
+    (pending_cell t v -∗ WP Call (Val xdec) [Val u] {{ _, Q }}) -∗
+    WP Call (Val helper) [Val t; Val v] {{ _, Q }}.
+  Proof.
+    iIntros (Hu Hv) "Hfn Hcell Hdec".
+    iApply (wp_set_raised_frame _ _ _ _ _ _ Hv with "Hfn").
+    iIntros (a b tmp Ha Hb) "Ha Hb Htmp".
+    iApply wps_goto; [by rewrite /set_raised_blocks lookup_fmap /=|iNext].
+    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
+    iApply (wp_read_exception _ _ _ _ _ Ha Hu with "Ha Hcell"). iIntros "Ha Hcell".
+    iApply (wps_store _ _ _ PtrOp with "Htmp"); first exact (val_to_loc_length _ (ex_intro _ _ Hu)).
+    iIntros (Htmp) "Htmp". wps_bind.
+    iApply (wp_reference_load _ _ _ _ Hb Hv with "Hb"). iIntros "Hb".
+    iApply (wps_write_exception _ _ _ _ _ _ _ _ _ Ha Hu Hv with "Ha Hcell"). iIntros "Ha Hcell".
+    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. wp_bind.
+    iApply (wp_reference_load _ _ _ _ Htmp Hu with "Htmp"). iIntros "Htmp".
+    iApply (wp_cast_loc _ _ q); first done. iNext.
+    iPoseProof ("Hdec" with "Hcell") as "Hcall".
+    iApply (wp_wand with "Hcall"). iIntros (ignored) "Hafter".
+    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
+    iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
+    iSplitL "Hb"; first by iApply (forget_reference _ _ _ Hb Hv with "Hb").
+    iSplitL "Htmp"; first by iApply (forget_reference _ _ _ Htmp Hu with "Htmp").
+    done.
+  Qed.
 End SetFrame.
 
 Section Replace.
@@ -148,26 +180,8 @@ Section Replace.
     iDestruct ("Haccess" with "Hw") as "[Hpending Hclose]".
     iDestruct "Hpending" as (u) "[Hcell Hold]".
     iDestruct (exception_location with "Hold") as %[q Hu].
-    iApply (wp_set_raised_frame _ _ _ _ _ _ Hv with "Hfn").
-    iIntros (a b tmp Ha Hb) "Ha Hb Htmp".
-    iApply wps_goto; [by rewrite /set_raised_blocks lookup_fmap /=|iNext].
-    rewrite /subst_stmt /subst_l /subst /=. wps_bind.
-    iApply (wp_read_exception _ _ _ _ _ Ha Hu with "Ha Hcell"). iIntros "Ha Hcell".
-    iApply (wps_store _ _ _ PtrOp with "Htmp"); first exact (val_to_loc_length _ (ex_intro _ _ Hu)).
-    iIntros (Htmp) "Htmp". wps_bind.
-    iApply (wp_reference_load _ _ _ _ Hb Hv with "Hb"). iIntros "Hb".
-    iApply (wps_write_exception _ _ _ _ _ _ _ _ _ Ha Hu Hv with "Ha Hcell"). iIntros "Ha Hcell".
-    iPoseProof ("Hclose" $! fresh with "[Hcell Hnew]") as "Hw"; first by iExists v; iFrame.
-    wps_bind. iApply wp_call_bind. iApply @wp_value. simpl. wp_bind.
-    iApply (wp_reference_load _ _ _ _ Htmp Hu with "Htmp"). iIntros "Htmp".
-    iApply (wp_cast_loc _ _ q); first done. iNext.
-    iPoseProof ("Hdec" $! u with "Hold Hw") as "Hcall".
-    iApply (wp_wand with "Hcall"). iIntros (ignored) "Hafter".
-    iApply wps_exprs. iApply step_fupd_intro => //. iModIntro. iApply wps_return.
-    iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
-    iSplitL "Hb"; first by iApply (forget_reference _ _ _ Hb Hv with "Hb").
-    iSplitL "Htmp"; first by iApply (forget_reference _ _ _ Htmp Hu with "Htmp").
-    done.
+    iApply (wp_replace_pending_cell _ _ _ _ _ _ _ Q Hu Hv with "Hfn Hcell").
+    iIntros "Hcell". iApply ("Hdec" with "Hold"). iApply "Hclose". iExists v. by iFrame.
   Qed.
 
   Lemma wp__PyErr_SetRaisedException helper xdec t :

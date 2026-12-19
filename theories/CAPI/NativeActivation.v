@@ -57,17 +57,17 @@ Proof.
 Qed.
 
 (* The base below the callee's private blocks stays framed. The two
-   observations apply to the same completed instruction
-   path. One sees the callee's state before any outstanding return.
-   The second accounts for the continuations the callers will run. *)
-Theorem framed_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
-    base kind ls vs start next φ :
+   observations apply to the same completed path. They may concern
+   different values, for example a setter that returns void and an
+   outer call that returns NULL to propagate the exception. *)
+Theorem independent_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+    base kind ls vs start next φ ψ (reply : val -> val) :
   heap_state_invariant base ->
   alloc_new_blocks base kind ls vs start ->
   activation start (st_heap σ) next ->
   (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
-    WP e {{ observe_state φ }}) ->
-  adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next φ v τ ∧ extends_heap base τ.(st_heap)).
+    WP e {{ v, observe_state φ v ∧ observe_state ψ (reply v) }}) ->
+  adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next ψ (reply v) τ ∧ extends_heap base τ.(st_heap)).
 Proof.
   intros Hbase Ha Hact Hwp.
   eapply (native_adequacy_with Σ e σ (λ H, (@native_blocks Σ H kind ls vs ∗
@@ -81,9 +81,27 @@ Proof.
     iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
     iApply (wp_wand with "Hwp"). iIntros (v) "Hobs".
     iIntros (τ) "Hτ". rewrite bi.pure_and.
-    iSplit; first by iApply "Hobs". rewrite bi.pure_and.
-    iSplit; first by iApply ("Hresume" with "Hobs Hτ").
+    iSplit.
+    { iDestruct "Hobs" as "[Hhere _]". by iApply "Hhere". }
+    rewrite bi.pure_and. iSplit.
+    { iDestruct "Hobs" as "[_ Hlater]". by iApply ("Hresume" with "Hlater Hτ"). }
     iDestruct "Hτ" as "[Hheap _]". by iApply (observe_frozen with "Hheap Hprev").
+Qed.
+
+Theorem framed_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)
+    base kind ls vs start next φ :
+  heap_state_invariant base ->
+  alloc_new_blocks base kind ls vs start ->
+  activation start (st_heap σ) next ->
+  (∀ `{!refinedcG Σ}, native_blocks kind ls vs -∗ native_functions_at (st_fntbl σ) -∗
+    WP e {{ observe_state φ }}) ->
+  adequate (Λ:=c_lang) NotStuck e σ (λ v τ, φ v τ ∧ next φ v τ ∧ extends_heap base τ.(st_heap)).
+Proof.
+  intros Hbase Ha Hact Hwp.
+  apply (independent_observations Σ e σ base kind ls vs start next φ φ (λ v, v) Hbase Ha Hact).
+  intros G. iIntros "Hblocks Htable".
+  iPoseProof (Hwp G with "Hblocks Htable") as "Hwp".
+  iApply (wp_wand with "Hwp"). iIntros (v) "Hobs". by iSplit.
 Qed.
 
 Theorem activation_observations Σ `{!nativePreG Σ} (e : runtime_expr) (σ : state)

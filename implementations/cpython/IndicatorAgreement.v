@@ -27,16 +27,55 @@ Proof.
   rewrite Hspace. unfold fits_indicator in Hbound. unfold call_space. destruct fails; lia.
 Qed.
 
-Definition physical_reply (r : api_result nat nat) σ :=
-  σ.(st_fntbl) = indicator_table.(st_fntbl) ∧
+Definition reader_result (start : state) (r : api_result nat nat) σ :=
+  σ.(st_fntbl) = start.(st_fntbl) ∧
   pending_fields handles dispatch_sites (pending r) σ.(st_heap).
+
+Definition reader_present (start : state) :=
+  start.(st_fntbl) !! occurred_at dispatch_sites ≠ None.
+
+Lemma checked_reader start r σ :
+  reader_present start ->
+  checked_exit handles dispatch_sites start r σ -> reader_result start r σ.
+Proof.
+  intros Hread [Hft [_ [H|H]]]; last by split.
+  by rewrite Hft in H.
+Qed.
+
+Definition physical_reply := reader_result indicator_table.
 
 Lemma checked_physical r σ :
   checked_exit handles dispatch_sites indicator_table r σ -> physical_reply r σ.
-Proof.
-  intros [Hft [_ [H|H]]]; last by split.
-  by rewrite Hft in H.
-Qed.
+Proof. by apply checked_reader. Qed.
+
+Section Readers.
+  Variable start : state.
+  Variable installed : dispatch_profile start.
+  Hypothesis Hread : reader_present start.
+  Variable depth : nat.
+  Variable fails : bool.
+  Variable direct : routes.
+  Variable log : list nat.
+  Local Notation target := (profile_program start installed depth fails direct).
+  Local Notation top := (Dispatching 13 [10;thunk_id depth] []).
+  Local Notation initial := (((tt,log),start),None).
+  Local Notation observe := (observation depth fails handles 1 nested_tail log).
+
+  Theorem reader_transfer use_python P :
+    adequate (Λ:=stack_language (framed_program depth fails use_python)) NotStuck top (tt,None) P ->
+    adequate (Λ:=stack_language target) NotStuck top initial
+      (λ r s, P r (tt,s.2) ∧ observe r s ∧ reader_result start r s.1.2).
+  Proof.
+    intros Hclient.
+    destruct (profile_replacement _ installed depth fails direct log _ _ Hclient)
+      as [Hpost Hsafe].
+    constructor; last done. intros threads s r Hrun.
+    destruct (Hpost _ _ _ Hrun) as [Hp Hobs]. split; first done. split; first done.
+    apply checked_reader; first done.
+    exact (proj1 (adequate_result _ _ _ _
+      (profile_observed _ installed depth fails direct log) _ _ _ Hrun)).
+  Qed.
+End Readers.
 
 Section Mixed.
   Variable depth : nat.
@@ -55,16 +94,7 @@ Section Mixed.
     adequate (Λ:=stack_language (framed_program depth fails use_python)) NotStuck top (tt,None) P ->
     adequate (Λ:=stack_language target) NotStuck top initial
       (λ r s, P r (tt,s.2) ∧ observe r s ∧ physical_reply r s.1.2).
-  Proof.
-    intros Hclient.
-    destruct (profile_replacement _ indicator_profile depth fails direct log _ _ Hclient)
-      as [Hpost Hsafe].
-    constructor; last done. intros threads s r Hrun.
-    destruct (Hpost _ _ _ Hrun) as [Hp Hobs]. split; first done. split; first done.
-    apply checked_physical.
-    exact (proj1 (adequate_result _ _ _ _
-      (profile_observed _ indicator_profile depth fails direct log) _ _ _ Hrun)).
-  Qed.
+  Proof. by apply reader_transfer. Qed.
 
   Theorem python_to_indicator :
     adequate (Λ:=stack_language target) NotStuck top initial

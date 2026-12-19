@@ -27,7 +27,7 @@ Section Fallback.
     change (body_run p (inr (Missing f xs)) ((w,σ),None) out u <->
       fallback f xs (w,σ) out u).
     rewrite (unfold_native choose python native). split.
-    - intros (op & v & H & Hrest). inversion H; subst. by destruct Hrest as [-> ->].
+    - intros (op & v & H & Hrest). inversion H; subst; last done. by destruct Hrest as [-> ->].
     - intros H. exists (Respond out),u. split; last done. by apply Unavailable.
   Qed.
 
@@ -45,9 +45,9 @@ Section Fallback.
     iDestruct ("Hext" $! f xs w with "[//] Hf Hxs Hr") as ([u σ]) "(Ht & %Hen & Hnext)".
     iIntros (ks Φ) "Hreturn".
     iApply (wp_native_step choose python native δ (Missing f xs) ks ((u,σ),None) with "Ht").
-    { destruct Hen as (out & u' & H). do 2 eexists. by apply Unavailable. }
+    { destruct Hen as (out & u' & H). exists (Respond out),u'. by apply Unavailable. }
     iIntros (op after Hmove) "Ht".
-    inversion Hmove; subst. iMod ("Hnext" with "[%] Ht") as "H"; first done.
+    inversion Hmove; subst; last done. iMod ("Hnext" with "[%] Ht") as "H"; first done.
     iModIntro. by iApply "Hreturn".
   Qed.
 End Fallback.
@@ -68,7 +68,7 @@ Section Missing.
   Lemma unavailable_run f xs w σ out u τ :
     enter m OtherEntry f xs (w,σ) out (u,τ) <->
     fallback f xs w out u ∧ τ = σ.
-  Proof. exact (fallback_run choose python ptr launch imports (keep_c fallback)
+  Proof. exact (fallback_run choose python ptr launch imports (keep_state fallback)
     f xs w σ out (u,τ)). Qed.
 
   Context `{!invGS Σ, !ghost_varG Σ (machine_state (W*state) Id)}.
@@ -80,6 +80,6 @@ Section Missing.
   Lemma wp_unavailable :
     body_spec m shared hold OtherEntry (external_entry act δ) -∗
     body_spec m shared hold OtherEntry (stack_body p δ OtherEntry).
-  Proof. exact (wp_fallback choose python ptr launch imports (keep_c fallback)
+  Proof. exact (wp_fallback choose python ptr launch imports (keep_state fallback)
     δ runtime hold). Qed.
 End Missing.

@@ -1,7 +1,7 @@
 From iris.program_logic Require Import adequacy.
 From caesium Require Import proofmode.
 From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeAdequacy NativeActivation NativeTable
-  NativeReclaim NativeValidity NativeCapacity NativeUnchanged NativeFraming.
+  NativeReclaim NativeValidity NativeCapacity NativeUnchanged NativeFraming NativeCompletion NativeReserve.
 From SnakeEyes.Runtime Require Import Result.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge.
 From SnakeEyes.CPython Require Import EchoAdequacy VectorServices DispatchRelayWP NestedStack ReplyService PendingFields.
@@ -64,25 +64,42 @@ Qed.
 (* The runtime resolves the unsupported call in the live heap.
    Its exception update must leave every suspended caller able to
    resume and must account for the original reference count bytes. *)
+Definition rejected (ptr : pointers nat) c n tail σ (next : return_rule) τ :=
+  τ.(st_fntbl) = σ.(st_fntbl) ∧ test_ready ptr c (Raised 7) τ ∧
+  next (λ _, bytes_at (address_of ptr 11) (ref_data n tail)) (val_of_loc NULL_loc) τ.
+
 Definition rejection_rule (ptr : pointers nat) c start n tail (reject : chain_fallback) :=
   ∀ σ next log, awaiting start σ next ->
-  ∃ τ, (∀ r u, reject 8 [] ((tt,log),σ) r u <-> r = Raised 7 ∧ u = ((tt,log),τ)) ∧
-    τ.(st_fntbl) = σ.(st_fntbl) ∧
-    (∀ k, capacity σ k -> capacity τ k) ∧ test_ready ptr c (Raised 7) τ ∧
-    next (λ _, bytes_at (address_of ptr 11) (ref_data n tail)) (val_of_loc NULL_loc) τ.
+  ∃ code ρ, (∀ plan u, reject 8 [] ((tt,log),σ) plan u <->
+      plan = (Raised 7,code) ∧ u = ((tt,log),ρ)) ∧
+    completion_safe code ρ (rejected ptr c n tail σ next).
+
+(* A finite witness needs space for the checkers after the leaf.
+   The caller reserves the same low allocation records as for Echo. *)
+Definition rejection_path start future (reject : chain_fallback) :=
+  ∀ σ next log k, awaiting start σ next -> reserve start future σ k ->
+  ∃ code ρ τ, reject 8 [] ((tt,log),σ) (Raised 7,code) ((tt,log),ρ) ∧
+    completion_run code ρ τ ∧ capacity τ k.
+
+Lemma default_path start future : rejection_path start future chain_default.
+Proof.
+  intros σ next log k _ (extra & a & _ & _ & _ & Hroom).
+  exists None,σ,σ. split; first done. split; first done. by exists a.
+Qed.
 
 Lemma default_rejection ptr syms c pick start n tail :
   dispatch_installation ptr syms c pick start n tail ->
   start.(st_fntbl) !! occurred_at c = None ->
   rejection_rule ptr c start n tail chain_default.
 Proof.
-  intros Hlink Habsent σ next log Hsaved. exists σ.
+  intros Hlink Habsent σ next log Hsaved. exists None,σ.
   split.
-  { intros r [[s xs] τ].
+  { intros [r [e|]] [[s xs] τ]; first by split; [done|intros [H _]; discriminate].
     change (((r = Raised 7 ∧ s = tt) ∧ xs = log) ∧ τ = σ <->
-      r = Raised 7 ∧ (s,xs,τ) = (tt,log,σ)).
-    by split; [intros [[[-> ->] ->] ->]|intros [-> [= -> -> ->]]]. }
-  split; first done. split; first done.
+      (r,(None : option runtime_expr)) = (Raised 7,None) ∧
+        (s,xs,τ) = (tt,log,σ)).
+    by split; [intros [[[-> ->] ->] ->]|intros [[= ->] [= -> -> ->]]]. }
+  split; first done.
   split.
   { split; first exact (missing_ready _ _ _ _ _ _ _ _ _ Hlink Hsaved).
     left. by rewrite (proj1 Hsaved). }

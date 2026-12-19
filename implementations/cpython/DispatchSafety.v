@@ -6,7 +6,7 @@ From SnakeEyes.Runtime Require Import Objects Result Effects Interop NativeExamp
 From SnakeEyes.Iris Require Import Contract Ownership.
 From SnakeEyes.Palladium Require Import Language Execution Binding StackWP CallerWP
   ExpressionProduct FrameControl StackProgram NestedCalls NestedGraph.
-From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeMissingWP NativeAdequacy
+From SnakeEyes.CAPI Require Import NativeMachine NativePair NativeCompletionWP NativeAdequacy
   NativeActivation NativeContinuation NativeStackStorage NativeUnchanged.
 From SnakeEyes.Examples.CFunctions Require Import CallbackBridge CallbackProjection NestedExecution.
 From SnakeEyes.CPython Require Import Increment ReferenceCounts EchoAdequacy CountedCall
@@ -77,9 +77,10 @@ Section Safety.
     apply (passing_chain depth true ptr syms c pick reject start n tail Hlink).
     apply (passing_relay depth true ptr syms c pick reject start n tail Hlink δ log _ _ 8).
     intros σ next Hsaved. iIntros "Ht Hready".
-    destruct (Hreject σ next log Hsaved) as (mid & Hfallback & Hft & _ & Htest & Hreturn).
-    iApply (wp_fallback_call choose (python true) ptr (method_entry ptr syms) imports
-      reject δ 8 [] w σ (Raised 7) (w,mid) _ eq_refl Hfallback with "Ht").
+    destruct (Hreject σ next log Hsaved) as (code & ρ & Hfallback & Hsafe).
+    iApply (wp_resolved_call choose (python true) ptr (method_entry ptr syms) imports
+      reject δ 8 [] w σ (Raised 7) w ρ code _ _ eq_refl Hfallback Hsafe with "Ht").
+    iIntros (mid (Hft & Htest & Hreturn)).
     iSplitR; first done.
     iExists (λ _, bytes_at object (ref_data n tail)),(val_of_loc NULL_loc).
     iSplitR.

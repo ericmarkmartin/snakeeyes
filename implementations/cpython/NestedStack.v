@@ -16,12 +16,12 @@ Local Open Scope nat_scope.
    native implementation or its stack representation. *)
 Definition chain_services :=
   (addr -> list val -> unit * list nat -> option nat -> service nat -> unit * list nat -> Prop)%type.
-Definition chain_fallback := positional (unit * list nat * state) nat nat.
+Definition chain_fallback := resolution (unit * list nat * state) nat.
 Definition chain_default : chain_fallback :=
   keep_c (extended_fallback (Aux:=list nat) (reject_call (W:=unit) 7)).
 
 Definition native_chain_with ptr syms (imports : chain_services) (reject : chain_fallback) :=
-  native_with_fallback ptr (method_entry ptr syms) imports reject.
+  native_with_resolver ptr (method_entry ptr syms) imports reject.
 Definition open_chain_with depth fails ptr syms imports reject :=
   mixed (method_select (Aux:=list nat) (route_at depth))
     (frame_participant (extended_api (Aux:=list nat) nested_api) (nested_bodies depth fails))

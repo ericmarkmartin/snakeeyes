@@ -23,6 +23,7 @@ Definition linked_profile checker mask : dispatch_profile (linked_table checker 
      profile_failure := default_rejection _ _ _ _ _ _ _ (linked_installation checker mask (λ _ _,false))
        (linked_occurrence checker mask);
      profile_leaf := vector_end checker (linked_table checker mask);
+     profile_error_steps := default_path _ _;
      profile_steps := linked_leaf checker mask;
      profile_reserve := λ k, vector_reserve checker (linked_table checker mask) k eq_refl |}.
 

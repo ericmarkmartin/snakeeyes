@@ -421,6 +421,18 @@ runtime handle a missing call in the current C state. The
 `native_with_fallback` rule passes both the world and that state
 to the runtime. The original `caesium_participant` uses `keep_c`,
 which requires an identical C state on either exit.
+
+A handler that must run code first uses `native_with_resolver`. It
+selects an answer and optionally a closed Caesium expression. The
+machine steps that expression on the current heap. It publishes the
+answer only after the C code returns. [NativeCompletion.v](../theories/CAPI/NativeCompletion.v)
+characterizes completed calls by the actual instruction path and
+final heap. [NativeCompletionWP.v](../theories/CAPI/NativeCompletionWP.v)
+lifts a safety proof for the expression into the suspended stack.
+This mode is suitable for helpers that can finish without importing
+services or reentering Python. Reentrant calls still use the ordinary
+`Running` and `Request` rules.
+
 [DispatchBinding.v](../implementations/cpython/DispatchBinding.v)
 specifies what a handler must establish in the nested example. It
 can write the thread's exception slot, provided the result agrees
@@ -854,3 +866,41 @@ still models the initial transfer of an already owned exception
 into the thread as a runtime operation. Selecting the vectorcall
 slot and implementing the requested object call also remain separate
 from the two C reads.
+
+#### Installing the exception in C
+
+[RaiseInstance.v](../implementations/cpython/RaiseInstance.v)
+adds the generated `_PyErr_SetRaisedException` and `Py_XDECREF` to
+the same function table. A runtime service selects a preowned
+exception, object 7. It requests the setter with the current thread
+and the exception pointer, leaving the heap untouched at this point.
+The setter reads the old value, stores the new pointer and calls
+`Py_XDECREF` on the saved value. The old value is `NULL`, so the
+decrement returns without calling `Py_DECREF`. This path needs no
+assumptions about a destructor.
+
+[RaiseCompletion.v](../implementations/cpython/RaiseCompletion.v)
+uses the same [store proof](../implementations/cpython/Raised.v)
+as the exception API. Its two observations distinguish the C helper
+returning `void` from the outer call returning `NULL`. The thread
+now points to exception 7. The original count and type bytes of
+argument 11 must still be readable after all the callers resume.
+`raise_entry` in [RaiseAgreement.v](../implementations/cpython/RaiseAgreement.v)
+proves that every completed response on this fallback requires an
+execution of the setter, including its changes to the shared heap.
+
+`raising_transfer` preserves the Python client's postcondition.
+`raising_readback` recovers the final instance and class pointers on
+failure and the clear field on success. `install_setter` proves that
+the set of reachable results is unchanged when the stack fits.
+The [finite path](../implementations/cpython/RaisePath.v) needs
+four pointer slots. Those allocation identities and addresses
+are already reserved for Echo on the mutually exclusive success
+path. [NativeReplay.v](../theories/CAPI/NativeReplay.v) lets the
+two paths share that reservation. `raise_alternating` checks the
+same depth-1000 bound for success and failure.
+
+This installation covers the store into a clear indicator. Constructing
+the exception, choosing it for this error and replacing an already
+pending exception with a possible last-reference callback remain
+separate obligations.
