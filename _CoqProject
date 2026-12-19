@@ -1,5 +1,6 @@
 -Q theories SnakeEyes
 -Q implementations/cpython SnakeEyes.CPython
+-Q examples/argument_swap SnakeEyes.Examples.ArgumentSwap
 -Q examples/ascii_conversion SnakeEyes.Examples.AsciiConversion
 -Q examples/async_exc SnakeEyes.Examples.AsyncExc
 -Q examples/attributes SnakeEyes.Examples.Attributes
@@ -160,6 +161,7 @@ theories/Runtime/ArgumentChoice.v
 theories/Runtime/ArgumentExample.v
 theories/Runtime/ArgumentSlots.v
 theories/Runtime/ArgumentStack.v
+theories/Runtime/ArgumentSwap.v
 theories/Runtime/ArithmeticSlots.v
 theories/Runtime/ArrayAbort.v
 theories/Runtime/ArrayAvailable.v
@@ -995,6 +997,7 @@ theories/Iris/ArgumentList.v
 theories/Iris/ArgumentReader.v
 theories/Iris/ArgumentSlots.v
 theories/Iris/ArgumentStack.v
+theories/Iris/ArgumentSwap.v
 theories/Iris/ArithmeticRetry.v
 theories/Iris/ArithmeticSlots.v
 theories/Iris/Array.v
@@ -3437,6 +3440,7 @@ theories/CAPI/PathLoans.v
 theories/CAPI/PendingCalls.v
 theories/CAPI/PointerArray.v
 theories/CAPI/PointerCasts.v
+theories/CAPI/PointerLocal.v
 theories/CAPI/PointerWrite.v
 theories/CAPI/PositionCount.v
 theories/CAPI/PositionLink.v
@@ -3545,6 +3549,8 @@ theories/CAPI/Warnings.v
 theories/CAPI/Weakrefs.v
 theories/CAPI/WideText.v
 theories/CAPI/WithTemporary.v
+examples/argument_swap/Code.v
+examples/argument_swap/Proof.v
 examples/ascii_conversion/Code.v
 examples/ascii_conversion/Proof.v
 examples/async_exc/Code.v
