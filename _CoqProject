@@ -6501,4 +6501,11 @@ implementations/cpython/ExceptionCauseWrite.v
 implementations/cpython/ExceptionCauseActions.v
 implementations/cpython/ExceptionCauseApi.v
 implementations/cpython/ExceptionCauseCopy.v
+implementations/cpython/ExceptionSlotPointer.v
+implementations/cpython/ExceptionArgsWrite.v
+implementations/cpython/ExceptionArgsAlias.v
+implementations/cpython/ExceptionPointerApi.v
+implementations/cpython/ExceptionArgsApi.v
+implementations/cpython/ExceptionClassName.v
+implementations/cpython/ExceptionClassPool.v
 implementations/cpython/PackedCallCode.v
