@@ -376,7 +376,7 @@ def check_trace_retention():
     assert watch() is None
 
 
-def check_frame_reentry():
+def check_frame_reentry(keep_frame):
     owner = Link()
     target = trace_holding(None)
     seen = []
@@ -391,18 +391,26 @@ def check_frame_reentry():
                 if held:
                     decref(held)
 
-    # The old traceback is the only owner of its frame. Its argument
-    # runs a finalizer when the outer setter releases that traceback.
     before = sys.getrefcount(target)
-    assert set_trace(owner, trace_holding(ClearOnRelease())) == 0
+    previous = trace_holding(ClearOnRelease())
+    if keep_frame:
+        frame = previous.tb_frame
+    assert set_trace(owner, previous) == 0
+    del previous
     assert not seen
     assert set_trace(owner, target) == 0
+    if keep_frame:
+        # The old traceback is gone, but its frame argument still lives.
+        assert not seen and owner.__traceback__ is target
+        assert sys.getrefcount(target) == before + 1
+        del frame
     assert seen == [True, 0] and owner.__traceback__ is None
     assert sys.getrefcount(target) == before
 
 
 check_trace_retention()
-check_frame_reentry()
+check_frame_reentry(False)
+check_frame_reentry(True)
 
 
 def check_args_reentry():

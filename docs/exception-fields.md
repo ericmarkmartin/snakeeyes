@@ -252,6 +252,32 @@ sweep preserves the caller's traceback and the frame. After releasing
 the caller's reference the next sweep retires both. This example
 abstracts the allocation and formatting of the diagnostic objects.
 
+### When frame cleanup reenters
+
+Releasing an exception's old traceback can release its frame, which can
+drop the last reference to a local variable. [The checked release
+path](../theories/Runtime/ReleasePath.v) follows specific occurrences of
+strong edges. Each step checks for competing roots and incoming edges,
+including a duplicate edge in the same record. The [Iris
+transition](../theories/Iris/ReleasePath.v) moves the selected edge to a
+temporary root before dropping the parent. It preserves all records
+reachable through the remaining roots. Actual collection happens later.
+
+[Two executions](../theories/Runtime/TraceFinalizer.v) differ by a
+single caller root for the old frame. Without that root the payload's
+finalizer runs during `PyException_SetTraceback`. It reads the new
+traceback, clears the field, then releases the reference from the getter.
+With the extra root the setter returns while the new traceback is still
+installed. The same finalizer runs only when the caller drops the frame.
+
+[The proof](../theories/Iris/TraceFinalizer.v) checks each graph update,
+the callback and the final sweep. Both executions preserve the caller's
+input and retire the old traceback, frame and payload. This is a finite
+model of the relevant strong edges. It assumes synchronous disposal and
+this callback, without asserting a general frame deallocator or cyclic
+collector implementation. The native test holds `tb_frame` in one
+execution and checks both return states and callback timings.
+
 ### Borrowing an argument tuple
 
 In `Objects/exceptions.c`, `PyException_SetArgs` increments its non-null

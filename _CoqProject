@@ -794,6 +794,7 @@ theories/Runtime/Recursion.v
 theories/Runtime/ReflectedComparison.v
 theories/Runtime/RegisteredDrop.v
 theories/Runtime/RelativeNames.v
+theories/Runtime/ReleasePath.v
 theories/Runtime/ReleaseProgram.v
 theories/Runtime/ReloadLedger.v
 theories/Runtime/ReloadProgram.v
@@ -924,6 +925,7 @@ theories/Runtime/ThreadSwitch.v
 theories/Runtime/Threads.v
 theories/Runtime/TraceAssignment.v
 theories/Runtime/TraceCases.v
+theories/Runtime/TraceFinalizer.v
 theories/Runtime/TracePrinting.v
 theories/Runtime/TraceRelease.v
 theories/Runtime/Traceback.v
@@ -1796,6 +1798,7 @@ theories/Iris/RegisteredSweep.v
 theories/Iris/RegisteredTable.v
 theories/Iris/RegisteredTake.v
 theories/Iris/ReleaseAll.v
+theories/Iris/ReleasePath.v
 theories/Iris/ReleaseRealization.v
 theories/Iris/Relinquish.v
 theories/Iris/ReloadExample.v
@@ -1974,6 +1977,7 @@ theories/Iris/Threads.v
 theories/Iris/TraceAssignment.v
 theories/Iris/TraceCases.v
 theories/Iris/TraceDiagnostic.v
+theories/Iris/TraceFinalizer.v
 theories/Iris/TraceRelease.v
 theories/Iris/Traceback.v
 theories/Iris/Tracing.v
