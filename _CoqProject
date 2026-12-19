@@ -3708,6 +3708,7 @@ examples/c_functions/PresenceClients.v
 examples/c_functions/PresenceConstant.v
 examples/c_functions/PresenceContinuation.v
 examples/c_functions/PresenceDictionary.v
+examples/c_functions/PresenceDispatch.v
 examples/c_functions/PresenceEcho.v
 examples/c_functions/PresenceFaultClient.v
 examples/c_functions/PresenceIndicator.v
@@ -3725,6 +3726,7 @@ examples/c_functions/PresenceSlot.v
 examples/c_functions/PresenceSlotClient.v
 examples/c_functions/PresenceSlotName.v
 examples/c_functions/PresenceSlotProgram.v
+examples/c_functions/PresenceSlotVector.v
 examples/c_functions/PresenceWalk.v
 examples/c_functions/ProgramBounds.v
 examples/c_functions/Proof.v
@@ -6496,6 +6498,19 @@ implementations/cpython/ExceptionSharedClear.v
 implementations/cpython/ExceptionDyingCounts.v
 implementations/cpython/ExceptionFinalize.v
 implementations/cpython/FinalizerSkip.v
+implementations/cpython/PrependFrame.v
+implementations/cpython/PrependCount.v
+implementations/cpython/PrependRelease.v
+implementations/cpython/PrependCopy.v
+implementations/cpython/PrependArray.v
+implementations/cpython/PrependInvoke.v
+implementations/cpython/PrependFill.v
+implementations/cpython/Prepend.v
+implementations/cpython/VectorDictFrame.v
+implementations/cpython/VectorDictPaths.v
+implementations/cpython/VectorDict.v
+implementations/cpython/PrependServices.v
+implementations/cpython/PrependVector.v
 implementations/cpython/BoundCallCode.v
 implementations/cpython/ExceptionSlotEffect.v
 implementations/cpython/ExceptionSuppression.v
