@@ -937,6 +937,7 @@ theories/Runtime/TruncRetry.v
 theories/Runtime/Truth.v
 theories/Runtime/TupleObservation.v
 theories/Runtime/TuplePack.v
+theories/Runtime/TupleRelease.v
 theories/Runtime/TupleSet.v
 theories/Runtime/TupleSetCount.v
 theories/Runtime/TupleSnapshot.v
@@ -1777,6 +1778,7 @@ theories/Iris/RegisteredDrop.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
 theories/Iris/RegisteredHandle.v
+theories/Iris/RegisteredHeap.v
 theories/Iris/RegisteredHook.v
 theories/Iris/RegisteredInputs.v
 theories/Iris/RegisteredNotice.v
@@ -1993,6 +1995,7 @@ theories/Iris/TupleExample.v
 theories/Iris/TupleLoans.v
 theories/Iris/TuplePack.v
 theories/Iris/TupleProtocol.v
+theories/Iris/TupleRelease.v
 theories/Iris/TupleRoots.v
 theories/Iris/TupleSet.v
 theories/Iris/TupleSetExample.v

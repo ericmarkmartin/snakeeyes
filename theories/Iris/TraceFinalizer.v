@@ -4,13 +4,14 @@ From SnakeEyes.Runtime Require Import Result Objects Tracing ExceptionFields Con
   CacheProgram ContextActions ContextCases ReleasePath.
 From SnakeEyes.Iris Require Import Contract Ownership Collection RootList ExtendedCoverage
   CountedTransition RegisteredContext RootRelease.
+Require SnakeEyes.Iris.RegisteredHeap.
 Require SnakeEyes.Iris.RegisteredAlias SnakeEyes.Iris.ContextActions SnakeEyes.Iris.ReleasePath.
 From SnakeEyes.Runtime Require Import TraceFinalizer.
 
 Section Callback.
   Context `{!objectsG Σ nat, !ghost_varG Σ (frame nat * option nat)}.
   Definition state γ η h (w : frame nat) entries :=
-    (group_facts γ (records h) ∗ counted γ h η w entries None)%I.
+    RegisteredHeap.whole γ η h w entries None.
   Local Notation loaded γ η keep :=
     (state γ η installed published (register (guarded keep) (Some traceback_id))).
   Local Notation suspended γ η := (state γ η waiting published (guarded true)).
@@ -21,14 +22,8 @@ Section Callback.
     root γ target -∗ state γ η before receiver (guarded keep) ==∗
       root γ target ∗ loaded γ η keep ∗ root γ traceback_id.
   Proof.
-    iIntros "Ht [Hfacts Hw]".
-    iMod (RegisteredAlias.copy γ before η receiver (guarded keep) None (Some target)
-      with "Ht Hw") as "($ & Hnew & Hw)".
-    iDestruct (Iris.ContextEdge.focus γ slot (current receiver) with "Hfacts") as "[Hd Hrest]".
-    iMod (exchange γ η slot current receiver published (guarded keep) None (Some target)
-      eq_refl with "[Hw Hd] Hnew") as "[[Hw Hd] $]"; first by iSplitL "Hw".
-    iModIntro. iSplitR "Hw"; last done.
-    rewrite /installed Iris.ContextEdge.focus. by iFrame.
+    exact (RegisteredHeap.publish γ η slot current receiver published
+      (guarded keep) None (Some target) eq_refl).
   Qed.
 
   Lemma direct γ η :
@@ -138,8 +133,8 @@ Section Callback.
     ⊢ |==> ∃ γ η,list_roots γ callers ∗ ⌜setter_outcome keep⌝ ∗ Ownership.retired γ traceback_id ∗
       Ownership.retired γ locals_id ∗ Ownership.retired γ payload ∗ observed γ η cleared rs None result.
   Proof.
-    iMod (converge keep) as (γ η) "(Hcaller & Hout & Hfacts & Hw)".
-    iMod (RootRelease.collect γ η cleared rs None result with "Hfacts Hw") as "(Hfacts & Hw & #Hdead)".
+    iMod (converge keep) as (γ η) "(Hcaller & Hout & Hw)".
+    iMod (RegisteredHeap.collect with "Hw") as "(Hfacts & Hw & #Hdead)".
     destruct TraceFinalizer.retired as (Htb & Hframe & Hp & _).
     iModIntro. iExists γ,η. iFrame "Hcaller Hout".
     iSplit; first by iApply (retired_member _ _ _ _ Htb with "Hdead").
