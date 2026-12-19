@@ -17,22 +17,51 @@ Section Features.
       ⌜has_layout_loc (l at{sl}ₗ name) (it_layout it)⌝ ∗
       ∃ q v, ⌜val_to_Z v it = Some n⌝ ∗ (l at{sl}ₗ name) ↦{q} v)%I.
 
+  (* Keep the caller's exact byte representation and permission.
+     The usual field view hides both after a read. *)
+  Definition int_storage (l : loc) (sl : struct_layout) (name : var_name)
+      (it : int_type) (n : Z) (q : Qp) (v : val) : iProp Σ :=
+    (loc_in_bounds l (ly_size sl) ∗
+      ⌜has_layout_loc (l at{sl}ₗ name) (it_layout it)⌝ ∗ ⌜val_to_Z v it = Some n⌝ ∗
+      (l at{sl}ₗ name) ↦{q} v)%I.
+
+  Lemma int_field_storage l sl name it n :
+    int_field l sl name it n ⊣⊢ ∃ q v, int_storage l sl name it n q v.
+  Proof.
+    iSplit.
+    - iIntros "(Hb & Hl & H)". iDestruct "H" as (q v) "H".
+      iExists q,v. by iFrame.
+    - iIntros "H". iDestruct "H" as (q v) "($ & $ & H)". by iExists q,v.
+  Qed.
+
+  Lemma read_int_storage P e l sl name it n q v (Φ : val -> iProp Σ) :
+    is_Some (index_of (sl_members sl) name) ->
+    reads_ptr P e l -∗ P -∗ int_storage l sl name it n q v -∗
+    (⌜val_to_Z v it = Some n⌝ -∗ P -∗ int_storage l sl name it n q v -∗ Φ v) -∗
+    WP (use{IntOp it} (e at{sl} name))%E {{ Φ }}.
+  Proof.
+    intros Hname. iIntros "#Hread HP Hfield HΦ". wp_bind.
+    iApply ("Hread" with "HP"). iIntros "HP".
+    iDestruct "Hfield" as "(#Hbounds & %Hlayout & %Hv & Hf)". wp_bind.
+    iApply (wp_get_member with "Hbounds"); [apply val_to_of_loc|done|].
+    iNext. iApply (wp_deref with "Hf");
+      [by right|apply val_to_of_loc|done|exact (val_to_Z_length _ _ _ Hv)|].
+    iNext. iIntros (st) "Hf". rewrite (mem_cast_id_int _ _ _ Hv).
+    iApply ("HΦ" with "[] HP [Hf]"); first done.
+    by iFrame "Hbounds Hf".
+  Qed.
+
   Lemma read_int_field P e l sl name it n (Φ : val -> iProp Σ) :
     is_Some (index_of (sl_members sl) name) ->
     reads_ptr P e l -∗ P -∗ int_field l sl name it n -∗
     (∀ v, ⌜val_to_Z v it = Some n⌝ -∗ P -∗ int_field l sl name it n -∗ Φ v) -∗
     WP (use{IntOp it} (e at{sl} name))%E {{ Φ }}.
   Proof.
-    intros Hname. iIntros "#Hread HP Hfield HΦ". wp_bind.
-    iApply ("Hread" with "HP"). iIntros "HP".
-    iDestruct "Hfield" as "(#Hbounds & %Hlayout & Hf)".
-    iDestruct "Hf" as (q v Hv) "Hf". wp_bind.
-    iApply (wp_get_member with "Hbounds"); [apply val_to_of_loc|done|].
-    iNext. iApply (wp_deref with "Hf");
-      [by right|apply val_to_of_loc|done|exact (val_to_Z_length _ _ _ Hv)|].
-    iNext. iIntros (st) "Hf". rewrite (mem_cast_id_int _ _ _ Hv).
-    iApply ("HΦ" with "[] HP [Hf]"); first done.
-    iFrame "Hbounds". iSplit; first done. iExists q, v. by iFrame.
+    intros Hname. iIntros "Hread HP Hfield HΦ".
+    iEval (rewrite int_field_storage) in "Hfield".
+    iDestruct "Hfield" as (q v) "Hfield".
+    iApply (read_int_storage _ _ _ _ _ _ _ q v _ Hname with "Hread HP Hfield").
+    iIntros (Hv) "HP Hfield". iApply ("HΦ" with "[//] HP"). rewrite int_field_storage. by iExists q,v.
   Qed.
 
   Lemma wp_int_ne (v u : val) it n m (Φ : val -> iProp Σ) :
@@ -52,10 +81,13 @@ Section Features.
 
   Definition type_flags t flags := int_field t struct__typeobject "tp_flags" u64 flags.
 
-  Lemma read_PyType_HasFeature api t flags (u : val) mask :
+  Definition flag_storage t flags q raw :=
+    int_storage t struct__typeobject "tp_flags" u64 flags q raw.
+
+  Lemma read_feature_storage api t flags q raw (u : val) mask :
     val_to_Z u u64 = Some mask ->
     fntbl_entry api impl_PyType_HasFeature -∗
-    reads_flag (type_flags t flags) (Call (Val api) [Val t; Val u]) (feature flags mask).
+    reads_flag (flag_storage t flags q raw) (Call (Val api) [Val t; Val u]) (feature flags mask).
   Proof.
     intros Hu. iIntros "#Hfn !>" (Φ) "Hflags HΦ".
     have Hmask := val_to_Z_length _ _ _ Hu.
@@ -73,8 +105,8 @@ Section Features.
       iApply wps_goto; [by rewrite lookup_fmap /=|iNext].
       rewrite /subst_stmt /subst_l /subst /=. wps_bind.
       iPoseProof (read_local a t Ha) as "#Hlocal".
-      iApply (read_int_field _ _ _ struct__typeobject "tp_flags" u64 flags _
-        ltac:(by eexists) with "Hlocal Ha Hflags"). iIntros (v Hv) "Ha Hflags".
+      iApply (read_int_storage _ _ _ struct__typeobject "tp_flags" u64 flags q raw _
+        ltac:(by eexists) with "Hlocal Ha Hflags"). iIntros (Hv) "Ha Hflags".
       have Hflags := val_to_Z_length _ _ _ Hv.
       iApply (wps_store _ _ _ (IntOp u64) with "Htmp"); first done.
       iIntros (Htmp) "Htmp". wps_bind.
@@ -89,19 +121,32 @@ Section Features.
       iNext. iApply wps_return.
       iSplitL "Ha"; first by iApply (forget_pointer with "Ha").
       iSplitL "Hm"; first by iExists u; iFrame.
-      iSplitL "Htmp"; first by iExists v; iFrame.
+      iSplitL "Htmp"; first by iExists raw; iFrame.
       iApply ("HΦ" with "[] Hflags"). by rewrite i2v_bool_Some.
+  Qed.
+
+  Lemma read_PyType_HasFeature api t flags (u : val) mask :
+    val_to_Z u u64 = Some mask ->
+    fntbl_entry api impl_PyType_HasFeature -∗
+    reads_flag (type_flags t flags) (Call (Val api) [Val t; Val u]) (feature flags mask).
+  Proof.
+    intros Hu. iIntros "#Hfn !>" (Φ) "Hflags HΦ".
+    iEval (rewrite /type_flags int_field_storage) in "Hflags".
+    iDestruct "Hflags" as (q v) "Hflags".
+    iPoseProof (read_feature_storage api t flags q v u mask Hu with "Hfn") as "#Htest".
+    iApply ("Htest" with "Hflags"). iIntros (r Hr) "Hflags".
+    iApply ("HΦ" with "[//]"). rewrite /type_flags int_field_storage. by iExists q,v.
   Qed.
 
   Definition feature_bit_expr n : expr :=
     BinOp ShlOp (IntOp u64) (IntOp u64) (i2v 1 u64)
       (UnOp (CastOp (IntOp u64)) (IntOp i32) (i2v n i32)).
 
-  Lemma read_feature_bit P e api t flags n :
+  Lemma read_feature_bit_storage P e api t flags n q raw :
     n ∈ i32 -> n ∈ u64 -> int_arithop_sidecond u64 1 n (1 ≪ n) ShlOp ->
     fntbl_entry api impl_PyType_HasFeature -∗
     reads_ptr P e t -∗
-    reads_flag (P ∗ type_flags t flags) (Call (Val api) [e; feature_bit_expr n])
+    reads_flag (P ∗ flag_storage t flags q raw) (Call (Val api) [e; feature_bit_expr n])
       (feature flags (1 ≪ n)).
   Proof.
     intros Hn Hn' Hshift. iIntros "#Hfn #Hread !>" (Φ) "[HP Hflags] HΦ".
@@ -114,10 +159,27 @@ Section Features.
     iIntros (v Hv).
     iApply (wp_int_arithop _ _ _ _ 1 n (1 ≪ n)); [done|done|done|done|].
     iIntros (r Hr). iNext.
-    iPoseProof (read_PyType_HasFeature api t flags r (1 ≪ n)
+    iPoseProof (read_feature_storage api t flags q raw r (1 ≪ n)
       ltac:(by eapply val_to_of_Z) with "Hfn") as "#Hfeature".
     iApply ("Hfeature" with "Hflags"). iIntros (u Hu) "Hflags".
     by iApply ("HΦ" with "[] [$HP $Hflags]").
+  Qed.
+
+  Lemma read_feature_bit P e api t flags n :
+    n ∈ i32 -> n ∈ u64 -> int_arithop_sidecond u64 1 n (1 ≪ n) ShlOp ->
+    fntbl_entry api impl_PyType_HasFeature -∗
+    reads_ptr P e t -∗
+    reads_flag (P ∗ type_flags t flags) (Call (Val api) [e; feature_bit_expr n])
+      (feature flags (1 ≪ n)).
+  Proof.
+    intros Hn Hn' Hshift.
+    iIntros "#Hfn #Hread !>" (Φ) "[HP Hflags] HΦ".
+    iEval (rewrite /type_flags int_field_storage) in "Hflags".
+    iDestruct "Hflags" as (q v) "Hflags".
+    iPoseProof (read_feature_bit_storage P e api t flags n q v Hn Hn' Hshift
+      with "Hfn Hread") as "#Htest".
+    iApply ("Htest" with "[$HP $Hflags]"). iIntros (r Hr) "[HP Hflags]".
+    iApply ("HΦ" with "[//] [$HP Hflags]"). rewrite /type_flags int_field_storage. by iExists q,v.
   Qed.
 End Features.
 
