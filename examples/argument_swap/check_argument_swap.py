@@ -20,10 +20,7 @@ class Owner(Exception):
     pass
 
 
-def check_reentry(call, copies, retain):
-    owner = Owner()
-    value = (object(),)
-    spare = (object(),)
+def install_replacing(owner, value, spare, copies):
     owner.spare = spare
     seen = []
 
@@ -34,6 +31,14 @@ def check_reentry(call, copies, retain):
             seen.append(owner.args is spare)
 
     owner.args = (ReplaceOnDrop(),) * copies
+    return seen
+
+
+def check_reentry(call, copies, retain):
+    owner = Owner()
+    value = (object(),)
+    spare = (object(),)
+    seen = install_replacing(owner, value, spare, copies)
     if retain:
         extra = owner.args
     early = call is before or retain
@@ -55,6 +60,27 @@ def check_reentry(call, copies, retain):
         if issued:
             decref(issued)
     assert sys.getrefcount(value) == n and sys.getrefcount(spare) == m
+
+
+def check_alias_reentry(call, copies):
+    owner = Owner()
+    value = (object(),)
+    spare = (object(),)
+    seen = install_replacing(owner, value, spare, copies)
+    old = owner.args
+    n = sys.getrefcount(old)
+    issued = call(owner, old)
+    try:
+        assert issued == id(old) and owner.args is old
+        assert sys.getrefcount(old) == n + 1
+        del old
+        owner.args = value
+        # Only the client's answer still protects the old tuple.
+        assert owner.args is value and not seen
+    finally:
+        if issued:
+            decref(issued)
+    assert seen == [True, True] and owner.args is spare
 
 
 class Payload:
@@ -84,6 +110,7 @@ def check_alias(call):
 
 for client in (before, after):
     for copies in (1, 2):
+        check_alias_reentry(client, copies)
         for retain in (False, True):
             check_reentry(client, copies, retain)
     check_alias(client)

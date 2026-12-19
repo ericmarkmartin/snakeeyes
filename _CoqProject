@@ -161,6 +161,7 @@ theories/Runtime/ArgumentChoice.v
 theories/Runtime/ArgumentDisposal.v
 theories/Runtime/ArgumentExample.v
 theories/Runtime/ArgumentOrder.v
+theories/Runtime/ArgumentRetention.v
 theories/Runtime/ArgumentSlots.v
 theories/Runtime/ArgumentStack.v
 theories/Runtime/ArgumentSwap.v
@@ -829,6 +830,7 @@ theories/Runtime/ResolvedTruth.v
 theories/Runtime/Result.v
 theories/Runtime/ResultCheck.v
 theories/Runtime/RetainedHook.v
+theories/Runtime/RetainedSwap.v
 theories/Runtime/RetryCapture.v
 theories/Runtime/RetryOnce.v
 theories/Runtime/RetryScene.v
@@ -1002,6 +1004,7 @@ theories/Iris/ArgumentList.v
 theories/Iris/ArgumentOrder.v
 theories/Iris/ArgumentProtocol.v
 theories/Iris/ArgumentReader.v
+theories/Iris/ArgumentRetention.v
 theories/Iris/ArgumentServices.v
 theories/Iris/ArgumentSlots.v
 theories/Iris/ArgumentStack.v
@@ -1429,6 +1432,7 @@ theories/Iris/GroupLifetime.v
 theories/Iris/GroupState.v
 theories/Iris/Guarded.v
 theories/Iris/GuardedLoop.v
+theories/Iris/GuardedRelease.v
 theories/Iris/GuardedUnary.v
 theories/Iris/HandlerFrame.v
 theories/Iris/HashInteger.v
@@ -1851,6 +1855,8 @@ theories/Iris/Resurrection.v
 theories/Iris/ResurrectionCycle.v
 theories/Iris/RetainDuring.v
 theories/Iris/RetainedBuffer.v
+theories/Iris/RetainedSlot.v
+theories/Iris/RetainedSwap.v
 theories/Iris/RetryCall.v
 theories/Iris/RetryCapture.v
 theories/Iris/RetryCollection.v
@@ -3567,6 +3573,7 @@ examples/argument_swap/Code.v
 examples/argument_swap/Counted.v
 examples/argument_swap/Disposed.v
 examples/argument_swap/Proof.v
+examples/argument_swap/Retained.v
 examples/ascii_conversion/Code.v
 examples/ascii_conversion/Proof.v
 examples/async_exc/Code.v

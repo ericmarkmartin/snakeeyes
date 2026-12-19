@@ -104,3 +104,36 @@ uses the same setter and getter obligations. The drop service now returns
 both retirement facts. An implementation using ordinary mortal counts
 can supply this service after the last release. The theorem does not
 force an immortal object or a resurrected one down that path.
+
+## The caller already owns the old tuple
+
+[The retained case](../theories/Runtime/RetainedSwap.v) tracks all the
+occurrences in the two schedules, including aliases. A saved getter root
+protects the displaced field edge during the setter. The explicit
+`Py_DecRef` comes later and needs its own justification. The
+[guarded release](../theories/Iris/GuardedRelease.v) checks the graph
+and root multiset at that call, including the pending indicator.
+[The slot proof](../theories/Iris/RetainedSlot.v) uses this binding
+inside the borrowed setter and again in the C client's explicit drop.
+The [corresponding C proof](../examples/argument_swap/Retained.v)
+applies to any exception field model satisfying the stated quiet
+release premises. For `wp_same`, the field edge to the same tuple
+itself supplies the proof that the decrement cannot be final.
+
+[The example](../theories/Runtime/ArgumentRetention.v) records only
+changes of field value in its history. The getter and the setter still
+exchange separate occurrences on self-assignment. At client return
+the multiset contains exactly one more occurrence of the input, with
+no callback yet. The [checked continuation](../theories/Iris/ArgumentRetention.v)
+and native tests distinguish two ways to trigger the callback.
+
+* With a distinct replacement, the caller drops its independent reference
+  to the old tuple while keeping the result.
+* With self-assignment, the caller releases its original input and
+  installs a distinct tuple. The result alone keeps the old tuple
+  alive. Releasing it runs the callback.
+
+In both cases the finalizer sees the distinct replacement, installs
+the spare and returns. After the caller gives back all temporaries and
+the result, the original root multiset is restored. The old tuple and
+the payload have both been retired.
