@@ -9,9 +9,26 @@ Local Open Scope Z_scope.
 Section Dispatch.
   Context `{!refinedcG Σ}.
 
-  Definition finalizer_view p t target flags k :=
-    (object_type p t ∗ finalize_slot t target ∗
+  Definition finalizer_resources (P : iProp Σ) p t target flags k :=
+    (P ∗ finalize_slot t target ∗
       if present target then finalizer_flags p t flags k else emp)%I.
+
+  Definition finalizer_view p t target flags k :=
+    finalizer_resources (object_type p t) p t target flags k.
+
+  (* A read fraction suffices for dispatch. A caller about to free
+     the block can instead keep its full writable type word. *)
+  Definition finalizer_type_reader e p t (P : iProp Σ) :=
+    (fntbl_entry (fz_type e) impl_Py_TYPE -∗
+      ∀ a, ⌜has_layout_loc a void*⌝ -∗
+        reads_ptr (a ↦ val_of_loc p ∗ P) (receiver_type (fz_type e) a) t)%I.
+
+  Lemma finalizer_borrow e p t :
+    ⊢ finalizer_type_reader e p t (object_type p t).
+  Proof.
+    iIntros "Htype" (a Ha).
+    by iApply (read_counted_type _ _ _ _ Ha with "Htype").
+  Qed.
 
   Definition finalizer_action p t (target : option addr) flags k (Q : iProp Σ) :=
     match target with
@@ -23,16 +40,18 @@ Section Dispatch.
 
   (* Load tp_finalize twice when called. Return the entire borrowed
      view to the callback, including its own slot, before invoking it. *)
-  Theorem wp_PyObject_CallFinalizer api e p t target flags k Q :
-    finalize_entries api e -∗ finalizer_view p t target flags k -∗
-    (finalizer_view p t target flags k -∗ finalizer_action p t target flags k Q) -∗
+  Theorem wp_PyObject_CallFinalizer_with api e p t target flags k Q P :
+    finalizer_type_reader e p t P -∗
+    finalize_entries api e -∗ finalizer_resources P p t target flags k -∗
+    (finalizer_resources P p t target flags k -∗ finalizer_action p t target flags k Q) -∗
     WP call_ptr api p {{ _, Q }}.
   Proof.
-    iIntros "(Hapi & #Htype & #Htest & #Hhead & #Hbit & Hmark) (Hp & Hslot & Hflags) Hcall".
+    iIntros "Hread (Hapi & #Htype & #Htest & #Hhead & #Hbit & Hmark) (Hp & Hslot & Hflags) Hcall".
     iApply (wp_one_local "self" "tp" with "Hapi"); [done|done|done|].
     iIntros (a b Ha) "Ha Hb". fold (finalize_blocks e a b).
     finalize_jump. wps_bind.
-    iPoseProof (read_counted_type _ a p t Ha with "Htype") as "#Hget".
+    iSpecialize ("Hread" with "Htype").
+    iPoseProof ("Hread" $! a with "[]") as "#Hget"; first done.
     iApply ("Hget" with "[$Ha $Hp]"). iIntros "[Ha Hp]".
     iApply (wps_store _ _ _ PtrOp with "Hb"); first apply val_of_loc_n_length.
     iIntros (Hb) "Hb".
@@ -59,5 +78,14 @@ Section Dispatch.
       iApply (wps_if _ _ _ _ _ _ _ 1); first done. finalize_jump.
       iApply (wps_finalize_done with "Ha Hb"); [done|done|].
       by iApply ("Hcall" with "[$Hp $Hslot]").
+  Qed.
+  Theorem wp_PyObject_CallFinalizer api e p t target flags k Q :
+    finalize_entries api e -∗ finalizer_view p t target flags k -∗
+    (finalizer_view p t target flags k -∗ finalizer_action p t target flags k Q) -∗
+    WP call_ptr api p {{ _, Q }}.
+  Proof.
+    iIntros "Hapi Hview Hcall".
+    iApply (wp_PyObject_CallFinalizer_with with "[] Hapi Hview Hcall").
+    iApply finalizer_borrow.
   Qed.
 End Dispatch.

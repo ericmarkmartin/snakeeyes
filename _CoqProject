@@ -6695,3 +6695,7 @@ implementations/cpython/StackUnpackGuard.v
 implementations/cpython/StackUnpackAlloc.v
 implementations/cpython/StackUnpackTuple.v
 implementations/cpython/TuplePutCode.v
+implementations/cpython/ArgumentPayloadAccess.v
+implementations/cpython/ArgumentPayloadDealloc.v
+implementations/cpython/ExactTemporary.v
+implementations/cpython/ExactFinalizer.v
