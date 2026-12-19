@@ -2508,3 +2508,56 @@ for error_kind in (AttributeError, RuntimeError):
         check_callable_name(hasattr, error_kind("field"), route)
         if len(sys.argv) > 5:
             check_callable_name(checked_custom, error_kind("field"), route)
+
+
+def check_positional_call(test):
+    """A slot prepends the receiver to the exact positional tuple."""
+    calls = []
+
+    class Target(str):
+        def __call__(self, *received):
+            assert self is target and len(received) == len(args)
+            assert all(x is y for x, y in zip(received, args))
+            calls.append(len(received))
+            if failure is not None:
+                raise failure
+            return received[-1] if received else self
+
+    class Trigger(str):
+        def __call__(self):
+            result = target(*args)
+            assert result is (args[-1] if args else target)
+            return result
+
+    target = Target("field")
+    target.__call__ = None
+    trigger = Trigger("invoke")
+    receiver = reader_type(1)()
+    assert target.__call__ is None
+    assert not Target.__flags__ & (1 << 11)
+
+    # A five-pointer buffer holds the receiver plus four arguments.
+    # Alias the receiver and repeat another argument across the cutoff.
+    for count in (0, 1, 3, 4, 5, 6, 32):
+        shared = object()
+        args = tuple(target if i % 4 == 0 else shared if i % 4 == 1 else object()
+                     for i in range(count))
+        for failure in (None, AttributeError("absent"), RuntimeError("failed")):
+            calls.clear()
+            refs = sys.getrefcount(target), sys.getrefcount(shared)
+            try:
+                seen = test(receiver, trigger)
+            except RuntimeError as error:
+                assert error is failure
+            else:
+                assert not isinstance(failure, RuntimeError)
+                assert seen is (failure is None)
+            assert calls == [count]
+            if failure is not None:
+                failure.__traceback__ = None
+            assert refs == (sys.getrefcount(target), sys.getrefcount(shared))
+
+
+check_positional_call(hasattr)
+if len(sys.argv) > 5:
+    check_positional_call(checked_custom)

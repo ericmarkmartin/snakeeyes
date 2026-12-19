@@ -6520,6 +6520,11 @@ implementations/cpython/ExceptionCauseWrite.v
 implementations/cpython/ExceptionCauseActions.v
 implementations/cpython/ExceptionCauseApi.v
 implementations/cpython/ExceptionCauseCopy.v
+implementations/cpython/PrependAllocate.v
+implementations/cpython/PrependMemory.v
+implementations/cpython/PrependLarge.v
+implementations/cpython/PrependApi.v
+implementations/cpython/PrependReserve.v
 implementations/cpython/ExceptionSlotPointer.v
 implementations/cpython/ExceptionArgsWrite.v
 implementations/cpython/ExceptionArgsAlias.v
