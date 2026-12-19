@@ -2888,6 +2888,7 @@ theories/Palladium/RetryPop.v
 theories/Palladium/RetryProjection.v
 theories/Palladium/RetryStackRuns.v
 theories/Palladium/RetryTrace.v
+theories/Palladium/ReturnAttributeWP.v
 theories/Palladium/ReturnCalls.v
 theories/Palladium/ReturnExamples.v
 theories/Palladium/ReturnInvoke.v
