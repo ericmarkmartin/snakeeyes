@@ -2467,6 +2467,148 @@ search, descriptor operations, the selected method body and releases.
 The class changes in those effects have no assumed C memory layout.
 The example describes one name object and its known slots.
 
+### Passing the borrowed receiver to a vector function
+
+[DispatchProgram.evaluate](../examples/c_functions/PresenceDispatch.v)
+continues the direct method-descriptor case into CPython's
+`_PyObject_Call_Prepend`. The selected name method has its own
+vectorcall function even though the name object had none. Its
+[callback proof](../examples/c_functions/PresenceSlotVector.v)
+receives a one-element borrowed array containing the name itself.
+The result checker sees the changed state and pending exception before
+the outer slot releases its target.
+
+[The local packing rule](../implementations/cpython/Prepend.v)
+supports any zero to four tuple items. CPython reserves five pointer
+slots, inserts the receiver once, and [copies the tuple entries](../implementations/cpython/PrependCopy.v)
+with the existing byte-level model of `memcpy`. Zero bytes still
+require valid source and destination addresses. Pointer provenance
+and aliases survive the copy. The temporary array is loaned to the
+callback, which must return it even after failure.
+[Entry and cleanup](../implementations/cpython/PrependArray.v)
+preserve the private remainder of the array. The generated C code
+compares the pointer with its local array before returning.
+
+The [dictionary dispatcher](../implementations/cpython/VectorDict.v)
+handles a null keyword dictionary here. The C short-circuit test
+skips `PyDict_GET_SIZE`. The direct vector path forwards the raw
+count and flags. The `tp_call` fallback receives the masked count.
+For this packing route there is no offset flag and no spare slot
+before the first argument. The [installed services](../implementations/cpython/PrependServices.v)
+share the tuple accessor, vector helpers, copy implementation and
+result checker with the outer dispatcher. The singleton's zero length
+comes from separate evidence about `ob_size`.
+
+[The general packing rule](../implementations/cpython/PrependApi.v)
+handles any positional tuple satisfying the storage predicate. A
+fractional read of the inline pointer bytes and the header's address
+prove that adding one receiver and multiplying by the pointer width
+fit the respective C integer types. There is no extra length premise.
+Five or more tuple items take the [heap route](../implementations/cpython/PrependLarge.v).
+Distinct occupied bytes prove that the new buffer and local array
+have different addresses. The free operation consumes the allocation
+ticket after a return or an exception from the callback.
+
+[The allocator specialization](../implementations/cpython/PrependReserve.v)
+uses the generated `PyMem_Malloc`, `PyMem_Free` and `PyErr_NoMemory`
+bodies. It assumes a fixed installed allocator with matching callback
+contracts. Allocation failure leaves the tuple accessible, installs
+the selected `MemoryError` on the current thread and skips the callback.
+The reserve is available to the callback on success. The linked
+`DispatchProgram` itself only needs the local route.
+
+[The native test](../examples/c_functions/check_c_functions.py) invokes
+`target(*args)` through a callable name with 0, 1, 3, 4, 5, 6 and 32
+positional arguments. It checks order, repeated identities, an alias
+of the receiver, and reference counts after normal and exceptional
+exits. The formal proof covers allocation failure without forcing the
+running interpreter to run out of memory.
+
+### Calling the getter's result
+
+[RouteProgram.evaluate](../examples/c_functions/PresenceRoutes.v)
+checks all three versions of the callable name. The same outer C
+reader, relay and Python type slot run before the descriptor choice.
+If the getter raises, no vector target or inner call service is needed.
+When the getter supplies a callable, [the slot proof](../examples/c_functions/PresenceSlotBound.v)
+follows `_PyObject_Call` and `_PyVectorcall_Call` to that callable.
+The original name stays rooted while the callee receives zero
+arguments. A direct method descriptor instead receives the name
+in its first argument slot.
+
+[The tuple route](../implementations/cpython/BoundVector.v) passes
+an address inside the existing tuple, with the offset bit clear.
+It short-circuits the dictionary check for null keywords and returns
+the callee's value directly. This branch needs a valid result or a
+pending exception from the callee itself. The surrounding dispatcher
+still checks its own result. [The tuple loan](../implementations/cpython/BoundVectorLoan.v)
+works for fractional shares and zero items, retaining the address
+bound even for the empty array.
+
+[The public client proof](../implementations/cpython/BoundClients.v)
+uses the generated `client_kwargs` with a null keyword argument
+through `PyObject_Call`. [Its adapter](../implementations/cpython/BoundCallbacks.v)
+uses the same target and callback contracts as `PyObject_Vectorcall`.
+[Unpacking](../implementations/cpython/BoundArguments.v) supplies
+one loan per positional occurrence and evidence that invoking those
+objects refines the packed operation for this tuple identity. The
+tuple loan is restored in the resulting world, including on error.
+A separate owned result can alias any argument. This proof specializes
+to a known vector target and positional arguments.
+
+If the object has no vector target, [the ordinary call path](../implementations/cpython/BoundSlot.v)
+reads `tp_call`. A missing slot invokes the noncallable diagnostic.
+A present slot runs only after [the recursion check](../implementations/cpython/BoundRecursion.v)
+admits it. Both a value and an exception from the slot pass through
+the leave operation and the result checker. A rejected entry returns
+with its pending error without calling the slot or leaving a second time.
+The argument tuple stays borrowed throughout.
+
+[The packed client](../implementations/cpython/PackedClients.v) takes
+the same positional tuple through `PyVectorcall_Call`.
+[That dispatcher](../implementations/cpython/PackedCall.v) reads
+`tp_vectorcall_offset` directly. Only a positive offset permits
+a pointer-sized copy. A nonpositive offset or a null function word
+routes to [a TypeError report](../implementations/cpython/PackedCallError.v)
+with the current type name, even if `tp_call` would succeed. The
+formatter effect is a premise. [A resolved vector target](../implementations/cpython/PackedCallLoan.v)
+provides the field evidence that excludes both errors, so this client
+reaches the same `_PyVectorcall_Call` body and positional callback
+contract as the ordinary call. The packed client requires that target
+up front.
+
+With a dictionary, [`wp_vectorcall_kwargs`](../implementations/cpython/KeywordDispatch.v)
+uses [the inline count](../implementations/cpython/DictCount.v). An
+empty dictionary goes directly to the positional callback. For a
+nonempty one, [the unpack protocol](../implementations/cpython/KeywordProtocol.v)
+hands a new argument array and names tuple to the dispatcher. A failed
+unpack returns immediately without reading the names output. On success
+[the count](../implementations/cpython/KeywordCount.v) includes only
+positional inputs, with the high bit set for a writable scratch slot.
+[The generated caller](../implementations/cpython/KeywordInvoke.v)
+keeps the callback's result across cleanup, then checks it against the
+exception indicator. The component proof assumes contracts for
+`_PyStack_UnpackDict`, its release helper, the registered callback
+and the checker.
+
+[The shared relation](../theories/Runtime/PackedArguments.v)
+describes the expansion independently of any stack representation.
+The release order is positional values, keyword values, then the
+names tuple. Each occurrence counts separately. The keys stay reachable
+through the tuple. [The ownership proof](../theories/Iris/PackedArguments.v)
+lends additional key roots to an existing vector callback and closes
+those loans in its return world. Disposal can then mutate that world
+while preserving the result or pending exception. Using this sequence
+as a packed call requires a refinement proof, since an arbitrary packed
+callee could expose the source tuple or dictionary itself.
+
+[The native test](../examples/vectorcall/check_vectorcall.py) clears
+both dictionaries during a call. One keyword value then survives solely
+in the temporary array. Its finalizer makes a nested packed call with
+new keywords during cleanup. The outer return keeps the same object
+identity, and a raised exception keeps its identity too. The test also
+checks rejection of a non-string key without invoking the callback.
+
 ### Reading twice through a suspended caller
 
 ```python
