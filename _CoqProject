@@ -6493,4 +6493,12 @@ implementations/cpython/PublicRaisePath.v
 implementations/cpython/PublicRaiseInstance.v
 implementations/cpython/PublicRaiseAgreement.v
 implementations/cpython/BoundCallCode.v
+implementations/cpython/ExceptionSlotEffect.v
+implementations/cpython/ExceptionSuppression.v
+implementations/cpython/ExceptionCauseState.v
+implementations/cpython/ExceptionCauseAssign.v
+implementations/cpython/ExceptionCauseWrite.v
+implementations/cpython/ExceptionCauseActions.v
+implementations/cpython/ExceptionCauseApi.v
+implementations/cpython/ExceptionCauseCopy.v
 implementations/cpython/PackedCallCode.v
