@@ -3392,6 +3392,7 @@ theories/CAPI/NativeStackStorage.v
 theories/CAPI/NativeStart.v
 theories/CAPI/NativeSteps.v
 theories/CAPI/NativeSubpath.v
+theories/CAPI/NativeSupplement.v
 theories/CAPI/NativeTable.v
 theories/CAPI/NativeTemporary.v
 theories/CAPI/NativeThreads.v
@@ -6632,3 +6633,7 @@ implementations/cpython/ExactLast.v
 implementations/cpython/ExceptionExactFields.v
 implementations/cpython/TupleDropBound.v
 implementations/cpython/TupleDropQueue.v
+implementations/cpython/ProbeSpace.v
+implementations/cpython/ProbeStorage.v
+implementations/cpython/ProbeTable.v
+implementations/cpython/ProbeChecked.v
