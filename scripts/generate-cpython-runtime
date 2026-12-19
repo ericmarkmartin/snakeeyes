@@ -5,6 +5,7 @@ set -euo pipefail
 archive=${1:-${SNAKEEYES_CPYTHON_SOURCE:?supply the CPython source archive or run inside nix develop}}
 module=${4:-size}
 case "$module" in
+    exceptionfields|ExceptionFieldsCode.v) module=exceptionfields; files=(exceptions.c); target=ExceptionFieldsCode.v ;;
     maketpcall|MakeTpCallCode.v) module=maketpcall; files=(call.c); target=MakeTpCallCode.v ;;
     optionalattr|OptionalAttrCode.v) module=optionalattr; files=(object.c); target=OptionalAttrCode.v ;;
     presence|PresenceCode.v) module=presence; files=(object.c abstract.c); target=PresenceCode.v ;;
@@ -187,7 +188,7 @@ layouts = [
         (8, "PyTypeObject *", "ob_type"),
     ]),
     ("PyTypeObject", "_typeobject", 416, [
-        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview", "bytearrayconcat", "bytesconcat", "unicodeappend", "unicodecompare", "optionalattr") else []),
+        *([(24, "const char *", "tp_name")] if module in ("container", "buffer", "typemodule", "hash", "getiter", "richdispatch", "bytesview", "bytearrayconcat", "bytesconcat", "unicodeappend", "unicodecompare", "optionalattr", "exceptionfields") else []),
         *([(32, "Py_ssize_t", "tp_basicsize")] if module in ("gcnew", "generic", "typedata") else []),
         *([(40, "Py_ssize_t", "tp_itemsize")] if module == "generic" else []),
         *([(48, "destructor", "tp_dealloc")] if module in ("objectdrop", "bytearraynew", "tuplefree", "unicodedrop") else []),
@@ -546,6 +547,39 @@ extern void Py_DECREF(PyObject *);
 """
 if module == "formaterror":
     declarations += "extern void _PyErr_SetObject(PyThreadState *, PyObject *, PyObject *);\n"
+if module == "exceptionfields":
+    # suppress_context is one byte. The standard projection above
+    # covers only eight-byte fields.
+    declarations += """
+typedef struct baseexception {
+    unsigned char pad0[24];
+    PyObject *args;
+    unsigned char pad32[8];
+    PyObject *traceback;
+    PyObject *context;
+    PyObject *cause;
+    char suppress_context;
+} PyBaseExceptionObject;
+extern PyObject *_Py_NewRef(PyObject *);
+extern PyObject *_Py_XNewRef(PyObject *);
+extern void Py_INCREF(PyObject *);
+extern void Py_DECREF(PyObject *);
+extern void Py_XDECREF(PyObject *);
+extern int Py_IS_TYPE(PyObject *, PyTypeObject *);
+extern PyTypeObject PyTraceBack_Type;
+extern PyObject *PyExc_TypeError;
+extern void PyErr_SetString(PyObject *, const char *);
+"""
+    checks += """
+LAYOUT(PyBaseExceptionObject, 72);
+FIELD(PyBaseExceptionObject, args, PyObject *, 24);
+FIELD(PyBaseExceptionObject, traceback, PyObject *, 40);
+FIELD(PyBaseExceptionObject, context, PyObject *, 48);
+FIELD(PyBaseExceptionObject, cause, PyObject *, 56);
+_Static_assert(offsetof(PyBaseExceptionObject, suppress_context) == 64 &&
+    _Generic(((PyBaseExceptionObject *)0)->suppress_context, char: 1, default: 0) &&
+    (char)-1 < 0, "PyBaseExceptionObject.suppress_context");
+"""
 if module == "maketpcall":
     declarations += """
 typedef struct _ts PyThreadState;
@@ -2659,6 +2693,17 @@ def extract(texts):
         inline = []
         exports = {"exceptions.c": [r"static struct _Py_exc_state\*\nget_exc_state",
                                      r"static PyObject \*\nget_memory_error"]}
+    elif module == "exceptionfields":
+        inline = []
+        exports = {"exceptions.c": [
+            r"static inline PyBaseExceptionObject\*\n_PyBaseExceptionObject_cast",
+            r"static int\nBaseException_set_tb",
+            r"PyObject \*\nPyException_GetTraceback", r"int\nPyException_SetTraceback",
+            r"PyObject \*\nPyException_GetCause", r"void\nPyException_SetCause",
+            r"PyObject \*\nPyException_GetContext", r"void\nPyException_SetContext",
+            r"PyObject \*\nPyException_GetArgs", r"void\nPyException_SetArgs",
+            r"const char \*\nPyExceptionClass_Name",
+        ]}
     elif module == "maketpcall":
         inline = []
         exports = {"call.c": [r"PyObject \*\n_PyObject_MakeTpCall"]}
@@ -3253,7 +3298,7 @@ if module == "itersearch":
         raise SystemExit("unexpected iterator search default branch")
 if module == "asciiscan":
     scan_original = functions
-if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodedrop", "unicodecopy", "unicodeslice", "unicodeunits", "unicodetail", "unicodecompare", "unicodeascii", "unicodeutf8eq"):
+if module in ("itersearch", "richdispatch", "richslot", "checkcall", "builtinvector", "recursion", "asciiscan", "unicodedata", "unicoderead", "unicodenew", "unicodewrite", "ucs4", "widechar", "fromwide", "utf8view", "utf8fill", "byteswriter", "latin1encoder", "bytesresize", "bytesnew", "bytesview", "bytesstring", "bytearrayview", "bytearraynew", "bytearrayconcat", "appenddel", "bytesconcat", "bytesrealloc", "unicodeappend", "unicoderesize", "unicodemove", "unicodedrop", "unicodecopy", "unicodeslice", "unicodeunits", "unicodetail", "unicodecompare", "unicodeascii", "unicodeutf8eq", "exceptionfields"):
     # Keep C casts from closing the Rocq comment used for review.
     review = functions.replace("*)", "* )").replace("(*", "( *")
     (work / "source.v").write_text("\n(* Preprocessed CPython source with whitespace around pointer casts\n" +
@@ -3272,6 +3317,7 @@ if module == "rawmemory":
 # A disabled assertion can stand alone or be the left operand of a
 # comma expression in a cast macro. Drop only these exact NDEBUG no-ops.
 noops = {
+    "exceptionfields": [("    ((void) (0));\n", 2)],
     "unicodeutf8eq": [("            ((void) (0));\n", 1), ("    ((void) (0));\n", 2)],
     "unicodeascii": [("    ((void) (0));\n", 1)],
     "unicodecopy": [("        ((void) (0));\n", 1), ("    ((void) (0));\n", 8)],
@@ -3374,6 +3420,10 @@ if module in function_names:
 # RefinedC has no expression form for a string literal. Give the arrays
 # names and keep their initializers in the reduced unit.
 diagnostics = {
+    "exceptionfields": [
+        ("trace_delete", '"__traceback__ may not be deleted"', 1),
+        ("trace_expected", '"__traceback__ must be a traceback or None"', 1),
+    ],
     "maketpcall": [("tp_call_context", '" while calling a Python object"', 1)],
     "optionalattr": [("attribute_name_type", '"attribute name must be string, not \'%.200s\'"', 1)],
     "threadinfo": [
@@ -3843,6 +3893,57 @@ subprocess.run(cc + ["-fsyntax-only", str(unit)], check=True)
 reduced = subprocess.check_output(cc + ["-E", "-P", str(unit)], text=True)
 if extract(dict.fromkeys(sources, reduced)) != functions:
     raise SystemExit("the reduced translation unit changed a CPython definition")
+
+if module == "exceptionfields":
+    types = """
+#define CHECK_EXCEPTION(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)
+_Static_assert(_Generic(&PyTraceBack_Type, PyTypeObject *: 1, default: 0), "PyTraceBack_Type");
+_Static_assert(_Generic(&PyExc_TypeError, PyObject **: 1, default: 0), "PyExc_TypeError");
+CHECK_EXCEPTION(_Py_NewRef, PyObject *, PyObject *);
+CHECK_EXCEPTION(_Py_XNewRef, PyObject *, PyObject *);
+CHECK_EXCEPTION(Py_INCREF, void, PyObject *);
+CHECK_EXCEPTION(Py_DECREF, void, PyObject *);
+CHECK_EXCEPTION(Py_XDECREF, void, PyObject *);
+CHECK_EXCEPTION(Py_IS_TYPE, int, PyObject *, PyTypeObject *);
+CHECK_EXCEPTION(PyErr_SetString, void, PyObject *, const char *);
+CHECK_EXCEPTION(_PyBaseExceptionObject_cast, PyBaseExceptionObject *, PyObject *);
+CHECK_EXCEPTION(BaseException_set_tb, int, PyBaseExceptionObject *, PyObject *, void *);
+CHECK_EXCEPTION(PyException_GetTraceback, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyException_SetTraceback, int, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyException_GetCause, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyException_SetCause, void, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyException_GetContext, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyException_SetContext, void, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyException_GetArgs, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyException_SetArgs, void, PyObject *, PyObject *);
+CHECK_EXCEPTION(PyExceptionClass_Name, const char *, PyObject *);
+"""
+    for header in [sources["exceptions.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+    # Preserve the field address, temporary, store and release of
+    # each Py_XSETREF and Py_CLEAR. Their operands have checked types.
+    original = adapted = unit.read_text()
+    for dst, count in [("self->traceback", 4), ("base_self->cause", 2),
+                       ("_PyBaseExceptionObject_cast(self)->context", 2),
+                       ("_PyBaseExceptionObject_cast(self)->args", 2)]:
+        inferred = f"__typeof__({dst})"
+        if adapted.count(inferred) != count:
+            raise SystemExit(f"unexpected exception field access for {dst}")
+        adapted = adapted.replace(inferred, "PyObject *")
+    attr = "void *_unused_ignored __attribute__((unused))"
+    if "__typeof__" in adapted or adapted.count(attr) != 1 or adapted.count("_unused_ignored") != 1:
+        raise SystemExit("unexpected traceback setter signature")
+    adapted = adapted.replace(attr, "void *_unused_ignored")
+    # RefinedC uses u8 for plain char. Make that projection explicit
+    # only for this one field, which is never read and only receives 1.
+    flag = "    char suppress_context;"
+    if (adapted.count(flag) != 1 or adapted.count("suppress_context") != 2 or
+            adapted.count("base_self->suppress_context = 1;") != 1):
+        raise SystemExit("unexpected suppress_context access")
+    adapted = adapted.replace(flag, "    unsigned char suppress_context;")
+    if object_code(original) != object_code(adapted):
+        raise SystemExit("exception field projection changed native code")
+    unit.write_text(adapted)
 
 if module == "badargument":
     types = """
@@ -7636,7 +7737,7 @@ if module == "container":
 PY
 
 bash "$generate" "$work/slots.c" "$output"
-if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodedrop || $module == unicodecopy || $module == unicodeslice || $module == unicodeunits || $module == unicodetail || $module == unicodecompare || $module == unicodeascii || $module == unicodeutf8eq ]]; then
+if [[ $module == longhash || $module == itersearch || $module == richdispatch || $module == richslot || $module == checkcall || $module == builtinvector || $module == recursion || $module == asciiscan || $module == unicodedata || $module == unicoderead || $module == unicodenew || $module == unicodewrite || $module == ucs4 || $module == widechar || $module == fromwide || $module == utf8view || $module == utf8fill || $module == byteswriter || $module == latin1encoder || $module == bytesresize || $module == bytesnew || $module == bytesview || $module == bytesstring || $module == bytearrayview || $module == bytearraynew || $module == bytearrayconcat || $module == appenddel || $module == bytesconcat || $module == bytesrealloc || $module == unicodeappend || $module == unicoderesize || $module == unicodemove || $module == unicodedrop || $module == unicodecopy || $module == unicodeslice || $module == unicodeunits || $module == unicodetail || $module == unicodecompare || $module == unicodeascii || $module == unicodeutf8eq || $module == exceptionfields ]]; then
     cat "$work/source.v" >> "$output"
 fi
 if [[ $module == typeslot ]]; then
