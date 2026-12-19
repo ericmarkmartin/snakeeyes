@@ -101,5 +101,6 @@ old context has a surviving reference after the clear.
 
 The nested proof starts at callback entry with the represented heap
 and a separate root for the receiver. It establishes the concrete C
-operations a callback can perform. Dispatch into such a callback from
-a zero-count destructor is a separate obligation.
+operations a callback can perform. [Finalizer dispatch](cpython-finalizer.md)
+establishes the connection to CPython's temporary resurrection
+path for a non-null context shared with the indicator.

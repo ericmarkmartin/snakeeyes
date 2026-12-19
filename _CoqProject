@@ -6492,6 +6492,10 @@ implementations/cpython/PublicRaise.v
 implementations/cpython/PublicRaisePath.v
 implementations/cpython/PublicRaiseInstance.v
 implementations/cpython/PublicRaiseAgreement.v
+implementations/cpython/ExceptionSharedClear.v
+implementations/cpython/ExceptionDyingCounts.v
+implementations/cpython/ExceptionFinalize.v
+implementations/cpython/FinalizerSkip.v
 implementations/cpython/BoundCallCode.v
 implementations/cpython/ExceptionSlotEffect.v
 implementations/cpython/ExceptionSuppression.v
