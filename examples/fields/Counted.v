@@ -5,7 +5,7 @@ From SnakeEyes.Iris Require Import Ownership.
 Require SnakeEyes.Iris.ContextField.
 From SnakeEyes.CAPI Require Import Unary Reference HandleTable ContextField.
 From SnakeEyes.Examples.Fields Require Import Code.
-Require SnakeEyes.Examples.Fields.Proof.
+Require SnakeEyes.Examples.Fields.Proof SnakeEyes.Examples.Fields.SlotAccess.
 
 Section Counted.
   Context {W : Type} `{Countable Id, !refinedcG Σ, !objectsG Σ Id,
@@ -34,31 +34,26 @@ Section Counted.
     fntbl_entry client (impl_client_context api) -∗
     reads api w rs err -∗ reads client w rs err.
   Proof.
-    iIntros "Hfn Hget Hr Hw". iApply (wp_forward_ptr with "Hfn").
-    by iApply ("Hget" with "Hr Hw").
+    exact (SlotAccess.wp_read γ η site m tab physical physical_ref (Link ContextLink) client api w rs err).
   Qed.
 
   Theorem wp_write client api w rs err value v :
     fntbl_entry client (impl_client_set_context api) -∗
     writes api w rs err value v -∗ writes client w rs err value v.
   Proof.
-    iIntros "Hfn Hset Hr Hv Hw".
-    iApply (Proof.wp_forward_link unit_ref ContextLink client api ptr v value with "Hfn Hv").
-    iIntros "Hv". by iApply ("Hset" with "Hr Hv Hw").
+    exact (SlotAccess.wp_write γ η site m ContextLink tab physical physical_ref client api w rs err value v).
   Qed.
 
   Lemma wp_getter client api :
     fntbl_entry client (impl_client_context api) -∗ get_api api -∗ get_api client.
   Proof.
-    iIntros "#Hfn #Hget !>" (w rs err) "Hok".
-    by iApply (wp_read with "Hfn (Hget Hok)").
+    exact (SlotAccess.wp_getter γ η site m tab physical physical_ref (Link ContextLink) client api).
   Qed.
 
   Lemma wp_setter client api :
     fntbl_entry client (impl_client_set_context api) -∗ set_api api -∗ set_api client.
   Proof.
-    iIntros "#Hfn #Hset !>" (w rs err value v) "Hok".
-    by iApply (wp_write with "Hfn (Hset Hok)").
+    exact (SlotAccess.wp_setter γ η site m ContextLink tab physical physical_ref client api).
   Qed.
 
   (* The first wrapper recovers a fresh reference or null. Giving its
@@ -73,12 +68,8 @@ Section Counted.
       WP Call (Val put) [Val ptr; Val v] {{ _,receiver ∗
         ∃ t,⌜update (get w) w err t⌝ ∗ current t rs err }} }}.
   Proof.
-    iIntros (Hok) "Hfetch Hput Hread Hwrite Hr Hw".
-    iPoseProof (wp_getter with "Hfetch Hread") as "#Hget".
-    iPoseProof (wp_setter with "Hput Hwrite") as "#Hset".
-    iPoseProof ("Hget" $! w rs err with "[//] Hr Hw") as "H".
-    iApply (wp_wand with "H"). iIntros (v) "(Hr & Hv & Hw)".
-    by iApply ("Hset" $! w rs err (get w) v with "[//] Hr Hv Hw").
+    exact (SlotAccess.wp_assign_back γ η site m ContextLink tab physical physical_ref
+      fetch put reader writer w rs err).
   Qed.
 
   (* A previous context may finalize and reenter the setter. The
@@ -93,12 +84,7 @@ Section Counted.
       WP call_ptr fetch ptr {{ u,receiver ∗ optional_ref unit_ref (get t) u ∗
         current t (register rs (get t)) err }} }}.
   Proof.
-    iIntros (Hok Hstill) "Hput Hfetch Hwrite Hread Hr Hv Hw".
-    iPoseProof (wp_setter with "Hput Hwrite") as "#Hset".
-    iPoseProof (wp_getter with "Hfetch Hread") as "#Hget".
-    iPoseProof ("Hset" $! w rs err value v with "[//] Hr Hv Hw") as "H".
-    iApply (wp_wand with "H"). iIntros (_) "[Hr H]".
-    iDestruct "H" as (t Hstep) "Hw". iExists t. iSplit; first done.
-    iApply ("Hget" $! t rs err with "[] Hr Hw"). by iPureIntro; apply Hstill.
+    exact (SlotAccess.wp_write_read γ η site m ContextLink tab physical physical_ref
+      put fetch writer reader w rs err value v).
   Qed.
 End Counted.

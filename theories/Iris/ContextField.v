@@ -5,6 +5,10 @@ From SnakeEyes.Runtime Require Import Objects Exception Errors ExceptionFields
 From SnakeEyes.Iris Require Import Contract Ownership Argument Loan OperatorPhase
   CountedTransition RegisteredReply RegisteredRoots RegisteredContext
   Realization RealizeHint RealizePublication ExceptionFields.
+Require SnakeEyes.Iris.ExceptionSlot.
+
+(* The older context vocabulary is kept directly unfoldable. Its
+   derived rules use ExceptionSlot at [Link ContextLink]. *)
 
 (* One receiver and one visible context slot. A handle to the receiver
    borrows a root. The argument to SetContext contributes a distinct
@@ -31,15 +35,7 @@ Section Field.
 
   Lemma get_ok :
     identifies -> ⊢ getter_spec m visible receiver reference field read.
-  Proof.
-    intros Hid. iIntros "!>" (p x e w err Hx) "[%Hp Hr] H".
-    destruct Hp as [-> ->]. specialize (Hid w e Hx). subst e.
-    iDestruct "H" as (rs) "Hw".
-    iPoseProof (run_getter γ η site context w rs err with "Hw") as "H".
-    iApply (run_wand read with "H").
-    iIntros (v) "(-> & Hx & Hw)". iSplitL "Hr"; first by iFrame.
-    iSplitL "Hx"; first by iFrame. by iExists _.
-  Qed.
+  Proof. exact (ExceptionSlot.get_ok γ η site m field). Qed.
 
   Variable write : W -> option Id -> W.
   Variable drop : binding Σ Id unit.
@@ -58,20 +54,13 @@ Section Field.
   Definition setter := loan_binding (swap γ η site context write) finish.
 
   Lemma realize_setter : realizable drop -> realizable setter.
-  Proof.
-    intros Hdrop. apply realize_loan; first apply realize_swap.
-    by apply realize_optional_binding; last apply realize_identity.
-  Qed.
+  Proof. exact (ExceptionSlot.realize_setter γ η site m field write drop). Qed.
 
   Lemma finish_ok w rs err old :
     release_spec -∗ held old -∗ current w (register rs old) err -∗
     run finish old (λ _,∃ t,⌜clear_effect (release_field m err) old w t⌝ ∗
       current t rs err)%I.
-  Proof.
-    iIntros "#Hrelease Hx Hw". destruct old as [x|].
-    - by iApply ("Hrelease" $! w rs err x with "Hx Hw").
-    - iExists w. by iFrame.
-  Qed.
+  Proof. exact (ExceptionSlot.finish_ok γ η site m field drop w rs err old). Qed.
 
   (* The exact counted rule keeps the publication and release stages
      separate, so callers can also establish stronger postconditions. *)
@@ -81,32 +70,10 @@ Section Field.
     run setter (src,new) (λ _,∃ t,
       ⌜clear_effect (release_field m err) (context w) (write w new) t⌝ ∗
       current t rs err)%I.
-  Proof.
-    iIntros (Hnew) "Hrelease Hnew Hw".
-    iPoseProof (run_swap γ η site context write w rs err new Hnew with "Hw Hnew") as "H".
-    iApply (run_wand (swap γ η site context write) with "H").
-    iIntros (v) "(-> & Hx & Hw)".
-    by iApply (finish_ok with "Hrelease Hx Hw").
-  Qed.
+  Proof. exact (ExceptionSlot.set_counted γ η site m field write drop w rs err new). Qed.
 
   Theorem set_ok :
     identifies -> commits ->
     release_spec -∗ set_link_spec m visible receiver reference ContextLink setter.
-  Proof.
-    intros Hid Hcommit. iIntros "#Hrelease !>" (p v x e value w err Hx)
-      "[%Hp Hr] [-> Hv] H".
-    destruct Hp as [-> ->]. specialize (Hid w e Hx). subst e.
-    iDestruct "H" as (rs) "[Hw Hd]".
-    iDestruct (registered_extra γ _ η w rs err value with "Hw Hv") as %Heq.
-    specialize (Hcommit w value Hx).
-    have Hvalue : context (write w value) = value := proj1 (proj2 Hcommit).
-    remember (without_root rs value) as base eqn:Hbase. clear Hbase. subst rs.
-    iPoseProof (set_counted w base err value Hvalue
-      with "Hrelease Hv [Hw Hd]") as "H"; first by iFrame.
-    iApply (run_wand setter with "H"). iIntros (_) "H".
-    iDestruct "H" as (t Hrelease) "Hw".
-    iSplitL "Hr"; first by iFrame. iExists t. iSplit.
-    - iPureIntro. by exists (write w value).
-    - by iExists _.
-  Qed.
+  Proof. exact (ExceptionSlot.set_ok γ η site m field write drop ContextLink eq_refl). Qed.
 End Field.

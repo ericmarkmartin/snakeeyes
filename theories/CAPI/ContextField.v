@@ -4,6 +4,10 @@ From SnakeEyes.Runtime Require Import Objects Errors ExceptionFields CacheProgra
 From SnakeEyes.Iris Require Import Ownership OperatorPhase CountedTransition
   RegisteredReply RegisteredRoots RegisteredContext ContextField.
 From SnakeEyes.CAPI Require Import Unary Reference HandleTable HandleDrop ExceptionFields.
+Require SnakeEyes.CAPI.ExceptionSlot.
+
+(* The older context vocabulary is kept directly unfoldable. Its
+   derived rules use ExceptionSlot at [Link ContextLink]. *)
 
 (* The exact counted rules separate implementation storage and
    per-handle permissions. The latter need not give direct access to
@@ -51,36 +55,19 @@ Section Counted.
     state w rs err -∗ optional_ref owned value v -∗
     ⌜rs = register (without_root rs value) value⌝.
   Proof.
-    iIntros "[[Hw _] _] Hv".
-    destruct value as [x|]; last done.
-    iDestruct "Hv" as (p Hp) "(_ & Hx & _)".
-    by iApply (registered_extra γ _ η w rs err (Some x) with "Hw Hx").
+    exact (ExceptionSlot.split_input γ η site m field tab physical physical_ref w rs err value v).
   Qed.
 
   (* Hide the count at the existing Stable ABI interface. The raw
      pointer remains the exact getter result or setter argument. *)
   Theorem getter_api api :
     identifies site m -> getter api -∗ getter_spec m visible receiver owned field api.
-  Proof.
-    intros Hid. iIntros "#Hread !>" (p x e w err Hx) "[-> [%Hp Hr]] Hw".
-    specialize (Hid w e Hx). subst e p.
-    iDestruct "Hw" as (rs) "Hw".
-    iPoseProof ("Hread" $! w rs err with "[//] [Hr] Hw") as "H"; first by iFrame.
-    iApply (wp_wand with "H"). iIntros (v) "(Hr & $ & Hw)".
-    iSplitL "Hr"; first by iFrame. by iExists _.
-  Qed.
+  Proof. exact (ExceptionSlot.getter_api γ η site m field tab physical physical_ref api). Qed.
 
   Theorem setter_api api :
     identifies site m -> setter api -∗ set_link_spec m visible receiver owned ContextLink api.
   Proof.
-    intros Hid. iIntros "#Hwrite !>" (p v x e value w err Hx) "[-> [%Hp Hr]] Hv Hw".
-    specialize (Hid w e Hx). subst e p.
-    iDestruct "Hw" as (rs) "Hw".
-    iDestruct (split_input with "Hw Hv") as %Heq.
-    remember (without_root rs value) as base eqn:Hbase. clear Hbase. subst rs.
-    iPoseProof ("Hwrite" $! w base err value v with "[//] [Hr] Hv Hw") as "H"; first by iFrame.
-    iApply (wp_wand with "H"). iIntros (_) "[Hr H]".
-    iDestruct "H" as (t Hstep) "Hw". iSplitL "Hr"; first by iFrame.
-    iExists t. iSplit; first done. by iExists base.
+    exact (ExceptionSlot.setter_api γ η site m field tab physical physical_ref api
+      ContextLink eq_refl).
   Qed.
 End Counted.
