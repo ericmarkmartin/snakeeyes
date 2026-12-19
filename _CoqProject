@@ -6583,6 +6583,16 @@ implementations/cpython/ProbeOwnership.v
 implementations/cpython/ProbeWP.v
 implementations/cpython/ProbeAgreement.v
 implementations/cpython/ProbeRefinement.v
+implementations/cpython/BoundGuard.v
+implementations/cpython/BoundSlot.v
+implementations/cpython/BoundRecursion.v
+implementations/cpython/PackedCallFrame.v
+implementations/cpython/PackedCallError.v
+implementations/cpython/PackedCallRead.v
+implementations/cpython/PackedCall.v
+implementations/cpython/PackedCallLoan.v
+implementations/cpython/PackedBindings.v
+implementations/cpython/PackedClients.v
 implementations/cpython/DictCountCode.v
 implementations/cpython/DictCount.v
 implementations/cpython/ExactCounts.v
