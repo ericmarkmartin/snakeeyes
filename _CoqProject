@@ -369,7 +369,9 @@ theories/Runtime/DecimalSyntax.v
 theories/Runtime/DefaultOutput.v
 theories/Runtime/DeliveryLocal.v
 theories/Runtime/DeliveryMixed.v
+theories/Runtime/DeliveryProgress.v
 theories/Runtime/DeliveryRuns.v
+theories/Runtime/DeliverySteps.v
 theories/Runtime/DescriptorDefs.v
 theories/Runtime/DescriptorStorage.v
 theories/Runtime/Descriptors.v
@@ -2875,6 +2877,9 @@ theories/Palladium/ProjectionRoots.v
 theories/Palladium/ProjectionRuns.v
 theories/Palladium/ProjectionSweep.v
 theories/Palladium/PublicBinding.v
+theories/Palladium/PublicationEquivalence.v
+theories/Palladium/PublicationReverse.v
+theories/Palladium/PublicationSafety.v
 theories/Palladium/QueryTransfer.v
 theories/Palladium/RaiseProgram.v
 theories/Palladium/RaiseProof.v
@@ -3008,6 +3013,7 @@ theories/Palladium/Sequences.v
 theories/Palladium/SequentialAgreement.v
 theories/Palladium/SequentialEmbedding.v
 theories/Palladium/SequentialFollow.v
+theories/Palladium/SequentialInvariant.v
 theories/Palladium/SequentialRetry.v
 theories/Palladium/SequentialRetryRuns.v
 theories/Palladium/SequentialRuns.v
