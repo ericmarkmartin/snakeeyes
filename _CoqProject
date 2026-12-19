@@ -158,6 +158,7 @@ theories/Runtime/ArgsFinalizer.v
 theories/Runtime/ArgumentAliases.v
 theories/Runtime/ArgumentBoundary.v
 theories/Runtime/ArgumentChoice.v
+theories/Runtime/ArgumentDisposal.v
 theories/Runtime/ArgumentExample.v
 theories/Runtime/ArgumentOrder.v
 theories/Runtime/ArgumentSlots.v
@@ -993,6 +994,7 @@ theories/Iris/Argument.v
 theories/Iris/ArgumentAliases.v
 theories/Iris/ArgumentBorrow.v
 theories/Iris/ArgumentCursor.v
+theories/Iris/ArgumentDisposal.v
 theories/Iris/ArgumentExample.v
 theories/Iris/ArgumentHold.v
 theories/Iris/ArgumentList.v
@@ -1804,6 +1806,7 @@ theories/Iris/RegisteredRemoval.v
 theories/Iris/RegisteredReply.v
 theories/Iris/RegisteredRequired.v
 theories/Iris/RegisteredResult.v
+theories/Iris/RegisteredRetire.v
 theories/Iris/RegisteredRetry.v
 theories/Iris/RegisteredRoots.v
 theories/Iris/RegisteredStart.v
@@ -3560,6 +3563,7 @@ theories/CAPI/WideText.v
 theories/CAPI/WithTemporary.v
 examples/argument_swap/Code.v
 examples/argument_swap/Counted.v
+examples/argument_swap/Disposed.v
 examples/argument_swap/Proof.v
 examples/ascii_conversion/Code.v
 examples/ascii_conversion/Proof.v

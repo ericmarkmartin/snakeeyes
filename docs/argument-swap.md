@@ -85,3 +85,22 @@ preserves the installed value. The last decrement must discharge the
 specified cleanup with the appropriate live roots. The abstract run
 realizes those steps by Iris updates. The Caesium result is conditional
 on the corresponding physical service proofs.
+
+## Immediate disposal
+
+A physical count table can require removal of the payload by the time
+the explicit decrement returns. [The immediate
+variant](../theories/Runtime/ArgumentDisposal.v) tests for incoming edges,
+ordinary roots and the pending indicator **after** the callback. Publishing
+the payload during the callback would block this rule. Here the check
+succeeds for both orders, so [the counted retirement
+rule](../theories/Iris/RegisteredRetire.v) deletes its live record.
+The [new realization](../theories/Iris/ArgumentDisposal.v) proves that
+the late getter works on that smaller graph. Giving back the answer
+restores the caller multiset without an intervening sweep.
+
+The [corresponding C theorem](../examples/argument_swap/Disposed.v)
+uses the same setter and getter obligations. The drop service now returns
+both retirement facts. An implementation using ordinary mortal counts
+can supply this service after the last release. The theorem does not
+force an immortal object or a resurrected one down that path.
