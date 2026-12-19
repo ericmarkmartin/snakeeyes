@@ -20,6 +20,10 @@ and reads the result in the object header after they return.
 installs the public wrapper and internal dispatcher. When the stack
 fits, this program has the same reachable results and exceptions as
 the caller with Python callbacks throughout.
+[The slot lookup proof](docs/interop.md#reading-the-slot-on-the-mixed-stack)
+uses the receiver's actual class flags and instance bytes to route
+a C call back into a Python attribute read. It covers a disabled
+feature, a null slot and a populated slot.
 [The exception reader](docs/interop.md#reading-the-pending-exception-in-c)
 follows the current thread to the exception and its class, preserving
 the distinction between these two identities across nested returns.
@@ -36,7 +40,9 @@ returns a new root, even if it returns the original argument.
 track which exception a bare `raise` sees during cleanup.
 After [a C setter clears an exception's context](docs/compiled-callbacks.md#clearing-the-stored-context),
 the caller can still use the original exception through a reference
-returned by the getter. The [counted proof](docs/exception-fields.md#holding-the-getter-result-across-a-clear)
+returned by the getter. [Two C clients](docs/argument-swap.md) show
+how moving a getter across a release can change which tuple the caller
+receives. The [counted proof](docs/exception-fields.md#holding-the-getter-result-across-a-clear)
 accounts for both drops. In [CPython's implementation](docs/cpython-exception-fields.md#a-nested-clear-with-a-suspended-exception),
 saving the pending exception can keep the same object alive until
 the caller restores it.

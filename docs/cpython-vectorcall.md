@@ -42,8 +42,11 @@ outside that theorem.
 
 The [mixed execution proof](interop.md#suspending-inside-the-vectorcall-dispatcher)
 runs the generated dispatcher inside a nested Python and C call chain.
-The mixed program uses contracts for slot lookup and result checking.
-It can install the generated count helper or use its contract.
+The [reader example](interop.md#reading-the-slot-on-the-mixed-stack)
+runs the generated slot lookup, including the copy from the instance,
+and checks consistent replies through an import. The arbitrary-depth
+chain imports slot lookup and can install the generated count helper,
+result checker, TLS lookup and exception readers.
 
 ### A count helper with a live caller
 

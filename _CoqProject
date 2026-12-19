@@ -6541,6 +6541,14 @@ implementations/cpython/VectorImage.v
 implementations/cpython/VectorProbe.v
 implementations/cpython/VectorProbeInstance.v
 implementations/cpython/ProbeBinding.v
+implementations/cpython/ProbeRelay.v
+implementations/cpython/ProbeProgram.v
 implementations/cpython/VectorProbePath.v
 implementations/cpython/VectorProbeWitness.v
+implementations/cpython/ProbeReplay.v
+implementations/cpython/ProbeExecution.v
+implementations/cpython/ProbeOwnership.v
+implementations/cpython/ProbeWP.v
+implementations/cpython/ProbeAgreement.v
+implementations/cpython/ProbeRefinement.v
 implementations/cpython/DictCountCode.v

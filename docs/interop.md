@@ -663,12 +663,71 @@ can receive the actual pointer and that the argument bytes remain
 readable after this write. [DispatchReserve.v](../implementations/cpython/DispatchReserve.v)
 uses the stronger rule only on the direct path.
 
-The [import contracts](../implementations/cpython/VectorServices.v)
-supply the current slot. The first configuration also imports the
-checker on consistent replies and the mask operation on zero.
+The first configuration uses [import contracts](../implementations/cpython/VectorServices.v)
+for the current slot, the checker on consistent replies and the
+mask operation on zero.
 The two external call sites request an object call on the shared
 stack. The [separate component proofs](cpython-vectorcall.md)
 cover the field reads and checks with their physical resources.
+
+#### Reading the slot on the mixed stack
+
+Consider a Python caller that evaluates `return relay(reader)`.
+The generated C method `client_relay` calls `PyObject_CallNoArgs`.
+The reader is a Palladium frame for `return obj.field`. It changes
+a class attribute, then returns the original name object or raises
+the original exception. The caller has to account for the change
+even when the lookup fails.
+
+[ProbeProgram.v](../implementations/cpython/ProbeProgram.v)
+uses one stack for the caller, the relay, CPython's public wrapper,
+its dispatcher and the reader. The generated
+`_PyVectorcall_FunctionInline` determines the route in that execution.
+The [three memory images](../implementations/cpython/VectorProbeInstance.v)
+exercise different reads.
+
+| Class flags and instance | What the lookup reads | How it invokes the reader |
+| --- | --- | --- |
+| Vectorcall disabled | Class pointer and flags only | Fallback |
+| Vectorcall enabled, null slot | Also the offset and eight bytes of the instance | Fallback |
+| Vectorcall enabled, populated slot | The same fields with a function pointer at offset 48 | Direct |
+
+The first instance ends immediately after its class pointer and
+its class has poison in the offset field. The enabled instances use
+the [byte-copy model](cpython-vectorcall.md#a-library-model-for-the-copy)
+to copy the slot. [VectorProbe.v](../implementations/cpython/VectorProbe.v)
+lends the relevant bytes from the original heap, including their
+pointer provenance. It proves lookup is safe under arbitrary legal
+stack allocations. The [dispatcher rule](../implementations/cpython/DispatchLink.v)
+requires this evidence only for the current receiver.
+
+[ProbeReplay.v](../implementations/cpython/ProbeReplay.v) reuses
+the finite lookup path under twelve words of suspended C frames.
+The lookup retires eight temporary allocations on the disabled path
+and twelve when it copies a slot. The fallback then runs the generated
+count mask. All three routes preserve the new allocation records
+when the dispatcher resumes.
+
+[ReturnAttributeWP.v](../theories/Palladium/ReturnAttributeWP.v)
+checks that the reader lowers to two loads and an attribute lookup.
+[ProbeOwnership.v](../implementations/cpython/ProbeOwnership.v) releases
+the temporary operands and retains a separate root for the result.
+In particular the returned identity 6 aliases the name in the code
+table. On error the pending exception holds identity 7. Both paths
+keep the caller's original loans and the displaced descriptor live.
+
+[ProbeAgreement.v](../implementations/cpython/ProbeAgreement.v)
+proves safety and a completed execution for every combination of
+route and outcome. [ProbeRefinement.v](../implementations/cpython/ProbeRefinement.v)
+transfers a client postcondition from the abstract stack. It also
+proves equality of reachable results and final hook worlds with
+the original relay that imports `PyObject_CallNoArgs`.
+
+This configuration supplies the thread pointer and checks consistent
+replies through imports. The direct function and fallback are the two
+services that request the actual Python frame on the shared stack.
+The deeper examples below install additional C helpers and allow
+the route to depend on the current world.
 
 #### Choosing a route at each nested call
 
