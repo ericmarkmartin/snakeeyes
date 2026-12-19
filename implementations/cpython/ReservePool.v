@@ -1,5 +1,5 @@
 From caesium Require Import proofmode.
-From SnakeEyes.CPython Require Import Fields SizeDispatch ReferenceCode Increment CFunctionHeap
+From SnakeEyes.CPython Require Import Fields SizeDispatch ObjectTypeShare ReferenceCode Increment CFunctionHeap
   GCReference GCInterpreter GCTrackFrame GCTrack GCLinkFields NoMemoryGuard NoMemory
   ReserveFields ReserveState ReserveCells ReserveSingleton ReservePop.
 
@@ -55,11 +55,7 @@ Section Pool.
 
   Lemma share_error_type p cls :
     object_type p cls -∗ object_type p cls ∗ object_type p cls.
-  Proof.
-    iIntros "(#Hb & %Hlayout & Hptr)".
-    iDestruct "Hptr" as (q) "[Hleft Hright]".
-    iSplitL "Hleft"; iFrame "Hb"; iSplit; try done; iExists (q/2)%Qp; done.
-  Qed.
+  Proof. apply share_object_type. Qed.
 
   Definition reuse_code e c d inc init : iProp Σ :=
     (reserve_entries e c d ∗ reuse_entries d init ∗

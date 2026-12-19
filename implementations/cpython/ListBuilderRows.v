@@ -3,7 +3,7 @@ From iris.base_logic.lib Require Import ghost_map.
 From caesium Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Memory Indexed Construction SequenceStorage.
 From SnakeEyes.Iris Require Import Ownership SequenceStorage.
-From SnakeEyes.CPython Require Import SizeDispatch ListRows ListRuntime ReservePool.
+From SnakeEyes.CPython Require Import SizeDispatch ObjectTypeShare ListRows ListRuntime ReservePool.
 
 Local Open Scope Z_scope.
 
@@ -73,10 +73,7 @@ Section TypeField.
 
   Lemma builder_type_split p t :
     object_type p t -∗ object_type p t ∗ object_type p t.
-  Proof.
-    iIntros "(#Hp & %Hl & Ht)". iDestruct "Ht" as (q) "[H1 H2]".
-    iSplitL "H1"; iFrame "Hp"; iSplit; try done; iExists (q / 2)%Qp; done.
-  Qed.
+  Proof. apply share_object_type. Qed.
 
   Lemma builder_type_agree p t u :
     object_type p t -∗ object_type p u -∗ ⌜t = u⌝.
