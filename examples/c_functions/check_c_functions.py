@@ -2193,3 +2193,182 @@ for field_name in ("field", "target", "invalid"):
         for getter_error in (None, MissingField(), ValueError()):
             check_eager_read(lookup_default, field_name, getter_error)
 check_eager_read(True, "target", None, rebound=True)
+
+
+def watch_read(test, x, keep, first, visit):
+    # The third local is intentionally unread. It can keep a
+    # descriptor alive while the second operand is evaluated.
+    return first(test(x, "field"), visit(x.field))
+
+
+def check_watch_read(test, pinned, *, presence=None):
+    if presence is None:
+        presence = test is hasattr
+    events = []
+    before, after = object(), object()
+
+    class Slot:
+        def __get__(self, receiver, owner):
+            assert self is old() and receiver is x and owner is Subject
+            events.append("read")
+            owner.field = after
+            return self
+
+        def __set__(self, receiver, value):
+            raise AssertionError("the receiver's instance field is shadowed")
+
+        def __del__(self):
+            events.append("release")
+            x.field = after
+
+    class Subject:
+        field = Slot()
+
+    def visit(value):
+        events.append("visit")
+        assert value is (after if immediate else before)
+        return echo_fn(value)
+
+    def first(left, right):
+        assert right is (after if immediate else before)
+        assert left is (True if presence else old())
+        events.append("first")
+        return left
+
+    x = Subject()
+    vars(x)["field"] = before
+    old = weakref.ref(vars(Subject)["field"])
+    immediate = presence and not pinned
+    result = watch_read(test, x, old() if pinned else x, first, visit)
+    if presence:
+        assert result is True and old() is None
+    else:
+        assert result is old() and vars(x)["field"] is before
+        del result
+
+    assert old() is None and vars(x)["field"] is after
+    if immediate:
+        assert events == ["read", "release", "visit", "first"]
+    else:
+        assert events == ["read", "visit", "first", "release"]
+
+
+for lookup_operation in (getattr, hasattr):
+    for keep_alive in (True, False):
+        check_watch_read(lookup_operation, keep_alive)
+
+if len(sys.argv) > 5:
+    # PairFrame.use forwards the original loans in a new order. A
+    # value named 'test' is not necessarily the builtin, and the
+    # checked C path requires evidence of a string name.
+    has_checked = c.PyDLL(sys.argv[4]).client_has_attr_checked
+    has_checked.argtypes, has_checked.restype = [obj, obj], c.c_int
+    get_bool = c.PyDLL(sys.argv[5]).client_constant
+    get_bool.argtypes, get_bool.restype = [c.c_uint], obj
+    choices = []
+
+    def guarded(test, x, name):
+        if test is hasattr and type(name) is str:
+            choices.append("checked")
+            status = has_checked(x, name)
+            assert status in (0, 1)
+            choices.append("box")
+            return get_bool(2 if status else 1)
+        choices.append("ordinary")
+        return test(x, name)
+
+    def use(name, test, keep, x):
+        return guarded(test, x, name)
+
+    bad_field = RuntimeError("getter failed")
+
+    class PairInput:
+        @property
+        def present(self):
+            return self
+
+        @property
+        def broken(self):
+            raise bad_field
+
+    receiver = PairInput()
+    assert use("present", hasattr, receiver, receiver) is True
+    assert use("absent", hasattr, receiver, receiver) is False
+    assert use("present", getattr, receiver, receiver) is receiver
+    assert choices == ["checked", "box", "checked", "box", "ordinary"]
+    choices.clear()
+    try:
+        use("broken", hasattr, receiver, receiver)
+    except RuntimeError as error:
+        assert error is bad_field
+    else:
+        raise AssertionError("checked lookup hid the getter error")
+    assert choices == ["checked"]
+    try:
+        use(receiver, hasattr, receiver, receiver)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("a non-string bypassed the ordinary call")
+    assert choices == ["checked", "ordinary"]
+
+    def checked_presence(x, name):
+        return guarded(hasattr, x, name)
+
+    for keep_alive in (True, False):
+        choices.clear()
+        check_watch_read(checked_presence, keep_alive, presence=True)
+        assert choices == ["checked", "box"]
+
+
+def check_failed_read(test, failure):
+    """A matching failure permits later operands after the class update."""
+    events = []
+    old_value, new_value = object(), object()
+
+    class Slot:
+        def __get__(self, receiver, owner):
+            assert receiver is x and owner is Subject
+            events.append("getter")
+            owner.field = new_value
+            raise failure
+
+        def __set__(self, receiver, value):
+            raise AssertionError("instance value must stay shadowed")
+
+    class Subject:
+        field = Slot()
+
+    def visit(value):
+        assert value is old_value
+        events.append("visit")
+        return echo_fn(value)
+
+    def first(left, right):
+        assert left is False and right is old_value
+        events.append("first")
+        return left
+
+    x = Subject()
+    vars(x)["field"] = old_value
+    keep = vars(Subject)["field"]
+    if isinstance(failure, AttributeError):
+        assert watch_read(test, x, keep, first, visit) is False
+        assert events == ["getter", "visit", "first"]
+    else:
+        try:
+            watch_read(test, x, keep, first, visit)
+        except RuntimeError as caught:
+            assert caught is failure
+        else:
+            raise AssertionError("expected the descriptor's original exception")
+        assert events == ["getter"]
+    assert Subject.field is new_value and x.field is old_value
+
+
+for error_kind in (AttributeError, RuntimeError):
+    check_failed_read(hasattr, error_kind("field"))
+    if len(sys.argv) > 5:
+        choices.clear()
+        check_failed_read(checked_presence, error_kind("field"))
+        assert choices == (["checked", "box"] if error_kind is AttributeError else ["checked"])

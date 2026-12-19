@@ -180,6 +180,14 @@ from the initialized machine. Its postcondition preserves the
 [public graph guarantees](../theories/Palladium/EagerSafety.v)
 and determines the log even when the outer call raises.
 
+[EagerOptimized.v](../examples/c_functions/EagerOptimized.v)
+transfers the generated proof to the
+[three-argument shortcut](palladium.md#choosing-the-optional-lookup-after-the-default-runs).
+When both saved callables are `getattr`, `generated_fields_exact`
+compares two slot operations with the mixed stack. Its name
+premise applies only to worlds reached after the first call
+succeeds. If that call raises, the outer filter does not run.
+
 ## Reinstalling a getter
 
 [The two-call block](palladium.md#a-getter-changes-the-next-call)

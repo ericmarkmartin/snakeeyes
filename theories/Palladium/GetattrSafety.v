@@ -20,12 +20,14 @@ Definition attr_safe entry inputs ops w answer :=
 
 (* Object 10 retains the running code and its co_names tuple. The
    caller also keeps one root per input slot and code-table entry. *)
-Lemma attr_graph_safe entry inputs ops w answer :
+Lemma attr_graph_post entry inputs ops w post :
   Forall (live (binding_heap w)) (input_roots target_table inputs) ->
   (∀ γ, expression_typed entry target_table inputs γ binding_heap
-    (private_roots (global_extra (Σ := attr_resources) γ)) (attr_result answer)
+    (private_roots (global_extra (Σ := attr_resources) γ)) post
     [] ops w) ->
-  attr_safe entry inputs ops w answer.
+  adequate (Λ:=expression_machine entry target_table inputs) NotStuck
+    (Evaluating [] ops) (w,None)
+    (expression_exit target_table binding_heap post inputs).
 Proof.
   intros Hlive Htyped. apply (expression_safe _ _ _ _ attr_resources).
   iMod (bootstrap_graph (binding_heap w)
@@ -41,6 +43,14 @@ Proof.
     by rewrite /global_extra /frame_facts; iFrame.
   - iPureIntro. apply Htyped.
 Qed.
+
+Lemma attr_graph_safe entry inputs ops w answer :
+  Forall (live (binding_heap w)) (input_roots target_table inputs) ->
+  (∀ γ, expression_typed entry target_table inputs γ binding_heap
+    (private_roots (global_extra (Σ := attr_resources) γ)) (attr_result answer)
+    [] ops w) ->
+  attr_safe entry inputs ops w answer.
+Proof. apply (attr_graph_post entry inputs ops w (attr_result answer)). Qed.
 
 (* A terminating run exists by AttrCaller.executed. Safety covers
    every runtime outcome and the aliasing of the input and result,

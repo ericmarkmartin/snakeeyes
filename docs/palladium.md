@@ -17,6 +17,7 @@ sequence storage, length and truth contracts as other SnakeEyes bindings.
 | Reuse or discard local slots safely | [When a temporary can be dropped](#when-a-temporary-can-be-dropped) and [the generated C proof](compiled-callbacks.md#reusing-a-slot-while-an-exception-is-active) |
 | Lower a nested expression into named temporaries | [Generating a block from an expression](#generating-a-block-from-an-expression) |
 | Check a scalar or object argument before a call | [Checking scalar and object operands](#checking-scalar-and-object-operands) |
+| Compare `hasattr` and `getattr` when a getter removes itself | [An unread argument keeps a descriptor alive](#when-an-unread-argument-keeps-a-descriptor-alive) |
 | Follow roots through `f(obj.field, obj.field)` | [Owning expression results](#owning-expression-results) |
 | Retain the first argument while evaluating the second | [An object on the operand stack](#an-object-on-the-operand-stack) and [the generated C execution](compiled-callbacks.md#holding-an-earlier-argument) |
 | Keep earlier results live when a later call raises | [Planning calls from a lexical block](#planning-calls-from-a-lexical-block) and [the generated C proof](compiled-callbacks.md#checking-the-source-caller) |
@@ -1938,6 +1939,58 @@ The [native test](../examples/c_functions/check_c_functions.py)
 checks callback order, identity, a subclass of `AttributeError`,
 `ValueError`, a non-string name and the unbound getter case.
 
+### Choosing the optional lookup after the default runs
+
+[GetattrOptional.v](../theories/Palladium/GetattrOptional.v)
+extends the pair shortcut to three arguments. It inspects the saved
+callable, name and receiver in the world left by evaluation of the
+default. It keeps ordinary dispatch if the callable or key lacks
+the required evidence. The operation can have two implementations.
+
+* A direct probe returns an object, reports absence, or propagates
+  a final exception. Absence returns the caller's default.
+* A slot lookup can raise a matching error. The implementation
+  clears the pending error and returns the default in the world
+  left by cleanup.
+
+`after_success` requires proof of the callee and name only after
+a successful prefix. [EagerOptional.v](../theories/Palladium/EagerOptional.v)
+uses it to reduce both nested `getattr` calls to slot operations
+when both callable arguments identify the builtin. Only the
+second lookup uses an exception filter. [The ownership proof](../theories/Palladium/GetattrOptionalSafety.v)
+retains the original argument roots and pending indicator.
+
+Sometimes even the runtime relations used by two implementations
+agree only when reached from a particular caller.
+[AtEntry.compatible](../theories/Palladium/ExpressionAgreement.v)
+compares each instruction on the current stack and world and
+requires the same comparison after every successful outcome.
+An exception skips the remaining instructions. The proof transfers
+semantic typing, frame execution and safety, with the same step
+counts and intermediate worlds by [sequential agreement](../theories/Palladium/SequentialAgreement.v).
+
+Consider the [optional probe example](../theories/Palladium/GetattrProbe.v)
+with `return target(x, key, make_default())`. Initially `target`
+is `getattr` and only a slot lookup is available. In `changed_global`,
+evaluating the default returns `x` and rebinds `target`. In this
+new state, a direct probe can report absence without raising.
+The [checked caller](../theories/Palladium/GetattrProbeSafety.v)
+then returns `x` and leaves the new binding in place. A shortcut
+that chose the slot at entry also returns `x`, but clearing the
+error reinstalls the old global. This example uses an abstract
+cleanup callback to show why an unchanged return identity alone
+does not justify the shortcut.
+
+Both profiles have safety proofs from initialized graphs.
+[ExpressionFilter.v](../theories/Palladium/ExpressionFilter.v)
+derives progress and ownership for a lookup with an evaluated
+default from the original lookup contract and a pending-error
+release contract. The [slot-only proof](../theories/Palladium/GetattrRebind.v)
+moves the error into the pending indicator, releases that root
+and restores the old global while the frame still holds its
+arguments. Each permitted cleanup outcome must support copying
+the saved default into a separate result root.
+
 ### Reusing a proof inside another call
 
 ```python
@@ -1983,6 +2036,204 @@ operands. A pending exception skips the continuation.
 [GetattrNestedSafety.v](../theories/Palladium/GetattrNestedSafety.v)
 applies the existing two-argument proof at both sites, with different
 saved operands, and proves safety from the initialized graph.
+
+### When an unread argument keeps a descriptor alive
+
+```python
+def watch_read(test, x, keep, first, visit):
+    return first(test(x, "field"), visit(x.field))
+```
+
+The [lowered caller](../theories/Palladium/PresenceProgram.v) never
+reads `keep`. Still, it matters whether the caller passed `x` or the
+descriptor as that argument. The getter removes itself from the class
+and returns itself. A subsequent read now reaches the instance field.
+The descriptor's finalizer overwrites that field.
+
+| Saved callable | `keep` | Result | What `visit` sees |
+| --- | --- | --- | --- |
+| `getattr` | Either | Descriptor | Original field |
+| `hasattr` | Descriptor | `True` | Original field |
+| `hasattr` | `x` | `True` | Field written by the finalizer |
+
+The [presence operation](../theories/Runtime/BuiltinHasattr.v)
+discards a successful lookup result before producing a boolean.
+A lookup miss gives `False`. Other errors propagate. In the last
+row the discard releases the descriptor's last root. In the first
+row the result itself protects the descriptor while `visit` runs.
+
+[PresenceRoots.v](../theories/Palladium/PresenceRoots.v) checks
+the last-owner prediction against every root in the model, including
+the names table, current operands and all arguments. The proof assumes
+immediate finalization at the last root and a finalizer with the specific
+field update above. [The safety theorem](../theories/Palladium/PresenceSafety.v)
+proves which identities still survive collection when the frame returns
+and its input loans belong to the caller again. `cannot_ignore_alias`
+rejects the release path with a live argument alias even when the caller
+requires no particular result. It uses a general [argument liveness
+lemma](../theories/Palladium/ExpressionLoans.v) for both return and raise.
+
+[The native test](../examples/c_functions/check_c_functions.py)
+checks release ordering with a weak reference. An argument can keep
+the descriptor alive until the frame returns. A returned descriptor
+then lasts until the caller drops that result. Other implementations
+can use different finalization schedules.
+
+### Forwarding local operands to a guarded native call
+
+```python
+def use(name, test, keep, x):
+    return test(x, name)
+```
+
+[PairFrame.v](../theories/Palladium/PairFrame.v) checks the argument
+count and lowers the call to three local loads in the order 1, 3, 0.
+[PositionalLoans.v](../theories/Palladium/PositionalLoans.v) justifies
+forwarding those caller loans directly. For an arbitrary number of
+arguments, the rule needs as many occurrences of each identity as
+the call uses, including the callable. Distinct local names suffice
+even if their contents alias. A single `x` loan generally cannot
+supply both arguments in `f(x, x)`. Unused arguments and the code
+identity stay rooted throughout the call.
+
+[GuardedPair.v](../theories/Palladium/GuardedPair.v) requires the
+saved callable to be identified at invocation and the name to have
+a known string payload. A cached decision requires proof that it
+still agrees with the current world. For `hasattr`,
+[PresenceClients.v](../examples/c_functions/PresenceClients.v)
+composes two generated C wrappers using the [Iris contract](../theories/Iris/BuiltinHasattr.v).
+The checked lookup returns a scalar status. Only a successful
+status calls `client_constant` to acquire a new reference to `True`
+or `False`. A nonmatching exception stays pending.
+
+[PresenceInstall.execute](../examples/c_functions/PresenceInstall.v)
+ties that call contract to the checked frame's result and final world.
+[PresenceCall.v](../examples/c_functions/PresenceCall.v) applies it
+to a hit, a miss, a non-string name and a rebound callable. The last
+two use the general interpreter. These are proofs at the binding
+interface. They assume the C API contracts, handle loans, and a
+fallback implementation for the remaining calls. They do not install
+this dispatch as a physical native participant on the mixed stack.
+The [native checker](../examples/c_functions/check_c_functions.py)
+also runs the two wrappers together when passed the lookup and
+constants libraries after the fields library.
+
+The [counted implementation](../examples/c_functions/PresenceBound.v)
+discharges both C service contracts under narrower assumptions.
+[Presence.v](../implementations/cpython/Presence.v) executes
+`PyObject_HasAttrWithError` or `PyMapping_HasKeyWithError` from
+the pinned interpreter. The saved status survives `Py_XDECREF`,
+including the call to a finalizer on the last mortal release.
+[PresencePhysical.v](../examples/c_functions/PresencePhysical.v)
+relates that release to the graph. The reusable profile requires
+that the release relation also permit an unchanged world when a
+reference survives.
+
+[PresenceConstant.v](../examples/c_functions/PresenceConstant.v)
+uses the actual `Py_GetConstant` table read for IDs 1 and 2. The
+saturated physical count lets the result acquire its own logical
+root without changing the header. The caller still supplies the
+initialized table and count resources, the optional lookup, the
+last-owner callback and the general interpreter on guard misses.
+`retained_frame` specializes this proof to the descriptor example
+with `keep` protecting the descriptor.
+
+### Running the presence check inside an expression
+
+In `first(test(x, "field"), visit(x.field))`, the call to
+`test` finishes before the second lookup. For `test = hasattr`,
+[PresenceContinuation.evaluate](../examples/c_functions/PresenceContinuation.v)
+proves the two outcomes below with the checked C wrappers. Both calls
+produce the same `True` singleton.
+
+| Unread local | Descriptor count returned by the getter | What `visit` observes |
+| --- | --- | --- |
+| `keep = x` | 1 | The finalizer's replacement, object 11 |
+| `keep = descriptor` | 2 | The original instance value, object 13 |
+
+[ServiceSite.v](../theories/Palladium/ServiceSite.v) splits a typed
+expression at a single instruction. The prefix supplies the operand
+roots, including the saved `first`. The service must return those
+roots and a separate result or pending exception in its updated
+world. On success the suffix consumes the result. On failure it
+never starts and the pending exception stays rooted.
+
+[PresenceRootCount.v](../examples/c_functions/PresenceRootCount.v)
+counts the descriptor occurrences after the getter replaces its class
+entry. This profile requires the getter to expose a physical header
+with exactly that count. [PresenceLast.v](../examples/c_functions/PresenceLast.v)
+follows the nullable decrement into the deallocator only at zero.
+The caller supplies the getter and the last-owner deallocator contract.
+[PresenceLiteral.v](../examples/c_functions/PresenceLiteral.v)
+checks the address read from the constant table and acquires the
+logical result. [PresenceResume.v](../theories/Palladium/PresenceResume.v)
+then recovers the original expression trace with its saved arguments.
+The proof returns the physical resources at the service boundary.
+It uses Palladium's abstract semantics for the later lookup,
+`visit` and `first`.
+
+#### When the getter mutates the class and raises
+
+[PresenceFailure.v](../theories/Palladium/PresenceFailure.v)
+uses the same caller with `keep` protecting the descriptor. The
+getter replaces its own class entry and raises. In both cases
+the checked C lookup writes a null output pointer and leaves
+the class mutation in place.
+
+* For `AttributeError`, the matching exception loses its pending
+  root. The service reads the `False` singleton from the table.
+  Now `visit` sees the original instance field and `first`
+  returns `False`.
+* For a different exception, the original exception remains
+  pending. Neither later call runs. This path needs no entry
+  for the constant getter and no initialized constant table.
+
+[PresenceFaultRoots.v](../theories/Palladium/PresenceFaultRoots.v)
+tracks the exception before and after filtering.
+[PresenceFaultSafety.v](../theories/Palladium/PresenceFaultSafety.v)
+proves safety from the initial graph. The
+[generated-client proof](../examples/c_functions/PresenceFaultClient.v)
+checks the null-tolerant decrement without assuming a decrement
+service for a non-null object. It still takes the optional lookup
+as a premise. [ServiceResume.v](../theories/Palladium/ServiceResume.v)
+extracts a complete abstract continuation from the typing judgment
+and accounts for all temporary roots. This uses the bound on
+straight-line instructions. The native service's own termination
+remains a separate question.
+
+#### Replacing the optional lookup premise with CPython code
+
+[PresenceWalk.found and PresenceWalk.failed](../examples/c_functions/PresenceWalk.v)
+extend both programs through the extracted body of
+`PyObject_GetOptionalAttr`. The proof requires a Unicode name and a
+receiver whose current `tp_getattro` is `PyObject_GenericGetAttr`.
+[OptionalAttrRoute.v](../implementations/cpython/OptionalAttrRoute.v)
+checks the Unicode flag and compares the actual slot pointer.
+It returns both header loans before the descriptor code runs.
+
+[OptionalAttr.v](../implementations/cpython/OptionalAttr.v) calls
+`_PyObject_GenericGetAttrWithDict` with a null dictionary argument
+and `suppress=1`. It stores the result in the output slot and reads it
+back. A hit produces status 1. Only a null result requires
+`PyErr_Occurred`. [PresenceIndicator.v](../examples/c_functions/PresenceIndicator.v)
+follows that call through the thread-local cell, the thread's pending
+exception instance and its type. The result is 0 when the indicator
+is clear and −1 when it still holds an exception. The physical
+instance and Palladium's pending root refer to the same identity in
+the error case.
+
+[PresenceServices.v](../examples/c_functions/PresenceServices.v)
+also derives the [public optional lookup contract](../theories/CAPI/Lookup.v)
+for a profile restricted to generic receivers. This supports both
+`client_optional_attr`, which returns the owned hit, and the checked
+presence service, which discards it. The remaining
+[descriptor walk contract](../implementations/cpython/OptionalAttrApi.v)
+covers the inner lookup, filtering of matching errors, callbacks
+and the corresponding heap and indicator updates. The generator
+checks the member offsets and function types against the pinned
+C headers. It uses a fixed-signature adapter for the invalid-name
+diagnostic, outside the verified Unicode path, and compares the
+compiled object code before and after that adaptation.
 
 ### Reading twice through a suspended caller
 

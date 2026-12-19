@@ -120,7 +120,7 @@
         } ''
           ${pkgs.lib.concatMapStringsSep "\n" checkExample exampleDirs}
           python3 ${./examples/list_pop}/check_list_pop.py ./list_pop.so ./length.so
-          python3 ${./examples/c_functions}/check_c_functions.py ./c_functions.so ./state.so ./fields.so
+          python3 ${./examples/c_functions}/check_c_functions.py ./c_functions.so ./state.so ./fields.so ./lookup.so ./constants.so
           python3 ${./scripts/check-stable-abi.py} ${stableABI} ./*.so
           cd ${./.}
           python3 ${./scripts/coverage.py} --manifest ${stableABI} --require-complete
