@@ -70,6 +70,7 @@ case "$module" in
     unicodeworker|UnicodeWorkerCode.v) module=unicodeworker; files=(unicodeobject.c); target=UnicodeWorkerCode.v ;;
     unicodefrom|UnicodeFromCode.v) module=unicodefrom; files=(unicodeobject.c); target=UnicodeFromCode.v ;;
     tupleslice|TupleSliceCode.v) module=tupleslice; files=(tupleobject.c); target=TupleSliceCode.v ;;
+    tupleput|TuplePutCode.v) module=tupleput; files=(tupleobject.c); target=TuplePutCode.v ;;
     tuplenew|TupleNewCode.v) module=tuplenew; files=(tupleobject.c); target=TupleNewCode.v ;;
     tuplecollect|TupleCollectCode.v) module=tuplecollect; files=(abstract.c listobject.c tupleobject.c); target=TupleCollectCode.v ;;
     listcollect|ListCollectCode.v) module=listcollect; files=(abstract.c listobject.c); target=ListCollectCode.v ;;
@@ -1510,7 +1511,7 @@ _Static_assert(_Generic(&PyErr_Format,
     PyObject *(*)(PyObject *, const char *, ...): 1, default: 0), "PyErr_Format");
 """
 
-if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplefree", "tuplenew", "tupleslice", "prepend", "boundcall"):
+if module in ("type", "indexed", "given", "typemodule", "listslice", "listextend", "tuplecollect", "tuplepool", "tuplefree", "tuplenew", "tupleslice", "tupleput", "prepend", "boundcall"):
     declarations += """
 typedef struct tupleobject {
     unsigned char pad0[24];
@@ -3282,6 +3283,9 @@ def extract(texts):
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline int Py_IS_TYPE",
                        r"static inline Py_ssize_t Py_SIZE"])
         exports = {"tupleobject.c": [r"static PyObject \*\ntupleslice", r"PyObject \*\nPyTuple_GetSlice"]}
+    elif module == "tupleput":
+        inline = [r"static inline void\nPyTuple_SET_ITEM"]
+        exports = {}
     elif module == "tuplenew":
         inline.extend([r"static inline int\nPyType_HasFeature", r"static inline Py_ssize_t Py_SIZE",
                        r"static inline Py_ssize_t Py_REFCNT"])
@@ -3519,6 +3523,7 @@ noops = {
     "tuplefree": [("        ((void)0);\n", 1), ("    ((void) (0));\n", 2)],
     "tuplepool": [("    ((void) (0));\n", 1), ("            ((void)0);\n", 1)],
     "tupleslice": [("    ((void) (0));\n", 2)],
+    "tupleput": [("    ((void) (0));\n", 2), ("((void) (0)), ", 1)],
     "tuplenew": [("    ((void) (0));\n", 2)],
     "tuplecollect": [("    ((void) (0));\n", 2)],
     "listextend": [("    ((void) (0));\n", 7), ("((void) (0)), ", 2)],
@@ -6210,6 +6215,14 @@ CHECK_SLICE(_PyErr_BadInternalCall, void, const char *, int);
 """
     for header in [sources["tupleobject.c"], unit.read_text()]:
         subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+if module == "tupleput":
+    types = """
+_Static_assert(_Generic(&PyTuple_SET_ITEM, void (*)(PyObject *, Py_ssize_t, PyObject *): 1, default: 0),
+               "PyTuple_SET_ITEM");
+"""
+    for header in [sources["tupleobject.c"], unit.read_text()]:
+        subprocess.run(cc + ["-fsyntax-only", "-xc", "-"], input=header + types, text=True, check=True)
+
 if module == "tuplenew":
     types = """
 #define CHECK_TUPLE(fn, ret, ...) _Static_assert(_Generic(&(fn), ret (*)(__VA_ARGS__): 1, default: 0), #fn)

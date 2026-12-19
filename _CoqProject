@@ -6694,3 +6694,4 @@ implementations/cpython/StackUnpackSize.v
 implementations/cpython/StackUnpackGuard.v
 implementations/cpython/StackUnpackAlloc.v
 implementations/cpython/StackUnpackTuple.v
+implementations/cpython/TuplePutCode.v
