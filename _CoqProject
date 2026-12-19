@@ -159,6 +159,7 @@ theories/Runtime/ArgumentAliases.v
 theories/Runtime/ArgumentBoundary.v
 theories/Runtime/ArgumentChoice.v
 theories/Runtime/ArgumentExample.v
+theories/Runtime/ArgumentOrder.v
 theories/Runtime/ArgumentSlots.v
 theories/Runtime/ArgumentStack.v
 theories/Runtime/ArgumentSwap.v
@@ -791,6 +792,7 @@ theories/Runtime/PublishScene.v
 theories/Runtime/PublishTrace.v
 theories/Runtime/QueueSchedule.v
 theories/Runtime/QuietEffect.v
+theories/Runtime/QuietPrefix.v
 theories/Runtime/RadixRoundTrip.v
 theories/Runtime/Raise.v
 theories/Runtime/Recursion.v
@@ -994,7 +996,10 @@ theories/Iris/ArgumentCursor.v
 theories/Iris/ArgumentExample.v
 theories/Iris/ArgumentHold.v
 theories/Iris/ArgumentList.v
+theories/Iris/ArgumentOrder.v
+theories/Iris/ArgumentProtocol.v
 theories/Iris/ArgumentReader.v
+theories/Iris/ArgumentServices.v
 theories/Iris/ArgumentSlots.v
 theories/Iris/ArgumentStack.v
 theories/Iris/ArgumentSwap.v
@@ -1750,6 +1755,7 @@ theories/Iris/PublishedExecution.v
 theories/Iris/QueueSchedule.v
 theories/Iris/Quiet.v
 theories/Iris/QuietEffect.v
+theories/Iris/QuietPrefix.v
 theories/Iris/RadixRoundTrip.v
 theories/Iris/Raise.v
 theories/Iris/Realization.v
@@ -3553,6 +3559,7 @@ theories/CAPI/Weakrefs.v
 theories/CAPI/WideText.v
 theories/CAPI/WithTemporary.v
 examples/argument_swap/Code.v
+examples/argument_swap/Counted.v
 examples/argument_swap/Proof.v
 examples/ascii_conversion/Code.v
 examples/ascii_conversion/Proof.v

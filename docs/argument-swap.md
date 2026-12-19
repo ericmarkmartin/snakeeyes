@@ -49,3 +49,39 @@ proof from the four API calls. `wp_swap` supplies those calls using
 the public [field](exception-fields.md) and release contracts. The
 underlying getter, setter and release procedures are assumptions of
 this theorem.
+
+## Counted realization
+
+[The release scan](../theories/Runtime/QuietPrefix.v) checks detached
+items in cleanup order. For each occurrence it counts the remaining
+suffix, the pending indicator root and the independent roots, and tests
+for incoming graph edges. A duplicate in the suffix protects the current
+item. The last occurrence still requires independent protection to make
+the entire prefix safe for ordinary decrements. The [Iris
+rule](../theories/Iris/QuietPrefix.v) hands a last reference and all
+unprocessed items to the callback protocol. It makes no forecast about
+those remaining items once a callback can change the graph.
+
+In [the checked run](../theories/Runtime/ArgumentOrder.v) the two call
+orders have the same final field and the same finalizer history.
+`observation_exact` proves that the read order still uniquely determines
+the returned object. The [Iris realization](../theories/Iris/ArgumentOrder.v)
+starts from a closed object graph and uses the [four call
+rules](../theories/Iris/ArgumentProtocol.v). At the explicit drop,
+the early client has **two** independent roots for the replacement,
+one for the caller and one for the result. The late client has one.
+The old tuple hands off one or two occurrences of the same payload.
+Only the last one invokes the [reentrant
+setter](../theories/Iris/ArgsFinalizer.v), which loads the owner's
+spare argument tuple and installs it. The final ownership multiset
+contains exactly the starting roots and one result. Returning that
+root permits a sweep that retires the payload.
+
+[The counted client](../examples/argument_swap/Counted.v) uses the same
+[service obligations](../theories/Iris/ArgumentServices.v) with C pointers
+and separate implementation storage. The ordinary counted getter suffices.
+The setter must establish that releasing the held old tuple's field edge
+preserves the installed value. The last decrement must discharge the
+specified cleanup with the appropriate live roots. The abstract run
+realizes those steps by Iris updates. The Caesium result is conditional
+on the corresponding physical service proofs.

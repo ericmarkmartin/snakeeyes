@@ -1,3 +1,4 @@
+From stdpp Require Import gmultiset.
 From iris.base_logic.lib Require Import ghost_var.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Tracing ExceptionFields ContextEdge
@@ -27,54 +28,74 @@ Section Callback.
     iExists (release x err w). iFrame. iPureIntro. by left.
   Qed.
 
-  Lemma nested_set γ η :
-    root γ spare -∗ state γ η seen borrowed None ==∗
-    root γ spare ∗ state γ η assigned borrowed None.
+  Lemma nested_set_at γ η ledger :
+    root γ spare -∗ state γ η seen ledger None ==∗
+    root γ spare ∗ state γ η assigned ledger None.
   Proof.
     iIntros "Hx Hw".
     iPoseProof (ArgsSlot.run_set γ η site fields write (quiet γ η)
-      seen borrowed None spare (commit_args seen spare) with "[] Hx Hw") as "H".
+      seen ledger None spare (commit_args seen spare) with "[] Hx Hw") as "H".
     { iApply quiet_release. }
     iMod (ArgsSlot.realize γ η site fields write (quiet γ η)
       (realize_action _ _ _ _ _ _) (src,spare) _ with "H") as (_) "[$ H]".
     iDestruct "H" as (t Hstep) "Hw". apply nested_exact in Hstep. by subst t.
   Qed.
 
-  Lemma lookup γ η :
-    state γ η seen saved None ==∗ root γ spare ∗ state γ η seen borrowed None.
+  Lemma nested_set γ η :
+    root γ spare -∗ state γ η seen borrowed None ==∗
+    root γ spare ∗ state γ η assigned borrowed None.
+  Proof. apply nested_set_at. Qed.
+
+  Lemma lookup_at γ η ledger :
+    state γ η seen ledger None ==∗ root γ spare ∗ state γ η seen (register ledger (Some spare)) None.
   Proof.
     iIntros "Hw".
     have Hsupport : BaselineSlot.supports site (Some spare) by left.
     iPoseProof (BaselineSlot.run_read site γ η slot (λ _,Some spare)
-      seen saved None Hsupport with "Hw") as "H".
+      seen ledger None Hsupport with "Hw") as "H".
     iMod (BaselineSlot.realize_read _ _ _ _ _ _ _ with "H") as (v) "(-> & $ & $)".
     done.
   Qed.
 
-  (* The getter reference survives the nested setter. The temporary
-     protecting owner.spare and the getter reference are released
-     separately, followed by the payload itself. *)
+  Lemma lookup γ η :
+    state γ η seen saved None ==∗ root γ spare ∗ state γ η seen borrowed None.
+  Proof. apply lookup_at. Qed.
+
+  Section Ledger.
+    Variable base : gmultiset nat.
+    Local Notation ready := (register base (Some payload)).
+    Local Notation observed := (register ready (Some target)).
+
+    (* The getter reference survives the nested setter. The temporary
+       protecting owner.spare and the getter reference are released
+       separately, followed by the payload itself. *)
+    Theorem invoke_at γ η :
+      whole γ η active published ready None -∗ root γ payload ==∗
+        whole γ η final result base None.
+    Proof.
+      iIntros "Hw Hp".
+      iDestruct (RegisteredHeap.focus γ η site slot published ready None with "Hw")
+        as "[Hw Hrest]".
+      iMod (RegisteredContext.read γ η site slot published ready None with "Hw")
+        as "[Hw Hget]".
+      iMod (update γ η site slot published seen observed None None eq_refl with "[] Hw")
+        as "Hw"; first done.
+      iMod (lookup_at with "Hw") as "[Hspare Hw]".
+      iMod (nested_set_at with "Hspare Hw") as "[Hspare Hw]".
+      iMod (update γ η site slot assigned returned observed None (Some spare) eq_refl
+        with "Hspare Hw") as "Hw".
+      iMod (update γ η site slot returned disposed ready None (Some target) eq_refl
+        with "Hget Hw") as "Hw".
+      iMod (update γ η site slot disposed result base None (Some payload) eq_refl
+        with "Hp Hw") as "Hw".
+      iModIntro. iApply (RegisteredHeap.focus γ η site slot result base None). by iFrame.
+    Qed.
+  End Ledger.
+
   Theorem invoke γ η :
     whole γ η active published payload_root None -∗ root γ payload ==∗
       whole_state γ η final result.
-  Proof.
-    iIntros "Hw Hp".
-    iDestruct (RegisteredHeap.focus γ η site slot published payload_root None with "Hw")
-      as "[Hw Hrest]".
-    iMod (RegisteredContext.read γ η site slot published payload_root None with "Hw")
-      as "[Hw Hget]".
-    iMod (update γ η site slot published seen saved None None eq_refl with "[] Hw")
-      as "Hw"; first done.
-    iMod (lookup with "Hw") as "[Hspare Hw]".
-    iMod (nested_set with "Hspare Hw") as "[Hspare Hw]".
-    iMod (update γ η site slot assigned returned saved None (Some spare) eq_refl
-      with "Hspare Hw") as "Hw".
-    iMod (update γ η site slot returned disposed payload_root None (Some target) eq_refl
-      with "Hget Hw") as "Hw".
-    iMod (update γ η site slot disposed result rs None (Some payload) eq_refl
-      with "Hp Hw") as "Hw".
-    iModIntro. iApply (RegisteredHeap.focus γ η site slot result rs None). by iFrame.
-  Qed.
+  Proof. apply (invoke_at rs). Qed.
 
   Definition outcome twice keep :=
     decision twice keep ∧ replace fields Args src (Some target) original None (completion keep) ∧

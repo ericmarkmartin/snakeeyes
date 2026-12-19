@@ -2,9 +2,9 @@ From Stdlib Require Import List.
 From iris.base_logic.lib Require Import ghost_var.
 From iris.proofmode Require Import proofmode.
 From SnakeEyes.Runtime Require Import Objects Tracing ContextEdge CacheProgram RootDrain LastRoot
-  ContextActions ContextCases.
+  ContextActions ContextCases QuietPrefix.
 From SnakeEyes.Iris Require Import Ownership Collection RootList ExtendedCoverage RegisteredHeap.
-Require SnakeEyes.Iris.RegisteredAlias SnakeEyes.Iris.TupleRelease.
+Require SnakeEyes.Iris.RegisteredAlias SnakeEyes.Iris.TupleRelease SnakeEyes.Iris.QuietPrefix.
 From SnakeEyes.Runtime Require Import ArgsFinalizer.
 
 Section Teardown.
@@ -50,15 +50,24 @@ Section Teardown.
     iModIntro. iExists γ,η. iFrame "Hlast H". by rewrite /callers list_roots_cons list_roots_cons; iFrame.
   Qed.
 
+  (* A second getter may already have issued an additional root.
+     The check includes that occurrence throughout the teardown. *)
+  Lemma unpack_in twice ledger γ η :
+    last_root (installed twice) ledger old = true ->
+    whole γ η (installed twice) published (register ledger (Some old)) None -∗
+      root γ old ==∗ whole γ η active published (pinned ledger (rev (items twice))) None ∗
+      retired γ old ∗ list_roots γ (rev (items twice)).
+  Proof.
+    iIntros (Hlast) "Hw Ht".
+    iMod (TupleRelease.transfer_counted γ η (installed twice) published ledger None old
+      _ _ (shape twice) Hlast with "Hw Ht") as "(Hw & $ & $)".
+    by iEval (rewrite empty_slot) in "Hw".
+  Qed.
+
   Lemma unpack twice γ η :
     setup γ η twice -∗ root γ old ==∗
     queue γ η twice ∗ retired γ old ∗ list_roots γ (rev (items twice)).
-  Proof.
-    iIntros "Hw Ht".
-    iMod (TupleRelease.transfer_counted γ η (installed twice) published rs None old
-      _ _ (shape twice) (last twice) with "Hw Ht") as "(Hw & $ & $)".
-    by iEval (rewrite empty_slot) in "Hw".
-  Qed.
+  Proof. apply unpack_in, last. Qed.
 
   (* Only the final occurrence can run the callback. In the two-slot
      case the first decrement gives up its own root and leaves another. *)
@@ -66,21 +75,34 @@ Section Teardown.
     (twice = true -> last_root active payload_root payload = false) ∧
     last_root active rs payload = true.
 
+  Lemma first_payload twice ledger :
+    last_root active ledger payload = true ->
+    first active ledger (rev (items twice)) =
+      Some ((if twice then [payload] else []),payload,[]).
+  Proof.
+    intros Hlast. destruct twice; cbn [items rev app first];
+      rewrite !pin_empty ?pin_cons ?pin_empty ?extra_root Hlast; done.
+  Qed.
+
+  Lemma schedule_in twice ledger γ η :
+    last_root active ledger payload = true ->
+    whole γ η active published (pinned ledger (rev (items twice))) None -∗
+      list_roots γ (rev (items twice)) ==∗
+    whole γ η active published (register ledger (Some payload)) None ∗ root γ payload.
+  Proof.
+    iIntros (Hlast) "Hw Hitems".
+    iMod (QuietPrefix.handoff γ η active published ledger None (rev (items twice))
+      _ _ _ (first_payload twice ledger Hlast) with "Hw Hitems") as "(Hw & $ & _)".
+    by iEval (rewrite pin_empty) in "Hw".
+  Qed.
+
   Lemma schedule twice γ η :
     queue γ η twice -∗ list_roots γ (rev (items twice)) ==∗
     ready γ η ∗ root γ payload ∗
     ⌜guard twice⌝.
   Proof.
-    iIntros "Hw Hitems". iEval (rewrite queued) in "Hw".
-    have Hlast : guard twice by rewrite /guard; destruct once; auto.
-    iFrame (Hlast). destruct twice.
-    - change (rev (items true)) with [payload;payload].
-      iEval (rewrite !list_roots_cons) in "Hitems".
-      iDestruct "Hitems" as "(Hfirst & $ & _)". iDestruct "Hw" as "[$ Hw]".
-      by iApply (RegisteredAlias.release γ active η published payload_root None
-        (Some payload) with "Hw Hfirst").
-    - change (rev (items false)) with [payload].
-      iEval (rewrite list_roots_cons) in "Hitems". iDestruct "Hitems" as "[$ _]". by iFrame.
+    iIntros "Hw Hitems". have Hlast : guard twice by rewrite /guard; destruct once; auto.
+    iFrame (Hlast). by iApply (schedule_in twice rs γ η (proj2 once) with "Hw Hitems").
   Qed.
 
   Theorem prepared twice γ η :
