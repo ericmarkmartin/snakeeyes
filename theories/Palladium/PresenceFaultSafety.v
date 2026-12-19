@@ -42,6 +42,38 @@ Module FaultSafety.
     Local Notation typed why :=
       (expression_typed (fast why) table inputs γ heap policy (post why)).
 
+    (* The same continuation applies after a descriptor or an ordinary
+       tp_getattro slot changed the class and raised. On an unmatched
+       error no evidence about the later field or calls is needed. *)
+    Lemma checked_call why (services : expression_runtime world nat) name :
+      effect_at (call_object services 3 [2;name]) initial (result why) mid ->
+      (why = MissingField -> effect_at (lookup_field services 2 6) mid (Returned 13) mid) ->
+      (why = MissingField -> effect_at (call_object services 8 [13])
+        mid (Returned 13) (final why)) ->
+      (why = MissingField -> effect_at (call_object services 22 [27;13])
+        (final why) (Returned 27) (final why)) ->
+      expression_typed services table inputs γ heap policy (post why)
+        [ObjectValue name; ObjectValue 2; ObjectValue 3; ObjectValue 22]
+        (InvokeObject 2 :: suffix) initial.
+    Proof.
+      intros Htest Hlater Hvisit Hfirst.
+      eapply type_known; [apply (FaultRoots.support_at _ _ why _ Htest)|exact (lift Htest)|].
+      destruct why; last done.
+      eapply type_local with (v := ObjectValue 8); first done.
+      eapply type_local with (v := ObjectValue 2); first done.
+      eapply type_name with (x := 6) (key := read_key); first done.
+      have Hx := lift (Hlater eq_refl).
+      have Hlive : live (heap mid) 13 := current_live Detached [].
+      eapply type_known; [|exact Hx|].
+      { eapply same_graph; [exact Hx|done|done]. }
+      have Hv := lift (Hvisit eq_refl).
+      eapply type_known; [|exact Hv|].
+      { eapply same_graph; [exact Hv|done|exact Hlive]. }
+      have Hf := lift (Hfirst eq_refl).
+      eapply type_known; [|exact Hf|by constructor].
+      eapply same_graph; [exact Hf|done|apply (booleans _ false)].
+    Qed.
+
     Theorem checked why : typed why [] code initial.
     Proof.
       apply (call_typed_iff (api why) _ (Hasattr.same_call _ _ _ _ _ (evidence why))).
@@ -49,23 +81,8 @@ Module FaultSafety.
       eapply type_local with (v := ObjectValue 3); first done.
       eapply type_local with (v := ObjectValue 2); first done.
       eapply type_name with (x := 6) (key := read_key); first done.
-      eapply type_known; [apply FaultRoots.support|exact (lift (test_at why))|].
-      destruct why; last done.
-      eapply type_local with (v := ObjectValue 8); first done.
-      eapply type_local with (v := ObjectValue 2); first done.
-      eapply type_name with (x := 6) (key := read_key); first done.
-      have Hx := lift (later MissingField).
-      have Hlive : live (heap mid) 13 := current_live Detached [].
-      eapply type_known; [|exact Hx|].
-      { eapply same_graph; [exact Hx|done|done]. }
-      have Hvisit : effect_at (invoke MissingField 8 [13])
-          mid (Returned 13) (final MissingField) by done.
-      eapply type_known; [|exact (lift Hvisit)|].
-      { eapply same_graph; [exact (lift Hvisit)|done|exact Hlive]. }
-      have Hfirst : effect_at (invoke MissingField 22 [27;13])
-          (final MissingField) (Returned 27) (final MissingField) by done.
-      eapply type_known; [|exact (lift Hfirst)|by constructor].
-      eapply same_graph; [exact (lift Hfirst)|done|apply (booleans _ false)].
+      eapply (checked_call why (api why) 6 (test_at why));
+        intros ->; [exact (later MissingField)|done|done].
     Qed.
 
     Definition ready why := typed why stack (InvokeObject 2 :: suffix) initial.

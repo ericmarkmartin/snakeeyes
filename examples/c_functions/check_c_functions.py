@@ -2425,3 +2425,57 @@ if len(sys.argv) > 5:
         return get_bool(2 if status else 1)
 
     check_custom_slots(checked_custom)
+
+def check_callable_name(test, failure):
+    """Repeated lookup reflects mutation even when the first call failed."""
+    events = []
+    old, replacement = object(), object()
+
+    class Reader(reader_type(1)):
+        pass
+
+    class Name(str):
+        def __call__(self):
+            events.append("name")
+            assert self is name
+            Reader.field = replacement
+            Reader.__getattribute__ = object.__getattribute__
+            raise failure
+
+    def first(left, right):
+        assert left is False and right is old
+        events.append("first")
+        return left
+
+    def visit(value):
+        assert value is old
+        events.append("visit")
+        return value
+
+    def run(test, x, name, first, visit):
+        return first(test(x, name), visit(x.field))
+
+    name = Name("field")
+    assert name == "field" and type(name) is not str
+    assert Name.__flags__ & (1 << 28) and not Name.__flags__ & (1 << 11)
+    Reader.field = name
+    receiver = Reader()
+    receiver.field = old
+    if isinstance(failure, AttributeError):
+        assert run(test, receiver, name, first, visit) is False
+        assert events == ["name", "visit", "first"]
+    else:
+        try:
+            run(test, receiver, name, first, visit)
+        except RuntimeError as err:
+            assert err is failure
+        else:
+            raise AssertionError("the caller did not propagate its argument failure")
+        assert events == ["name"]
+    assert Reader.field is replacement and receiver.field is old
+
+
+for error_kind in (AttributeError, RuntimeError):
+    check_callable_name(hasattr, error_kind("field"))
+    if len(sys.argv) > 5:
+        check_callable_name(checked_custom, error_kind("field"))

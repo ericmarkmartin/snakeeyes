@@ -2284,6 +2284,46 @@ the output cell holds a pointer even for a null result. Type construction,
 the Python callback's execution and memory loans for runtime services
 remain explicit boundaries of the proof.
 
+#### When the name changes the lookup slot
+
+```python
+def run(test, x, name, first, visit):
+    return first(test(x, name), visit(x.field))
+```
+
+[NameSlot](../theories/Palladium/PresenceReroute.v) checks this caller
+with `test` bound to `hasattr`. The local `name` is a callable
+`str` subclass instance, identity 14. The ordinary string in the
+code's name table is identity 6. Both contain the text `"field"`.
+The first call passes the local to Relay, which calls that exact
+object. Its implementation overwrites the class field, restores
+generic attribute lookup and raises. The example models just the
+initial custom call on this name and the subsequent generic read.
+
+* On `AttributeError`, `test` returns `False` and the next lookup
+  finds the instance's existing field. The caller visits identity 13
+  and returns the same `False` singleton.
+* On `RuntimeError`, the caller transfers the same exception instance
+  and skips the later lookup, `visit` and `first`. Both paths keep
+  the class update.
+
+[NameSafety.safe](../theories/Palladium/PresenceRerouteSafety.v)
+establishes safety from the initial graph. It distinguishes the
+name's argument and operand roots from the literal's root. During
+the callback the class drops its edge to the name and both caller
+roots survive. The [continuation proof](../theories/Palladium/PresenceFaultSafety.v)
+is shared with the earlier descriptor example.
+
+[RerouteClient.evaluate](../examples/c_functions/PresenceRerouteClient.v)
+uses the generated C call chain for `test`. The remaining
+`tp_call` adapter contract specifies this callback's class change
+and raised exception. The physical state in the postcondition is
+the one just after `test`. The Palladium execution accounts for the
+subsequent calls, including the final observation log.
+[Native checks](../examples/c_functions/check_c_functions.py) run
+the same program with ordinary `hasattr` and with the checked C
+client and constant lookup.
+
 ### Reading twice through a suspended caller
 
 ```python

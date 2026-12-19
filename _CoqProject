@@ -2763,6 +2763,8 @@ theories/Palladium/PresenceFaultSafety.v
 theories/Palladium/PresenceGraph.v
 theories/Palladium/PresenceLookup.v
 theories/Palladium/PresenceProgram.v
+theories/Palladium/PresenceReroute.v
+theories/Palladium/PresenceRerouteSafety.v
 theories/Palladium/PresenceResults.v
 theories/Palladium/PresenceResume.v
 theories/Palladium/PresenceRoots.v
@@ -3655,6 +3657,7 @@ examples/c_functions/PresenceName.v
 examples/c_functions/PresencePhysical.v
 examples/c_functions/PresenceRelay.v
 examples/c_functions/PresenceRelayExceptions.v
+examples/c_functions/PresenceRerouteClient.v
 examples/c_functions/PresenceRootCount.v
 examples/c_functions/PresenceServices.v
 examples/c_functions/PresenceWalk.v
