@@ -137,3 +137,36 @@ In both cases the finalizer sees the distinct replacement, installs
 the spare and returns. After the caller gives back all temporaries and
 the result, the original root multiset is restored. The old tuple and
 the payload have both been retired.
+
+## Resurrection and the finalized bit
+
+The [resurrection fixture](../examples/argument_swap/check_argument_swap.py)
+has a finalizer that installs the spare tuple, then stores itself in
+`owner.__context__`. The remaining payload-to-owner edge closes a cycle.
+[The graph](../theories/Runtime/ArgumentRescue.v) records the context
+between two edges to the same spare tuple. The [interior edge
+rules](../theories/Iris/RegisteredEdge.v) move only the selected occurrence.
+
+Two CPython 3.13.15 entry paths expose different values to this same
+finalizer. The fixture observes `gc.is_finalized(self)` inside
+`__del__` and checks the resurrected instance again after return.
+
+| Entry path | Inside the method | After resurrection |
+| --- | --- | --- |
+| Final decrement | False | True |
+| Cyclic collection | True | True |
+
+In `Objects/object.c`, `PyObject_CallFinalizerFromDealloc` supplies
+temporary protection. `PyObject_CallFinalizer` sets the flag after
+`tp_finalize` returns. In `Python/gc.c`, `finalize_garbage` sets the
+flag before the call. A deliberate self-edge selects the latter path
+in the test, with automatic GC suspended until an explicit collection.
+
+[The direct rules](../theories/Runtime/DirectFinalization.v) keep the
+flag clear during the method. A temporary root blocks another direct
+last release. [The Iris proof](../theories/Iris/DirectFinalization.v)
+uses the same registry as the cyclic rules and marks the object only
+on return. These observations concern a GC-capable object with a
+finalizer. The two paths also change when the client sees the spare.
+With a self-edge, both calls return the replacement before the first
+explicit collection.

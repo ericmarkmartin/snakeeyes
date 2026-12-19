@@ -161,6 +161,7 @@ theories/Runtime/ArgumentChoice.v
 theories/Runtime/ArgumentDisposal.v
 theories/Runtime/ArgumentExample.v
 theories/Runtime/ArgumentOrder.v
+theories/Runtime/ArgumentRescue.v
 theories/Runtime/ArgumentRetention.v
 theories/Runtime/ArgumentSlots.v
 theories/Runtime/ArgumentStack.v
@@ -385,6 +386,7 @@ theories/Runtime/Dictionary.v
 theories/Runtime/DictionaryClear.v
 theories/Runtime/DictionaryClearExample.v
 theories/Runtime/DictionaryRefill.v
+theories/Runtime/DirectFinalization.v
 theories/Runtime/DirectImport.v
 theories/Runtime/DirectMethod.v
 theories/Runtime/DiscardThen.v
@@ -1264,6 +1266,7 @@ theories/Iris/DictionaryProbe.v
 theories/Iris/DictionaryRefill.v
 theories/Iris/DictionaryState.v
 theories/Iris/DirectAssembly.v
+theories/Iris/DirectFinalization.v
 theories/Iris/DirectImport.v
 theories/Iris/DirectMethod.v
 theories/Iris/DiscardThen.v
@@ -1795,6 +1798,7 @@ theories/Iris/RegisteredCall.v
 theories/Iris/RegisteredClear.v
 theories/Iris/RegisteredContext.v
 theories/Iris/RegisteredDrop.v
+theories/Iris/RegisteredEdge.v
 theories/Iris/RegisteredError.v
 theories/Iris/RegisteredField.v
 theories/Iris/RegisteredHandle.v

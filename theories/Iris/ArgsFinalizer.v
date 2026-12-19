@@ -69,11 +69,10 @@ Section Callback.
     (* The getter reference survives the nested setter. The temporary
        protecting owner.spare and the getter reference are released
        separately, followed by the payload itself. *)
-    Theorem invoke_at γ η :
-      whole γ η active published ready None -∗ root γ payload ==∗
-        whole γ η final result base None.
+    Theorem replace_at γ η :
+      whole γ η active published ready None ==∗ whole γ η final disposed ready None.
     Proof.
-      iIntros "Hw Hp".
+      iIntros "Hw".
       iDestruct (RegisteredHeap.focus γ η site slot published ready None with "Hw")
         as "[Hw Hrest]".
       iMod (RegisteredContext.read γ η site slot published ready None with "Hw")
@@ -86,9 +85,26 @@ Section Callback.
         with "Hspare Hw") as "Hw".
       iMod (update γ η site slot returned disposed ready None (Some target) eq_refl
         with "Hget Hw") as "Hw".
-      iMod (update γ η site slot disposed result base None (Some payload) eq_refl
-        with "Hp Hw") as "Hw".
-      iModIntro. iApply (RegisteredHeap.focus γ η site slot result base None). by iFrame.
+      iModIntro. iApply (RegisteredHeap.focus γ η site slot disposed ready None). by iFrame.
+    Qed.
+
+    (* The callback can publish an additional edge in another slot
+       before it returns its own temporary protection. *)
+    Lemma finish_at γ η s :
+      whole γ η (heap s (slot disposed)) disposed ready None -∗ root γ payload ==∗
+        whole γ η (heap s (slot result)) result base None.
+    Proof.
+      rewrite !RegisteredHeap.focus. iIntros "[Hw Hrest] Hp".
+      iMod (update γ η s slot disposed result base None (Some payload) eq_refl
+        with "Hp Hw") as "Hw". by iFrame.
+    Qed.
+
+    Theorem invoke_at γ η :
+      whole γ η active published ready None -∗ root γ payload ==∗
+        whole γ η final result base None.
+    Proof.
+      iIntros "Hw Hp". iMod (replace_at γ η with "Hw") as "Hw".
+      by iApply (finish_at γ η site with "Hw Hp").
     Qed.
   End Ledger.
 

@@ -114,3 +114,92 @@ for client in (before, after):
         for retain in (False, True):
             check_reentry(client, copies, retain)
     check_alias(client)
+
+
+class Rescued(Exception):
+    def __del__(self):
+        owner = self.owner
+        self.seen.append((owner.args is self.value, gc.is_finalized(self)))
+        owner.args = owner.spare
+        owner.__context__ = self
+
+
+def check_rescue(call, copies, clear):
+    owner = Owner()
+    value = (object(),)
+    spare = (object(),)
+    owner.spare = spare
+    seen = []
+    payload = Rescued()
+    payload.owner = owner
+    payload.value = value
+    payload.spare = spare
+    payload.seen = seen
+    owner.args = (payload,) * copies
+    del payload
+    issued = call(owner, value)
+    try:
+        assert issued == id(value if call is before else spare)
+        assert owner.args is spare and owner.__context__.owner is owner
+        assert seen == [(True, False)] and gc.is_finalized(owner.__context__)
+        saved = weakref.ref(owner.__context__)
+        source = weakref.ref(owner)
+    finally:
+        if issued:
+            decref(issued)
+    gc.collect()
+    assert saved() is owner.__context__ and gc.is_finalized(saved())
+    if clear:
+        owner.__context__ = None
+        assert saved() is None and source() is owner
+    del owner
+    gc.collect()
+    assert saved() is None and source() is None
+    assert seen == [(True, False)]
+
+
+for client in (before, after):
+    for copies in (1, 2):
+        for clear in (False, True):
+            check_rescue(client, copies, clear)
+
+
+def check_cyclic_rescue(call):
+    owner = Owner()
+    value = (object(),)
+    spare = (object(),)
+    owner.spare = spare
+    seen = []
+    payload = Rescued()
+    payload.owner = owner
+    payload.value = value
+    payload.spare = spare
+    payload.seen = seen
+    payload.loop = payload
+    owner.args = (payload,)
+    del payload
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        issued = call(owner, value)
+        try:
+            # A self-edge defers the callback to cyclic collection.
+            assert not seen and owner.args is value and owner.__context__ is None
+            assert issued == id(value)
+        finally:
+            if issued:
+                decref(issued)
+        gc.collect()
+        assert seen == [(True, True)]
+        assert owner.args is spare and gc.is_finalized(owner.__context__)
+        saved = weakref.ref(owner.__context__)
+        owner.__context__ = None
+        gc.collect()
+        assert saved() is None and seen == [(True, True)]
+    finally:
+        if enabled:
+            gc.enable()
+
+
+for client in (before, after):
+    check_cyclic_rescue(client)
