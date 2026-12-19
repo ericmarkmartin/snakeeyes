@@ -163,6 +163,14 @@ shared libraries undergo the Stable ABI check. A separate `probes` check
 builds any `probe.c` observer with CPython-specific hooks. The translated
 clients use Limited API headers in both checks.
 
+The separate `payload` check embeds the [CPython-specific finalizer
+fixture](implementations/cpython/argument_payload.c) alongside the
+[argument replacement clients](examples/argument_swap/argument_swap.c).
+It exercises both getter orders, one or two references to the same
+payload, and a finalizer that can keep the payload alive once. The full
+CPython headers are confined to the fixture. Its imports are excluded
+from the Stable ABI coverage totals.
+
 ## Objects and Iris ownership
 
 The [object graph](theories/Runtime/Objects.v) uses logical identities.

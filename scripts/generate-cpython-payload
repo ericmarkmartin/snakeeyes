@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Only the Python.h preamble is projected. Compile and check both
+# views of this CPython-specific test fixture on the native target.
+src=$(realpath "${1:-implementations/cpython/argument_payload.c}")
+out=$(realpath -m "${2:-implementations/cpython/ArgumentPayloadCode.v}")
+generate=$(realpath "${3:-scripts/generate-length}")
+inc=$(python3 -c 'import sysconfig; print(sysconfig.get_path("include"))')
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+cp "$src" native.c
+test "$(head -1 native.c)" = '#include <Python.h>'
+test "$(grep -c '^#' native.c)" = 1
+cat > projection.c <<'HEADER'
+typedef struct _typeobject PyTypeObject;
+typedef struct _object {
+    long ob_refcnt;
+    PyTypeObject *ob_type;
+} PyObject;
+#define PyObject_HEAD PyObject ob_base;
+extern int PyObject_CallFinalizerFromDealloc(PyObject *);
+extern void Py_DecRef(PyObject *);
+extern void PyObject_Free(void *);
+HEADER
+tail -n +2 native.c >> projection.c
+
+cat > checks.h <<'ABI'
+#include <stddef.h>
+_Static_assert(sizeof(void *) == 8 && sizeof(PyObject) == 16, "object header");
+_Static_assert(_Alignof(PyObject) == 8 && offsetof(PyObject, ob_refcnt) == 0 &&
+               offsetof(PyObject, ob_type) == 8, "PyObject layout");
+_Static_assert(_Generic(((PyObject *)0)->ob_refcnt, long: 1, default: 0), "count word");
+_Static_assert(_Generic(((PyObject *)0)->ob_type, PyTypeObject *: 1, default: 0), "type word");
+_Static_assert(sizeof(ArgumentPayload) == 40 && _Alignof(ArgumentPayload) == 8,
+               "payload size");
+_Static_assert(offsetof(ArgumentPayload, ob_base) == 0 &&
+               offsetof(ArgumentPayload, owner) == 16 &&
+               offsetof(ArgumentPayload, target) == 24 &&
+               offsetof(ArgumentPayload, spare) == 32, "payload fields");
+_Static_assert(_Generic(((ArgumentPayload *)0)->owner, PyObject *: 1, default: 0) &&
+               _Generic(((ArgumentPayload *)0)->target, PyObject *: 1, default: 0) &&
+               _Generic(((ArgumentPayload *)0)->spare, PyObject *: 1, default: 0),
+               "payload pointer types");
+_Static_assert(_Generic(&PyObject_CallFinalizerFromDealloc,
+               int (*)(PyObject *): 1, default: 0), "finalizer");
+_Static_assert(_Generic(&Py_DecRef, void (*)(PyObject *): 1, default: 0), "release");
+_Static_assert(_Generic(&PyObject_Free, void (*)(void *): 1, default: 0), "free");
+_Static_assert(_Generic(&client_replace_args, void (*)(PyObject *, PyObject *): 1,
+               default: 0), "callback");
+ABI
+cat >> native.c <<'PIN'
+#if PY_VERSION_HEX != 0x030d0ff0 || defined(Py_GIL_DISABLED) || defined(Py_TRACE_REFS)
+# error Expected the pinned GIL build of CPython 3.13.15
+#endif
+_Static_assert(_Generic(&argument_payload_finalize, destructor: 1, default: 0), "tp_finalize");
+_Static_assert(_Generic(&argument_payload_dealloc, destructor: 1, default: 0), "tp_dealloc");
+PIN
+for view in native projection; do
+    cat "$view.c" checks.h > check.c
+    cc -std=c11 -Wall -Wextra -Werror -O2 -g0 -I "$inc" -c check.c -o "$view.o"
+done
+cmp native.o projection.o
+bash "$generate" projection.c "$out"

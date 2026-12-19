@@ -10,6 +10,9 @@ while read -r path; do
         implementations/cpython/IdentityCode.v)
             scripts/generate-cpython "$SNAKEEYES_CPYTHON_SOURCE" "$path"
             ;;
+        implementations/cpython/ArgumentPayloadCode.v)
+            scripts/generate-cpython-payload implementations/cpython/argument_payload.c "$path"
+            ;;
         implementations/cpython/*Code.v)
             scripts/generate-cpython-runtime "$SNAKEEYES_CPYTHON_SOURCE" "$path" \
                 scripts/generate-length "${path##*/}"

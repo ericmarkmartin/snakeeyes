@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Keep this full-header embedding fixture separate from the Limited
+# API client, whose own shared library has an independent ABI check.
+fixture=${1:-implementations/cpython/argument_payload.c}
+driver=${2:-implementations/cpython/argument_payload_check.inc}
+client=${3:-examples/argument_swap/argument_swap.c}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cat "$fixture" "$driver" > "$work/payload.c"
+cc -std=c11 -Wall -Wextra -Werror $(python3-config --includes) \
+    "$client" "$work/payload.c" $(python3-config --embed --ldflags) -o "$work/probe"
+"$work/probe"
+LC_ALL=C PYTHONDEVMODE=1 "$work/probe"

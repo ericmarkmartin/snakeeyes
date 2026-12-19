@@ -24,6 +24,10 @@
         bash ${./scripts/generate-length} ${source} "$out" ${./scripts/project-varargs.py}
       '';
       generateRuntime = name:
+        if name == "ArgumentPayloadCode.v" then pkgs.runCommand name translationEnv ''
+          bash ${./scripts/generate-cpython-payload} ${./implementations/cpython/argument_payload.c} \
+            "$out" ${./scripts/generate-length}
+        '' else
         let script = if name == "IdentityCode.v"
               then ./scripts/generate-cpython else ./scripts/generate-cpython-runtime;
         in pkgs.runCommand name (translationEnv // {
@@ -101,6 +105,14 @@
           nativeBuildInputs = [ rocq pkgs.python313 ];
         } ''
           python3 ${./scripts/test-assumptions.py} ${./scripts/check-assumptions.py}
+          touch "$out"
+        '';
+        payload = pkgs.runCommand "snakeeyes-cpython-payload" {
+          nativeBuildInputs = [ pkgs.stdenv.cc pkgs.python313 ];
+        } ''
+          test -s ${generateRuntime "ArgumentPayloadCode.v"}
+          bash ${./scripts/check-cpython-payload} ${./implementations/cpython/argument_payload.c} \
+            ${./implementations/cpython/argument_payload_check.inc} ${./examples/argument_swap/argument_swap.c}
           touch "$out"
         '';
         probes = pkgs.runCommand "snakeeyes-cpython-probes" {
